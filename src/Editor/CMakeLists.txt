@@ -8,7 +8,17 @@ if(DEFINED CEF_ROOT)
   # invalid backslash escape sequences (e.g. \G in \Github).
   file(TO_CMAKE_PATH "${CEF_ROOT}" CEF_ROOT)
   list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
+  # CEF's variables file empties the C++ flag variables of the calling directory under Ninja,
+  # since its own targets take their flags from CEF_COMPILER_FLAGS. The editor targets are
+  # defined in this directory and need the project's flags (optimization, NDEBUG, /EHsc, /W4),
+  # so put them back.
+  set(MIKAN_SAVED_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+  set(MIKAN_SAVED_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+  set(MIKAN_SAVED_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
   find_package(CEF REQUIRED)
+  set(CMAKE_CXX_FLAGS "${MIKAN_SAVED_CXX_FLAGS}")
+  set(CMAKE_CXX_FLAGS_DEBUG "${MIKAN_SAVED_CXX_FLAGS_DEBUG}")
+  set(CMAKE_CXX_FLAGS_RELEASE "${MIKAN_SAVED_CXX_FLAGS_RELEASE}")
 endif()
 
 # Dependencies
@@ -754,6 +764,25 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/HttpInterproc
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SharedTextureReader.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutLogRelay.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+
+# The editor tests check with assert(), so their sources compile with NDEBUG undefined in
+# every configuration. A source with its own compile options also leaves the unity build.
+# UNIT_TEST_BEGIN fails the compile of a test source that is missing from this list.
+set(MIKAN_EDITOR_TEST_SRC
+    ${MIKAN_ASSET_TEST_SRC}
+    ${MIKAN_CALIBRATION_TEST_SRC}
+    ${MIKAN_RECONSTRUCTION_TEST_SRC}
+    ${MIKAN_CAPTURE_TEST_SRC}
+    ${MIKAN_LOCALIZATION_TEST_SRC}
+    ${MIKAN_NODE_EDITORS_TEST_SRC}
+    ${MIKAN_SERVER_TEST_SRC}
+    ${MIKAN_PROJECT_TEST_SRC})
+list(FILTER MIKAN_EDITOR_TEST_SRC INCLUDE REGEX "\\.cpp$")
+if(MSVC)
+  set_source_files_properties(${MIKAN_EDITOR_TEST_SRC} PROPERTIES COMPILE_OPTIONS "/UNDEBUG")
+else()
+  set_source_files_properties(${MIKAN_EDITOR_TEST_SRC} PROPERTIES COMPILE_OPTIONS "-UNDEBUG")
+endif()
 
 # All editor code is compiled once into a shared OBJECT library that both the
 # GUI executable (Mikan) and the command-line tool (MikanCmd) link.

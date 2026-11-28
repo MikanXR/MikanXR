@@ -41,6 +41,8 @@ The localization module reads `resources/localization` relative to the working d
 
 **`build\bin\unit_test_suite_cpp.exe`** runs the C++ unit tests, entry point `src/Programs/Tests/UnitTests/unit_test_suite.cpp`. Modules: math utility, crash handler (the report directory and pending-marker plumbing; the crash paths themselves are exercised by `MikanCmd.exe -crash`, below), GLM math, serialization, mikan API, spherical harmonic lighting, and ONNX session. The `unit_test.h` macros print a `PASSED`/`FAILED` line per test and per module. The spherical harmonic module is the round-trip guard on the lighting solve described in [scene-lighting.md](./scene-lighting.md): it validates the fit against synthetic data with known ground truth and asserts the l=2 ridge actually shrinks that band. Neither ML module touches a checkpoint or requires a GPU, which is what lets both suites run unchanged on a CI runner: the ONNX module probes for DirectML and reports the result without failing when it is absent, and otherwise only checks that a missing model file fails cleanly instead of throwing. The suite also carries the ARKit wire-protocol, CUDA-GL-interop, video-device, and video-source-system modules; the CUDA-GL interop module deliberately runs early because it creates its own CUDA context.
 
+Both suites check with `assert()` as well as the `success` flag the `unit_test.h` macros report. The test sources therefore compile with `NDEBUG` undefined in every configuration ([build.md](./build.md)), and a failed assert aborts the run at that line instead of printing a `FAILED` line.
+
 ---
 
 ## When a run crashes with no output
