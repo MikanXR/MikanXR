@@ -103,6 +103,12 @@ target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_REPO_ROOT_DIR="${RO
 if(MIKAN_WITH_ARKIT_VIDEO)
   target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_ARKIT_CUDA_GL_INTEROP_AVAILABLE)
 endif()
+# The tests check with assert(), so the suite compiles with NDEBUG undefined in every configuration
+if(MSVC)
+  target_compile_options(unit_test_suite_cpp PRIVATE /UNDEBUG)
+else()
+  target_compile_options(unit_test_suite_cpp PRIVATE -UNDEBUG)
+endif()
 SET_TARGET_PROPERTIES(unit_test_suite_cpp PROPERTIES FOLDER Test)
 
 # Create the command to run RefurekuGenerator

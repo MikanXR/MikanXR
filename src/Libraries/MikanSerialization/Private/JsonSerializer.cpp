@@ -106,6 +106,13 @@ public:
 		json objectJson= json::object();
 		if (objectInstance != nullptr)
 		{
+			if (objectStruct == nullptr)
+			{
+				setError(stringify("JsonWriteVisitor::visitObjectPtr() ", "TypedObjectPtr Accessor ",
+								   accessor.getName(), " holds an object with no class name"));
+				return;
+			}
+
 			JsonWriteVisitor elementVisitor(objectJson);
 			Serialization::visitStruct(objectInstance, *objectStruct, &elementVisitor);
 			if (elementVisitor.hasError())

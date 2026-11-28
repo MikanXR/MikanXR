@@ -26,7 +26,7 @@ bool convertWcsToMbs(const wchar_t* wc_string, char* out_mb_string, const size_t
 #if defined WIN32 || defined _WIN32 || defined WINCE
 		size_t countConverted;
 		const wchar_t* wcsIndirectString= wc_string;
-		mbstate_t mbstate;
+		mbstate_t mbstate= {};
 
 		success=
 			wcsrtombs_s(&countConverted, out_mb_string, mb_buffer_size, &wcsIndirectString, _TRUNCATE, &mbstate) == 0;
@@ -45,7 +45,7 @@ bool convertMbsToWcs(const char* mb_string, wchar_t* out_wc_string, const size_t
 	if (mb_string != nullptr)
 	{
 		const char* mbsIndirectString= mb_string;
-		mbstate_t mbstate;
+		mbstate_t mbstate= {};
 
 		success= mbsrtowcs(out_wc_string, &mbsIndirectString, wc_buffer_size, &mbstate) != static_cast<size_t>(-1);
 	}

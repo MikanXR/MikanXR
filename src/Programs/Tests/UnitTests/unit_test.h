@@ -41,7 +41,15 @@
 	fprintf(stdout, "  %s module - %s\n", __module_name, success ? "PASSED" : "FAILED");                               \
 	return success;
 
+// The tests check with assert(), which NDEBUG compiles out, so a test source must build without it
+#ifdef NDEBUG
+#define UNIT_TEST_ASSERTS_ARE_LIVE 0
+#else
+#define UNIT_TEST_ASSERTS_ARE_LIVE 1
+#endif
+
 #define UNIT_TEST_BEGIN(name)                                                                                          \
+	static_assert(UNIT_TEST_ASSERTS_ARE_LIVE, "Test sources check with assert() and must compile without NDEBUG");     \
 	const char* __test_name= name;                                                                                     \
 	bool success= true;
 
