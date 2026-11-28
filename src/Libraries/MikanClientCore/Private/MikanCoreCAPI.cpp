@@ -27,6 +27,7 @@ MikanCoreResult Mikan_Initialize(const char* client_name, MikanLogLevel log_leve
 	if (resultCode != MikanCoreResult_Success)
 	{
 		delete context;
+		context= nullptr;
 	}
 
 	*outContextPtr= context;

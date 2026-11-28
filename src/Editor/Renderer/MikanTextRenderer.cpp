@@ -18,6 +18,7 @@
 
 #include "glm/ext/matrix_projection.hpp"
 
+#include <iterator>
 #include <stdarg.h>
 
 //-- Drawing Methods -----
@@ -42,8 +43,8 @@ void drawTextAtWorldPosition(IMkGraphicsContext* graphicsContext, const TextStyl
 	wchar_t text[1024];
 	va_list args;
 	va_start(args, format);
-	int w= vswprintf(text, sizeof(text), format, args);
-	text[(sizeof(text) / sizeof(wchar_t)) - 1]= L'\0';
+	vswprintf(text, std::size(text), format, args);
+	text[std::size(text) - 1]= L'\0';
 	va_end(args);
 
 	textRenderer->addTextAtScreenPosition(style, glm::vec2(screenCoords.x, screenCoords.y), text);
@@ -56,8 +57,8 @@ void drawTextAtScreenPosition(IMkGraphicsContext* graphicsContext, const TextSty
 	wchar_t text[1024];
 	va_list args;
 	va_start(args, format);
-	int w= vswprintf(text, sizeof(text), format, args);
-	text[(sizeof(text) / sizeof(wchar_t)) - 1]= L'\0';
+	vswprintf(text, std::size(text), format, args);
+	text[std::size(text) - 1]= L'\0';
 	va_end(args);
 
 	IMkTextRenderer* textRenderer= graphicsContext->getTextRenderer();
@@ -77,8 +78,8 @@ void drawTextAtTrackerPosition(IMkGraphicsContext* graphicsContext, const TextSt
 	wchar_t text[1024];
 	va_list args;
 	va_start(args, format);
-	int w= vswprintf(text, sizeof(text), format, args);
-	text[(sizeof(text) / sizeof(wchar_t)) - 1]= L'\0';
+	vswprintf(text, std::size(text), format, args);
+	text[std::size(text) - 1]= L'\0';
 	va_end(args);
 
 	// Convert the tracker space coordinates into screen space
@@ -99,8 +100,8 @@ void drawTextAtCameraPosition(IMkGraphicsContext* graphicsContext, const TextSty
 	wchar_t text[1024];
 	va_list args;
 	va_start(args, format);
-	int w= vswprintf(text, sizeof(text), format, args);
-	text[(sizeof(text) / sizeof(wchar_t)) - 1]= L'\0';
+	vswprintf(text, std::size(text), format, args);
+	text[std::size(text) - 1]= L'\0';
 	va_end(args);
 
 	IMkTextRenderer* textRenderer= graphicsContext->getTextRenderer();
