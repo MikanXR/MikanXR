@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+#
+# Linux counterpart of InitialSetup_x64.bat: fetches the dependencies the build reads
+# out of deps/, and builds the ones no distro package or upstream binary covers.
+#
+#   ./InitialSetup.sh            fetch and build whatever is missing under deps/
+#   ./InitialSetup.sh --apt      also install the distro packages first (uses sudo)
+#   ./InitialSetup.sh --clean    remove build/ and deps/ first, as the Windows script does
+#
+# Each dependency is skipped when its folder already exists, so a rerun after a failed
+# step picks up where it stopped. Baseline: Ubuntu 24.04 with its system GCC.
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEPS_DIR="${ROOT_DIR}/deps"
+JOBS="$(nproc)"
+
+OPENCV_VERSION="4.10.0"
+EASY_PROFILER_VERSION="2.1.0"
+ONNXRUNTIME_VERSION="1.20.1"
+# The same CEF build InitialSetup_x64.bat fetches for Windows
+CEF_VERSION="145.0.27+g4ddda2e+chromium-145.0.7632.117"
+
+# The packages the build links against or needs to run its tools. Kept in step with the
+# Linux job in .github/workflows/build-and-test.yml.
+APT_PACKAGES=(
+	build-essential cmake ninja-build ccache pkg-config git curl unzip
+	pipx python3-venv
+	libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
+	libglew-dev libgl-dev libegl-dev
+	libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+	libhpdf-dev liblua5.4-dev
+	libcurl4-openssl-dev libssl-dev
+	libclang-18-dev
+	libgtk-3-dev libnss3-dev libasound2-dev
+	libavcodec-dev libavformat-dev libswscale-dev
+	libjpeg-dev libpng-dev libtiff-dev
+	libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+)
+
+DO_APT=0
+DO_CLEAN=0
+for arg in "$@"; do
+	case "${arg}" in
+		--apt) DO_APT=1 ;;
+		--clean) DO_CLEAN=1 ;;
+		*)
+			echo "Unknown argument: ${arg}" >&2
+			exit 2
+			;;
+	esac
+done
+
+if [[ "${DO_APT}" -eq 1 ]]; then
+	echo "Installing distro packages..."
+	sudo apt-get update
+	sudo apt-get install -y "${APT_PACKAGES[@]}"
+fi
+
+if [[ "${DO_CLEAN}" -eq 1 ]]; then
+	echo "Removing build/ and deps/..."
+	rm -rf "${ROOT_DIR}/build" "${DEPS_DIR}"
+fi
+
+mkdir -p "${DEPS_DIR}"
+cd "${DEPS_DIR}"
+
+# download <url> <output file>
+download()
+{
+	echo "Downloading $2..."
+	curl --fail --location --retry 3 --output "$2" "$1"
+}
+
+# OpenCV, built from source: the code needs 4.7 or later for objdetect's ArUco detector,
+# and Ubuntu 24.04 packages 4.6. BUILD_LIST names the modules the editor includes, plus
+# the two calib3d depends on.
+if [[ ! -d opencv ]]; then
+	download "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" opencv.tar.gz
+	mkdir -p opencv-src
+	tar -xzf opencv.tar.gz -C opencv-src --strip-components=1
+	rm opencv.tar.gz
+	cmake -S opencv-src -B opencv-build -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX="${DEPS_DIR}/opencv" \
+		-DBUILD_LIST=core,imgproc,imgcodecs,calib3d,features2d,flann,objdetect,video,videoio,dnn \
+		-DBUILD_SHARED_LIBS=ON \
+		-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF \
+		-DBUILD_JAVA=OFF -DBUILD_opencv_python3=OFF -DBUILD_opencv_python2=OFF \
+		-DWITH_FFMPEG=ON -DWITH_GSTREAMER=OFF -DWITH_GTK=OFF -DWITH_QT=OFF \
+		-DWITH_OPENCL=ON -DWITH_CUDA=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF
+	cmake --build opencv-build --parallel "${JOBS}"
+	cmake --install opencv-build
+	rm -rf opencv-src opencv-build
+fi
+
+# easy_profiler, built from source: no distro packages it.
+if [[ ! -d easy_profiler ]]; then
+	download "https://github.com/yse/easy_profiler/archive/refs/tags/v${EASY_PROFILER_VERSION}.tar.gz" easy_profiler.tar.gz
+	mkdir -p easy_profiler-src
+	tar -xzf easy_profiler.tar.gz -C easy_profiler-src --strip-components=1
+	rm easy_profiler.tar.gz
+	cmake -S easy_profiler-src -B easy_profiler-build -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX="${DEPS_DIR}/easy_profiler" \
+		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+		-DEASY_PROFILER_NO_GUI=ON -DEASY_PROFILER_NO_SAMPLES=ON
+	cmake --build easy_profiler-build --parallel "${JOBS}"
+	cmake --install easy_profiler-build
+	rm -rf easy_profiler-src easy_profiler-build
+fi
+
+# ONNX Runtime, from the same NuGet feed the Windows script uses. A .nupkg is a zip
+# holding the headers and a native library per platform. This is the CPU package.
+if [[ ! -d onnxruntime ]]; then
+	download "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg" onnxruntime.nupkg
+	mkdir -p onnxruntime
+	unzip -q onnxruntime.nupkg 'build/native/include/*' 'runtimes/linux-x64/native/*' -d onnxruntime
+	rm onnxruntime.nupkg
+	# The package names the library by its bare name, and the loader asks for its soname
+	ln -s libonnxruntime.so onnxruntime/runtimes/linux-x64/native/libonnxruntime.so.1
+fi
+
+# CEF (Chromium Embedded Framework)
+if [[ ! -d cef ]]; then
+	cef_url_version="${CEF_VERSION//+/%2B}"
+	download "https://cef-builds.spotifycdn.com/cef_binary_${cef_url_version}_linux64.tar.bz2" cef_binary_linux64.tar.bz2
+	mkdir -p cef
+	tar -xjf cef_binary_linux64.tar.bz2 -C cef
+	rm cef_binary_linux64.tar.bz2
+fi
+
+echo "Done. Dependencies are in ${DEPS_DIR}"

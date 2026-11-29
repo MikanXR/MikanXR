@@ -73,9 +73,14 @@ add_dependencies(MikanClientCore MikanSerialization)
 add_dependencies(MikanClientCore MikanSharedTexture)
 add_dependencies(MikanClientCore MikanUtility)
 
-# Create the command to run RefurekuGenerator
+# Create the command to run RefurekuGenerator.
+# The output directory is made first: the generator resolves a directory that exists to
+# its canonical path, and one it has to create only to an absolute path that still holds
+# the settings file's "..", which not every platform collapses and which then corrupts
+# the include path written into each generated source.
 add_custom_target(MikanClientCoreReflection
 					WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+					COMMAND ${CMAKE_COMMAND} -E make_directory "${RFK_GENERATED_ROOT_DIR}/MikanClientCore"
 					COMMAND "${RFK_GENERATOR_EXE}" ${RFK_GENERATOR_ARGS} "${CMAKE_CURRENT_LIST_DIR}/RefurekuSettings.toml") 
 set_target_properties(MikanClientCoreReflection PROPERTIES FOLDER ClientAPI)
 add_dependencies(MikanClientCoreReflection RefurekuGeneratorRuntime)
