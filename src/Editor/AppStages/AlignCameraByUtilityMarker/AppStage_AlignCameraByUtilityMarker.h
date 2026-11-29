@@ -70,8 +70,8 @@ private:
 	MikanMarkerID m_utilityMarkerId= INVALID_MIKAN_ID;
 
 	// Averaged results
-	glm::dmat4 m_markerXform_StageSpace;         // from source sampler + puck compose
-	glm::dmat4 m_targetApertureXform_StageSpace; // final computed pose
+	glm::dmat4 m_markerXform_StageSpace= glm::dmat4(1.0);         // from source sampler + puck compose
+	glm::dmat4 m_targetApertureXform_StageSpace= glm::dmat4(1.0); // final computed pose
 
 	IMkFrameBufferPtr m_frameBuffer;
 	IMkTriangulatedMeshPtr m_fullscreenQuad;

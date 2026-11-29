@@ -24,8 +24,8 @@ using MkDrawCallConstPtr= std::shared_ptr<const MkDrawCall>;
 
 struct MkSceneImpl
 {
-	glm::vec4 lightColor;
-	glm::vec3 lightDirection;
+	glm::vec4 lightColor= glm::vec4(1.f);
+	glm::vec3 lightDirection= glm::vec3(0.f, 0.f, -1.f);
 
 	class std::map<MkMaterialConstPtr, MkDrawCallPtr> drawCalls;
 };

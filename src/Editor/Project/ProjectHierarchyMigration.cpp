@@ -337,10 +337,10 @@ bool migrateRtpOutputs(configuru::Config& projectJson, int& inOutNextId)
 	struct RtpSettings
 	{
 		std::string host;
-		int port;
-		int height;
-		int bitrateKbps;
-		bool bEnabled;
+		int port= DEFAULT_RTP_OUTPUT_PORT;
+		int height= DEFAULT_RTP_OUTPUT_HEIGHT;
+		int bitrateKbps= DEFAULT_RTP_OUTPUT_BITRATE_KBPS;
+		bool bEnabled= false;
 	};
 	std::vector<RtpSettings> foundSettings;
 	bool bChanged= false;

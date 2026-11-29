@@ -37,7 +37,7 @@ protected:
 private:
 	struct PendingRequest
 	{
-		MikanRequestID id;
+		MikanRequestID id= INVALID_MIKAN_ID;
 		MikanResponsePromise promise;
 		// A result carries no type name, so the request records what answers it
 		Serialization::StructTypeHandle expectedResponseType= nullptr;

@@ -11,7 +11,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	t_graph_property_id texturePropertyId;
+	t_graph_property_id texturePropertyId= -1;
 };
 
 class TextureNode : public Node

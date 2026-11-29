@@ -15,7 +15,7 @@ typedef int32_t MikanSpatialAnchorID;
 
 struct AnchorTriangulatorInfo
 {
-	MikanSpatialAnchorID anchorId;
+	MikanSpatialAnchorID anchorId= -1;
 	GlmTransform worldTransform;
 	std::string anchorName;
 };

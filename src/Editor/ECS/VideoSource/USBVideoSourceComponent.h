@@ -142,7 +142,7 @@ protected:
 
 protected:
 	IUsbVideoDevice* m_usbVideoDevice;
-	USBVideoSettingsArray m_currentVideoSettings;
+	USBVideoSettingsArray m_currentVideoSettings= {};
 	USBVideoConstraintArray m_currentVideoConstraints;
 	std::vector<std::string> m_cachedVideoResolutionNames;
 	std::vector<std::string> m_cachedVideoFrameRateNames;

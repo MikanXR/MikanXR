@@ -14,7 +14,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	eTextureSourceType textureSourceType;
+	eTextureSourceType textureSourceType= eTextureSourceType::spout;
 	std::string textureSourceName;
 };
 
@@ -42,7 +42,7 @@ public:
 
 protected:
 	TextureSourceComponentPtr m_textureSourceComponent;
-	eTextureSourceType m_textureSourceType;
+	eTextureSourceType m_textureSourceType= eTextureSourceType::INVALID;
 };
 
 using GraphTextureSourcePropertyFactory=

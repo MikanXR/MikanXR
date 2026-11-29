@@ -22,7 +22,7 @@ public:
 		defaultValue= pt.get_or<t_data_type>("default_value", t_data_type());
 	}
 
-	t_data_type defaultValue;
+	t_data_type defaultValue= {};
 };
 
 class GraphValueProperty : public GraphProperty
@@ -85,6 +85,6 @@ public:
 	}
 
 protected:
-	t_data_type m_defaultValue;
-	t_data_type m_value;
+	t_data_type m_defaultValue= {};
+	t_data_type m_value= {};
 };

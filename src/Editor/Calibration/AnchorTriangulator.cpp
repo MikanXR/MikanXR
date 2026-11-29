@@ -33,15 +33,15 @@ struct AnchorTriangulationState
 	MikanMonoIntrinsics inputCameraIntrinsics;
 
 	// Sample State
-	glm::vec2 initialPointSamples[3];
-	glm::mat4 initialCameraPoseSample;
-	int initialPointSampleCount;
-	glm::vec3 lastWorldTriangulatedPoint;
-	glm::vec3 triangulatedPointSamples[3];
-	int triangulatedPointSampleCount;
+	glm::vec2 initialPointSamples[3]= {};
+	glm::mat4 initialCameraPoseSample= glm::mat4(1.f);
+	int initialPointSampleCount= 0;
+	glm::vec3 lastWorldTriangulatedPoint= glm::vec3(0.f);
+	glm::vec3 triangulatedPointSamples[3]= {};
+	int triangulatedPointSampleCount= 0;
 
 	// Output State
-	glm::mat4 anchorWorldXform;
+	glm::mat4 anchorWorldXform= glm::mat4(1.f);
 
 	void init(CameraComponentPtr cameraComponent)
 	{

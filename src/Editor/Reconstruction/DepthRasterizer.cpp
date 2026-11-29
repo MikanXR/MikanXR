@@ -121,7 +121,7 @@ void appendProjectedTriangles(const TriangleMesh& mesh, const std::vector<Projec
 		if (maxX < 0.f || minX > lastColumn || maxY < 0.f || minY > lastRow)
 			continue;
 
-		ProjectedTriangle projected;
+		ProjectedTriangle projected= {};
 		for (int i= 0; i < 3; ++i)
 		{
 			projected.x[i]= corner[i]->x;

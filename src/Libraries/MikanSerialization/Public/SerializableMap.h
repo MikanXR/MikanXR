@@ -147,7 +147,7 @@ class CLASS() Map
 public:
 	struct Entry
 	{
-		t_key key;
+		t_key key= {};
 		t_value value;
 	};
 

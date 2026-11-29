@@ -18,7 +18,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	t_graph_property_id stencilPropertyId;
+	t_graph_property_id stencilPropertyId= -1;
 };
 using StencilNodeConfigPtr= std::shared_ptr<StencilNodeConfig>;
 using StencilNodeConfigConstPtr= std::shared_ptr<const StencilNodeConfig>;

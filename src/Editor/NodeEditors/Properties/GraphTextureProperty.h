@@ -12,7 +12,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	int assetRefIndex;
+	int assetRefIndex= -1;
 };
 
 class GraphTextureProperty : public GraphProperty

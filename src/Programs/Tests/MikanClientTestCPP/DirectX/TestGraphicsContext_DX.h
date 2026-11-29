@@ -85,6 +85,6 @@ private:
 	ID3D11Buffer* m_quadVertexBuffer= nullptr;
 
 	// Animation state
-	DirectX::XMMATRIX m_defaultViewProjectionMatrix;
+	DirectX::XMMATRIX m_defaultViewProjectionMatrix= DirectX::XMMatrixIdentity();
 	MikanCameraID m_lastRenderedCameraId= INVALID_MIKAN_ID;
 };

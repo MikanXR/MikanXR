@@ -134,7 +134,7 @@ public:
 private:
 	struct UniverseData
 	{
-		uint16_t universeId;
+		uint16_t universeId= 0;
 		uint8_t channelData[kDMXUniverseChannelCount]= {}; // DMX channel data (slots 1-512)
 		bool dirty= false;
 	};

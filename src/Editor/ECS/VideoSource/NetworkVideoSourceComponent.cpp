@@ -306,7 +306,7 @@ bool NetworkVideoSourceComponent::openVideoSource()
 	}
 	m_bPendingOpen= false;
 
-	NetworkVideoConnectionSettings connectionSettings;
+	NetworkVideoConnectionSettings connectionSettings= {};
 	connectionSettings.protocol= definition->getProtocol();
 	connectionSettings.address= address.c_str();
 	connectionSettings.path= definition->getPath().c_str();
@@ -408,7 +408,7 @@ bool NetworkVideoSourceComponent::getVideoPixelDimensions(int& outPixelWidth, in
 {
 	if (m_networkVideoDevice != nullptr)
 	{
-		NetworkVideoStreamProperties streamProperties;
+		NetworkVideoStreamProperties streamProperties= {};
 		if (m_networkVideoDevice->getStreamProperties(streamProperties))
 		{
 			outPixelWidth= streamProperties.width;
@@ -424,7 +424,7 @@ bool NetworkVideoSourceComponent::getVideoColorimetry(VideoColorimetry& outColor
 {
 	if (m_networkVideoDevice != nullptr)
 	{
-		NetworkVideoStreamProperties streamProperties;
+		NetworkVideoStreamProperties streamProperties= {};
 		if (m_networkVideoDevice->getStreamProperties(streamProperties))
 		{
 			outColorimetry= streamProperties.colorimetry;
@@ -485,7 +485,7 @@ void NetworkVideoSourceComponent::notifyVideoFrameReceived(const NetworkVideoFra
 {
 	assert(m_networkVideoDevice != nullptr);
 
-	NetworkVideoStreamProperties streamProperties;
+	NetworkVideoStreamProperties streamProperties= {};
 	bool bVaildStream= m_networkVideoDevice->getStreamProperties(streamProperties);
 	assert(bVaildStream);
 

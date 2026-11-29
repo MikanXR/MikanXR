@@ -51,8 +51,8 @@ protected:
 	void textResponseHandler(MikanRequestID requestId, const std::string& utf8ResponseString);
 
 private:
-	std::array<void*, MikanClientGraphicsApi_COUNT> m_graphicsDeviceInterfaces;
-	std::array<void*, MikanClientGraphicsApi_COUNT> m_graphicsCommandQueueInterfaces;
+	std::array<void*, MikanClientGraphicsApi_COUNT> m_graphicsDeviceInterfaces= {};
+	std::array<void*, MikanClientGraphicsApi_COUNT> m_graphicsCommandQueueInterfaces= {};
 	// The Vulkan client's device in the shared texture library's own vocabulary, filled from the
 	// client's MikanVulkanDeviceInterface when a Vulkan render target is allocated
 	SharedVulkanDeviceInterface m_vulkanDeviceInterface;
@@ -63,5 +63,5 @@ private:
 	std::string m_clientName;
 	std::map<MikanCameraID, ISharedTextureWriteAccessorPtr> m_renderTargetWriterCameraMap;
 	class IInterprocessMessageClient* m_messageClient;
-	bool m_bIsConnected;
+	bool m_bIsConnected= false;
 };

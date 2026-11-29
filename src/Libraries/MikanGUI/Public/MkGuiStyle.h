@@ -10,21 +10,21 @@
 // alignment) carry the flag cleared.
 struct MkGuiStyleFloatEntry
 {
-	ImGuiStyleVar var;
+	ImGuiStyleVar var= 0;
 	float floatVal= 0.f;
 	bool bScalesWithDpi= true;
 };
 
 struct MkGuiStyleVec2Entry
 {
-	ImGuiStyleVar var;
+	ImGuiStyleVar var= 0;
 	ImVec2 vec2Val= {0.f, 0.f};
 	bool bScalesWithDpi= true;
 };
 
 struct MkGuiStyleColorEntry
 {
-	ImGuiCol col;
+	ImGuiCol col= 0;
 	ImVec4 value;
 };
 

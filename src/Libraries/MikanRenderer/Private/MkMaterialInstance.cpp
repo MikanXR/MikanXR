@@ -6,9 +6,9 @@
 // -- MkScopedMaterialInstanceBinding ------
 struct MkScopedMaterialInstanceBindingImpl
 {
-	const MkMaterialInstance* boundMaterialInstance;
+	const MkMaterialInstance* boundMaterialInstance= nullptr;
 	UniformNameSet unboundUniformNames;
-	bool bMaterialInstanceFailure;
+	bool bMaterialInstanceFailure= true;
 };
 
 MkScopedMaterialInstanceBinding::MkScopedMaterialInstanceBinding()

@@ -18,7 +18,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	t_graph_property_id textureSourcePropertyId;
+	t_graph_property_id textureSourcePropertyId= -1;
 };
 using TextureSourceNodeConfigPtr= std::shared_ptr<TextureSourceNodeConfig>;
 using TextureSourceNodeConfigConstPtr= std::shared_ptr<const TextureSourceNodeConfig>;

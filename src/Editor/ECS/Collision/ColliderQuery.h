@@ -14,11 +14,11 @@ struct ColliderRaycastHitResult
 	bool hitValid;
 	float hitDistance;
 	int hitPriority;
-	glm::vec3 hitLocation;
-	glm::vec3 hitNormal;
+	glm::vec3 hitLocation= glm::vec3(0.f);
+	glm::vec3 hitNormal= glm::vec3(0.f);
 	ColliderComponentWeakPtr hitComponent;
-	glm::vec3 closestVertexLocal;
-	glm::vec3 closestVertexWorld;
+	glm::vec3 closestVertexLocal= glm::vec3(0.f);
+	glm::vec3 closestVertexWorld= glm::vec3(0.f);
 	bool closestVertexValid;
 
 	ColliderRaycastHitResult();

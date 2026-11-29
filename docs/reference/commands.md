@@ -189,6 +189,19 @@ Point at a specific binary with `cmake -DCLANG_FORMAT_EXE=path\to\clang-format -
 
 ---
 
+## Static analysis
+
+The repo's `.clang-tidy` enables one check, `cppcoreguidelines-pro-type-member-init`, which reports a constructor that leaves a member unset and a local of plain struct type with no initializer. It is run on demand and is not a CI gate. clang-tidy reads a compile database, which only the Ninja generator writes, and it needs one entry per source file, so the tree is configured with the unity build off. From a Visual Studio developer command prompt:
+
+```
+cmake -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_UNITY_BUILD=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON ...
+python "C:\Program Files\LLVM\bin\run-clang-tidy" -p build-tidy -quiet -extra-arg=-D__PRFCHWINTRIN_H "MikanXR.src.(?!.*Spout(DX|GL)).*\.(cpp|c)$"
+```
+
+The configure line takes the same dependency path variables as `tools/GenerateProjectFiles_X64.bat`. Nothing in `build-tidy` is built: the tree only supplies `compile_commands.json`, and the Refureku headers the sources include come from an already built `build/RfkGenerated`. The file pattern is a regular expression over the full source path, written without path separators so it reads the same in every shell, and it skips the vendored Spout sources. `-D__PRFCHWINTRIN_H` is for the analysis only: SDL 2.30.10 defines `_m_prefetch` for clang behind that guard, and recent clang versions reject the definition as a builtin. `run-clang-tidy` ships with a standalone LLVM install.
+
+---
+
 ## Localization
 
 Needs `polib`, which lives in the repo's `.venv` (see One-time setup). Background in [localization.md](./localization.md).

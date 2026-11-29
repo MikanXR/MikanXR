@@ -224,7 +224,7 @@ bool buildTriangles(const KdTreeMeshAccessor* meshAccessor, std::vector<KdTree::
 		const glm::vec3 v1= meshAccessor->extractPosition3f(i1);
 		const glm::vec3 v2= meshAccessor->extractPosition3f(i2);
 
-		Triangle tri;
+		Triangle tri= {};
 		tri.triangleIndex= (uint32_t)triIndex;
 		tri.centroid= (v0 + v1 + v2) / 3.f;
 		outTriangles.push_back(tri);
@@ -314,7 +314,7 @@ void findClosestIntersection(const KdTreeRaycastRequest& request, const KdTreeMe
 		uint32_t i0, i1, i2;
 		meshAccessor->extractTriangleVertexIndices(currentNode->getTriangleIndex(), i0, i1, i2);
 
-		GlmTriangle tri;
+		GlmTriangle tri= {};
 		tri.v0= meshAccessor->extractPosition3f(i0);
 		tri.v1= meshAccessor->extractPosition3f(i1);
 		tri.v2= meshAccessor->extractPosition3f(i2);
@@ -365,7 +365,7 @@ void findClosestPoint(const glm::vec3& localPoint, const KdTreeMeshAccessor* mes
 	uint32_t i0, i1, i2;
 	meshAccessor->extractTriangleVertexIndices(currentNode->getTriangleIndex(), i0, i1, i2);
 
-	GlmTriangle tri;
+	GlmTriangle tri= {};
 	tri.v0= meshAccessor->extractPosition3f(i0);
 	tri.v1= meshAccessor->extractPosition3f(i1);
 	tri.v2= meshAccessor->extractPosition3f(i2);

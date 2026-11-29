@@ -404,7 +404,7 @@ MIKAN_API_FUNC(size_t) mikanRLEDecodeDMXUniverseBuffer(const MikanUniverseDMXDat
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanLightTypes")) MikanDMXData
 {
 	// The server timestamp for the universe data
-	FIELD() double server_time_seconds;
+	FIELD() double server_time_seconds= 0.0;
 
 	// DMX data for all requested universes
 	FIELD() Serialization::List<MikanUniverseDMXData> universes;

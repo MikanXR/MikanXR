@@ -238,7 +238,7 @@ public:
 				const configuru::Config& configValue= it.value();
 				if (configValue.is_array() && configValue.array_size() == N)
 				{
-					std::array<t_value_type, N> valueArray;
+					std::array<t_value_type, N> valueArray= {};
 
 					for (int i= 0; i < N; i++)
 					{

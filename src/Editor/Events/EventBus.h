@@ -63,7 +63,7 @@ namespace EventBusDetail
 struct SubscriptionBase
 {
 	virtual ~SubscriptionBase()= default;
-	EventBusSubID id;
+	EventBusSubID id= INVALID_EVENTBUS_SUB_ID;
 };
 
 template <typename EventType>

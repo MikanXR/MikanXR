@@ -12,7 +12,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	eShapeType shapeType;
+	eShapeType shapeType= eShapeType::quad;
 	std::string shapeName;
 };
 

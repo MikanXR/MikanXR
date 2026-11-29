@@ -46,8 +46,8 @@ private:
 
 	glm::mat4 m_projMatrix;
 	glm::mat4 m_viewMatrix;
-	glm::vec3 m_cameraPosition;
-	glm::vec3 m_cameraForward;
-	glm::vec3 m_cameraUp;
-	glm::vec3 m_cameraRight;
+	glm::vec3 m_cameraPosition= glm::vec3(0.f);
+	glm::vec3 m_cameraForward= glm::vec3(0.f);
+	glm::vec3 m_cameraUp= glm::vec3(0.f);
+	glm::vec3 m_cameraRight= glm::vec3(0.f);
 };

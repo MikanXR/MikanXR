@@ -19,7 +19,7 @@ static constexpr int k_shCoefficientCount= 9;
 /// produce an environment map.
 struct MIKAN_MATH_CLASS SHLightingEnvironment
 {
-	glm::vec3 coefficients[k_shCoefficientCount];
+	glm::vec3 coefficients[k_shCoefficientCount]= {};
 
 	SHLightingEnvironment();
 
@@ -99,9 +99,9 @@ public:
 
 private:
 	// Upper triangle of the symmetric 9x9 normal matrix, row major.
-	double m_ata[k_shCoefficientCount][k_shCoefficientCount];
-	double m_atb[k_shCoefficientCount][3];
-	int m_sampleCount;
+	double m_ata[k_shCoefficientCount][k_shCoefficientCount]= {};
+	double m_atb[k_shCoefficientCount][3]= {};
+	int m_sampleCount= 0;
 };
 
 //-- functions -----

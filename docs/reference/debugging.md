@@ -170,4 +170,6 @@ The editor is instrumented with easy_profiler (`EASY_FUNCTION()` / `EASY_BLOCK()
 
 - **GL state stack debug.** `App::tickWindows` has a static `bDebugPrintStack` flag that, when flipped in a debugger, makes `MkStateStack` print state push/pop activity for one frame.
 
+- **Uninitialized members.** A value that differs between Debug and Release, or between two runs, is often a member no constructor sets. The repo's `.clang-tidy` reports those on demand ([commands.md](./commands.md), Static analysis).
+
 - **Client-side logging.** Client apps get their own logger (`MikanClientLogger` inside `MikanClientCore`); the `LoggerSettings::log_callback` hook lets an embedding app route editor-side log lines into its own sink.

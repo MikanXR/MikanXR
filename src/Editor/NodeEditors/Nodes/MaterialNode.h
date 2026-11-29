@@ -18,7 +18,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	t_graph_property_id materialPropertyId;
+	t_graph_property_id materialPropertyId= -1;
 };
 
 class MaterialNode : public Node

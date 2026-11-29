@@ -13,13 +13,13 @@
 struct DNNData
 {
 	cv::dnn::Net net;
-	int inputWidth;
-	int inputHeight;
-	int inputChannels;
-	int outputWidth;
-	int outputHeight;
-	int outputChannels;
-	int outputLayerId;
+	int inputWidth= 0;
+	int inputHeight= 0;
+	int inputChannels= 0;
+	int outputWidth= 0;
+	int outputHeight= 0;
+	int outputChannels= 0;
+	int outputLayerId= 0;
 	std::string outputLayerName;
 };
 

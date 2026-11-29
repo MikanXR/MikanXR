@@ -38,6 +38,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 - Forward-declaration headers named `*Fwd.h` (`ObjectSystemFwd.h`, `ComponentFwd.h`, `MkWindowFwd.h`, `ScriptingFwd.h`, `OpenCVFwd.h`) hold class forward declarations plus their smart-pointer aliases; headers prefer including a `Fwd` header or an inline `class Foo` forward over the full header. Inline `class Foo*` member/return declarations are also common (see `MikanServer.h`).
 
+- A header includes or forward declares every name it uses, and a source declares every alias it uses, so each compiles outside the unity build. A forward declaration sits at file scope: `struct X` written inside a namespace or a parameter list declares a new type there unless the real `X` is already visible.
+
 - Older files carry section banner comments like `//-- includes -----` and `//-- definitions -----` (e.g. `MikanServer.h`); newer files often omit them.
 
 - Each DLL has an export header (`MikanAPIExport.h`, `MkRendererExport.h`, ...) defining `MIKAN_<NAME>_EXPORTS`-gated macros; exported free functions are declared with `MIKAN_<NAME>_FUNC(ReturnType)`.
@@ -89,6 +91,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 - Never compile a GObject/GstMeta-registering `.cpp` into both a plugin DLL and an executable that loads it; GLib's type registry is process-global and the duplicate registration fails at runtime (documented in `src/Programs/Tests/UnitTests/CMakeLists.txt`, which is where the case arises).
 
 - The build compiles at `/W4` and reports unused locals, a declaration that hides an outer local or a parameter, and signed/unsigned comparisons. The repo's own sources stay at zero for these, so new code fixes the cause rather than adding a suppression.
+
+- A member of scalar, pointer, enum, fixed array, plain struct or glm type takes a default member initializer at its declaration (`int m_count= 0;`, `glm::mat4 m_xform= glm::mat4(1.f);`), since none of these is set by a constructor that does not name it. An id or index takes the sentinel the code tests against, not a blind zero. A local of plain struct type is declared with `= {}`.
 
 - Client-facing properties must stay consistent across the values struct, descriptor, and `getPropertyValue` implementation; the schema-guard test in `MikanCmd -runTests` enforces this (see [wire-protocol.md](./wire-protocol.md)).
 

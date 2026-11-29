@@ -27,9 +27,9 @@ public:
 
 	std::string className;
 	std::string pinName;
-	t_node_pin_id id;
-	eNodePinDirection direction;
-	t_node_id ownerNodeId;
+	t_node_pin_id id= -1;
+	eNodePinDirection direction= eNodePinDirection::INPUT;
+	t_node_id ownerNodeId= -1;
 	std::vector<t_node_link_id> connectedLinkIds;
 	bool hasDefaultValue= false;
 	bool isDynamic= false;

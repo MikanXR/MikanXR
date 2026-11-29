@@ -12,7 +12,7 @@ class GlmTransform
 public:
 	GlmTransform()
 		: m_position(glm::vec3(0.f))
-		, m_rotation(glm::quat())
+		, m_rotation(glm::quat(1.f, 0.f, 0.f, 0.f))
 		, m_scale(glm::vec3(1.f, 1.f, 1.f))
 		, m_mat(glm::mat4(1.f))
 	{
@@ -20,7 +20,7 @@ public:
 
 	GlmTransform(const glm::vec3& position)
 		: m_position(position)
-		, m_rotation(glm::quat())
+		, m_rotation(glm::quat(1.f, 0.f, 0.f, 0.f))
 		, m_scale(glm::vec3(1.f, 1.f, 1.f))
 	{
 		rebuildMat();
@@ -44,7 +44,7 @@ public:
 
 	GlmTransform(const glm::mat4& mat4)
 		: m_position(glm::vec3(0.f))
-		, m_rotation(glm::quat())
+		, m_rotation(glm::quat(1.f, 0.f, 0.f, 0.f))
 		, m_scale(glm::vec3(1.f, 1.f, 1.f))
 	{
 		setMat4(mat4);
@@ -135,5 +135,5 @@ private:
 	glm::vec3 m_position;
 	glm::quat m_rotation;
 	glm::vec3 m_scale;
-	glm::mat4 m_mat;
+	glm::mat4 m_mat= glm::mat4(1.f);
 };
