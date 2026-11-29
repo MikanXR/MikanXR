@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IUsbVideoDevice.h"
+#include "WMFDeviceInfo.h"
 
 #include <mfreadwrite.h>
 #include <stdint.h>
@@ -21,7 +22,7 @@ public:
 		Failed
 	};
 
-	WMFVideoFrameProcessor(int deviceIndex, const struct WMFDeviceFormatInfo& deviceFormat,
+	WMFVideoFrameProcessor(int deviceIndex, const WMFDeviceFormatInfo& deviceFormat,
 						   class MikanWMFVideoDevice* listener);
 	~WMFVideoFrameProcessor();
 
@@ -53,8 +54,15 @@ private:
 	HRESULT processCompressedSample(IMFSample* pCompressedSample, IMFSample** ppDecodedSample);
 
 	int m_deviceIndex;
-	const WMFDeviceFormatInfo& m_deviceFormat;
+	// A copy: the reader's own reference can keep this object alive after the device is gone
+	const WMFDeviceFormatInfo m_deviceFormat;
+	// Cleared by dispose, under m_callbackMutex
 	class MikanWMFVideoDevice* m_videoSourceListener;
+
+	// Held by OnReadSample for its whole body and by dispose while it lets go of the listener
+	// and the reader. The flush wait can time out or fail with a callback still running, and
+	// this is what keeps dispose from returning under it.
+	std::mutex m_callbackMutex;
 
 	long m_referenceCount;
 
