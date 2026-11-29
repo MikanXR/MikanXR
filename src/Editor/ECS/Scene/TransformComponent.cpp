@@ -13,6 +13,24 @@
 
 #include <queue>
 
+namespace
+{
+// A quaternion with no length is not a rotation. Older project files hold one where a default
+// transform was saved, and a client sends one when it leaves a default constructed quaternion
+// alone, so every rotation entering a definition passes through here and those read as identity.
+bool isZeroRotation(const MikanQuatf& quat)
+{
+	const float k_minLengthSquared= 1.e-12f;
+
+	return (quat.w * quat.w + quat.x * quat.x + quat.y * quat.y + quat.z * quat.z) < k_minLengthSquared;
+}
+
+MikanQuatf rotationOrIdentity(const MikanQuatf& quat)
+{
+	return isZeroRotation(quat) ? MikanQuatf{1.f, 0.f, 0.f, 0.f} : quat;
+}
+}; // namespace
+
 // -- ModelStencilConfig -----
 const std::string TransformComponentDefinition::k_parentTransformIdPropertyId= "parent_transform_id";
 const std::string TransformComponentDefinition::k_relativeScalePropertyId= "relative_scale";
@@ -40,6 +58,7 @@ TransformComponentDefinition::TransformComponentDefinition(int componentId, cons
 	: MikanComponentDefinition(componentId, componentName)
 {
 	m_relativeTransform= xform;
+	m_relativeTransform.rotation= rotationOrIdentity(xform.rotation);
 }
 
 configuru::Config TransformComponentDefinition::writeToJSON()
@@ -66,6 +85,13 @@ void TransformComponentDefinition::readFromJSON(const configuru::Config& pt)
 	readVector3f(pt, k_relativeScalePropertyId.c_str(), m_relativeTransform.scale);
 	readQuatf(pt, k_relativeQuaternionPropertyId.c_str(), m_relativeTransform.rotation);
 	readVector3f(pt, k_relativePositionPropertyId.c_str(), m_relativeTransform.position);
+
+	if (isZeroRotation(m_relativeTransform.rotation))
+	{
+		MIKAN_LOG_INFO("TransformComponentDefinition::readFromJSON")
+			<< "Replaced a zero rotation with identity on " << getComponentName();
+		m_relativeTransform.rotation= {1.f, 0.f, 0.f, 0.f};
+	}
 }
 
 bool TransformComponentDefinition::readFromInitParams(MikanObjectSystem* ownerObjectSystem,
@@ -80,7 +106,7 @@ bool TransformComponentDefinition::readFromInitParams(MikanObjectSystem* ownerOb
 		m_parentTransformId= componentValues->parent_transform_id;
 		m_relativeTransform.scale= componentValues->relative_scale;
 		m_relativeTransform.position= componentValues->relative_position;
-		m_relativeTransform.rotation= componentValues->relative_quaternion;
+		m_relativeTransform.rotation= rotationOrIdentity(componentValues->relative_quaternion);
 	}
 
 	return true;
@@ -125,7 +151,7 @@ void TransformComponentDefinition::setRelativeTransform(const GlmTransform& tran
 	glm::mat4 xform= transform.getMat4();
 
 	m_relativeTransform.position= glm_vec3_to_MikanVector3f(transform.getPosition());
-	m_relativeTransform.rotation= glm_quat_to_MikanQuatf(transform.getRotation());
+	m_relativeTransform.rotation= rotationOrIdentity(glm_quat_to_MikanQuatf(transform.getRotation()));
 	m_relativeTransform.scale= glm_vec3_to_MikanVector3f(transform.getScale());
 
 	if (!isAutoNotifyTransformPropertyChangeDisabled())
@@ -155,7 +181,7 @@ void TransformComponentDefinition::setRelativeScale(const MikanVector3f& scale)
 
 void TransformComponentDefinition::setRelativeRotation(const MikanQuatf& quat)
 {
-	m_relativeTransform.rotation= quat;
+	m_relativeTransform.rotation= rotationOrIdentity(quat);
 
 	if (!isAutoNotifyTransformPropertyChangeDisabled())
 	{
