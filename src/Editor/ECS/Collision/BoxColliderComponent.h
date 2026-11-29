@@ -21,5 +21,5 @@ public:
 										ColliderRaycastHitResult& outResult) const override;
 
 private:
-	glm::vec3 m_halfExtents;
+	glm::vec3 m_halfExtents= glm::vec3(0.f);
 };

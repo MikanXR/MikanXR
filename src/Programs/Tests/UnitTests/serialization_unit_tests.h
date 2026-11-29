@@ -84,29 +84,29 @@ struct STRUCT(Serialization::CodeGenModule("UnitTestTypes")) SerializationPoint3
 
 struct STRUCT(Serialization::CodeGenModule("UnitTestTypes")) SerializationTestStruct
 {
-	FIELD() bool bool_field;
+	FIELD() bool bool_field= false;
 
-	FIELD() int8_t byte_field;
+	FIELD() int8_t byte_field= 0;
 
-	FIELD() uint8_t ubyte_field;
+	FIELD() uint8_t ubyte_field= 0;
 
-	FIELD() int16_t short_field;
+	FIELD() int16_t short_field= 0;
 
-	FIELD() uint16_t ushort_field;
+	FIELD() uint16_t ushort_field= 0;
 
-	FIELD() int32_t int_field;
+	FIELD() int32_t int_field= 0;
 
-	FIELD() uint32_t uint_field;
+	FIELD() uint32_t uint_field= 0;
 
-	FIELD() int64_t long_field;
+	FIELD() int64_t long_field= 0;
 
-	FIELD() float float_field;
+	FIELD() float float_field= 0.f;
 
-	FIELD() double double_field;
+	FIELD() double double_field= 0.0;
 
 	FIELD() Serialization::String string_field;
 
-	FIELD() SerializationTestEnum enum_field;
+	FIELD() SerializationTestEnum enum_field= SerializationTestEnum_Value1;
 
 	FIELD() SerializationPoint2dStruct point2d_field;
 

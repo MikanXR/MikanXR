@@ -26,7 +26,7 @@ private:
 	{
 		IMkTexturePtr texture;
 		std::wstring text;
-		int lifetime;
+		int lifetime= 0;
 	};
 
 	std::map<size_t, MkBakedText> m_bakedTextCache;

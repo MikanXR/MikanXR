@@ -136,10 +136,10 @@ private:
 	bool m_isRightShiftPressed= false;
 	bool m_isMouseInViewport= false;
 
-	glm::i32vec2 m_viewportOrigin;
-	glm::i32vec2 m_viewportSize;
-	glm::i32vec2 m_renderOrigin;
-	glm::i32vec2 m_renderSize;
+	glm::i32vec2 m_viewportOrigin= glm::i32vec2(0);
+	glm::i32vec2 m_viewportSize= glm::i32vec2(0);
+	glm::i32vec2 m_renderOrigin= glm::i32vec2(0);
+	glm::i32vec2 m_renderSize= glm::i32vec2(0);
 	// Viewport rects applied while this viewport is registered for rendering, innermost
 	// last. A frame buffer bound mid-render applies its own rect, and popping it has to
 	// restore the outer one rather than end the viewport's render.

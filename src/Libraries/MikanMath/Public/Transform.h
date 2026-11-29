@@ -135,5 +135,5 @@ private:
 	glm::vec3 m_position;
 	glm::quat m_rotation;
 	glm::vec3 m_scale;
-	glm::mat4 m_mat;
+	glm::mat4 m_mat= glm::mat4(1.f);
 };

@@ -38,10 +38,10 @@ public:
 	virtual void readFromJSON(const configuru::Config& pt);
 
 	std::string className;
-	t_node_id id;
+	t_node_id id= -1;
 	std::vector<t_node_pin_id> pinIDsIn;
 	std::vector<t_node_pin_id> pinIDsOut;
-	std::array<float, 2> pos;
+	std::array<float, 2> pos= {};
 	// The page the node sits on; 0 (the root page) for every graph saved before pages existed
 	t_graph_page_id pageId= 0;
 };

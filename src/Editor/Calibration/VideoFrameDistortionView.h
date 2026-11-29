@@ -121,7 +121,7 @@ protected:
 	struct VideoFrameQueueEntry
 	{
 		IMkTexturePtr videoTexture;
-		int64_t frameIndex;
+		int64_t frameIndex= -1;
 	};
 	VideoFrameQueueEntry* m_videoFrameQueue= nullptr;
 	unsigned int m_videoFrameQueueSize= 0;

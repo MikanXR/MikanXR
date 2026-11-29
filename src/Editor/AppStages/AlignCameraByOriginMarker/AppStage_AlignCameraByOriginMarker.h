@@ -75,7 +75,7 @@ private:
 	MikanMarkerID m_originMarkerId= INVALID_MIKAN_ID;
 
 	// Final computed camera aperture pose in stage space
-	glm::dmat4 m_cameraApertureXform_StageSpace;
+	glm::dmat4 m_cameraApertureXform_StageSpace= glm::dmat4(1.0);
 
 	// One world-to-stage estimate per accepted sample, for a frame-coupled
 	// source. Empty for every other camera type.

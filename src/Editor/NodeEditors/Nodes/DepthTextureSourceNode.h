@@ -17,9 +17,9 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	eTextureSourceDepthType textureSourceColorType;
-	MikanVideoSourceID textureVideoSourceId;
-	bool bVerticalFlip;
+	eTextureSourceDepthType textureSourceColorType= eTextureSourceDepthType::depthPackRGBA;
+	MikanVideoSourceID textureVideoSourceId= INVALID_MIKAN_ID;
+	bool bVerticalFlip= false;
 	bool bUseFirstClientTextureSource= false;
 	DepthPreviewSettings depthPreviewSettings;
 };

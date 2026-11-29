@@ -562,7 +562,7 @@ STDMETHODIMP WMFVideoFrameProcessor::OnReadSample(HRESULT hrStatus, DWORD dwStre
 			if (SUCCEEDED(hr))
 			{
 				// Create frame buffer info
-				UsbVideoFrameBuffer frameBuffer;
+				UsbVideoFrameBuffer frameBuffer= {};
 				frameBuffer.data= pData;
 				frameBuffer.byte_count= dwBufferLength;
 				frameBuffer.data_format= m_outputFormat;

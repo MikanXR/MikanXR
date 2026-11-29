@@ -15,7 +15,7 @@ public:
 	{
 		std::string componentName;
 		std::string renderModelName;
-		bool isRenderable;
+		bool isRenderable= false;
 	};
 
 	SteamVRDeviceProperties(vr::TrackedDeviceIndex_t deviceIndex);

@@ -7,7 +7,7 @@
 struct MkScopedObjectBindingData
 {
 	IMkBindableObjectWeakPtr boundObject;
-	IMkState* mkState;
+	IMkState* mkState= nullptr;
 };
 
 MkScopedObjectBinding::MkScopedObjectBinding(IMkState* parentMkState, const std::string& scopeName,

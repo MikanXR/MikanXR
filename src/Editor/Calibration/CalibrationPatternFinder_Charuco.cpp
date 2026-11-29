@@ -20,10 +20,10 @@ class CharucoBoardData
 public:
 	CharucoBoardData()= default;
 
-	int rows;
-	int cols;
-	float squareLengthMM;
-	float markerLengthMM;
+	int rows= 0;
+	int cols= 0;
+	float squareLengthMM= 0.f;
+	float markerLengthMM= 0.f;
 
 	cv::Ptr<cv::aruco::CharucoDetector> detector;
 	t_opencv_point2d_list charucoCorners;

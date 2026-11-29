@@ -26,22 +26,22 @@ struct MonoLensDistortionCalibrationState
 	// Static Input
 	OpenCVCalibrationGeometry calibrationGeometry;
 	MikanMonoIntrinsics originalCameraIntrinsics;
-	int frameWidth, frameHeight;
-	int desiredPatternCount;
+	int frameWidth= 0, frameHeight= 0;
+	int desiredPatternCount= 0;
 
 	// Capture State
-	int capturedPatternCount;
+	int capturedPatternCount= 0;
 	t_opencv_point2d_list quadList;
 	std::vector<t_opencv_point2d_list> imagePointsList;
 	std::vector<t_opencv_pointID_list> imagePointIDList;
 
 	// Async Calibration Compute
-	std::thread* asyncComputeTask;
+	std::thread* asyncComputeTask= nullptr;
 	std::atomic_int asyncComputeTaskStatus;
 
 	// Result
 	MikanMonoIntrinsics outputCameraIntrinsics;
-	double reprojectionError;
+	double reprojectionError= 0.0;
 
 	void init(CalibrationPatternFinder* patternFinder, VideoSourceComponentPtr videoSourceComponent, int patternCount)
 	{

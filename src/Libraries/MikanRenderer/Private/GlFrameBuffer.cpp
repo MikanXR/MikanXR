@@ -431,7 +431,7 @@ private:
 	std::string m_name;
 	IMkFrameBuffer::eFrameBufferType m_frameBufferType= IMkFrameBuffer::eFrameBufferType::COLOR;
 	IMkFrameBuffer::eColorFormat m_colorFormat= IMkFrameBuffer::eColorFormat::RGB;
-	glm::vec4 m_clearColor;
+	glm::vec4 m_clearColor= glm::vec4(0.f, 0.f, 0.f, 1.f);
 
 	int m_width= 800;
 	int m_height= 600;

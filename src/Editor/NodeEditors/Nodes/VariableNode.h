@@ -29,8 +29,8 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	t_graph_property_id valuePropertyId;
-	eVariableEvalMode evalMode;
+	t_graph_property_id valuePropertyId= -1;
+	eVariableEvalMode evalMode= eVariableEvalMode::get;
 };
 
 class VariableNode : public Node
@@ -63,7 +63,7 @@ protected:
 
 protected:
 	GraphValuePropertyPtr m_sourceProperty;
-	eVariableEvalMode m_evalMode;
+	eVariableEvalMode m_evalMode= eVariableEvalMode::get;
 
 	ValuePinPtr m_inputValuePin;
 	ValuePinPtr m_outputValuePin;

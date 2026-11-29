@@ -155,7 +155,7 @@ eVideoTransferFunction VideoTextureNode::getColorTransferFunction() const
 	VideoSourceComponentPtr videoSource= compositorGraph->getBoundVideoSourceComponent();
 	if (videoSource)
 	{
-		VideoColorimetry colorimetry;
+		VideoColorimetry colorimetry= {};
 		if (videoSource->getVideoColorimetry(colorimetry))
 		{
 			return colorimetry.transferFunction;

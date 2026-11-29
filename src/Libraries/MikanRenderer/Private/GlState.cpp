@@ -238,7 +238,7 @@ private:
 	int m_stackDepth= -1;
 	std::string m_debugPrefix;
 
-	bool m_flags[(int)eMkStateFlagType::COUNT];
+	bool m_flags[(int)eMkStateFlagType::COUNT]= {};
 	std::map<std::string, IMkStateModifierPtr> m_modifiers;
 };
 

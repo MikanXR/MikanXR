@@ -170,7 +170,7 @@ void MikanSteamVRManager::update(float deltaTime)
 
 	if (vrSystem != nullptr)
 	{
-		vr::VREvent_t Event;
+		vr::VREvent_t Event= {};
 		while (vrSystem->PollNextEvent(&Event, sizeof(vr::VREvent_t)))
 		{
 			switch (Event.eventType)

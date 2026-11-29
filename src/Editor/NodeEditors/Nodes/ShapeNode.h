@@ -18,7 +18,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	t_graph_property_id shapePropertyId;
+	t_graph_property_id shapePropertyId= -1;
 };
 using ShapeNodeConfigPtr= std::shared_ptr<ShapeNodeConfig>;
 using ShapeNodeConfigConstPtr= std::shared_ptr<const ShapeNodeConfig>;

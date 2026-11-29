@@ -14,7 +14,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	eVideoTextureSource videoTextureSource;
+	eVideoTextureSource videoTextureSource= eVideoTextureSource::video_texture;
 	eVideoTransferFunction transferFunctionOverride= eVideoTransferFunction::INVALID;
 };
 

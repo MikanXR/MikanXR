@@ -309,7 +309,7 @@ bool math_glm_test_closest_point_on_triangle()
 	UNIT_TEST_BEGIN("closest point on triangle")
 
 	// Triangle in the z=0 plane: v0=(0,0,0), v1=(1,0,0), v2=(0,1,0)
-	GlmTriangle tri;
+	GlmTriangle tri= {};
 	tri.v0= glm::vec3(0.f, 0.f, 0.f);
 	tri.v1= glm::vec3(1.f, 0.f, 0.f);
 	tri.v2= glm::vec3(0.f, 1.f, 0.f);

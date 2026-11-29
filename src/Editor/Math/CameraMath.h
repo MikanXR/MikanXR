@@ -102,11 +102,11 @@ void computeCameraRayAtPixel(const struct MikanMonoIntrinsics& intrinsics, const
  */
 struct CameraPuckToApertureResults
 {
-	glm::dmat4 patternXform_VRSpace;
-	glm::dmat4 apertureXform_VRSpace;
-	glm::dmat4 apertureToPatternXform_CameraSpace;
-	glm::dmat4 apertureToMatPuckXform_CameraSpace;
-	glm::dmat4 cameraPuckToApertureXform;
+	glm::dmat4 patternXform_VRSpace= glm::dmat4(1.0);
+	glm::dmat4 apertureXform_VRSpace= glm::dmat4(1.0);
+	glm::dmat4 apertureToPatternXform_CameraSpace= glm::dmat4(1.0);
+	glm::dmat4 apertureToMatPuckXform_CameraSpace= glm::dmat4(1.0);
+	glm::dmat4 cameraPuckToApertureXform= glm::dmat4(1.0);
 	bool bIsValid= false;
 
 	void reset()

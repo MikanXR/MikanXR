@@ -25,5 +25,5 @@ public:
 	IMkState* getMkState();
 
 private:
-	struct MkScopedObjectBindingData* m_data;
+	struct MkScopedObjectBindingData* m_data= nullptr;
 };
