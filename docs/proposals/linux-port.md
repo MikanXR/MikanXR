@@ -1,6 +1,6 @@
 # Proposal: Linux port
 
-The decisions are accepted and phase 1, the headless build, is in. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
+The decisions are accepted, and phases 1 and 2, the headless build and the transport spike, are in. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
 
 ## Goal
 
@@ -32,7 +32,7 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 ### Rendering and window
 
-- **GL context.** EGL on every path. `SDL_HINT_VIDEO_X11_FORCE_EGL` is set before `SDL_Init`, and the context request names GL 4.1 core.
+- **GL context.** EGL on every path, GL 4.1 core. On X11 SDL creates a plain window and the window layer creates the EGL surface and context on it. SDL 2.30.0's own EGL path, `SDL_HINT_VIDEO_X11_FORCE_EGL`, fails to create a window on the NVIDIA driver.
 
 - **GL loader.** glad replaces GLEW on all platforms, since a GLX build of GLEW fails `glewInit()` on an EGL context.
 
@@ -50,9 +50,11 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 - **Frame pairing.** Color, depth, and shadow stay three streams. Each stream's buffer metadata carries the frame index, and the editor's receiver matches the three by index before the compositor consumes them. `PublishCameraRenderTargetTextures` stays on the wire unchanged as the commit signal.
 
+- **Links and receive thread.** The editor makes its own PipeWire links from the registry, and takes buffers in PipeWire's realtime callback. The spike found the session manager links an orphaned receiver to the webcam, and that receiving on the main loop loses buffers with more than one stream.
+
 - **Editor output.** A PipeWire video node with premultiplied alpha, which is what obs-pwvideo assumes. The Windows Spout output keeps its current alpha convention.
 
-- **Verification hardware.** One hybrid laptop (Intel HD 630 and GTX 1060 Mobile) covers three cases: Mesa on the Intel GPU, the NVIDIA proprietary driver with sender and receiver on the same GPU, and the memory-buffer fallback across the two. The laptop runs the spike in PRIME `on-demand` mode, where each process picks its GPU through the offload variables. In `nvidia` mode every process renders on the NVIDIA GPU by default, so only the same-GPU NVIDIA case comes without extra setup. Neither mode has been tried against the spike.
+- **Verification hardware.** One hybrid laptop (Intel HD 630 and GTX 1060 Mobile) covers three cases: Mesa on the Intel GPU, the NVIDIA proprietary driver with sender and receiver on the same GPU, and the memory-buffer fallback across the two. The spike reached all three from one session in PRIME `nvidia` mode, with each headless program opening its GPU by render node.
 
 ### Devices
 
@@ -86,7 +88,7 @@ These were chosen while drafting and not put to a decision. Each stands until co
 
 Phase 1 closed the build system, source-level, and stub findings of the survey that preceded it. What remains is feature work, each item behind an interface that already reports it unavailable on Linux.
 
-- **Shared textures.** `MikanSharedTexture` is Spout over D3D11 and D3D12. Linux compiles a backend file whose factories return nothing, and the editor's Spout users compile against a stand-in library header. Phase 5 replaces both.
+- **Shared textures.** `MikanSharedTexture` is Spout over D3D11 and D3D12. Linux compiles a backend file whose factories return nothing, and the editor's Spout users compile against a stand-in library header. Phase 5 replaces both. With client and editor on different GPUs the transport falls to memory copies, which the spike measured at 7 to 14 ms per 1080p stream, so that arrangement is a degraded case.
 
 - **USB video.** `MikanWMFVideo` is Media Foundation and is not built on Linux. Phase 4 adds `MikanV4L2Video`.
 
@@ -131,16 +133,11 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 1. **Headless build.** In. `MikanCmd`, `Mikan`, and `unit_test_suite_cpp` build on Ubuntu 24.04, both suites pass, and the `build-linux` CI job enforces it. `Mikan` links and has not been run.
 
-2. **Transport spike.** Done when the transport proposal is revised from measured behavior on all three GPU cases. A standalone prototype outside the editor, not shipped code.
-	- OpenGL and Vulkan senders
-	- an EGL receiver importing DMA-BUFs as `GL_TEXTURE_2D`
-	- format and modifier negotiation over libpipewire
-	- the frame index in buffer metadata
-	- the memory-buffer fallback
+2. **Transport spike.** In. A standalone prototype measured zero-copy DMA-BUF transfer over PipeWire on both GPUs from OpenGL and Vulkan senders, the frame index in buffer metadata, three-stream matching, and the memory fallback. The results and what they changed are in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md).
 
 3. **Windowed editor.** Done when `Mikan` runs on an X11 session with its panels, node editors, and browser windows working.
 	- glad in place of GLEW on both platforms
-	- the EGL context and the GL 4.1 core request
+	- the EGL surface and GL 4.1 core context created on SDL's X11 window, with swap and the secondary windows' shared contexts
 	- CEF's Linux binary and helper process
 	- ImGui with multi-viewports
 	- the Linux install rules and post-build copies, which the editor is the first to need for CEF's resources
@@ -154,6 +151,9 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 5. **Production transport.** Done when `MikanClientTestCPP` composites through the editor with `-gl` and `-vk`, and OBS shows the editor's output through obs-pwvideo. The wire-protocol rules apply if the contract changes.
 	- the PipeWire backend behind `SharedTextureWriter.h` and `SharedTextureReadAccessor`
+	- registry-driven linking and the realtime receive path
+	- writer synchronization, by fence or explicit sync
+	- the check against an OBS new enough for obs-pwvideo, which the spike could not run
 	- the editor's premultiplied output node
 	- the `dist/ClientSDK/Linux64` tree
 
