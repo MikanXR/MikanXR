@@ -7,6 +7,8 @@
 #include "imgui_internal.h"
 #include "imgui_node_editor.h"
 
+namespace ed= ax::NodeEditor;
+
 // clang-format off
 namespace MkCanvas
 {
