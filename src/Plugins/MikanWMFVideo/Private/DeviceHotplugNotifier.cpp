@@ -164,10 +164,9 @@ LRESULT message_handler(HWND__* hwnd, UINT msg_type, WPARAM wparam, LPARAM lpara
 	case WM_NCCREATE:
 	{
 		auto cs= reinterpret_cast<CREATESTRUCT*>(lparam);
-		auto pThis= static_cast<DeviceHotplugNotifier*>(cs->lpCreateParams);
 
-		// Store pointer for later messages
-		SetWindowLongPtr(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pThis));
+		// Store the notifier pointer for later messages
+		SetWindowLongPtr(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
 	}
 	break;
 

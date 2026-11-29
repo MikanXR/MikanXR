@@ -552,7 +552,6 @@ public:
 protected:
 	void determinePixelType()
 	{
-		GLenum pixelType;
 		switch (m_textureFormat)
 		{
 		case GL_R32F:

@@ -56,7 +56,6 @@ bool intersect_unit_aabb_outside(const glm::vec3& normal)
 	glm::vec3 rayDirection= normal * -1.f;
 
 	float intDistance;
-	glm::vec3 intPoint;
 	bool bIntersects= glm_intersect_aabb_with_ray(rayStart, rayDirection, glm::vec3(-1, -1, -1), // Minimum X,Y,Z
 												  glm::vec3(1, 1, 1),                            // Maximum X,Y,Z
 												  intDistance);

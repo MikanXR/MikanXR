@@ -253,10 +253,10 @@ bool App::startup(int argc, char** argv)
 
 	if (success)
 	{
-		CefSettings settings;
-		settings.windowless_rendering_enabled= true;
-		settings.multi_threaded_message_loop= false;
-		settings.no_sandbox= false;
+		CefSettings cefSettings;
+		cefSettings.windowless_rendering_enabled= true;
+		cefSettings.multi_threaded_message_loop= false;
+		cefSettings.no_sandbox= false;
 
 #ifdef WIN32
 		CefMainArgs main_args(GetModuleHandle(nullptr));
@@ -265,7 +265,7 @@ bool App::startup(int argc, char** argv)
 #endif
 
 		CefRefPtr<MikanCefApp> cef_app= new MikanCefApp();
-		if (!CefInitialize(main_args, settings, cef_app, nullptr))
+		if (!CefInitialize(main_args, cefSettings, cef_app, nullptr))
 		{
 			MIKAN_LOG_ERROR("CEFTextureSourceSystem") << "CefInitialize failed";
 			return false;

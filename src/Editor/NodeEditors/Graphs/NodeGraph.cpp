@@ -992,7 +992,6 @@ bool NodeGraph::deletePropertyById(t_graph_property_id id)
 	auto it= m_properties.find(id);
 	if (it != m_properties.end())
 	{
-		t_graph_property_id id= it->first;
 		GraphPropertyPtr property= it->second;
 
 		// Signal any listeners that this property is getting deleted first

@@ -45,7 +45,7 @@ public:
 
 			moduleFile.close();
 		}
-		catch (std::exception* e)
+		catch (std::exception*)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write module file: " << modulePath;
 			return false;
@@ -94,7 +94,7 @@ private:
 
 			registryFile.close();
 		}
-		catch (std::exception* e)
+		catch (std::exception*)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write type registry file: " << registryPath;
 			return false;

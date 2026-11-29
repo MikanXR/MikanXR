@@ -710,7 +710,6 @@ list(APPEND MIKAN_INCL_DIRS
   ${CEF_INCLUDE_PATH}
   ${LUA_INCLUDE_DIRS}
   ${LUA_BRIDGE_INCLUDE_DIRS}
-  ${ROOT_DIR}/thirdparty/lrdb/include
   ${FAST_OBJ_LOADER_INCLUDE_DIRS}
   ${CGLTF_INCLUDE_DIR}
   ${libharu_SOURCE_DIR}/include
@@ -790,6 +789,8 @@ endif()
 # propagate to each executable's entry-point translation unit.
 add_library(MikanEditor OBJECT ${MIKAN_SRC})
 target_include_directories(MikanEditor PUBLIC ${MIKAN_INCL_DIRS})
+# The lrdb headers shadow locals, so they are included as external headers, which report no warnings
+target_include_directories(MikanEditor SYSTEM PUBLIC ${ROOT_DIR}/thirdparty/lrdb/include)
 target_link_libraries(MikanEditor PUBLIC ${MIKAN_REQ_LIBS})
 target_compile_definitions(MikanEditor PUBLIC ENABLE_SERIALIZATION_REFLECTION)
 target_compile_definitions(MikanEditor PUBLIC ENABLE_MIKANCORE_REFLECTION)

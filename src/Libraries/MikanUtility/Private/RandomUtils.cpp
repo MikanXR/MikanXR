@@ -18,7 +18,7 @@ std::string RandomHexString(const unsigned int length)
 	std::uniform_int_distribution<> randomDistribution(0, 255);
 
 	std::stringstream ss;
-	for (auto i= 0; i < length; i++)
+	for (unsigned int i= 0; i < length; i++)
 	{
 		unsigned char rc= (unsigned char)randomDistribution(generator);
 

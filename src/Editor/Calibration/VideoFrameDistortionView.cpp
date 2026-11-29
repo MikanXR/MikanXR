@@ -96,7 +96,7 @@ VideoFrameDistortionView::VideoFrameDistortionView(VideoSourceComponentPtr video
 
 	// Init Video Frame Texture Queue Entries
 	m_videoFrameQueue= new VideoFrameQueueEntry[frameQueueSize];
-	for (int queueIndex= 0; queueIndex < frameQueueSize; ++queueIndex)
+	for (unsigned int queueIndex= 0; queueIndex < frameQueueSize; ++queueIndex)
 	{
 		VideoFrameQueueEntry& frameEntry= m_videoFrameQueue[queueIndex];
 
@@ -139,7 +139,7 @@ VideoFrameDistortionView::~VideoFrameDistortionView()
 	// Free any textures in the video frame queue
 	if (m_videoFrameQueue != nullptr)
 	{
-		for (int queueIndex= 0; queueIndex < m_videoFrameQueueSize; ++queueIndex)
+		for (unsigned int queueIndex= 0; queueIndex < m_videoFrameQueueSize; ++queueIndex)
 		{
 			VideoFrameQueueEntry& frameEntry= m_videoFrameQueue[queueIndex];
 
@@ -282,7 +282,7 @@ void VideoFrameDistortionView::ensureFrameBufferSize(int width, int height)
 	// Both modes render into a GL texture queue
 	{
 		// Re-init all video frame queue entries for the new frame size
-		for (int queueIndex= 0; queueIndex < m_videoFrameQueueSize; ++queueIndex)
+		for (unsigned int queueIndex= 0; queueIndex < m_videoFrameQueueSize; ++queueIndex)
 		{
 			VideoFrameQueueEntry& frameEntry= m_videoFrameQueue[queueIndex];
 
@@ -739,7 +739,7 @@ IMkTexturePtr VideoFrameDistortionView::getVideoTexture(int64_t desiredFrameInde
 		// If a specific frame index was requested, then find it in the queue and return its texture
 		if (desiredFrameIndex != -1)
 		{
-			for (int queueIndex= 0; queueIndex < m_videoFrameQueueSize; queueIndex++)
+			for (unsigned int queueIndex= 0; queueIndex < m_videoFrameQueueSize; queueIndex++)
 			{
 				const VideoFrameQueueEntry& queueEntry= m_videoFrameQueue[queueIndex];
 
