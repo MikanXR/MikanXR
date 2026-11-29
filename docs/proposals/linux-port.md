@@ -52,7 +52,7 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 - **Editor output.** A PipeWire video node with premultiplied alpha, which is what obs-pwvideo assumes. The Windows Spout output keeps its current alpha convention.
 
-- **Verification hardware.** One hybrid laptop (Intel HD 630 and GTX 1060 Mobile) covers three cases: Mesa on the Intel GPU, the NVIDIA proprietary driver with sender and receiver on the same GPU, and the memory-buffer fallback across the two.
+- **Verification hardware.** One hybrid laptop (Intel HD 630 and GTX 1060 Mobile) covers three cases: Mesa on the Intel GPU, the NVIDIA proprietary driver with sender and receiver on the same GPU, and the memory-buffer fallback across the two. The laptop runs the spike in PRIME `on-demand` mode, where each process picks its GPU through the offload variables. In `nvidia` mode every process renders on the NVIDIA GPU by default, so only the same-GPU NVIDIA case comes without extra setup. Neither mode has been tried against the spike.
 
 ### Devices
 
@@ -62,7 +62,7 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 ### Runtime services
 
-- **ONNX Runtime.** The CUDA execution provider with CPU fallback. Other GPU vendors are deferred.
+- **ONNX Runtime.** The CUDA execution provider with CPU fallback. Other GPU vendors are deferred. The pinned 1.20.1 GPU build targets CUDA 12, which the verification laptop's Pascal card (GTX 1060) runs on the 580 driver branch. A later ONNX Runtime that requires CUDA 13 is expected to drop Pascal, so a version bump has to be checked against that card or against new verification hardware. The Pascal cutoff is from memory and not confirmed against NVIDIA's release notes.
 
 - **Crash reports.** Breakpad minidumps, verified through `MikanCmd -crash`.
 
