@@ -30,7 +30,8 @@ public:
 
 		try
 		{
-			std::ofstream moduleFile(modulePath);
+			std::ofstream moduleFile;
+			openOutputFile(moduleFile, modulePath);
 			moduleFile << "// This file is auto generated. DO NO EDIT." << std::endl;
 			moduleFile << "using Newtonsoft.Json.Linq;" << std::endl;
 			moduleFile << "using System;" << std::endl;
@@ -45,7 +46,7 @@ public:
 
 			moduleFile.close();
 		}
-		catch (std::exception*)
+		catch (const std::exception&)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write module file: " << modulePath;
 			return false;
@@ -74,7 +75,8 @@ private:
 
 		try
 		{
-			std::ofstream registryFile(registryPath);
+			std::ofstream registryFile;
+			openOutputFile(registryFile, registryPath);
 			registryFile << "// This file is auto generated. DO NO EDIT." << std::endl;
 			registryFile << std::endl;
 			registryFile << "namespace MikanXR" << std::endl;
@@ -94,7 +96,7 @@ private:
 
 			registryFile.close();
 		}
-		catch (std::exception*)
+		catch (const std::exception&)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write type registry file: " << registryPath;
 			return false;

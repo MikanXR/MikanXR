@@ -26,7 +26,8 @@ public:
 
 		try
 		{
-			std::ofstream moduleFile(modulePath);
+			std::ofstream moduleFile;
+			openOutputFile(moduleFile, modulePath);
 			moduleFile << "// This file is auto generated. DO NOT EDIT." << std::endl;
 			moduleFile << std::endl;
 
@@ -34,7 +35,7 @@ public:
 
 			moduleFile.close();
 		}
-		catch (std::exception*)
+		catch (const std::exception&)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write module file: " << modulePath;
 			return false;
@@ -58,7 +59,8 @@ public:
 
 		try
 		{
-			std::ofstream file(filePath);
+			std::ofstream file;
+			openOutputFile(file, filePath);
 			file << "// This file is auto generated. DO NOT EDIT." << std::endl;
 			file << std::endl;
 			file << "export type SerializationField = "
@@ -67,7 +69,7 @@ public:
 				 << std::endl;
 			file.close();
 		}
-		catch (std::exception*)
+		catch (const std::exception&)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write SerializationTypes file: " << filePath;
 			return false;
@@ -82,7 +84,8 @@ public:
 
 		try
 		{
-			std::ofstream moduleFile(indexFilePath);
+			std::ofstream moduleFile;
+			openOutputFile(moduleFile, indexFilePath);
 			moduleFile << "// This file is auto generated. DO NO EDIT." << std::endl;
 			moduleFile << "// Re-export all generated type modules" << std::endl;
 			moduleFile << std::endl;
@@ -100,7 +103,7 @@ public:
 
 			moduleFile.close();
 		}
-		catch (std::exception*)
+		catch (const std::exception&)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write index file: " << indexFilePath;
 			return false;
@@ -129,7 +132,8 @@ public:
 
 		try
 		{
-			std::ofstream file(filePath);
+			std::ofstream file;
+			openOutputFile(file, filePath);
 			file << "// This file is auto generated. DO NOT EDIT." << std::endl;
 			file << std::endl;
 			file << "import { EnumRegistry } from '../Serialization/EnumRegistry.js';" << std::endl;
@@ -163,7 +167,7 @@ public:
 
 			file.close();
 		}
-		catch (std::exception*)
+		catch (const std::exception&)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write EnumRegistration file: " << filePath;
 			return false;
@@ -194,7 +198,8 @@ public:
 
 		try
 		{
-			std::ofstream file(filePath);
+			std::ofstream file;
+			openOutputFile(file, filePath);
 			file << "// This file is auto generated. DO NOT EDIT." << std::endl;
 			file << std::endl;
 			file << "import { TypeRegistry } from '../Serialization/JsonDeserializer.js';" << std::endl;
@@ -228,7 +233,7 @@ public:
 
 			file.close();
 		}
-		catch (std::exception*)
+		catch (const std::exception&)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write TypeRegistration file: " << filePath;
 			return false;

@@ -7,6 +7,7 @@
 #include "SerializationVisitor.h"
 
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -68,6 +69,10 @@ protected:
 	// True for MikanRequest, MikanResponse and MikanEvent. The envelope carries their members, so
 	// each runtime writes these three by hand and no generator emits them.
 	static bool isRuntimeBaseStruct(rfk::Struct const& structRef);
+
+	// Opens a generated file for writing. A stream reports no failure by default, so this turns
+	// on its exceptions first: a failed open, here or in any later write, throws std::ios_base::failure.
+	static void openOutputFile(std::ofstream& file, std::filesystem::path const& path);
 
 	// A default-constructed instance of structRef, or an invalid one when no known base class
 	// is found or allocation fails.
