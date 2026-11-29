@@ -1,6 +1,6 @@
 # Proposal: PipeWire as the shared texture transport on Linux
 
-The transport is decided and nothing is built. This document records what was found about replacing Spout2 on Linux, the options that follow, the decision taken, and what the transport spike has to measure. Nothing here was run on a Linux machine. The sources are project READMEs, wikis, forum threads, and this repo's code. The port this serves is planned in [linux-port.md](./linux-port.md).
+The transport is decided, and a standalone spike has measured it on one machine. Nothing is built into the editor yet. This document records what was found about replacing Spout2 on Linux, the options that follow, the decision taken, and what the spike measured. The Findings section is research from project READMEs, wikis, forum threads, and this repo's code. The section on the spike is what was run. The port this serves is planned in [linux-port.md](./linux-port.md).
 
 ## Goal
 
@@ -70,13 +70,13 @@ PipeWire is the Linux counterpart of the Spout transport. A sender publishes a v
 
 - **DMA-BUF import needs EGL.** The import goes through `EGL_EXT_image_dma_buf_import` to an `EGLImage`, then `glEGLImageTargetTexStorageEXT` or `glEGLImageTargetTexture2DOES` to bind it to a texture. GLX has no equivalent.
 
-- **The context change is one hint.** Setting `SDL_HINT_VIDEO_X11_FORCE_EGL` to `1` before `SDL_Init` makes the same `SDL_GL_CreateContext` call return an EGL context. SDL's Wayland backend also gives EGL.
+- **The context change is documented as one hint.** Setting `SDL_HINT_VIDEO_X11_FORCE_EGL` to `1` before `SDL_Init` is meant to make the same `SDL_GL_CreateContext` call return an EGL context. The spike found SDL 2.30.0 cannot create that window on the NVIDIA driver, so the editor creates its EGL context itself. SDL's Wayland backend also gives EGL.
 
 - **GLEW picks GLX or EGL at compile time.** A GLX build, which is what distributions ship, fails `glewInit()` on an EGL context. The Linux build needs GLEW compiled with `GLEW_EGL`, or a different loader.
 
 ### NVIDIA proprietary driver
 
-No official NVIDIA document on DMA-BUF import was found. These come from the NVIDIA developer forum and other projects' bug reports.
+No official NVIDIA document on DMA-BUF import was found. These come from the NVIDIA developer forum and other projects' bug reports. The spike confirmed the same-GPU and external-only claims on driver 580 and could not reproduce the pitch bug, which needs a linear buffer that the driver does not hand out.
 
 - **Extension presence.** NVIDIA staff state that `EGL_EXT_image_dma_buf_import` is supported by the 470 driver and several versions before it. A user saw it advertised on 455.45.01. Later reports also list `EGL_EXT_image_dma_buf_import_modifiers` and `EGL_MESA_image_dma_buf_export`.
 
@@ -106,36 +106,113 @@ The swap sits behind `SharedTextureWriter.h` and `SharedTextureReadAccessor`, so
 
 - **Client paths.** Native Linux clients and the editor's output to OBS. Proton clients are deferred.
 
-- **Writers.** OpenGL and Vulkan. Each exports its buffers as DMA-BUFs and negotiates format and modifier itself.
+- **Writers.** OpenGL and Vulkan. Each exports its buffers as DMA-BUFs and negotiates format and modifier itself. Each also offers a memory-buffer format, since a writer that offers only modifiers fails to connect at all to a receiver on another GPU.
 
 - **Streams.** A client's color, depth, and shadow buffers stay three streams.
 
-- **Frame pairing.** Each stream's buffer metadata carries the frame index. The receiver matches the three streams by index before the compositor consumes them. `PublishCameraRenderTargetTextures` stays unchanged as the commit signal.
+- **Frame pairing.** Each stream's buffer metadata carries the frame index, in the header metadata's `seq` field. The receiver matches the three streams by index before the compositor consumes them. `PublishCameraRenderTargetTextures` stays unchanged as the commit signal.
 
 - **Editor output.** A PipeWire video node with premultiplied alpha, matching obs-pwvideo. The Windows Spout output keeps its current alpha convention.
 
-- **GL context and loader.** The editor creates its context through EGL on every path, with `SDL_HINT_VIDEO_X11_FORCE_EGL` set on X11. glad replaces GLEW on all platforms.
+- **GL context and loader.** The editor creates its context through EGL on every path. On X11 SDL creates a plain window and the window layer creates the EGL surface and the GL 4.1 core context on it, since SDL's own EGL path fails on the NVIDIA driver. glad replaces GLEW on all platforms.
+
+- **Links.** The editor makes its own links. It watches the PipeWire registry for a sender's node and links to it when it appears, with auto-connect off. A receiver left to the session manager is linked to the default video source when its named sender is absent, which on a laptop is the webcam.
+
+- **Receive thread.** The receiver takes buffers in PipeWire's realtime process callback and hands them to the render thread. Taking them on the main loop loses buffers once a second stream is active.
 
 The receiver:
 
 - calls `eglQueryDmaBufModifiersEXT`, drops the modifiers flagged external-only, and offers the rest in the PipeWire format negotiation
-- falls back to PipeWire memory buffers when the import fails, as OBS and Sunshine do, for hybrid and cross-vendor machines
+- offers a memory-buffer format after the modifier formats, which negotiation falls to by itself when sender and receiver share no modifier, as on hybrid and cross-vendor machines
 
-## The transport spike
+A writer picks its modifier by trying to allocate each negotiated candidate, since a driver can list a modifier it cannot allocate, and skips any that needs more than one plane.
 
-A standalone prototype runs before any editor integration, and this document is revised from what it measures. It runs on one hybrid laptop (Intel HD 630 and GTX 1060 Mobile), which covers three cases:
+## What the spike measured
 
-- Mesa on the Intel GPU, sender and receiver together
-- the NVIDIA proprietary driver, sender and receiver together
-- sender and receiver on different GPUs, through the memory-buffer fallback
+A standalone prototype, not kept in the repo: an OpenGL sender, a Vulkan sender, and a receiver, each headless on a GPU opened by its render node, plus a timing-only program for three streams. Every transfer was checked by reading the received texture back and comparing a pattern that encodes the frame index.
 
-It has to settle:
+The machine is one hybrid laptop on an X11 session:
 
-- [ ] Whether the NVIDIA driver imports a same-GPU buffer as `GL_TEXTURE_2D` through the modifiers it advertises, and which modifiers survive the external-only filter.
-- [ ] Whether the frame index survives in buffer metadata on every buffer type, including the memory-buffer fallback.
-- [ ] What matching three streams by index costs in latency when one stream's buffer arrives late.
-- [ ] Whether the packed depth and half float formats negotiate on both drivers.
-- [ ] Whether obs-pwvideo reads the editor's output node as it stands.
+- Intel HD 630 on Mesa 25.2.8
+- NVIDIA GTX 1060 Mobile on driver 580.178.04, with kernel modesetting on
+- PipeWire 1.0.5 and WirePlumber 0.4.17
+- SDL 2.30.0
+
+Both GPUs were reachable from one session through GBM on their render nodes, with no PRIME mode change.
+
+### Modifiers
+
+| | Intel | NVIDIA |
+|---|---|---|
+| RGBA8, importable as `GL_TEXTURE_2D` | linear and 3 Intel tiled | 12 block-linear |
+| RGBA16F, importable as `GL_TEXTURE_2D` | linear and 3 Intel tiled | 6 block-linear |
+| Linear | importable | external-only |
+| Listed by Vulkan, single plane | linear and 2 tiled | 6 block-linear |
+
+The two GPUs share no modifier that both import as `GL_TEXTURE_2D`. NVIDIA's GBM cannot allocate a linear buffer, and Intel's Vulkan lists one modifier with two planes.
+
+### Transfers
+
+All at 60 Hz, 120 frames or more, every frame verified.
+
+| Sender | Receiver | Result |
+|---|---|---|
+| OpenGL, Intel | Intel | zero-copy, RGBA8 and RGBA16F |
+| OpenGL, NVIDIA | NVIDIA | zero-copy, RGBA8 and RGBA16F |
+| Vulkan, Intel | Intel | zero-copy, RGBA8 and RGBA16F |
+| Vulkan, NVIDIA | NVIDIA | zero-copy, RGBA8 and RGBA16F |
+| OpenGL, either | the other GPU | memory buffers, negotiated without help |
+| Vulkan with no memory format | the other GPU | no connection |
+
+- Byte-exact RGBA8 is what the packed depth buffer needs, and the readback comparison is exact.
+- A 1002 pixel wide buffer, whose row pitch NVIDIA pads from 4008 to 4032 bytes, transfers correctly on both GPUs from both senders.
+- Importing costs 0.06 to 0.1 ms per frame on Intel and 0.3 to 0.6 ms on NVIDIA, re-importing every frame with no caching.
+- An independent consumer, GStreamer's `pipewiresrc`, reads the sender's node with exact pixel values. It offers no modifiers, so it gets memory buffers.
+
+### The frame index
+
+The index written to the header metadata matched the index encoded in the pixels on every frame of every run, on DMA-BUF buffers and on memory buffers.
+
+### Three streams
+
+Timing only, with small memory buffers, one sender process publishing three streams.
+
+| Receiver takes buffers | Frames complete | Skew across the three | Queue to all three arrived |
+|---|---|---|---|
+| on the main loop | 85 to 94 percent | up to 133 ms, in whole frame periods | up to 134 ms |
+| in the realtime callback, 60 Hz | 507 of 507 | mean 0.05 ms, max 0.93 ms | mean 0.22 ms, max 1.1 ms |
+| in the realtime callback, 120 Hz | 915 of 915 | mean 0.06 ms, max 0.82 ms | mean 0.22 ms, max 0.99 ms |
+
+- A stream queued 5 ms late delays its frame by those 5 ms and nothing more.
+- A stream that skips a frame leaves that frame incomplete. The other frames are unaffected.
+- A single stream loses nothing in either mode.
+
+### Memory buffers
+
+Per 1080p frame, one stream:
+
+| | Sender readback | Receiver upload |
+|---|---|---|
+| RGBA8 | 3.0 ms NVIDIA, 8.5 ms Intel | 4.3 to 5.7 ms |
+| RGBA16F | 5.6 ms NVIDIA, 10.3 ms Intel | 7.5 to 8.3 ms |
+
+One cross-GPU stream costs 7 to 14 ms of copies across both ends. Three 1080p streams do not fit a 60 Hz frame that way, so a client and an editor on different GPUs is a degraded case, not an equal one.
+
+### The editor's context
+
+- With `SDL_HINT_VIDEO_X11_FORCE_EGL` set, SDL 2.30.0 fails to create an OpenGL window on the NVIDIA driver, with "Could not create GLES window surface". It fails for GL 4.1 core, 3.3 core, and 3.0 compatibility, hidden or shown, and with SDL's visual hints set.
+- Without the hint SDL creates a GLX context, which has no EGL display to import through.
+- EGL created directly on an X11 window works on the same driver, including a window SDL created without its OpenGL flag. A receiver in that context imports RGBA8 and RGBA16F as `GL_TEXTURE_2D` from both senders.
+- Import works across EGL displays: the senders ran on a GBM display and this receiver on the X11 display.
+
+### Open after the spike
+
+- [ ] OBS was not tested. obs-pwvideo has needed OBS 31.1 or later since its first commit, for OBS's explicit sync API, and Ubuntu 24.04 packages OBS 30.0.2. Phase 5 checks the editor's real output against a newer OBS.
+- [ ] What the matcher does with a frame one stream never delivers: drop it, or composite it after a timeout with the stream's previous buffer.
+- [ ] Synchronization. The OpenGL sender passed with `glFlush` in place of `glFinish` before queueing, but its frames are four clears, which proves nothing about a heavy frame. A production writer needs a fence or explicit sync, and `glFinish` alone cost 6.4 ms per frame on Intel.
+- [ ] NVIDIA accepts Intel's linear buffer as an external texture without error. The content was not verified, since an external texture cannot be read back through a framebuffer, and desktop GL 4.1 core has no external sampler to use it with.
+- [ ] A newer SDL2 was not tried against the window failure. Windows pins 2.30.10.
+- [ ] Everything here is one machine. A single-GPU NVIDIA desktop, an AMD GPU, and a Wayland session are unmeasured.
 
 ## Deferred: Proton clients
 
