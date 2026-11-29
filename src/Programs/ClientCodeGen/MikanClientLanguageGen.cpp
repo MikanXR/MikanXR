@@ -39,6 +39,12 @@ bool MikanClientLanguageGen::isRuntimeBaseStruct(rfk::Struct const& structRef)
 		   || structRef.getId() == MikanEvent::staticGetArchetype().getId();
 }
 
+void MikanClientLanguageGen::openOutputFile(std::ofstream& file, std::filesystem::path const& path)
+{
+	file.exceptions(std::ofstream::failbit | std::ofstream::badbit);
+	file.open(path);
+}
+
 AllocatedInstance MikanClientLanguageGen::tryAllocateStructInstance(rfk::Struct const& structRef)
 {
 	AllocatedInstance result;
