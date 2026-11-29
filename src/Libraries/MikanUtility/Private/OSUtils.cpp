@@ -113,4 +113,38 @@ bool openUrl(const std::string& url)
 	return system(command.c_str()) == 0;
 #endif
 }
+
+bool toLocalTime(std::time_t time, std::tm& outTime)
+{
+	std::tm result= {};
+#if defined WIN32 || defined _WIN32 || defined WINCE
+	const bool bSuccess= localtime_s(&result, &time) == 0;
+#else
+	const bool bSuccess= localtime_r(&time, &result) != nullptr;
+#endif
+
+	if (bSuccess)
+	{
+		outTime= result;
+	}
+
+	return bSuccess;
+}
+
+bool toUtcTime(std::time_t time, std::tm& outTime)
+{
+	std::tm result= {};
+#if defined WIN32 || defined _WIN32 || defined WINCE
+	const bool bSuccess= gmtime_s(&result, &time) == 0;
+#else
+	const bool bSuccess= gmtime_r(&time, &result) != nullptr;
+#endif
+
+	if (bSuccess)
+	{
+		outTime= result;
+	}
+
+	return bSuccess;
+}
 }; // namespace OSUtils

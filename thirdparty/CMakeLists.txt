@@ -4,7 +4,7 @@ add_subdirectory(fast_obj)
 set_target_properties(fast_obj_lib PROPERTIES FOLDER ThirdParty)
 
 MESSAGE(STATUS "Stepping into IxWebSocket")
-add_subdirectory(IxWebSocket)
+add_subdirectory(IXWebSocket)
 set_target_properties(ixwebsocket PROPERTIES FOLDER ThirdParty)
 # IxWebSocket's sources shadow locals, which the project's warning level reports
 if(MSVC)

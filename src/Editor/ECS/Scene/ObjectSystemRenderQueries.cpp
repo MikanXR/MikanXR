@@ -1,5 +1,5 @@
 #include "ColliderQuery.h"
-#include "COlliderComponent.h"
+#include "ColliderComponent.h"
 #include "MathUtility.h"
 #include "MikanObject.h"
 #include "MikanObjectSystem.h"

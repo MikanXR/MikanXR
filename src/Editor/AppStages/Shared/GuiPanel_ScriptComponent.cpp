@@ -14,6 +14,7 @@
 #include "TransactionHistory.h"
 
 #include "imgui.h"
+#include "StringUtils.h"
 
 #include <filesystem>
 #include <string.h>
@@ -237,7 +238,7 @@ void GuiPanel_ScriptComponent::drawScriptVariable(ScriptComponentPtr component, 
 	case MikanVariantType::STRING:
 	{
 		char buf[256];
-		strncpy_s(buf, sizeof(buf), value.getUtf8Value(), _TRUNCATE);
+		StringUtils::copyString(buf, sizeof(buf), value.getUtf8Value());
 		if (MkGui::drawStringProperty(m_defaultGuiStyle, uiFieldId, label, buf, sizeof(buf)))
 		{
 			newValue= buf;

@@ -283,7 +283,7 @@ static void APIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgTy
 			assert(false);
 		}
 
-#ifdef _DEBUG
+#if defined(_DEBUG) && defined(_MSC_VER)
 		if ((int)eventSeverity >= (int)eGLErrorSeverity::high)
 		{
 			__debugbreak();

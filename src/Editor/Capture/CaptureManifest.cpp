@@ -1,4 +1,5 @@
 #include "CaptureManifest.h"
+#include "OSUtils.h"
 #include "Version.h"
 
 #include <algorithm>
@@ -382,11 +383,7 @@ std::string CaptureManifest::makeUtcTimestampNow()
 {
 	const std::time_t now= std::time(nullptr);
 	std::tm utcTime{};
-#if defined(_WIN32)
-	gmtime_s(&utcTime, &now);
-#else
-	gmtime_r(&now, &utcTime);
-#endif
+	OSUtils::toUtcTime(now, utcTime);
 
 	char buffer[32];
 	std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utcTime);

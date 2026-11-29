@@ -6,7 +6,7 @@
 #include "HttpInterprocessMessageServer.h"
 #include "IRtpVideoSender.h"
 
-#include "IxWebSocket/IXHttpClient.h"
+#include "ixwebsocket/IXHttpClient.h"
 
 #include <atomic>
 #include <stdio.h>

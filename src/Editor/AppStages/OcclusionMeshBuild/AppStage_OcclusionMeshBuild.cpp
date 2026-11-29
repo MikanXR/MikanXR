@@ -26,6 +26,7 @@
 #include "MkWindowEvent.h"
 #include "ModalMessageBox/ModalDialog_MessageBox.h"
 #include "MovieDecoder.h"
+#include "OSUtils.h"
 #include "ModelStencilComponent.h"
 #include "ModelStencilSystem.h"
 #include "PathUtils.h"
@@ -535,8 +536,8 @@ bool AppStage_OcclusionMeshBuild::createStencilFromMesh()
 
 	// Unique per build: the model resource cache keys on the file path
 	std::time_t now= std::time(nullptr);
-	std::tm timeInfo;
-	localtime_s(&timeInfo, &now);
+	std::tm timeInfo= {};
+	OSUtils::toLocalTime(now, timeInfo);
 	char stencilName[64];
 	std::strftime(stencilName, sizeof(stencilName), "OcclusionMesh_%Y%m%d_%H%M%S", &timeInfo);
 

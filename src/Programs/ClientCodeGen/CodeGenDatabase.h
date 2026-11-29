@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SerializationProperty.h"
+#include "StringUtils.h"
 
 #include "Refureku/Refureku.h"
 
@@ -91,12 +92,12 @@ struct CodeGenDatabase
 	{
 		for (auto const& [moduleName, module] : modules)
 		{
-			std::sort(module->enums.begin(), module->enums.end(),
-					  [](rfk::Enum const* a, rfk::Enum const* b) { return stricmp(a->getName(), b->getName()) < 0; });
+			std::sort(module->enums.begin(), module->enums.end(), [](rfk::Enum const* a, rfk::Enum const* b)
+					  { return StringUtils::compareIgnoreCase(a->getName(), b->getName()) < 0; });
 
 			std::sort(module->serializableStructs.begin(), module->serializableStructs.end(),
 					  [](rfk::Struct const* a, rfk::Struct const* b)
-					  { return stricmp(a->getName(), b->getName()) < 0; });
+					  { return StringUtils::compareIgnoreCase(a->getName(), b->getName()) < 0; });
 		}
 	}
 };

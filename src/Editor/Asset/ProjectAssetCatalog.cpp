@@ -25,6 +25,7 @@
 
 #include "Graphs/NodeGraphFileTypes.h"
 #include "MaterialCompiler/MaterialDomain.h"
+#include "StringUtils.h"
 
 #include <configuru.hpp>
 
@@ -35,8 +36,8 @@
 // -- ProjectAssetDragPayload -----
 ProjectAssetDragPayload::ProjectAssetDragPayload(const ProjectAssetEntry& entry)
 {
-	strncpy_s(folderId, sizeof(folderId), entry.folderId.c_str(), _TRUNCATE);
-	strncpy_s(storedPath, sizeof(storedPath), entry.storedPath.c_str(), _TRUNCATE);
+	StringUtils::copyString(folderId, sizeof(folderId), entry.folderId.c_str());
+	StringUtils::copyString(storedPath, sizeof(storedPath), entry.storedPath.c_str());
 }
 
 // -- ProjectAssetCatalog -----

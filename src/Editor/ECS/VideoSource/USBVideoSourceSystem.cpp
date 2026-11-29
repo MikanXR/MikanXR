@@ -168,8 +168,10 @@ USBVideoSourceSystem::UsbVideoDeviceManagerInitResult USBVideoSourceSystem::init
 				MIKAN_LOG_INFO("USBVideoSourceSystem::initUsbVideoDeviceManagerOnThread")
 					<< "Started USBDeviceManger for " << moduleName;
 
+#ifdef _WIN32
 				if (bComInitialized)
 					CoUninitialize();
+#endif // _WIN32
 				return result;
 			}
 			else

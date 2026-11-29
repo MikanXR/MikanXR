@@ -8,6 +8,7 @@
 #include "MaterialCompiler/MaterialCompiler.h"
 
 #include "imgui.h"
+#include "StringUtils.h"
 
 #include <cstring>
 #include <vector>
@@ -109,7 +110,7 @@ void ShaderRerouteDeclarationNode::editorRenderPropertySheet(const NodeEditorSta
 		MkGuiStyleConstPtr propertyStyle= editorState.styleManager->getStyle("node_editor_property_value");
 
 		char nameBuffer[128];
-		strncpy_s(nameBuffer, sizeof(nameBuffer), m_name.c_str(), _TRUNCATE);
+		StringUtils::copyString(nameBuffer, sizeof(nameBuffer), m_name.c_str());
 		if (MkGui::drawStringProperty(propertyStyle, "rerouteName", locText("nodes.rerouteName"), nameBuffer,
 									  sizeof(nameBuffer)))
 		{

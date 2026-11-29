@@ -5,7 +5,7 @@
 #include "IMkShaderCache.h"
 #include "MkMaterial.h"
 #include "MkMaterialInstance.h"
-#include "IMKWireframeMesh.h"
+#include "IMkWireframeMesh.h"
 // #include "GlViewport.h"
 #include "Logger.h"
 
