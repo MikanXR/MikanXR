@@ -114,8 +114,8 @@ std::string makeChunkName(const std::filesystem::path& scriptPath)
 	const std::filesystem::path projectDir= PathUtils::getProjectDirectory();
 	std::filesystem::path relPath=
 		projectDir.empty() ? std::filesystem::path() : scriptPath.lexically_relative(projectDir);
-	const bool isUnderProject=
-		!relPath.empty() && relPath.native().substr(0, 2) != L".." && relPath.native().front() != L'/';
+	const bool isUnderProject= !relPath.empty() && relPath.native().substr(0, 2) != std::filesystem::path("..").native()
+							   && relPath.native().front() != std::filesystem::path::value_type('/');
 
 	return "@" + (isUnderProject ? relPath.generic_string() : scriptPath.generic_string());
 }

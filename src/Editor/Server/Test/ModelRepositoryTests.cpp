@@ -48,13 +48,31 @@ public:
 		if (m_bHadPrevious)
 			m_previous= existing;
 
-		_putenv_s(k_variable, localAppData.string().c_str());
+		setVariable(localAppData.string().c_str());
 	}
 
-	~ScopedUserModelRoot() { _putenv_s(k_variable, m_bHadPrevious ? m_previous.c_str() : ""); }
+	~ScopedUserModelRoot() { setVariable(m_bHadPrevious ? m_previous.c_str() : ""); }
 
 private:
+	// An empty value removes the variable, which is what _putenv_s does with one
+	static void setVariable(const char* value)
+	{
+#ifdef _WIN32
+		_putenv_s(k_variable, value);
+#else
+		if (value[0] != '\0')
+			setenv(k_variable, value, 1);
+		else
+			unsetenv(k_variable);
+#endif
+	}
+
+	// The variable PathUtils reads the per-user cache root from on each platform
+#ifdef _WIN32
 	static constexpr const char* k_variable= "LOCALAPPDATA";
+#else
+	static constexpr const char* k_variable= "XDG_CACHE_HOME";
+#endif
 	std::string m_previous;
 	bool m_bHadPrevious= false;
 };
