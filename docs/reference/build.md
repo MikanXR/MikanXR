@@ -53,7 +53,7 @@ Notable CMake options (defined in `cmake/ThirdParty.cmake` unless noted):
 
 - `MIKAN_WITH_ARKIT_VIDEO`: derived, not set by hand. On when GStreamer is enabled (`MIKAN_GSTREAMER_ENABLED`) and a CUDA Toolkit of 13.0 or newer was found (see `CUDA_PATH` below). It gates the `MikanARKitVideo` plugin, the copies of its DLL next to `Mikan.exe` and the test executable, and the `CudaGLInterop` sources the unit test suite dual-compiles (`MIKAN_ARKIT_CUDA_GL_INTEROP_AVAILABLE`, which switches `arkit_cuda_gl_interop_unit_tests.cpp` to a skip stub). The remaining ARKit test modules build either way and report a skip when the plugin DLL cannot load. Configure prints which way it resolved.
 
-- `CMAKE_UNITY_BUILD`: on in both local and CI configurations; see the gotcha below.
+- `CMAKE_UNITY_BUILD`: on in both local and CI configurations; see the gotcha below. The one exception is the weekly CI run on `main`, which builds with it off.
 
 - `CEF_ROOT`: defaults to the versioned folder under `deps/cef` if not given.
 
@@ -196,6 +196,8 @@ The `build` job keeps that exact name because `main`'s branch protection require
 ## Gotchas
 
 - Unity build: `CMAKE_UNITY_BUILD=ON` concatenates unrelated translation units, so a transitively included `windows.h` can rewrite a same-named method via macro (e.g. `GetObject` becomes `GetObjectA`) and produce an `LNK2019` far from the actual conflict. Avoid method names that collide with Win32 macros (`GetObject`, `SendMessage`, `CreateWindow`, ...). Files with inclusion-order problems are opted out via `SKIP_UNITY_BUILD_INCLUSION` in `src/Editor/CMakeLists.txt`.
+
+- Unity build, the other direction: a source that forgets an include or a forward declaration still compiles when an earlier source in its unity unit brought the name in, and then breaks when a file is added or removed and the units regroup. `build-and-test.yml` builds `main` with `CMAKE_UNITY_BUILD=OFF` every Monday to catch that, and takes `-f unity=OFF` on a manual run ([commands.md](./commands.md)). A failure there is a source missing a declaration it uses ([standards.md](./standards.md), Files and headers), not a problem with the workflow.
 
 - CEF's `cmake/cef_variables.cmake` sets `CMAKE_CXX_FLAGS`, `CMAKE_CXX_FLAGS_DEBUG` and `CMAKE_CXX_FLAGS_RELEASE` to empty under Ninja, in whichever directory calls `find_package(CEF)`, because CEF's own targets take their flags from `CEF_COMPILER_FLAGS`. `src/Editor/CMakeLists.txt` saves the three before the call and restores them after, or `MikanEditor`, `Mikan` and `MikanCmd` would compile without `/O2`, `/DNDEBUG`, `/EHsc` and `/W4` in CI and release builds. `thirdparty/CMakeLists.txt` leaves them cleared for `libcef_dll_wrapper`. A new directory that calls `find_package(CEF)` and defines Mikan targets needs the same restore.
 
