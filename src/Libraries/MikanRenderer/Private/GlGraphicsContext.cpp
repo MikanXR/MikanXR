@@ -10,9 +10,9 @@
 #include <assert.h>
 
 // -- GL Debug Callback --
-static void APIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
-											GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
-											const void* userParam);
+static void GLAPIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
+											  GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
+											  const void* userParam);
 
 // -- GlGraphicsContext --
 GlGraphicsContext::GlGraphicsContext(class IMkFontManager* fontManager)
@@ -171,9 +171,9 @@ static const char* g_szGLErrorSeverityNames[]= {
 	"UNKNOWN", "NOTIFICATION", "LOW", "MEDIUM", "HIGH",
 };
 
-static void APIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
-											GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
-											const void* userParam)
+static void GLAPIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
+											  GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
+											  const void* userParam)
 {
 	std::string glErrorSourceStr;
 	std::string glErrorTypeStr;

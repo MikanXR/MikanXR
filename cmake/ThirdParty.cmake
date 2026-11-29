@@ -29,7 +29,8 @@ elseif (APPLE)
   list(APPEND MIKAN_EXTRA_LIBS ${cocoa_library} ${opengl_library} ${corevideo_library} ${iokit_library})
   list(APPEND NNGUI_EXTRA_SOURCE darwin.mm)
 elseif(CMAKE_SYSTEM MATCHES "Linux")
-  list(APPEND MIKAN_EXTRA_LIBS GL Xxf86vm Xrandr Xinerama Xcursor Xi X11 pthread dl rt)
+  # SDL owns the window system calls, so no X11 library is linked directly
+  list(APPEND MIKAN_EXTRA_LIBS GL pthread dl rt)
 endif()
 
 # Configuru
@@ -72,12 +73,18 @@ else()
 endif()
 
 # libharu (PDF writer)
-set (LIBHARU_INCLUDE_DIRS ${ROOT_DIR}/deps/libharu-2.4.5-static/include)
-set (LIBHARU_LIBRARIES
-  ${ROOT_DIR}/deps/libharu-2.4.5-static/lib/hpdf.lib
-  ${ROOT_DIR}/deps/libharu-2.4.5-static/lib/zlibstatic.lib
-  ${ROOT_DIR}/deps/libharu-2.4.5-static/lib/libpng16_static.lib
-)
+if (WIN32)
+  set (LIBHARU_INCLUDE_DIRS ${ROOT_DIR}/deps/libharu-2.4.5-static/include)
+  set (LIBHARU_LIBRARIES
+    ${ROOT_DIR}/deps/libharu-2.4.5-static/lib/hpdf.lib
+    ${ROOT_DIR}/deps/libharu-2.4.5-static/lib/zlibstatic.lib
+    ${ROOT_DIR}/deps/libharu-2.4.5-static/lib/libpng16_static.lib
+  )
+else()
+  # The distro package, which links its own zlib and libpng
+  find_path(LIBHARU_INCLUDE_DIRS hpdf.h REQUIRED)
+  find_library(LIBHARU_LIBRARIES NAMES hpdf REQUIRED)
+endif()
 
 # Refureku
 # Built from source out of the submodule rather than consumed as a prebuilt package. The
@@ -128,12 +135,28 @@ set (CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/rfk/lib)
 set (CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/rfk/bin)
 set (CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/rfk/bin)
 
+
 # EXCLUDE_FROM_ALL: only Refureku (linked in) and RefurekuGenerator (an add_dependencies
 # target of every *Reflection step) are wanted. LibraryGenerator regenerates Refureku's own
 # reflection and the Kodgen examples and tests are internal to the submodule, so none of
 # them should cost a build here.
 add_subdirectory(${RFK_DIR}/Generator ${CMAKE_BINARY_DIR}/rfk/Generator EXCLUDE_FROM_ALL)
 add_subdirectory(${RFK_DIR}/Library ${CMAKE_BINARY_DIR}/rfk/Library EXCLUDE_FROM_ALL)
+
+# Kodgen links libclang by bare name out of its vendored Windows binaries. Elsewhere the
+# library is the system's, which sits in a versioned LLVM folder outside the default linker
+# search path, so that folder is added to Kodgen's link directories. Kodgen calls only
+# functions libclang has carried for many releases, so the vendored clang-c headers it
+# compiles against need no matching library version.
+if (NOT WIN32)
+	find_library(RFK_LIBCLANG_LIBRARY
+		NAMES clang
+		PATHS /usr/lib/llvm-18/lib /usr/lib/llvm-19/lib /usr/lib/llvm-20/lib
+		REQUIRED)
+	get_filename_component(RFK_LIBCLANG_DIR "${RFK_LIBCLANG_LIBRARY}" DIRECTORY)
+	target_link_directories(Kodgen PUBLIC ${RFK_LIBCLANG_DIR})
+	message(STATUS "Refureku generator links ${RFK_LIBCLANG_LIBRARY}")
+endif()
 
 # Kodgen's CMakeLists sets its own output directories and copies libclang.dll and
 # vswhere.exe beside them, in a different folder from RefurekuGenerator.exe.
@@ -185,6 +208,13 @@ if (MSVC)
 		message(WARNING "No MSVC include directory found beside ${CMAKE_CXX_COMPILER}; "
 			"the Refureku generator will use the headers of the newest installed Visual Studio")
 	endif()
+else()
+	# The settings files name msvc as the compiler, which the generator can only query on
+	# Windows. Hand it the include directories of the compiler CMake picked instead.
+	foreach (rfk_include_dir ${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES})
+		list (APPEND RFK_GENERATOR_ARGS --native-include-dir "${rfk_include_dir}")
+	endforeach()
+	message(STATUS "Refureku generator parses against ${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES}")
 endif()
 
 # Keep the submodule's targets out of the solution's top level
@@ -202,7 +232,8 @@ if (WIN32)
   set (LUA_LIBRARIES ${ROOT_DIR}/thirdparty/lua/lua54.lib)
   set (LUA_SHARED_LIBRARIES ${ROOT_DIR}/thirdparty/lua/lua54.dll)
 else()
-  find_package(LUA REQUIRED)
+  find_package(Lua 5.4 REQUIRED)
+  set (LUA_INCLUDE_DIRS ${LUA_INCLUDE_DIR})
 endif()
 
 # LuaBridge3
@@ -409,10 +440,18 @@ if (WIN32)
     ${ONNXRUNTIME_DIR}/runtimes/win-x64/native/onnxruntime.dll
     ${ROOT_DIR}/deps/directml/bin/x64-win/DirectML.dll
   )
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # The CPU package from the same NuGet feed, fetched by InitialSetup.sh
+  set (ONNXRUNTIME_DIR ${ROOT_DIR}/deps/onnxruntime)
+  set (ONNXRUNTIME_INCLUDE_DIRS ${ONNXRUNTIME_DIR}/build/native/include)
+  set (ONNXRUNTIME_LIBRARIES ${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/libonnxruntime.so)
+  set (ONNXRUNTIME_SHARED_LIBRARIES ${ONNXRUNTIME_LIBRARIES})
 endif()
 
 # CEF (Chromium Embedded Framework)
 # Note: CEF_ROOT can be overridden via command line -DCEF_ROOT=...
 if (WIN32 AND NOT DEFINED CEF_ROOT)
   set (CEF_ROOT ${ROOT_DIR}/deps/cef/cef_binary_145.0.27+g4ddda2e+chromium-145.0.7632.117_windows64)
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DEFINED CEF_ROOT)
+  set (CEF_ROOT ${ROOT_DIR}/deps/cef/cef_binary_145.0.27+g4ddda2e+chromium-145.0.7632.117_linux64)
 endif()

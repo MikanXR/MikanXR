@@ -102,7 +102,7 @@ std::filesystem::path getHomeDirectory()
 	}
 	else
 	{
-		homedir= getenv("HOME");
+		home_dir= getenv("HOME");
 	}
 #endif
 	return home_dir;

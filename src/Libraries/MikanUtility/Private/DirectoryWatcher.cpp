@@ -6,6 +6,10 @@
 
 #if defined WIN32 || defined _WIN32 || defined WINCE
 #include <windows.h>
+#elif defined __linux__
+#include <sys/inotify.h>
+#include <unistd.h>
+#include <cerrno>
 #endif
 
 namespace
@@ -17,6 +21,146 @@ std::string toLower(const std::string& value)
 
 	return result;
 }
+
+// -- OS change signal -----
+// The watcher asks the OS one question, whether anything under the directory changed
+// since the last time it asked, and finds out what changed by rescanning. Each platform
+// answers through these three functions over an opaque handle, null when there is none.
+#if defined WIN32 || defined _WIN32 || defined WINCE
+void* openChangeSignal(const std::filesystem::path& directory)
+{
+	HANDLE handle= FindFirstChangeNotificationW(directory.c_str(), TRUE,
+												FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME
+													| FILE_NOTIFY_CHANGE_LAST_WRITE);
+
+	return (handle != INVALID_HANDLE_VALUE) ? (void*)handle : nullptr;
+}
+
+void closeChangeSignal(void* changeHandle) { FindCloseChangeNotification((HANDLE)changeHandle); }
+
+bool consumeChangeSignal(void* changeHandle)
+{
+	HANDLE handle= (HANDLE)changeHandle;
+	if (WaitForSingleObject(handle, 0) == WAIT_OBJECT_0)
+	{
+		FindNextChangeNotification(handle);
+		return true;
+	}
+
+	return false;
+}
+#elif defined __linux__
+// inotify watches one directory per descriptor and does not descend, so the tree is
+// watched folder by folder and a folder that appears later is added when its creation
+// is reported.
+struct InotifyChangeSignal
+{
+	int fd= -1;
+	std::map<int, std::filesystem::path> watchedDirectories;
+};
+
+void addDirectoryWatch(InotifyChangeSignal& signal, const std::filesystem::path& directory)
+{
+	// IN_ATTRIB covers a write time set directly, which no data write accompanies
+	const uint32_t mask= IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE | IN_MODIFY | IN_ATTRIB;
+	const int watchDescriptor= inotify_add_watch(signal.fd, directory.c_str(), mask);
+	if (watchDescriptor >= 0)
+	{
+		signal.watchedDirectories[watchDescriptor]= directory;
+	}
+}
+
+void addDirectoryTreeWatches(InotifyChangeSignal& signal, const std::filesystem::path& directory)
+{
+	addDirectoryWatch(signal, directory);
+
+	std::error_code ec;
+	for (const auto& dirEntry : std::filesystem::recursive_directory_iterator(
+			 directory, std::filesystem::directory_options::skip_permission_denied, ec))
+	{
+		std::error_code typeEc;
+		if (dirEntry.is_directory(typeEc))
+		{
+			addDirectoryWatch(signal, dirEntry.path());
+		}
+	}
+}
+
+void* openChangeSignal(const std::filesystem::path& directory)
+{
+	const int fd= inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+	if (fd < 0)
+	{
+		return nullptr;
+	}
+
+	InotifyChangeSignal* signal= new InotifyChangeSignal();
+	signal->fd= fd;
+	addDirectoryTreeWatches(*signal, directory);
+
+	return signal;
+}
+
+void closeChangeSignal(void* changeHandle)
+{
+	InotifyChangeSignal* signal= (InotifyChangeSignal*)changeHandle;
+	close(signal->fd);
+	delete signal;
+}
+
+bool consumeChangeSignal(void* changeHandle)
+{
+	InotifyChangeSignal* signal= (InotifyChangeSignal*)changeHandle;
+	bool bSignaled= false;
+
+	// Drain everything queued. The descriptor is non-blocking, so the read that finds
+	// the queue empty fails with EAGAIN and ends the loop.
+	alignas(inotify_event) char buffer[4096];
+	for (;;)
+	{
+		const ssize_t bytesRead= read(signal->fd, buffer, sizeof(buffer));
+		if (bytesRead <= 0)
+		{
+			if (bytesRead < 0 && errno == EINTR)
+			{
+				continue;
+			}
+			break;
+		}
+
+		bSignaled= true;
+
+		for (ssize_t offset= 0; offset < bytesRead;)
+		{
+			const inotify_event* event= (const inotify_event*)(buffer + offset);
+			offset+= (ssize_t)sizeof(inotify_event) + event->len;
+
+			if ((event->mask & IN_IGNORED) != 0)
+			{
+				signal->watchedDirectories.erase(event->wd);
+			}
+			else if ((event->mask & IN_ISDIR) != 0 && (event->mask & (IN_CREATE | IN_MOVED_TO)) != 0)
+			{
+				auto parentIt= signal->watchedDirectories.find(event->wd);
+				if (parentIt != signal->watchedDirectories.end() && event->len > 0)
+				{
+					// Copied first: adding watches inserts into the map the iterator points into
+					const std::filesystem::path newDirectory= parentIt->second / event->name;
+					addDirectoryTreeWatches(*signal, newDirectory);
+				}
+			}
+		}
+	}
+
+	return bSignaled;
+}
+#else
+void* openChangeSignal(const std::filesystem::path& /*directory*/) { return nullptr; }
+
+void closeChangeSignal(void* /*changeHandle*/) {}
+
+bool consumeChangeSignal(void* /*changeHandle*/) { return false; }
+#endif
 } // namespace
 
 // -- DirectoryWatcher -----
@@ -28,42 +172,34 @@ bool DirectoryWatcher::watch(const std::filesystem::path& directory, const std::
 {
 	stop();
 
-#if defined WIN32 || defined _WIN32 || defined WINCE
 	std::error_code ec;
 	if (!std::filesystem::is_directory(directory, ec))
 	{
 		return false;
 	}
 
-	HANDLE handle= FindFirstChangeNotificationW(directory.c_str(), TRUE,
-												FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME
-													| FILE_NOTIFY_CHANGE_LAST_WRITE);
-	if (handle == INVALID_HANDLE_VALUE)
+	void* changeHandle= openChangeSignal(directory);
+	if (changeHandle == nullptr)
 	{
 		return false;
 	}
 
 	m_directory= directory;
 	m_extension= extension;
-	m_changeHandle= (void*)handle;
+	m_changeHandle= changeHandle;
 	m_bChangePending= false;
 	m_quietSeconds= 0.f;
 	takeSnapshot();
 
 	return true;
-#else
-	return false;
-#endif
 }
 
 void DirectoryWatcher::stop()
 {
-#if defined WIN32 || defined _WIN32 || defined WINCE
 	if (m_changeHandle != nullptr)
 	{
-		FindCloseChangeNotification((HANDLE)m_changeHandle);
+		closeChangeSignal(m_changeHandle);
 	}
-#endif
 
 	m_changeHandle= nullptr;
 	m_directory.clear();
@@ -81,16 +217,13 @@ bool DirectoryWatcher::poll(float deltaSeconds, ChangeSet& outChanges)
 {
 	outChanges= ChangeSet();
 
-#if defined WIN32 || defined _WIN32 || defined WINCE
 	if (!isWatching())
 	{
 		return false;
 	}
 
-	HANDLE handle= (HANDLE)m_changeHandle;
-	if (WaitForSingleObject(handle, 0) == WAIT_OBJECT_0)
+	if (consumeChangeSignal(m_changeHandle))
 	{
-		FindNextChangeNotification(handle);
 		m_bChangePending= true;
 		m_quietSeconds= 0.f;
 	}
@@ -110,7 +243,6 @@ bool DirectoryWatcher::poll(float deltaSeconds, ChangeSet& outChanges)
 
 		return true;
 	}
-#endif
 
 	return false;
 }

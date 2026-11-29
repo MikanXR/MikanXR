@@ -464,7 +464,7 @@ void CEFTextureSourceComponent::openTextureSource()
 	m_cefClient= new CEFBrowserClient(getSelfPtr<CEFTextureSourceComponent>());
 
 	CefWindowInfo windowInfo;
-	windowInfo.SetAsWindowless(nullptr);
+	windowInfo.SetAsWindowless(kNullWindowHandle);
 
 	CefBrowserSettings browserSettings;
 	browserSettings.windowless_frame_rate= 60;
@@ -620,7 +620,10 @@ void CEFTextureSourceComponent::browserShowDevTools()
 		return;
 
 	CefWindowInfo windowInfo;
+	// Elsewhere a default window info already opens a top-level window
+#ifdef _WIN32
 	windowInfo.SetAsPopup(nullptr, "DevTools");
+#endif
 
 	CefBrowserSettings browserSettings;
 

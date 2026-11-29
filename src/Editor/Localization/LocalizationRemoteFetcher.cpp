@@ -1,4 +1,5 @@
 #include "LocalizationRemoteFetcher.h"
+#include "HttpDownloader.h"
 #include "Logger.h"
 
 #include <fstream>
@@ -10,12 +11,6 @@
 #include <nlohmann/json.hpp>
 #ifdef _MSC_VER
 #pragma warning(pop)
-#endif
-
-#ifdef _WIN32
-#include <windows.h>
-#include <winhttp.h>
-#pragma comment(lib, "winhttp.lib")
 #endif
 
 LocalizationRemoteFetcher::LocalizationRemoteFetcher(const std::string& baseUrl, const std::filesystem::path& cacheDir,
@@ -62,88 +57,14 @@ bool LocalizationRemoteFetcher::isCacheFresh() const
 
 bool LocalizationRemoteFetcher::httpGet(const std::string& url, std::string& outBody)
 {
-	outBody= "";
-
-#ifdef _WIN32
-	// Expect "https://host/path"
-	const std::string httpsPrefix= "https://";
-	if (url.substr(0, httpsPrefix.size()) != httpsPrefix)
+	// One attempt: a failed fetch leaves the cache as it was, and the next launch tries again
+	const HttpDownloader::Result result= HttpDownloader::downloadToString(url, outBody, &m_cancelled, 0);
+	if (!result.bSuccess && !result.bCancelled)
 	{
-		MIKAN_LOG_ERROR("LocalizationRemoteFetcher::httpGet") << "Only HTTPS URLs are supported: " << url;
-		return false;
+		MIKAN_LOG_WARNING("LocalizationRemoteFetcher::httpGet") << result.errorMessage << " for " << url;
 	}
 
-	const std::string remainder= url.substr(httpsPrefix.size());
-	const auto slashPos= remainder.find('/');
-	const std::string hostStr= (slashPos != std::string::npos) ? remainder.substr(0, slashPos) : remainder;
-	const std::string pathStr= (slashPos != std::string::npos) ? remainder.substr(slashPos) : "/";
-
-	const std::wstring host(hostStr.begin(), hostStr.end());
-	const std::wstring path(pathStr.begin(), pathStr.end());
-
-	bool success= false;
-
-	HINTERNET hSession= WinHttpOpen(L"MikanXR/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
-									WINHTTP_NO_PROXY_BYPASS, 0);
-	if (!hSession)
-	{
-		MIKAN_LOG_WARNING("LocalizationRemoteFetcher::httpGet") << "WinHttpOpen failed (" << GetLastError() << ")";
-		return false;
-	}
-
-	// Resolve/connect: 10s, send: 10s, receive: 30s
-	WinHttpSetTimeouts(hSession, 10000, 10000, 10000, 30000);
-
-	HINTERNET hConnect= WinHttpConnect(hSession, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
-	if (hConnect)
-	{
-		HINTERNET hRequest= WinHttpOpenRequest(hConnect, L"GET", path.c_str(), NULL, WINHTTP_NO_REFERER,
-											   WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
-		if (hRequest)
-		{
-			if (WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, NULL, 0, 0, 0)
-				&& WinHttpReceiveResponse(hRequest, NULL))
-			{
-				DWORD statusCode= 0;
-				DWORD statusCodeSize= sizeof(statusCode);
-				WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-									WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusCodeSize,
-									WINHTTP_NO_HEADER_INDEX);
-
-				if (statusCode == 200)
-				{
-					DWORD bytesAvailable= 0;
-					while (!m_cancelled && WinHttpQueryDataAvailable(hRequest, &bytesAvailable) && bytesAvailable > 0)
-					{
-						std::vector<char> buffer(bytesAvailable);
-						DWORD bytesRead= 0;
-						if (WinHttpReadData(hRequest, buffer.data(), bytesAvailable, &bytesRead))
-							outBody.append(buffer.data(), bytesRead);
-					}
-					success= !m_cancelled;
-				}
-				else
-				{
-					MIKAN_LOG_WARNING("LocalizationRemoteFetcher::httpGet") << "HTTP " << statusCode << " for " << url;
-				}
-			}
-			else
-			{
-				MIKAN_LOG_WARNING("LocalizationRemoteFetcher::httpGet")
-					<< "WinHttp send/receive failed (" << GetLastError() << ") for " << url;
-			}
-
-			WinHttpCloseHandle(hRequest);
-		}
-		WinHttpCloseHandle(hConnect);
-	}
-
-	WinHttpCloseHandle(hSession);
-	return success;
-#else
-	MIKAN_LOG_ERROR("LocalizationRemoteFetcher::httpGet") << "Not supported on this platform";
-	return false;
-#endif // _WIN32
+	return result.bSuccess;
 }
 
 bool LocalizationRemoteFetcher::fetchManifest(std::vector<std::string>& outFiles)

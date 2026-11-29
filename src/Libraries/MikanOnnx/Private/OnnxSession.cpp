@@ -3,7 +3,10 @@
 #include <filesystem>
 #include <sstream>
 
+// DirectML is the Windows GPU execution provider. Elsewhere a session runs on the CPU.
+#ifdef _WIN32
 #include "dml_provider_factory.h"
+#endif
 
 #include "Logger.h"
 
@@ -24,6 +27,7 @@ const Ort::MemoryInfo& OnnxSession::getCpuMemoryInfo()
 
 bool OnnxSession::isDirectMLAvailable()
 {
+#ifdef _WIN32
 	try
 	{
 		Ort::SessionOptions sessionOptions;
@@ -37,16 +41,21 @@ bool OnnxSession::isDirectMLAvailable()
 		MIKAN_MT_LOG_WARNING("OnnxSession::isDirectMLAvailable") << "DirectML unavailable: " << e.what();
 		return false;
 	}
+#else
+	return false;
+#endif
 }
 
 bool OnnxSession::create(const std::string& modelPath, const std::string& preferredEp)
 {
+	// ONNX Runtime takes the path in the platform's native character type, which is the one
+	// std::filesystem::path stores
 	const std::filesystem::path fsPath(modelPath);
-	const std::wstring widePath= fsPath.wstring();
 
 	m_session= nullptr;
 	m_activeEp= "none";
 
+#ifdef _WIN32
 	if (preferredEp == "directml")
 	{
 		try
@@ -59,7 +68,7 @@ bool OnnxSession::create(const std::string& modelPath, const std::string& prefer
 			sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 			Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_DML(sessionOptions, 0));
 
-			m_session= std::make_unique<Ort::Session>(getSharedEnv(), widePath.c_str(), sessionOptions);
+			m_session= std::make_unique<Ort::Session>(getSharedEnv(), fsPath.c_str(), sessionOptions);
 			m_activeEp= "DirectML";
 		}
 		catch (const std::exception& e)
@@ -69,6 +78,7 @@ bool OnnxSession::create(const std::string& modelPath, const std::string& prefer
 			m_session= nullptr;
 		}
 	}
+#endif
 
 	if (m_session == nullptr)
 	{
@@ -77,7 +87,7 @@ bool OnnxSession::create(const std::string& modelPath, const std::string& prefer
 			Ort::SessionOptions sessionOptions;
 			sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 
-			m_session= std::make_unique<Ort::Session>(getSharedEnv(), widePath.c_str(), sessionOptions);
+			m_session= std::make_unique<Ort::Session>(getSharedEnv(), fsPath.c_str(), sessionOptions);
 			m_activeEp= "CPU";
 		}
 		catch (const std::exception& e)

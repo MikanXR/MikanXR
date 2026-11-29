@@ -11,7 +11,6 @@
 // Fetches localization JSON files from a remote CDN into a local cache directory.
 // The fetch runs on a background thread and does not block app startup.
 // Cache freshness is checked against a TTL; stale or absent cache triggers a re-fetch.
-// On non-Windows platforms this class is a no-op (WinHTTP is used for HTTPS).
 class LocalizationRemoteFetcher
 {
 public:
@@ -32,10 +31,8 @@ private:
 	bool fetchManifest(std::vector<std::string>& outFiles);
 	bool fetchFile(const std::string& filename);
 
-#ifdef _WIN32
-	// Performs a synchronous HTTPS GET using WinHTTP.
+	// Performs a synchronous HTTPS GET, abandoned when the fetch is cancelled
 	bool httpGet(const std::string& url, std::string& outBody);
-#endif
 
 	std::string m_baseUrl;
 	std::filesystem::path m_cacheDir;

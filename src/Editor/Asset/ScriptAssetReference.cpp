@@ -77,8 +77,8 @@ bool ScriptAssetReference::openScriptInEditor(const std::filesystem::path& scrip
 	// and launch config live) with the file focused
 	const std::filesystem::path relPath=
 		projectDir.empty() ? std::filesystem::path() : resolvedPath.lexically_relative(projectDir);
-	const bool isUnderProject=
-		!relPath.empty() && relPath.native().substr(0, 2) != L".." && relPath.native().front() != L'/';
+	const bool isUnderProject= !relPath.empty() && relPath.native().substr(0, 2) != std::filesystem::path("..").native()
+							   && relPath.native().front() != std::filesystem::path::value_type('/');
 	if (isUnderProject)
 	{
 		return OSUtils::openPathsWithApplication({projectDir, resolvedPath}, editorCmd);

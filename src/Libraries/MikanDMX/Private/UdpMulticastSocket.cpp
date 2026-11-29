@@ -15,9 +15,11 @@ using SockLen= int;
 #include <arpa/inet.h>
 #include <unistd.h>
 using SockLen= socklen_t;
+using SOCKET= int;
 #define INVALID_SOCKET (-1)
 #define SOCKET_ERROR (-1)
-#define closesocket(s) ::close(s)
+// Unqualified, since the call sites already write ::closesocket
+#define closesocket(s) close(s)
 #endif
 
 #include <cstring>

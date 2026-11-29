@@ -37,9 +37,14 @@ target_sources(MikanSerialization PUBLIC ${MIKAN_SERIALIZATION_PUBLIC_SRC})
 source_group("Private" FILES ${MIKAN_SERIALIZATION_PRIVATE_SRC})
 source_group("Public" FILES ${MIKAN_SERIALIZATION_PUBLIC_SRC})
 
-# Create the command to run RefurekuGenerator
+# Create the command to run RefurekuGenerator.
+# The output directory is made first: the generator resolves a directory that exists to
+# its canonical path, and one it has to create only to an absolute path that still holds
+# the settings file's "..", which not every platform collapses and which then corrupts
+# the include path written into each generated source.
 add_custom_target(MikanSerializationReflection
 					WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+					COMMAND ${CMAKE_COMMAND} -E make_directory "${RFK_GENERATED_ROOT_DIR}/MikanSerialization"
 					COMMAND "${RFK_GENERATOR_EXE}" ${RFK_GENERATOR_ARGS} "${CMAKE_CURRENT_LIST_DIR}/RefurekuSettings.toml") 
 set_target_properties(MikanSerializationReflection PROPERTIES FOLDER MikanLibraries)
 add_dependencies(MikanSerializationReflection RefurekuGeneratorRuntime)

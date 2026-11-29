@@ -61,7 +61,7 @@ public:
 	virtual const size_t getIndexPerElementCount() const override { return 2; }
 	virtual const size_t getIndexSize() const override { return m_indexSize; }
 
-	void GlWireframeMesh::drawElements() const
+	void drawElements() const
 	{
 		GLenum indexType= GL_UNSIGNED_SHORT;
 		switch (m_indexSize)
@@ -82,7 +82,7 @@ public:
 		glBindVertexArray(0);
 	}
 
-	bool GlWireframeMesh::createResources()
+	bool createResources()
 	{
 		if (m_vertexData == nullptr || m_vertexCount == 0 || m_indexData == nullptr || m_lineCount == 0)
 		{
@@ -135,7 +135,7 @@ public:
 		return true;
 	}
 
-	void GlWireframeMesh::deleteResources()
+	void deleteResources()
 	{
 		if (m_glIndexBuffer != 0)
 			glDeleteBuffers(1, &m_glIndexBuffer);

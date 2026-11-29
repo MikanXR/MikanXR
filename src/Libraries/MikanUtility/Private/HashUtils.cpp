@@ -9,6 +9,8 @@
 #include <windows.h>
 // bcrypt.h has to follow windows.h
 #include <bcrypt.h>
+#else
+#include <openssl/evp.h>
 #endif
 
 namespace
@@ -101,10 +103,56 @@ std::string sha256File(const std::filesystem::path& filePath, const std::atomic<
 #else
 std::string sha256File(const std::filesystem::path& filePath, const std::atomic<bool>* cancelFlag)
 {
-	(void)filePath;
-	(void)cancelFlag;
+	std::ifstream file(filePath, std::ios::binary);
+	if (!file.is_open())
+	{
+		return std::string();
+	}
 
-	return std::string();
+	EVP_MD_CTX* context= EVP_MD_CTX_new();
+	if (context == nullptr)
+	{
+		return std::string();
+	}
+
+	std::string result;
+	if (EVP_DigestInit_ex(context, EVP_sha256(), nullptr) == 1)
+	{
+		std::vector<char> chunk(k_hashReadChunkBytes);
+		bool bHashedAll= true;
+
+		while (file)
+		{
+			if (cancelFlag != nullptr && cancelFlag->load())
+			{
+				bHashedAll= false;
+				break;
+			}
+
+			file.read(chunk.data(), (std::streamsize)chunk.size());
+			const std::streamsize bytesRead= file.gcount();
+			if (bytesRead > 0 && EVP_DigestUpdate(context, chunk.data(), (size_t)bytesRead) != 1)
+			{
+				bHashedAll= false;
+				break;
+			}
+		}
+
+		// A read that stopped short of the end of the file is a failure, not a digest
+		if (bHashedAll && file.eof())
+		{
+			unsigned char digest[EVP_MAX_MD_SIZE];
+			unsigned int digestLength= 0;
+			if (EVP_DigestFinal_ex(context, digest, &digestLength) == 1)
+			{
+				result= toLowerHex(digest, digestLength);
+			}
+		}
+	}
+
+	EVP_MD_CTX_free(context);
+
+	return result;
 }
 #endif // WIN32
 

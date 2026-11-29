@@ -423,6 +423,13 @@ file(GLOB MIKAN_INTERPROCESS_SRC
     "${CMAKE_CURRENT_LIST_DIR}/Interprocess/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Interprocess/*.h"
 )
+# The DNS-SD registration is written against the Windows API. Elsewhere a file that never
+# advertises takes its place.
+if (WIN32)
+  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserUnavailable.cpp")
+else()
+  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp")
+endif()
 source_group("Interprocess" FILES ${MIKAN_INTERPROCESS_SRC})
 
 # Localization
@@ -727,10 +734,6 @@ list(APPEND MIKAN_REQ_LIBS
   # wrapper's C API symbols (e.g. cef_string_utf16_clear) resolve.
   "$<$<CONFIG:Debug>:${CEF_LIB_DEBUG}>"
   "$<$<NOT:$<CONFIG:Debug>>:${CEF_LIB_RELEASE}>"
-  crypt32
-  dnsapi
-  wintrust
-  shlwapi
   ${LIBHARU_LIBRARIES}
   ${LUA_LIBRARIES}
   ${RFK_LIBRARIES}
@@ -750,6 +753,14 @@ list(APPEND MIKAN_REQ_LIBS
   MikanSharedTexture
   MikanUtility
   MikanWindow)
+
+if (WIN32)
+  list(APPEND MIKAN_REQ_LIBS crypt32 dnsapi wintrust shlwapi)
+else()
+  # Spout exists on Windows only. Elsewhere the editor's Spout users compile against a
+  # stand-in for its library header that hands back no library.
+  list(APPEND MIKAN_INCL_DIRS ${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutUnavailable)
+endif()
 
 # Remove problematic files from the unity builds (header file inclusion ordering issues)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Device/Enumerator/OpenCVCameraEnumerator.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
