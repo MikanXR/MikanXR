@@ -65,7 +65,9 @@ set_target_properties(MikanClientCore PROPERTIES C_VISIBILITY_PRESET hidden)
 target_compile_definitions(MikanClientCore PRIVATE MIKAN_CORE_EXPORTS)
 target_compile_definitions(MikanClientCore PRIVATE ENABLE_MIKANCORE_REFLECTION)
 target_compile_definitions(MikanClientCore PRIVATE ENABLE_SERIALIZATION_REFLECTION)
-target_compile_definitions(MikanClientCore PRIVATE ENABLE_SPOUT_DX)
+if (WIN32)
+  target_compile_definitions(MikanClientCore PRIVATE ENABLE_SPOUT_DX)
+endif()
 target_compile_definitions(MikanClientCore PRIVATE JSON_DISABLE_ENUM_SERIALIZATION=1)
 
 # Add dependencies

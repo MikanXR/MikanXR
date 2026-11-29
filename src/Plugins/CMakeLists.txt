@@ -10,5 +10,9 @@ if(MIKAN_WITH_ARKIT_VIDEO)
 endif()
 MESSAGE(STATUS "Stepping into MikanSteamVR")
 add_subdirectory(MikanSteamVR)
-MESSAGE(STATUS "Stepping into MikanWMFVideo")
-add_subdirectory(MikanWMFVideo)
+# Media Foundation is the Windows USB camera backend. Without the plugin the editor reports
+# the module as failed to load and runs with no USB video sources.
+if(WIN32)
+  MESSAGE(STATUS "Stepping into MikanWMFVideo")
+  add_subdirectory(MikanWMFVideo)
+endif()

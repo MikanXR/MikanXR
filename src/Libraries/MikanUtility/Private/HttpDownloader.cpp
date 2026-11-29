@@ -8,6 +8,9 @@
 #include <windows.h>
 // winhttp.h has to follow windows.h
 #include <winhttp.h>
+#else
+#include <curl/curl.h>
+#include <mutex>
 #endif
 
 namespace
@@ -17,6 +20,10 @@ constexpr int k_sendTimeoutMs= 15000;
 // A large asset arrives over many reads; this is the gap allowed between two
 // of them, not a budget for the whole transfer.
 constexpr int k_receiveTimeoutMs= 30000;
+
+/// One GET attempt, performGet below, hands each received block to the sink. The
+/// sink returns false to abandon the transfer, which is how a write failure stops it.
+using BlockSink= std::function<bool(const char* data, size_t length)>;
 
 #if defined WIN32 || defined _WIN32 || defined WINCE
 struct UrlParts
@@ -81,11 +88,6 @@ public:
 private:
 	HINTERNET m_handle= nullptr;
 };
-
-/// One GET attempt, handing each received block to the sink. The sink returns
-/// false to abandon the transfer, which is how both cancellation and a write
-/// failure stop it.
-using BlockSink= std::function<bool(const char* data, size_t length)>;
 
 HttpDownloader::Result performGet(const std::string& url, const BlockSink& sink,
 								  const HttpDownloader::ProgressCallback& progressCallback,
@@ -217,12 +219,165 @@ HttpDownloader::Result performGet(const std::string& url, const BlockSink& sink,
 	result.bSuccess= true;
 	return result;
 }
+#else
+/// What the libcurl callbacks of one transfer share
+struct CurlTransfer
+{
+	CURL* curl= nullptr;
+	const BlockSink* sink= nullptr;
+	const HttpDownloader::ProgressCallback* progressCallback= nullptr;
+	const std::atomic<bool>* cancelFlag= nullptr;
+	HttpDownloader::Result* result= nullptr;
+	uint64_t totalBytes= 0;
+
+	bool isCancelled() const { return cancelFlag != nullptr && cancelFlag->load(); }
+};
+
+// Returning a count other than the one offered makes libcurl abort the transfer
+size_t onCurlWrite(char* data, size_t size, size_t count, void* userData)
+{
+	CurlTransfer* transfer= static_cast<CurlTransfer*>(userData);
+	const size_t length= size * count;
+
+	if (transfer->isCancelled())
+	{
+		transfer->result->bCancelled= true;
+		return 0;
+	}
+
+	if (!(*transfer->sink)(data, length))
+	{
+		transfer->result->errorMessage= "could not write the received data";
+		return 0;
+	}
+
+	transfer->result->receivedBytes+= length;
+
+	// Absent on a chunked response, which leaves the progress callback with a
+	// total of 0 and the caller showing an indeterminate transfer.
+	curl_off_t contentLength= -1;
+	if (curl_easy_getinfo(transfer->curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &contentLength) == CURLE_OK
+		&& contentLength > 0)
+	{
+		transfer->totalBytes= (uint64_t)contentLength;
+	}
+
+	if (*transfer->progressCallback
+		&& !(*transfer->progressCallback)(transfer->result->receivedBytes, transfer->totalBytes))
+	{
+		transfer->result->bCancelled= true;
+		return 0;
+	}
+
+	return length;
+}
+
+// Polled by libcurl while it waits, so a cancel lands during a stall as well as
+// between blocks. A non-zero return aborts the transfer.
+int onCurlTransferInfo(void* userData, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+{
+	CurlTransfer* transfer= static_cast<CurlTransfer*>(userData);
+	if (transfer->isCancelled())
+	{
+		transfer->result->bCancelled= true;
+		return 1;
+	}
+
+	return 0;
+}
+
+HttpDownloader::Result performGet(const std::string& url, const BlockSink& sink,
+								  const HttpDownloader::ProgressCallback& progressCallback,
+								  const std::atomic<bool>* cancelFlag)
+{
+	HttpDownloader::Result result;
+
+	const std::string httpsPrefix= "https://";
+	if (url.compare(0, httpsPrefix.size(), httpsPrefix) != 0)
+	{
+		result.errorMessage= "only https URLs are supported: " + url;
+		return result;
+	}
+
+	static std::once_flag s_curlGlobalInit;
+	std::call_once(s_curlGlobalInit, []() { curl_global_init(CURL_GLOBAL_DEFAULT); });
+
+	CURL* curl= curl_easy_init();
+	if (curl == nullptr)
+	{
+		result.errorMessage= "curl_easy_init failed";
+		return result;
+	}
+
+	CurlTransfer transfer;
+	transfer.curl= curl;
+	transfer.sink= &sink;
+	transfer.progressCallback= &progressCallback;
+	transfer.cancelFlag= cancelFlag;
+	transfer.result= &result;
+
+	curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "MikanXR/1.0");
+	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+	// A body is only wanted from a 200, so an error status ends the transfer
+	// before its page reaches the sink
+	curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
+	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, (long)k_connectTimeoutMs);
+	// The gap allowed between two reads: under a byte a second for that long is a stall
+	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, (long)(k_receiveTimeoutMs / 1000));
+	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, onCurlWrite);
+	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, onCurlTransferInfo);
+	curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &transfer);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+
+	const CURLcode code= curl_easy_perform(curl);
+
+	long statusCode= 0;
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
+	result.httpStatus= (int)statusCode;
+	curl_easy_cleanup(curl);
+
+	// A cancel or a failed write aborted the transfer from a callback, and has
+	// already said why
+	if (result.bCancelled || !result.errorMessage.empty())
+	{
+		return result;
+	}
+
+	if (statusCode != 0 && statusCode != 200)
+	{
+		result.errorMessage= "HTTP " + std::to_string(statusCode);
+		return result;
+	}
+
+	if (code != CURLE_OK)
+	{
+		result.errorMessage= std::string("request failed (") + curl_easy_strerror(code) + ")";
+		return result;
+	}
+
+	// A transfer that ends early looks like success, so the promised length is
+	// the only thing that catches a truncated body.
+	if (transfer.totalBytes != 0 && result.receivedBytes != transfer.totalBytes)
+	{
+		result.errorMessage= "received " + std::to_string(result.receivedBytes) + " of "
+							 + std::to_string(transfer.totalBytes) + " bytes";
+		return result;
+	}
+
+	result.bSuccess= true;
+	return result;
+}
 #endif // WIN32
 } // namespace
 
 namespace HttpDownloader
 {
-#if defined WIN32 || defined _WIN32 || defined WINCE
 Result downloadToFile(const std::string& url, const std::filesystem::path& destPath,
 					  const ProgressCallback& progressCallback, const std::atomic<bool>* cancelFlag, int retryCount)
 {
@@ -313,45 +468,15 @@ uint64_t getFreeDiskSpace(const std::filesystem::path& directory)
 		probe= parent;
 	}
 
+#if defined WIN32 || defined _WIN32 || defined WINCE
 	ULARGE_INTEGER freeBytesAvailable= {};
 	if (!GetDiskFreeSpaceExW(probe.wstring().c_str(), &freeBytesAvailable, nullptr, nullptr))
 		return 0;
 
 	return (uint64_t)freeBytesAvailable.QuadPart;
-}
 #else
-Result downloadToFile(const std::string& url, const std::filesystem::path& destPath,
-					  const ProgressCallback& progressCallback, const std::atomic<bool>* cancelFlag, int retryCount)
-{
-	(void)url;
-	(void)destPath;
-	(void)progressCallback;
-	(void)cancelFlag;
-	(void)retryCount;
-
-	Result result;
-	result.errorMessage= "HTTP downloads are only implemented on Windows";
-	return result;
-}
-
-Result downloadToString(const std::string& url, std::string& outBody, const std::atomic<bool>* cancelFlag,
-						int retryCount)
-{
-	(void)url;
-	(void)cancelFlag;
-	(void)retryCount;
-	outBody.clear();
-
-	Result result;
-	result.errorMessage= "HTTP downloads are only implemented on Windows";
-	return result;
-}
-
-uint64_t getFreeDiskSpace(const std::filesystem::path& directory)
-{
-	std::error_code ec;
-	const auto info= std::filesystem::space(directory, ec);
+	const auto info= std::filesystem::space(probe, ec);
 	return ec ? 0 : (uint64_t)info.available;
-}
 #endif // WIN32
+}
 }; // namespace HttpDownloader
