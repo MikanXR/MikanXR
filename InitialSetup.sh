@@ -60,8 +60,9 @@ done
 
 if [[ "${DO_APT}" -eq 1 ]]; then
 	echo "Installing distro packages..."
-	sudo apt-get update
-	sudo apt-get install -y "${APT_PACKAGES[@]}"
+	# Retried, since one mirror answering 503 for one package otherwise fails the whole install
+	sudo apt-get -o Acquire::Retries=5 update
+	sudo apt-get -o Acquire::Retries=5 install -y "${APT_PACKAGES[@]}"
 fi
 
 if [[ "${DO_CLEAN}" -eq 1 ]]; then
