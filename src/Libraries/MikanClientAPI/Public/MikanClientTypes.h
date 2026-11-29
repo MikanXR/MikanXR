@@ -19,7 +19,7 @@ struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanClientTypes")) MikanC
 	FIELD() Serialization::String applicationName;
 	FIELD() Serialization::String applicationVersion;
 	FIELD() Serialization::String xrDeviceName;
-	FIELD() MikanClientGraphicsApi graphicsAPI;
+	FIELD() MikanClientGraphicsApi graphicsAPI= MikanClientGraphicsApi_UNKNOWN;
 	FIELD() bool supportsRGB24= false;
 	FIELD() bool supportsRGBA32= false;
 	FIELD() bool supportsBGRA32= false;
