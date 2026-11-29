@@ -31,7 +31,7 @@ jobs:
   # Such a change cannot affect the build, the source formatting or
   # the AI usage ledger, and localization-check below covers
   # everything the Windows job would test about a translation,
-  # including glyph coverage. The other three jobs are then skipped,
+  # including glyph coverage. The other four jobs are then skipped,
   # and a skipped job satisfies a required check, so main's branch
   # protection needs no change.
   #
@@ -153,6 +153,112 @@ jobs:
 
       - name: Check AI usage badges against the ledger
         run: python tools/token_stats.py --check
+
+  # -----------------------------------------------------------------
+  # Linux build and test: Ubuntu 24.04 with its system GCC, the Linux
+  # port's baseline. Builds the same two targets as the Windows job
+  # and runs both test suites. GStreamer is left out as it is there,
+  # since no test depends on it. The crash reporter check stays on
+  # Windows, where the reporter is implemented.
+  # -----------------------------------------------------------------
+  build-linux:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # The same submodule set the Windows job inits
+      - name: Init required submodules
+        run: |
+          git submodule update --init --depth=1 \
+            thirdparty/openvr \
+            thirdparty/glm \
+            thirdparty/Configuru \
+            thirdparty/stb \
+            thirdparty/fast-cpp-csv-parser \
+            thirdparty/LuaBridge3 \
+            thirdparty/imgui \
+            thirdparty/imgui-node-editor \
+            thirdparty/ImGuizmo \
+            thirdparty/fast_obj \
+            thirdparty/cgltf \
+            thirdparty/IXWebSocket \
+            thirdparty/readerwriterqueue \
+            thirdparty/nlohmann_json \
+            thirdparty/Vulkan-Headers \
+            thirdparty/volk
+          git submodule update --init --recursive --depth=1 thirdparty/Refureku
+
+      # The distro packages are installed on every run. Only deps/ is cached.
+      - name: Install distro packages
+        run: ./InitialSetup.sh --apt --skip-deps
+
+      # ---------------------------------------------------------------
+      # Cache the deps folder keyed on InitialSetup.sh, which builds
+      # OpenCV from source on a miss. That build is most of an uncached
+      # run.
+      # ---------------------------------------------------------------
+      - name: Cache dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup.sh') }}
+
+      - name: Fetch dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: ./InitialSetup.sh
+
+      # ccache keeps its objects in a folder this cache carries from one
+      # run to the next. The key is unique per run so every run saves,
+      # and restore-keys picks up the newest earlier one.
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+
+      - name: Generate project files
+        run: >
+          ./tools/GenerateProjectFiles_Linux.sh
+          -DMIKAN_WITH_GSTREAMER=OFF
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build MikanCmd
+        run: cmake --build build --target MikanCmd --parallel
+
+      - name: Build unit_test_suite_cpp
+        run: cmake --build build --target unit_test_suite_cpp --parallel
+
+      - name: Show ccache stats
+        run: ccache --show-stats
+
+      # Run from the workspace root, where the tests find resources/.
+      # MikanCmd writes its test details to MikanCmd.log as well as the
+      # console, so the log is shown whether the run passed or died.
+      - name: Run MikanCmd tests
+        run: |
+          set +e
+          build/bin/MikanCmd -runTests
+          test_exit=$?
+          echo "===== MikanCmd.log ====="
+          cat MikanCmd.log 2>/dev/null
+          echo "========================"
+          if [ "${test_exit}" -ne 0 ]; then
+            echo "MikanCmd tests failed with exit code ${test_exit}"
+            exit 1
+          fi
+
+      - name: Run C++ unit tests
+        run: build/bin/unit_test_suite_cpp
 
   # The job keeps the name "build", which main's branch protection requires by name.
   # Pushes and pull requests carry no inputs and get the Visual Studio 2026 image; the

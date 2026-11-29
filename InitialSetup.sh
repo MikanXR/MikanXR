@@ -5,6 +5,9 @@
 #
 #   ./InitialSetup.sh            fetch and build whatever is missing under deps/
 #   ./InitialSetup.sh --apt      also install the distro packages first (uses sudo)
+#   ./InitialSetup.sh --apt --skip-deps
+#                                install the distro packages and leave deps/ alone, for a
+#                                machine that restores deps/ from a cache
 #   ./InitialSetup.sh --clean    remove build/ and deps/ first, as the Windows script does
 #
 # Each dependency is skipped when its folder already exists, so a rerun after a failed
@@ -34,6 +37,7 @@ APT_PACKAGES=(
 	libcurl4-openssl-dev libssl-dev
 	libclang-18-dev
 	libgtk-3-dev libnss3-dev libasound2-dev
+	libgbm1 libdrm2 libxss1 libxkbcommon0
 	libavcodec-dev libavformat-dev libswscale-dev
 	libjpeg-dev libpng-dev libtiff-dev
 	libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
@@ -41,10 +45,12 @@ APT_PACKAGES=(
 
 DO_APT=0
 DO_CLEAN=0
+DO_DEPS=1
 for arg in "$@"; do
 	case "${arg}" in
 		--apt) DO_APT=1 ;;
 		--clean) DO_CLEAN=1 ;;
+		--skip-deps) DO_DEPS=0 ;;
 		*)
 			echo "Unknown argument: ${arg}" >&2
 			exit 2
@@ -61,6 +67,10 @@ fi
 if [[ "${DO_CLEAN}" -eq 1 ]]; then
 	echo "Removing build/ and deps/..."
 	rm -rf "${ROOT_DIR}/build" "${DEPS_DIR}"
+fi
+
+if [[ "${DO_DEPS}" -eq 0 ]]; then
+	exit 0
 fi
 
 mkdir -p "${DEPS_DIR}"
@@ -129,6 +139,9 @@ if [[ ! -d cef ]]; then
 	mkdir -p cef
 	tar -xjf cef_binary_linux64.tar.bz2 -C cef
 	rm cef_binary_linux64.tar.bz2
+	# libcef.so ships with its symbol tables, well over a gigabyte per configuration. Nothing
+	# here debugs into Chromium, and CEF publishes its symbols as a separate download.
+	strip --strip-unneeded cef/*/Release/libcef.so cef/*/Debug/libcef.so
 fi
 
 echo "Done. Dependencies are in ${DEPS_DIR}"
