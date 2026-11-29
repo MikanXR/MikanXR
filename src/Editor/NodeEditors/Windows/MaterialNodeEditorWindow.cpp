@@ -258,7 +258,7 @@ bool MaterialNodeEditorWindow::compileAndWriteOutputs()
 	}
 
 	// The written material may be one the project did not have before
-	if (ProjectAssetCatalog* catalog= getAssetCatalog())
+	if (catalog != nullptr)
 	{
 		catalog->refresh();
 	}

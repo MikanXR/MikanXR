@@ -34,7 +34,7 @@ public:
 
 			moduleFile.close();
 		}
-		catch (std::exception* e)
+		catch (std::exception*)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write module file: " << modulePath;
 			return false;
@@ -67,7 +67,7 @@ public:
 				 << std::endl;
 			file.close();
 		}
-		catch (std::exception* e)
+		catch (std::exception*)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write SerializationTypes file: " << filePath;
 			return false;
@@ -100,7 +100,7 @@ public:
 
 			moduleFile.close();
 		}
-		catch (std::exception* e)
+		catch (std::exception*)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write index file: " << indexFilePath;
 			return false;
@@ -163,7 +163,7 @@ public:
 
 			file.close();
 		}
-		catch (std::exception* e)
+		catch (std::exception*)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write EnumRegistration file: " << filePath;
 			return false;
@@ -228,7 +228,7 @@ public:
 
 			file.close();
 		}
-		catch (std::exception* e)
+		catch (std::exception*)
 		{
 			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Failed to write TypeRegistration file: " << filePath;
 			return false;

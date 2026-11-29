@@ -6,6 +6,10 @@ set_target_properties(fast_obj_lib PROPERTIES FOLDER ThirdParty)
 MESSAGE(STATUS "Stepping into IxWebSocket")
 add_subdirectory(IxWebSocket)
 set_target_properties(ixwebsocket PROPERTIES FOLDER ThirdParty)
+# IxWebSocket's sources shadow locals, which the project's warning level reports
+if(MSVC)
+  target_compile_options(ixwebsocket PRIVATE /wd4456)
+endif()
 
 # CEF libcef_dll_wrapper
 if(DEFINED CEF_ROOT)

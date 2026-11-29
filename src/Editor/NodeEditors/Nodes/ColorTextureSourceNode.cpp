@@ -337,8 +337,6 @@ IMkTexturePtr ColorTextureSourceNode::getColorSourceTexture() const
 			return textureCache->tryGetTextureByName(INTERNAL_TEXTURE_BLACK_RGB);
 		}
 	}
-
-	return IMkTexturePtr();
 }
 
 bool ColorTextureSourceNode::getResolveTargetSize(int& outWidth, int& outHeight) const

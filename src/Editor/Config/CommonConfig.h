@@ -116,9 +116,8 @@ public:
 		for (auto it= vector.begin(); it != vector.end(); it++)
 		{
 			std::shared_ptr<t_object_type> childConfig= *it;
-			configuru::Config pt= childConfig->writeToJSON();
 
-			configArray.push_back(pt);
+			configArray.push_back(childConfig->writeToJSON());
 		}
 
 		pt[arrayName]= configArray;

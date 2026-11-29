@@ -88,6 +88,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 - Never compile a GObject/GstMeta-registering `.cpp` into both a plugin DLL and an executable that loads it; GLib's type registry is process-global and the duplicate registration fails at runtime (documented in `src/Programs/Tests/UnitTests/CMakeLists.txt`, which is where the case arises).
 
+- The build compiles at `/W4` and reports unused locals, a declaration that hides an outer local or a parameter, and signed/unsigned comparisons. The repo's own sources stay at zero for these, so new code fixes the cause rather than adding a suppression.
+
 - Client-facing properties must stay consistent across the values struct, descriptor, and `getPropertyValue` implementation; the schema-guard test in `MikanCmd -runTests` enforces this (see [wire-protocol.md](./wire-protocol.md)).
 
 - User-facing UI text carries no string literals. Every displayed string goes through `LocText.h` against a key in `resources/localization/en.json`. Keys are flat `section.key`: the section names the UI unit that owns the string (`mainMenu`, `projectSettings`, `monoLensCalibration`, `nodeEditor`, `windows`), the key is lowerCamel, and a key whose text carries printf specifiers ends in `Fmt`. Pick the helper by what the string is used for.

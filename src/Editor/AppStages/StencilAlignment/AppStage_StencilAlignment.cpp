@@ -438,7 +438,6 @@ void AppStage_StencilAlignment::onMouseRayChanged(const glm::vec3& rayOrigin, co
 
 		if (m_targetStencilComponent)
 		{
-			glm::vec3 closestWorldspacePoint;
 			float closestDistance= std::numeric_limits<float>::max();
 
 			for (auto colliderComponent : m_targetStencilComponent->getColliderComponents())

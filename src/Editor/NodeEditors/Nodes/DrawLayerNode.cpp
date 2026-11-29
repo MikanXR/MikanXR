@@ -397,8 +397,6 @@ bool DrawLayerNode::evaluateNode(NodeEvaluator& evaluator)
 
 				if (materialInstanceBinding)
 				{
-					auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
-
 					if (m_bVerticalFlip)
 						compositorGraph->getLayerVFlippedMesh()->drawElements();
 					else

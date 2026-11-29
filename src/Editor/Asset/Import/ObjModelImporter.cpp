@@ -214,7 +214,7 @@ MikanRenderModelResourcePtr ObjModelImporter::importModelFromFile(const std::fil
 		if (objData->material_count > 0)
 		{
 			// Create a material instance for each material in the obj file
-			for (int materialIndex= 0; materialIndex < objData->material_count; materialIndex++)
+			for (int materialIndex= 0; materialIndex < (int)objData->material_count; materialIndex++)
 			{
 				const fastObjMaterial& objMaterial= objData->materials[materialIndex];
 				const std::string materialName= objMaterial.name;

@@ -250,7 +250,7 @@ void SdlWindowContext::handleEvents(IMkWindowEventListener* eventListener)
 
 		bool bHandled= false;
 
-		if (sdlEvent.window.windowID == m_windowId)
+		if (sdlEvent.window.windowID == (uint32_t)m_windowId)
 		{
 			bHandled= handleSDLWindowEvent(&sdlEvent);
 

@@ -255,7 +255,7 @@ IMkShaderCodeConstPtr MikanShaderCache::loadShaderCodeFromConfigData(const Mikan
 		buffer << t.rdbuf();
 		vertexShaderCode= buffer.str();
 	}
-	catch (const std::ifstream::failure& e)
+	catch (const std::ifstream::failure&)
 	{
 		MIKAN_LOG_ERROR("MikanShaderCache::loadShaderCodeFromConfigData")
 			<< vertexShaderFilePath.string() << " - unable to load vertex shader file!";
@@ -274,7 +274,7 @@ IMkShaderCodeConstPtr MikanShaderCache::loadShaderCodeFromConfigData(const Mikan
 		buffer << t.rdbuf();
 		fragmentShaderCode= buffer.str();
 	}
-	catch (const std::ifstream::failure& e)
+	catch (const std::ifstream::failure&)
 	{
 		MIKAN_LOG_ERROR("MikanShaderCache::loadShaderCodeFromConfigData")
 			<< fragmentShaderFilePath.string() << " - unable to load fragment shader file!";
