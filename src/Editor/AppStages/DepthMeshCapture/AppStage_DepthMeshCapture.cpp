@@ -22,6 +22,7 @@
 #include "ModelRepository.h"
 #include "ModelStencilComponent.h"
 #include "ModelStencilSystem.h"
+#include "OSUtils.h"
 #include "PathUtils.h"
 #include "SceneComponent.h"
 #include "SceneObjectSystem.h"
