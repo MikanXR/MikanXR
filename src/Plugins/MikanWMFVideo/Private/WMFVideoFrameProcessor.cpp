@@ -96,6 +96,18 @@ HRESULT WMFVideoFrameProcessor::init(IMFMediaSource* pSource)
 	if (SUCCEEDED(hr))
 		hr= MFCreateSourceReaderFromMediaSource(pSource, pAttributes, &m_pSourceReader);
 
+	// Everything below configures the reader, so there is nothing left to do without one
+	if (SUCCEEDED(hr) && m_pSourceReader == nullptr)
+		hr= E_FAIL;
+	if (FAILED(hr))
+	{
+		MIKAN_LOG_ERROR("WMFVideoFrameProcessor::init")
+			<< "Failed to create the source reader: " << getHresultMessage(hr);
+		MemoryUtils::safeRelease(&m_pSourceReader);
+		MemoryUtils::safeRelease(&pAttributes);
+		return hr;
+	}
+
 	// Determine output format based on whether source is compressed
 	bool useCompressedOutput= m_deviceFormat.isCompressedFormat();
 
@@ -385,7 +397,13 @@ void WMFVideoFrameProcessor::dispose()
 
 void WMFVideoFrameProcessor::startVideoFrameStream()
 {
-	if (m_state == State::Stopped || m_state == State::Failed)
+	if (m_pSourceReader == nullptr)
+	{
+		MIKAN_LOG_ERROR("WMFVideoFrameProcessor::startVideoFrameStream")
+			<< "Cannot start stream without a source reader on device: " << m_deviceIndex;
+		m_state= State::Failed;
+	}
+	else if (m_state == State::Stopped || m_state == State::Failed)
 	{
 		m_sampleIndex= 0;
 		m_nv12_offsets_detected= false;
