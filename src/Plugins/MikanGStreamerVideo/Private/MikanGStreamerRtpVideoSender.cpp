@@ -179,7 +179,7 @@ MikanGStreamerRtpVideoSender::MikanGStreamerRtpVideoSender()
 
 MikanGStreamerRtpVideoSender::~MikanGStreamerRtpVideoSender()
 {
-	close();
+	MikanGStreamerRtpVideoSender::close();
 	delete m_impl;
 }
 

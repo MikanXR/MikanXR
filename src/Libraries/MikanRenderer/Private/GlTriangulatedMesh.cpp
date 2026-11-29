@@ -34,7 +34,7 @@ public:
 
 	virtual ~GlTriangulatedMesh()
 	{
-		deleteResources();
+		GlTriangulatedMesh::deleteResources();
 
 		if (m_bOwnsVertexData)
 		{

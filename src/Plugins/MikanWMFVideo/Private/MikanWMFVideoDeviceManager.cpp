@@ -13,7 +13,7 @@ MikanWMFVideoDeviceManager::MikanWMFVideoDeviceManager()
 
 MikanWMFVideoDeviceManager::~MikanWMFVideoDeviceManager()
 {
-	shutdown();
+	MikanWMFVideoDeviceManager::shutdown();
 	delete m_deviceHotplugNotifier;
 	delete m_wmfDeviceList;
 }

@@ -35,7 +35,7 @@ public:
 
 	virtual ~GlWireframeMesh()
 	{
-		deleteResources();
+		GlWireframeMesh::deleteResources();
 
 		if (m_bOwnsVertexData)
 		{

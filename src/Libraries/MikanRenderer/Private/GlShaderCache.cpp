@@ -20,7 +20,7 @@ public:
 		: m_ownerContext(ownerContext)
 	{
 	}
-	virtual ~GlShaderCache() { shutdown(); }
+	virtual ~GlShaderCache() { GlShaderCache::shutdown(); }
 
 	virtual bool startup() override { return InternalShaders::registerInternalShaders(this); }
 

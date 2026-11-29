@@ -232,7 +232,7 @@ public:
 	{
 	}
 
-	virtual ~MikanAPI() { shutdown(); }
+	virtual ~MikanAPI() { MikanAPI::shutdown(); }
 
 	// Initialize the Mikan API
 	virtual MikanAPIResult init(const char* client_name, MikanLogLevel min_log_level,

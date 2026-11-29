@@ -24,7 +24,7 @@ GlGraphicsContext::~GlGraphicsContext()
 {
 	if (m_stateStack || m_lineRenderer || m_textRenderer || m_shaderCache || m_textureCache)
 	{
-		shutdown();
+		GlGraphicsContext::shutdown();
 	}
 }
 

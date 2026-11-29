@@ -39,7 +39,7 @@ MkScene::MkScene()
 
 MkScene::~MkScene()
 {
-	removeAllInstances();
+	MkScene::removeAllInstances();
 	delete m_impl;
 }
 

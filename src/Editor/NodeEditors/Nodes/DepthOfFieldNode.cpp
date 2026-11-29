@@ -97,7 +97,7 @@ DepthOfFieldNode::~DepthOfFieldNode()
 	m_depthTexturePin= nullptr;
 	m_outTexturePin= nullptr;
 
-	setOwnerGraph(NodeGraphPtr());
+	DepthOfFieldNode::setOwnerGraph(NodeGraphPtr());
 }
 
 bool DepthOfFieldNode::loadFromConfig(NodeConfigConstPtr nodeConfig)

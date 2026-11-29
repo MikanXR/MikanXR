@@ -32,7 +32,7 @@ void ModelNodeConfig::readFromJSON(const configuru::Config& pt)
 }
 
 // -- ModelNode -----
-ModelNode::~ModelNode() { setOwnerGraph(NodeGraphPtr()); }
+ModelNode::~ModelNode() { ModelNode::setOwnerGraph(NodeGraphPtr()); }
 
 void ModelNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 {

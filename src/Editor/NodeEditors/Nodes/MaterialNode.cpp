@@ -32,7 +32,7 @@ void MaterialNodeConfig::readFromJSON(const configuru::Config& pt)
 }
 
 // -- MaterialNode -----
-MaterialNode::~MaterialNode() { setOwnerGraph(NodeGraphPtr()); }
+MaterialNode::~MaterialNode() { MaterialNode::setOwnerGraph(NodeGraphPtr()); }
 
 void MaterialNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 {

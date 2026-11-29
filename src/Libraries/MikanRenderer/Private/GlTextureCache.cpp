@@ -10,7 +10,7 @@ public:
 		: m_ownerContext(ownerContext)
 	{
 	}
-	virtual ~GlTextureCache() { shutdown(); }
+	virtual ~GlTextureCache() { GlTextureCache::shutdown(); }
 
 	virtual bool startup() override { return true; }
 

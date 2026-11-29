@@ -91,7 +91,7 @@ DepthMaskNode::~DepthMaskNode()
 	m_stencilsPin= nullptr;
 
 	// Stop listening to events from owner graph
-	setOwnerGraph(NodeGraphPtr());
+	DepthMaskNode::setOwnerGraph(NodeGraphPtr());
 }
 
 bool DepthMaskNode::loadFromConfig(NodeConfigConstPtr nodeConfig)

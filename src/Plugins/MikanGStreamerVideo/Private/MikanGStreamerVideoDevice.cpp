@@ -284,7 +284,7 @@ MikanGStreamerVideoDevice::MikanGStreamerVideoDevice(MikanGStreamerVideoDeviceMa
 
 MikanGStreamerVideoDevice::~MikanGStreamerVideoDevice()
 {
-	close();
+	MikanGStreamerVideoDevice::close();
 	delete m_impl;
 }
 
