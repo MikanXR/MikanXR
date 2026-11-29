@@ -57,64 +57,19 @@ IMkWireframeMeshPtr createWireframeMeshResource(IMkGraphicsContext* graphicsCont
 		return IMkWireframeMeshPtr();
 	}
 
-	// Copy over the position data into the wireframe vertex buffer
+	// The wireframe reads each position as three floats
 	const IMkVertexAttribute* posAttribute= triMeshData.positionAttribute;
-	const size_t posAttribSize= posAttribute->getAttributeSize();
-
-	const size_t writeVertexSize= posAttribSize; // [x, y, z], [x, y, z], ...
-	const size_t writeVertexCount= triMeshData.vertexCount;
-	const size_t writeVertexBufferSize= writeVertexCount * writeVertexSize;
-	uint8_t* writeVertexData= new uint8_t[writeVertexBufferSize];
-
+	if (posAttribute->getAttributeSize() != sizeof(float) * 3)
 	{
-		const size_t readVertexSize= triMeshData.vertexSize;
-		const uint8_t* readPtr= triMeshData.vertexData + posAttribute->getOffset();
-
-		uint8_t* writePtr= writeVertexData + posAttribute->getOffset();
-
-		for (size_t vertexIndex= 0; vertexIndex < writeVertexCount; ++vertexIndex)
-		{
-			memcpy(writePtr, readPtr, posAttribSize);
-			readPtr+= readVertexSize;
-			writePtr+= writeVertexSize;
-		}
+		return IMkWireframeMeshPtr();
 	}
 
-	// Convert the triangle index list into a line index list
-	const size_t lineCount= triMeshData.indexCount; // 3 indices per triangle, 3 lines per triangle
-	const size_t indexCount= lineCount * 2;
-	const size_t indexSize= sizeof(uint32_t);
-	const size_t indexBufferSize= indexCount * indexSize;
-	uint8_t* indexData= new uint8_t[indexBufferSize];
+	IMkWireframeMeshPtr wireMesh= createMkWireframeMeshFromTriangles(
+		graphicsContext, triMeshData.meshName, triMeshData.vertexData, triMeshData.vertexSize,
+		posAttribute->getOffset(), (uint32_t)triMeshData.vertexCount, (const uint8_t*)triMeshData.indexData,
+		sizeof(uint32_t), (uint32_t)(triMeshData.indexCount / 3));
 
-	{
-		const size_t triangleCount= triMeshData.indexCount / 3;
-		const uint32_t* readPtr= triMeshData.indexData;
-		uint32_t* writePtr= (uint32_t*)indexData;
-
-		for (size_t triangleIndex= 0; triangleIndex < triangleCount; triangleIndex++)
-		{
-			const uint32_t i0= readPtr[0];
-			const uint32_t i1= readPtr[1];
-			const uint32_t i2= readPtr[2];
-			readPtr+= 3;
-
-			writePtr[0]= i0;
-			writePtr[1]= i1;
-			writePtr[2]= i1;
-			writePtr[3]= i2;
-			writePtr[4]= i2;
-			writePtr[5]= i0;
-			writePtr+= 6;
-		}
-	}
-
-	IMkWireframeMeshPtr wireMesh=
-		CreateMkWireframeMesh(graphicsContext, triMeshData.meshName, (const uint8_t*)writeVertexData, writeVertexSize,
-							  (uint32_t)writeVertexCount, (const uint8_t*)indexData, indexSize, (uint32_t)lineCount,
-							  true); // <-- wireframe mesh owns vertex data, cleans up on delete
-
-	if (wireMesh->createResources())
+	if (wireMesh && wireMesh->createResources())
 	{
 		auto matInstance= wireMesh->getMaterialInstance();
 

@@ -183,64 +183,12 @@ IMkWireframeMeshPtr SteamVRRenderModelResource::createWireframeMeshResource(cons
 		return IMkWireframeMeshPtr();
 	}
 
-	// Copy over the position data into the wireframe vertex buffer
-	const size_t posAttribSize= sizeof(vr::HmdVector3_t);
+	IMkWireframeMeshPtr wireMesh= createMkWireframeMeshFromTriangles(
+		m_ownerContext, meshName, (const uint8_t*)steamVRRenderModel->rVertexData, sizeof(vr::RenderModel_Vertex_t),
+		offsetof(vr::RenderModel_Vertex_t, vPosition), steamVRRenderModel->unVertexCount,
+		(const uint8_t*)steamVRRenderModel->rIndexData, sizeof(uint16_t), steamVRRenderModel->unTriangleCount);
 
-	const size_t writeVertexSize= posAttribSize; // [x, y, z], [x, y, z], ...
-	const size_t writeVertexCount= steamVRRenderModel->unVertexCount;
-	const size_t writeVertexBufferSize= writeVertexCount * writeVertexSize;
-	uint8_t* writeVertexData= new uint8_t[writeVertexBufferSize];
-
-	{
-		const size_t readVertexSize= sizeof(vr::RenderModel_Vertex_t);
-		const uint8_t* readPtr=
-			(const uint8_t*)steamVRRenderModel->rVertexData + offsetof(vr::RenderModel_Vertex_t, vPosition);
-
-		uint8_t* writePtr= writeVertexData;
-
-		for (size_t vertexIndex= 0; vertexIndex < writeVertexCount; ++vertexIndex)
-		{
-			memcpy(writePtr, readPtr, posAttribSize);
-			readPtr+= readVertexSize;
-			writePtr+= writeVertexSize;
-		}
-	}
-
-	// Convert the triangle index list into a line index list
-	const size_t lineCount= steamVRRenderModel->unTriangleCount * 3; // 3 lines per triangle
-	const size_t indexCount= lineCount * 2;
-	const size_t indexSize= sizeof(uint32_t);
-	const size_t indexBufferSize= indexCount * indexSize;
-	uint8_t* indexData= new uint8_t[indexBufferSize];
-
-	{
-		const size_t triangleCount= steamVRRenderModel->unTriangleCount;
-		const uint16_t* readPtr= steamVRRenderModel->rIndexData;
-		uint32_t* writePtr= (uint32_t*)indexData;
-
-		for (size_t triangleIndex= 0; triangleIndex < triangleCount; triangleIndex++)
-		{
-			const uint32_t i0= (uint32_t)readPtr[0];
-			const uint32_t i1= (uint32_t)readPtr[1];
-			const uint32_t i2= (uint32_t)readPtr[2];
-			readPtr+= 3;
-
-			writePtr[0]= i0;
-			writePtr[1]= i1;
-			writePtr[2]= i1;
-			writePtr[3]= i2;
-			writePtr[4]= i2;
-			writePtr[5]= i0;
-			writePtr+= 6;
-		}
-	}
-
-	IMkWireframeMeshPtr wireMesh=
-		CreateMkWireframeMesh(m_ownerContext, meshName, (const uint8_t*)writeVertexData, writeVertexSize,
-							  (uint32_t)writeVertexCount, (const uint8_t*)indexData, indexSize, (uint32_t)lineCount,
-							  true); // <-- wireframe mesh owns vertex data, cleans up on delete
-
-	if (wireMesh->createResources())
+	if (wireMesh && wireMesh->createResources())
 	{
 		auto matInstance= wireMesh->getMaterialInstance();
 

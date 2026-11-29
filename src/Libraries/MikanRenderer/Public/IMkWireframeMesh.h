@@ -19,6 +19,21 @@ MIKAN_RENDERER_FUNC(IMkWireframeMeshPtr) CreateMkWireframeMesh(class IMkGraphics
 															   const size_t indexSize, uint32_t lineCount,
 															   bool bOwnsVertexData);
 
+// Turns a triangle index list into the line index list of its edges: each triangle (i0, i1, i2)
+// becomes (i0, i1), (i1, i2), (i2, i0). The source indices are 16 or 32 bits wide, as indexSize
+// says in bytes, and outLineIndices takes six 32 bit indices per triangle. Any other index size
+// writes nothing and replies false.
+MIKAN_RENDERER_FUNC(bool) mkTriangleIndicesToLineIndices(const uint8_t* indexData, const size_t indexSize,
+														 uint32_t triangleCount, uint32_t* outLineIndices);
+
+// A wireframe mesh of a triangle mesh's edges. Each position is three floats, read positionOffset
+// bytes into a vertex of vertexStride bytes. The mesh owns the buffers it builds here, so the
+// source data need not outlive the call. Replies null for missing data or an unsupported index size.
+MIKAN_RENDERER_FUNC(IMkWireframeMeshPtr) createMkWireframeMeshFromTriangles(
+	class IMkGraphicsContext* ownerContext, const std::string& name, const uint8_t* vertexData,
+	const size_t vertexStride, const size_t positionOffset, uint32_t vertexCount, const uint8_t* indexData,
+	const size_t indexSize, uint32_t triangleCount);
+
 MIKAN_RENDERER_FUNC(void) drawTransformedWireframeMesh(IMkCameraConstPtr camera, const glm::mat4& transform,
 													   const class IMkWireframeMesh* wireframeMesh,
 													   const glm::vec3& color);
