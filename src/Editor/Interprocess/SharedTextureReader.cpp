@@ -233,6 +233,7 @@ struct RenderTargetReaderImpl
 SharedTextureReadAccessor::SharedTextureReadAccessor(const std::string& senderPrefix, MikanCameraID cameraId)
 	: m_senderPrefix(senderPrefix)
 	, m_cameraId(cameraId)
+	, m_lastFrameRenderedIndex(0)
 	, m_colorTexture(nullptr)
 	, m_depthTexture(nullptr)
 	, m_shadowTexture(nullptr)

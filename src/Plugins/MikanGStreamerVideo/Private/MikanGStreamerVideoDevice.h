@@ -75,7 +75,7 @@ private:
 
 	class MikanGStreamerVideoDeviceManager* m_ownerDeviceManager;
 	NetworkVideoConnectionSettings m_connectionInfo;
-	NetworkVideoStreamProperties m_streamInfo;
+	NetworkVideoStreamProperties m_streamInfo= {};
 	std::string m_url;
 	struct GStreamerImpl* m_impl;
 	eOpenState m_openState= eOpenState::closed;

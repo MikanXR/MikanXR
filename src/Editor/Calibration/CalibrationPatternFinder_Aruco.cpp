@@ -28,8 +28,8 @@ class ArucoBoardData
 public:
 	ArucoBoardData()= default;
 
-	int desiredArucoId;
-	float markerLengthMM;
+	int desiredArucoId= -1;
+	float markerLengthMM= 0.f;
 
 	cv::Ptr<cv::aruco::ArucoDetector> detector;
 	std::vector<t_opencv_point2d_list> markerCorners;

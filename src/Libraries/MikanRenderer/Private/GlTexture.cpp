@@ -303,6 +303,7 @@ public:
 				ScopedPixelStoreSetting(GLenum pname, GLint param)
 					: m_pname(pname)
 					, m_param(param)
+					, m_prevParam(0)
 				{
 					glGetIntegerv(m_pname, &m_prevParam);
 				}

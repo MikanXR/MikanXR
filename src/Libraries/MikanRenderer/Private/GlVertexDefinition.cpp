@@ -305,8 +305,8 @@ public:
 private:
 	std::vector<IMkVertexAttributeConstPtr> m_attributes;
 	std::string m_description;
-	size_t m_vertexSize;
-	bool m_bIsValid;
+	size_t m_vertexSize= 0;
+	bool m_bIsValid= false;
 };
 
 IMkVertexAttributePtr createMkVertexAttribute(const std::string& name, eVertexDataType dataType,

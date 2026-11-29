@@ -22,20 +22,20 @@ struct ArucoMarkerPoseSamplerState
 	// Static Input
 	MikanMonoIntrinsics inputCameraIntrinsics;
 	ProjectConfigConstPtr profileConfig;
-	int desiredSampleCount;
+	int desiredSampleCount= 0;
 
 	// Computed every frame
-	glm::dmat4 cameraToMarkerXform;
-	bool hasValidCapture;
+	glm::dmat4 cameraToMarkerXform= glm::dmat4(1.0);
+	bool hasValidCapture= false;
 
 	// Sample State
-	int capturedSampleCount;
+	int capturedSampleCount= 0;
 	std::vector<cv::Quatd> cv_apertureOffsetQuats;
 	std::vector<cv::Vec3d> cv_apertureOffsetPositions; // meters
 
 	// Result
-	glm::dquat rotationOffset;
-	glm::dvec3 translationOffset;
+	glm::dquat rotationOffset= glm::dquat(1.0, 0.0, 0.0, 0.0);
+	glm::dvec3 translationOffset= glm::dvec3(0.0);
 
 	void init(CameraComponentPtr cameraComponent, int sampleCount)
 	{

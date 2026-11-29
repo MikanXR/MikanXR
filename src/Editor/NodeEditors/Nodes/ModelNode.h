@@ -11,7 +11,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	t_graph_property_id modelPropertyId;
+	t_graph_property_id modelPropertyId= -1;
 };
 
 class ModelNode : public Node

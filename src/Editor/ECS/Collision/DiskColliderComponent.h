@@ -19,5 +19,5 @@ public:
 										ColliderRaycastHitResult& outResult) const override;
 
 private:
-	float m_radius;
+	float m_radius= 0.f;
 };

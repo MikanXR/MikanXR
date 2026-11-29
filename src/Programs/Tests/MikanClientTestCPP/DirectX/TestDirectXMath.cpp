@@ -40,7 +40,7 @@ DirectX::XMMATRIX mikan_camera_intrinsics_to_directx_projection_matrix(float fx,
 	// + X is right
 	// + Y is up
 	// + Z is forward(into the screen)
-	DirectX::XMMATRIX projMatrix;
+	DirectX::XMMATRIX projMatrix= {};
 	projMatrix.r[0]= {1.0f / (aspectRatio * tanHalfFovY), 0.0f, 0.0f, 0.0f};
 	projMatrix.r[1]= {0.0f, 1.0f / tanHalfFovY, 0.0f, 0.0f};
 	projMatrix.r[2]= {s_x, s_y, zFar / (zFar - zNear), 1.0f};

@@ -61,7 +61,7 @@ private:
 	UdpMulticastSocket m_socket;
 
 	// Packet template (header is identical for every universe; universe + seq vary)
-	E131Packet m_packetTemplate;
+	E131Packet m_packetTemplate= {};
 
 	// Universe buffers — protected by m_bufferMutex
 	std::mutex m_bufferMutex;

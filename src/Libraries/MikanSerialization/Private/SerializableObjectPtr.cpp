@@ -10,7 +10,7 @@ struct PolymorphicObjectPtrImpl
 {
 	std::shared_ptr<PolymorphicStruct> serializableStructPtr;
 	std::string runtimeClassName;
-	void* runtimeClassRawPtr;
+	void* runtimeClassRawPtr= nullptr;
 };
 
 PolymorphicObjectPtr::PolymorphicObjectPtr()

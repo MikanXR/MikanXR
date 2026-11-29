@@ -72,8 +72,8 @@ public:
 	bool estimate(float& outHeightM, float& outSpreadM) const;
 
 private:
-	glm::vec3 m_markerCentre;
-	glm::vec3 m_markerNormal;
+	glm::vec3 m_markerCentre= glm::vec3(0.f);
+	glm::vec3 m_markerNormal= glm::vec3(0.f);
 	float m_innerRadius;
 	float m_outerRadius;
 	std::vector<float> m_heights;

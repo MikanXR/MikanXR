@@ -397,8 +397,9 @@ int USBVideoSourceComponent::findBestVideoModeIndex(int w, int h, int frameRate)
 		{
 			for (size_t testDeviceIndex= 0; testDeviceIndex < numFormats; ++testDeviceIndex)
 			{
-				if (UsbVideoModeProperties modeInfo; m_usbVideoDevice->getVideoModeProperties(testDeviceIndex, modeInfo)
-													 && modeInfo.frame_rate_demonenator > 0)
+				if (UsbVideoModeProperties modeInfo= {};
+					m_usbVideoDevice->getVideoModeProperties(testDeviceIndex, modeInfo)
+					&& modeInfo.frame_rate_demonenator > 0)
 				{
 					int rounded_frame_rate= modeInfo.frame_rate_numerator / modeInfo.frame_rate_demonenator;
 
@@ -799,7 +800,7 @@ bool USBVideoSourceComponent::getVideoSetting(const eVideoSettingType settingTyp
 
 bool USBVideoSourceComponent::getFrameRate(float& outFrameRate) const
 {
-	UsbVideoModeProperties modeProperties;
+	UsbVideoModeProperties modeProperties= {};
 	if (getVideoModeProperties(getVideoModeIndex(), modeProperties))
 	{
 		outFrameRate= (float)modeProperties.frame_rate_numerator / (float)modeProperties.frame_rate_demonenator;
@@ -822,7 +823,7 @@ bool USBVideoSourceComponent::getVideoModeName(std::string& outVideoModeName) co
 
 bool USBVideoSourceComponent::getVideoPixelDimensions(int& outPixelWidth, int& outPixelHeight) const
 {
-	UsbVideoModeProperties modeProperties;
+	UsbVideoModeProperties modeProperties= {};
 	if (getVideoModeProperties(getVideoModeIndex(), modeProperties))
 	{
 		outPixelWidth= modeProperties.width;
@@ -835,7 +836,7 @@ bool USBVideoSourceComponent::getVideoPixelDimensions(int& outPixelWidth, int& o
 
 bool USBVideoSourceComponent::getVideoColorimetry(VideoColorimetry& outColorimetry) const
 {
-	UsbVideoModeProperties modeProperties;
+	UsbVideoModeProperties modeProperties= {};
 	if (getVideoModeProperties(getVideoModeIndex(), modeProperties))
 	{
 		outColorimetry= modeProperties.colorimetry;
@@ -889,7 +890,7 @@ int USBVideoSourceComponent::getVideoModeIndex() const
 
 bool USBVideoSourceComponent::getVideoModeResolutionName(std::string& outResolution) const
 {
-	UsbVideoModeProperties modeProperties;
+	UsbVideoModeProperties modeProperties= {};
 	if (getVideoModeProperties(getVideoModeIndex(), modeProperties))
 	{
 		outResolution= std::to_string(modeProperties.width) + "x" + std::to_string(modeProperties.height);
@@ -901,7 +902,7 @@ bool USBVideoSourceComponent::getVideoModeResolutionName(std::string& outResolut
 
 bool USBVideoSourceComponent::getVideoModeFrameRateName(std::string& outFrameRate) const
 {
-	UsbVideoModeProperties modeProperties;
+	UsbVideoModeProperties modeProperties= {};
 	if (getVideoModeProperties(getVideoModeIndex(), modeProperties) && modeProperties.frame_rate_demonenator > 0)
 	{
 		int fps= modeProperties.frame_rate_numerator / modeProperties.frame_rate_demonenator;
@@ -914,7 +915,7 @@ bool USBVideoSourceComponent::getVideoModeFrameRateName(std::string& outFrameRat
 
 bool USBVideoSourceComponent::getVideoModeFormatName(std::string& outFormat) const
 {
-	UsbVideoModeProperties modeProperties;
+	UsbVideoModeProperties modeProperties= {};
 	if (getVideoModeProperties(getVideoModeIndex(), modeProperties) && modeProperties.format != nullptr)
 	{
 		outFormat= modeProperties.format;
@@ -955,7 +956,7 @@ bool USBVideoSourceComponent::getVideoModeNames(std::vector<std::string>& outVid
 		outVideoModeNames.reserve(modeCount);
 		for (size_t i= 0; i < modeCount; ++i)
 		{
-			UsbVideoModeProperties modeProperties;
+			UsbVideoModeProperties modeProperties= {};
 			if (m_usbVideoDevice->getVideoModeProperties(i, modeProperties))
 			{
 				outVideoModeNames.push_back(modeProperties.name);
@@ -1025,7 +1026,7 @@ void USBVideoSourceComponent::rebuildVideoModeOptionLists()
 	if (m_usbVideoDevice == nullptr)
 		return;
 
-	UsbVideoModeProperties currentModeProperties;
+	UsbVideoModeProperties currentModeProperties= {};
 	const int currentVideoModeIndex= m_usbVideoDevice->getVideoModeIndex();
 	if (!m_usbVideoDevice->getVideoModeProperties(currentVideoModeIndex, currentModeProperties))
 		return;
@@ -1081,7 +1082,7 @@ void USBVideoSourceComponent::rebuildVideoModeOptionLists()
 	size_t modeCount= m_usbVideoDevice->getAvailableVideoModesCount();
 	for (size_t i= 0; i < modeCount; ++i)
 	{
-		UsbVideoModeProperties modeProperties;
+		UsbVideoModeProperties modeProperties= {};
 		if (m_usbVideoDevice->getVideoModeProperties(i, modeProperties))
 		{
 			// Collect unique resolutions
@@ -1146,7 +1147,7 @@ bool USBVideoSourceComponent::setVideoModeToBestMatch(const std::string& resolut
 	size_t modeCount= m_usbVideoDevice->getAvailableVideoModesCount();
 	for (size_t modeIndex= 0; modeIndex < modeCount; ++modeIndex)
 	{
-		UsbVideoModeProperties modeProperties;
+		UsbVideoModeProperties modeProperties= {};
 		if (m_usbVideoDevice->getVideoModeProperties(modeIndex, modeProperties) && modeProperties.width == desiredWidth
 			&& modeProperties.height == desiredHeight && modeProperties.format == format
 			&& formatFrameRate(modeProperties) == frameRate)
@@ -1197,7 +1198,7 @@ void USBVideoSourceComponent::notifyVideoFrameReceived(const UsbVideoFrameBuffer
 	int videoModeIndex= m_usbVideoDevice->getVideoModeIndex();
 	assert(videoModeIndex >= 0);
 
-	UsbVideoModeProperties videoModeProperties;
+	UsbVideoModeProperties videoModeProperties= {};
 	bool bVaildVideoMode= m_usbVideoDevice->getVideoModeProperties(videoModeIndex, videoModeProperties);
 	assert(bVaildVideoMode);
 

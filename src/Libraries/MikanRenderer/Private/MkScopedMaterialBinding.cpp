@@ -3,9 +3,9 @@
 
 struct MkScopedMaterialBindingImpl
 {
-	const MkMaterial* boundMaterial;
+	const MkMaterial* boundMaterial= nullptr;
 	UniformNameSet unboundUniformNames;
-	bool bMaterialFailure;
+	bool bMaterialFailure= true;
 };
 
 MkScopedMaterialBinding::MkScopedMaterialBinding()

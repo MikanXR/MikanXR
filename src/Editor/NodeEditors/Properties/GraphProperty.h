@@ -66,8 +66,8 @@ public:
 	void notifyPropertyModified() const;
 
 protected:
-	t_graph_property_id m_id;
-	t_graph_property_id m_parentId;
+	t_graph_property_id m_id= -1;
+	t_graph_property_id m_parentId= -1;
 	std::string m_name;
 	int m_sortOrder= -1;
 	NodeGraphPtr m_ownerGraph;

@@ -526,7 +526,7 @@ void MikanGStreamerVideoDevice::update(float deltaSeconds)
 
 		GstBuffer* buffer= gst_sample_get_buffer(sample);
 		GstCaps* caps= gst_sample_get_caps(sample);
-		NetworkVideoStreamProperties newFrameInfo;
+		NetworkVideoStreamProperties newFrameInfo= {};
 		if (GStreamerImpl::extractVideoFrameInfo(caps, newFrameInfo))
 		{
 			if (m_streamingStatus == eVideoStreamingStatus::pendingStart)
@@ -551,7 +551,7 @@ void MikanGStreamerVideoDevice::update(float deltaSeconds)
 			GstMapInfo map;
 			if (gst_buffer_map(buffer, &map, GST_MAP_READ))
 			{
-				NetworkVideoFrameBuffer bufferInfo;
+				NetworkVideoFrameBuffer bufferInfo= {};
 				bufferInfo.width= m_streamInfo.width;
 				bufferInfo.height= m_streamInfo.height;
 				bufferInfo.data= map.data;

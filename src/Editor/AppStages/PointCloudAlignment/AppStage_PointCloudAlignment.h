@@ -65,7 +65,7 @@ private:
 	class VideoFrameDistortionView* m_monoDistortionView= nullptr;
 
 	ModelStencilComponentPtr m_targetStencilComponent;
-	glm::vec3 m_boundingSphereCenter;
+	glm::vec3 m_boundingSphereCenter= glm::vec3(0.f);
 	float m_boundingSphereRadius= 1.f;
 
 	// Coarse pose that competes as an extra alignment hypothesis (the stencil's placement on entry)

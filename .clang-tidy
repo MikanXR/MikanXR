@@ -1,0 +1,4 @@
+# Run on demand over a non-unity compile database. Reports constructors that leave a member
+# unset and locals of plain struct type declared without an initializer.
+Checks: '-*,cppcoreguidelines-pro-type-member-init'
+HeaderFilterRegex: '[/\\]src[/\\](Editor|Libraries|Plugins|Programs)[/\\]'

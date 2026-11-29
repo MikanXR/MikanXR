@@ -68,7 +68,7 @@ struct Surface
 
 Surface makeSurface(int axis, float value, const glm::vec3& lo, const glm::vec3& hi)
 {
-	Surface surface;
+	Surface surface= {};
 	surface.axis= axis;
 	surface.value= value;
 	surface.lo= lo - glm::vec3(k_surfaceMargin);

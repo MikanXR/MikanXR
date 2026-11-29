@@ -194,7 +194,7 @@ protected:
 	struct BakedTextQuad
 	{
 		IMkTexturePtr texture;
-		int startVertexIndex;
+		int startVertexIndex= -1;
 	};
 
 	struct TextQuadVertex

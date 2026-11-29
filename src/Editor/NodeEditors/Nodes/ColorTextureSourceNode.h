@@ -15,11 +15,11 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	eTextureSourceColorType textureSourceColorType;
+	eTextureSourceColorType textureSourceColorType= eTextureSourceColorType::colorRGB;
 	eColorTextureFallbackMode fallbackMode= eColorTextureFallbackMode::autoByType;
 	eColorTextureResolveAlphaMode resolveAlphaMode= eColorTextureResolveAlphaMode::none;
-	MikanTextureSourceID textureSourceId;
-	bool bVerticalFlip;
+	MikanTextureSourceID textureSourceId= INVALID_MIKAN_ID;
+	bool bVerticalFlip= false;
 	bool bUseFirstClientTextureSource= false;
 };
 

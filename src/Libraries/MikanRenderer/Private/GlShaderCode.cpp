@@ -98,7 +98,7 @@ protected:
 	std::filesystem::path m_fragmentShaderFilePath;
 	std::vector<IMkVertexAttributeConstPtr> m_vertexAttributes;
 	std::vector<Uniform> m_uniformList;
-	size_t m_shaderCodeHash;
+	size_t m_shaderCodeHash= 0;
 };
 
 IMkShaderCodePtr createIMkShaderCode() { return std::make_shared<GlShaderCode>(); }

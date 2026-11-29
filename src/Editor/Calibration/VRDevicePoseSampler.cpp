@@ -10,11 +10,11 @@
 //-- VRDevicePoseSamplerState -----
 struct VRDevicePoseSamplerState
 {
-	glm::dmat4 vrDeviceXform;
-	bool bHasValidXform;
+	glm::dmat4 vrDeviceXform= glm::dmat4(1.0);
+	bool bHasValidXform= false;
 
-	int desiredSampleCount;
-	int capturedSampleCount;
+	int desiredSampleCount= 0;
+	int capturedSampleCount= 0;
 	std::vector<cv::Quatd> cv_poseQuats;
 	std::vector<cv::Vec3d> cv_posePositions; // meters
 

@@ -24,5 +24,5 @@ private:
 	float m_zMin= 0.f;
 	float m_zMax= 0.f;
 
-	glm::mat4 m_projMatrix;
+	glm::mat4 m_projMatrix= glm::mat4(1.f);
 };

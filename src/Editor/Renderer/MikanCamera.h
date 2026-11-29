@@ -149,13 +149,13 @@ public:
 protected:
 	std::string m_cameraName;
 
-	float m_aspectRatio;
+	float m_aspectRatio= k_default_aspect_ratio;
 	float m_hFOVDegrees;
 	float m_vFOVDegrees;
 	float m_zNear;
 	float m_zFar;
-	glm::mat4 m_projectionMatrix;
-	glm::mat4 m_viewMatrix;
+	glm::mat4 m_projectionMatrix= glm::mat4(1.f);
+	glm::mat4 m_viewMatrix= glm::mat4(1.f);
 
 	// Projection parameters
 	eCameraProjectionMode m_projectionMode= eCameraProjectionMode::perspective;
@@ -168,18 +168,18 @@ protected:
 	float m_orthoExtent= k_default_ortho_extent;
 
 	// Stationary camera parameters
-	glm::mat4 m_stationaryTransform;
+	glm::mat4 m_stationaryTransform= glm::mat4(1.f);
 
 	// Stationary camera parameters
 	float m_flyYawDegrees;
 	float m_flyPitchDegrees;
-	glm::mat4 m_flyTransform;
+	glm::mat4 m_flyTransform= glm::mat4(1.f);
 
 	// Orbit camera parameters
 	float m_orbitYawDegrees;
 	float m_orbitPitchDegrees;
 	float m_orbitRadius;
-	glm::vec3 m_orbitTargetPosition;
+	glm::vec3 m_orbitTargetPosition= glm::vec3(0.f);
 
 	eCameraMovementMode m_movementMode= eCameraMovementMode::orbit;
 };

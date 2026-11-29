@@ -14,7 +14,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	eStencilType stencilType;
+	eStencilType stencilType= eStencilType::quad;
 	std::string stencilName;
 };
 
@@ -39,7 +39,7 @@ public:
 
 protected:
 	StencilComponentPtr m_stencilComponent;
-	eStencilType m_stencilType;
+	eStencilType m_stencilType= eStencilType::INVALID;
 };
 
 using GraphStencilPropertyFactory= TypedGraphPropertyFactory<GraphStencilProperty, GraphStencilPropertyConfig>;

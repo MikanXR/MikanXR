@@ -43,5 +43,5 @@ public:
 	}
 
 protected:
-	t_data_type m_value;
+	t_data_type m_value= {};
 };

@@ -49,9 +49,9 @@ public:
 
 private:
 	eTrackingRuntime m_trackingRuntime= eTrackingRuntime::INVALID;
-	MikanTrackingMountID m_charucoMountId;
+	MikanTrackingMountID m_charucoMountId= INVALID_MIKAN_ID;
 	MikanVector3f m_charucoMountOffsetMM;
-	MikanMarkerID m_utilityMarkerId;
+	MikanMarkerID m_utilityMarkerId= INVALID_MIKAN_ID;
 	std::vector<MikanTrackingMountID> m_trackingMountIDs;
 	MikanMatrix4f m_vrSpaceToStageSpace;
 };
