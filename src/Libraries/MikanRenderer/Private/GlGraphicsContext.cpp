@@ -1,4 +1,5 @@
 #include "GlCommon.h"
+#include "GlDebug.h"
 #include "GlGraphicsContext.h"
 #include "IMkLineRenderer.h"
 #include "IMkTextRenderer.h"
@@ -40,20 +41,20 @@ bool GlGraphicsContext::startup()
 {
 	assert(m_glContext != nullptr);
 
-	// Initialize GL Extension Wrangler (GLEW)
-	GLenum err;
-	glewExperimental= GL_TRUE; // Please expose OpenGL 3.x+ interfaces
-	err= glewInit();
-	if (err == GLEW_OK)
+	// Load the OpenGL entry points for the context the window layer made current
+	std::string loadError;
+	if (mkLoadGL(m_symbolResolver, loadError))
 	{
-		glEnable(GL_DEBUG_OUTPUT);
-		glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-		glDebugMessageCallback(GLDebugMessageCallback, m_glContext);
+		if (mkGlHasDebugOutput())
+		{
+			glEnable(GL_DEBUG_OUTPUT);
+			glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+			glDebugMessageCallback(GLDebugMessageCallback, m_glContext);
+		}
 	}
 	else
 	{
-		MIKAN_LOG_ERROR("GlGraphicsContext::startup")
-			<< "Unable to initialize glew openGL backend: " << glewGetErrorString(err);
+		MIKAN_LOG_ERROR("GlGraphicsContext::startup") << "Unable to load the OpenGL entry points: " << loadError;
 		return false;
 	}
 

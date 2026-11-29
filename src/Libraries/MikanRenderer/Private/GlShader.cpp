@@ -1,4 +1,5 @@
 #include "GlCommon.h"
+#include "GlDebug.h"
 #include "IMkShaderCode.h"
 #include "IMkShader.h"
 #include "MkShaderConstants.h"
@@ -257,7 +258,7 @@ public:
 
 			if (!programName.empty())
 			{
-				glObjectLabel(GL_PROGRAM, m_programID, -1, programName.c_str());
+				mkGlObjectLabel(GL_PROGRAM, m_programID, programName.c_str());
 			}
 
 			uint32_t nSceneVertexShader= glCreateShader(GL_VERTEX_SHADER);
@@ -268,7 +269,7 @@ public:
 			}
 			if (!programName.empty())
 			{
-				glObjectLabel(GL_SHADER, nSceneVertexShader, -1, programName.c_str());
+				mkGlObjectLabel(GL_SHADER, nSceneVertexShader, programName.c_str());
 			}
 
 			const GLchar* vertexShaderSource= (const GLchar*)m_code->getVertexShaderCode();
@@ -320,7 +321,7 @@ public:
 
 				if (!programName.empty())
 				{
-					glObjectLabel(GL_SHADER, nSceneGeometryShader, -1, programName.c_str());
+					mkGlObjectLabel(GL_SHADER, nSceneGeometryShader, programName.c_str());
 				}
 
 				int gShaderCompiled= 0;
@@ -355,7 +356,7 @@ public:
 
 			if (!programName.empty())
 			{
-				glObjectLabel(GL_SHADER, nSceneFragmentShader, -1, programName.c_str());
+				mkGlObjectLabel(GL_SHADER, nSceneFragmentShader, programName.c_str());
 			}
 
 			int fShaderCompiled= 0;

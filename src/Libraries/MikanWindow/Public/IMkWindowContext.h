@@ -47,6 +47,7 @@ public:
 	virtual eWindowAPI getWindowAPI() const= 0;
 	virtual void* getNativeWindowHandle() const= 0;
 	virtual IMkGraphicsContextPtr getGraphicsContext() const= 0;
+	virtual IMkWindowContextManagerPtr getOwnerWindowManager() const= 0;
 	virtual IMkViewportPtr getRenderingViewport() const= 0;
 
 	virtual void makeContextCurrent()= 0;

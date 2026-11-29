@@ -1,4 +1,5 @@
 #include "GlCommon.h"
+#include "GlDebug.h"
 #include "IMkCamera.h"
 #include "IMkGraphicsContext.h"
 #include "IMkShader.h"
@@ -112,7 +113,7 @@ public:
 		glBindVertexArray(m_glVertArray);
 		if (!m_name.empty())
 		{
-			glObjectLabel(GL_VERTEX_ARRAY, m_glVertArray, -1, m_name.c_str());
+			mkGlObjectLabel(GL_VERTEX_ARRAY, m_glVertArray, m_name.c_str());
 		}
 
 		// Populate a vertex buffer

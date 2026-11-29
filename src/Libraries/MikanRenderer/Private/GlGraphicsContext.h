@@ -20,6 +20,7 @@ public:
 
 	virtual void onNativeContextCreated(void* nativeContext) override;
 	virtual void* getNativeGraphicsContext() const override { return m_glContext; }
+	virtual void setNativeSymbolResolver(MkNativeSymbolResolver resolver) override { m_symbolResolver= resolver; }
 
 	virtual float getWidth() const override { return m_width; }
 	virtual float getHeight() const override { return m_height; }
@@ -37,6 +38,8 @@ public:
 private:
 	// Native GL context handle (void* from SDL_GL_CreateContext)
 	void* m_glContext= nullptr;
+	// How the window layer resolves OpenGL entry points for that context
+	MkNativeSymbolResolver m_symbolResolver= nullptr;
 
 	// Window dimensions (updated on resize)
 	float m_width= 0.f;

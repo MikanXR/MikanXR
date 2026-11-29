@@ -34,6 +34,7 @@ public:
 	virtual eWindowAPI getWindowAPI() const override { return eWindowAPI::SDL; }
 	virtual void* getNativeWindowHandle() const override { return m_sdlWindow; }
 	virtual IMkGraphicsContextPtr getGraphicsContext() const override { return m_graphicsContext.lock(); }
+	virtual IMkWindowContextManagerPtr getOwnerWindowManager() const override { return m_ownerWindowManager.lock(); }
 	virtual IMkViewportPtr getRenderingViewport() const override;
 	virtual void makeContextCurrent() override;
 	virtual bool wantsDestroy() const override { return m_wantsDestroy; }
@@ -71,6 +72,8 @@ public:
 
 protected:
 	bool handleSDLWindowEvent(const SDL_Event* event);
+	// The owner window manager's OpenGL binding, null once that manager has shut down
+	class ISdlGlBinding* getGlBinding() const;
 	// The id an injected event is stamped with: the child window's, or this window's for zero
 	uint32_t resolveInjectedWindowId(uint32_t childWindowId) const;
 

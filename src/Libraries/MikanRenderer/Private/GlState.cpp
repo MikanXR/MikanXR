@@ -4,6 +4,7 @@
 #include "MkStateStack.h"
 #include "MkStateLog.h"
 #include "GlCommon.h"
+#include "GlDebug.h"
 
 #include <map>
 #include <assert.h>
@@ -46,7 +47,7 @@ public:
 		MkStateLog(this) << "  ";
 		if (!m_scopeName.empty())
 		{
-			glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, m_scopeName.c_str());
+			mkGlPushDebugGroup(m_scopeName.c_str());
 			MkStateLog(this) << "Pushed state scope: " << m_scopeName;
 		}
 		else
@@ -131,7 +132,7 @@ public:
 		// Log that we are popping the state
 		if (!m_scopeName.empty())
 		{
-			glPopDebugGroup();
+			mkGlPopDebugGroup();
 			MkStateLog(this) << "Popped state scope: " << m_scopeName;
 		}
 		else

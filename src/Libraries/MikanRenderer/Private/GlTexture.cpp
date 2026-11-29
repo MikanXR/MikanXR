@@ -1,5 +1,6 @@
 #include "IMkTexture.h"
 #include "GlCommon.h"
+#include "GlDebug.h"
 #include "Logger.h"
 
 #include <algorithm>
@@ -171,7 +172,7 @@ public:
 
 			if (!m_name.empty())
 			{
-				glObjectLabel(GL_TEXTURE, m_glTextureId, -1, m_name.c_str());
+				mkGlObjectLabel(GL_TEXTURE, m_glTextureId, m_name.c_str());
 			}
 
 			if (m_textureFormat == GL_R8)

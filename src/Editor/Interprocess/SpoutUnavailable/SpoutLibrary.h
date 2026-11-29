@@ -6,7 +6,7 @@
 // being unavailable: the shared texture reader fails to initialize, the Spout texture source
 // lists no senders, and the log relay stays off.
 
-#include <GL/glew.h>
+#include "MkGL.h"
 
 enum LibLogLevel
 {

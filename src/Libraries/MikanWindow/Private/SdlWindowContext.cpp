@@ -25,6 +25,7 @@
 #endif
 
 #include "SdlCommon.h"
+#include "SdlGlBinding.h"
 
 SdlWindowContext::SdlWindowContext(IMkWindowContextManagerPtr ownerWindowManager, IMkGraphicsContextPtr graphicsContext)
 	: m_ownerWindowManager(ownerWindowManager)
@@ -91,13 +92,16 @@ bool SdlWindowContext::startup()
 
 	bool success= true;
 
+	ISdlGlBinding* glBinding= getGlBinding();
+	assert(glBinding != nullptr);
+
 	if (m_bGLDataSharingEnabled)
 	{
-		SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
+		glBinding->shareNextContextWithCurrent();
 	}
 
 	SDL_WindowFlags window_flags=
-		(SDL_WindowFlags)(SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+		(SDL_WindowFlags)(glBinding->getWindowFlags() | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	if (m_bStartHidden)
 	{
 		window_flags= (SDL_WindowFlags)(window_flags | SDL_WINDOW_HIDDEN);
@@ -119,25 +123,25 @@ bool SdlWindowContext::startup()
 		if (m_bOwnsGLContext)
 		{
 			// Create a new GL context owned by this window
-			m_glContext= SDL_GL_CreateContext(m_sdlWindow);
+			m_glContext= glBinding->createContext(m_sdlWindow);
 			if (m_glContext != NULL)
 			{
 				ownerWindowManager->pushCurrentWindowContext(this);
 
 				// Disable vsync on swap
-				SDL_GL_SetSwapInterval(0);
+				glBinding->setSwapInterval(0);
 			}
 			else
 			{
 				MIKAN_LOG_ERROR("SdlWindowContext::startup")
-					<< "Unable to initialize SDL OpenGL context: " << SDL_GetError();
+					<< "Unable to initialize OpenGL context: " << glBinding->getLastError();
 				success= false;
 			}
 		}
 		else
 		{
 			// Attach this window to the currently active GL context (owned by another window)
-			m_glContext= SDL_GL_GetCurrentContext();
+			m_glContext= glBinding->getCurrentContext();
 			if (m_glContext != NULL)
 			{
 				// pushCurrentWindowContext calls makeContextCurrent which binds m_sdlWindow+m_glContext.
@@ -145,7 +149,7 @@ bool SdlWindowContext::startup()
 
 				// wglSwapIntervalEXT is per-drawable on Windows, so call SetSwapInterval(0) afterwards
 				// to ensure this window doesn't inherit the default vsync-on swap interval.
-				SDL_GL_SetSwapInterval(0);
+				glBinding->setSwapInterval(0);
 			}
 			else
 			{
@@ -160,6 +164,7 @@ bool SdlWindowContext::startup()
 		// Only initialize the graphics context for the context owner.
 		// Secondary windows share an already-initialized graphics context.
 		graphicsContext->onNativeContextCreated(m_glContext);
+		graphicsContext->setNativeSymbolResolver(glBinding->getSymbolResolver());
 		if (!graphicsContext->startup())
 		{
 			MIKAN_LOG_ERROR("SdlWindowContext::startup") << "Unable to initialize graphics context";
@@ -187,17 +192,23 @@ void SdlWindowContext::shutdown()
 		graphicsContext->shutdown();
 	}
 
+	ISdlGlBinding* glBinding= getGlBinding();
+
 	if (m_glContext != NULL)
 	{
-		if (m_bOwnsGLContext)
+		if (m_bOwnsGLContext && glBinding != nullptr)
 		{
-			SDL_GL_DeleteContext(m_glContext);
+			glBinding->destroyContext(m_glContext);
 		}
 		m_glContext= NULL;
 	}
 
 	if (m_sdlWindow != NULL)
 	{
+		if (glBinding != nullptr)
+		{
+			glBinding->onWindowDestroyed(m_sdlWindow);
+		}
 		SDL_DestroyWindow(m_sdlWindow);
 		m_sdlWindow= NULL;
 	}
@@ -218,7 +229,22 @@ void SdlWindowContext::render()
 	// Base implementation - subclasses override for render logic
 }
 
-void SdlWindowContext::present() { SDL_GL_SwapWindow(m_sdlWindow); }
+void SdlWindowContext::present()
+{
+	ISdlGlBinding* glBinding= getGlBinding();
+	if (glBinding != nullptr)
+	{
+		glBinding->swapWindow(m_sdlWindow);
+	}
+}
+
+ISdlGlBinding* SdlWindowContext::getGlBinding() const
+{
+	// Both classes are this library's own, so the manager is known to be the SDL one
+	IMkWindowContextManagerPtr ownerWindowManager= m_ownerWindowManager.lock();
+	return ownerWindowManager ? static_cast<SdlWindowContextManager*>(ownerWindowManager.get())->getGlBinding()
+							  : nullptr;
+}
 
 IMkViewportPtr SdlWindowContext::getRenderingViewport() const
 {
@@ -538,11 +564,11 @@ void SdlWindowContext::requestClose()
 
 void SdlWindowContext::makeContextCurrent()
 {
-	int result= SDL_GL_MakeCurrent(m_sdlWindow, m_glContext);
-	if (result != 0)
+	ISdlGlBinding* glBinding= getGlBinding();
+	if (glBinding != nullptr && !glBinding->makeCurrent(m_sdlWindow, m_glContext))
 	{
-		const char* errorMessage= SDL_GetError();
-		MIKAN_LOG_ERROR("SdlWindowContext::makeContextCurrent") << "Error with SDL_GL_MakeCurrent: " << errorMessage;
+		MIKAN_LOG_ERROR("SdlWindowContext::makeContextCurrent")
+			<< "Unable to make the OpenGL context current: " << glBinding->getLastError();
 	}
 
 	// Keep graphics context width/height in sync with whichever window is currently active.

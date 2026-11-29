@@ -44,7 +44,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <typeinfo>
-#include <GL/glew.h>
+#include "MkGL.h"
 
 #include <easy/profiler.h>
 

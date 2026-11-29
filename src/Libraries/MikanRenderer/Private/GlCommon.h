@@ -4,5 +4,5 @@
 #include <windows.h>
 #endif
 
-#include <GL/glew.h>
+#include "MkGL.h"
 #include "MkError.h"

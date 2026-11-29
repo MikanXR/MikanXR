@@ -50,7 +50,7 @@
 
 #include <algorithm>
 #include <typeinfo>
-#include <GL/glew.h>
+#include "MkGL.h"
 
 #include <easy/profiler.h>
 

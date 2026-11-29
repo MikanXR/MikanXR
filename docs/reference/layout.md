@@ -87,6 +87,7 @@ Each is a target of the same name, shared unless noted:
 - `MikanSerialization`: reflection-driven JSON/binary (de)serialization used by the wire protocol and configs
 - `MikanSharedTexture`: shared texture memory for out-of-band video frame delivery to clients
 - `MikanUtility`: general utilities (strings, paths, JSON, logging helpers)
+- `MikanGL`: the one header, `MkGL.h`, through which sources include OpenGL
 - `MikanWindow`: SDL window / GL context / font management layer
 
 `ARKitReceiver` and `MikanARKitReceiver` directories exist but are empty and not referenced by any `CMakeLists.txt`.
