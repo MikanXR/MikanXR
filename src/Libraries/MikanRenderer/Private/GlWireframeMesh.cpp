@@ -9,6 +9,9 @@
 // #include "GlViewport.h"
 #include "Logger.h"
 
+#include <cstdint>
+#include <cstring>
+
 class GlWireframeMesh : public IMkWireframeMesh
 {
 public:
@@ -180,6 +183,94 @@ IMkWireframeMeshPtr CreateMkWireframeMesh(class IMkGraphicsContext* ownerContext
 {
 	return std::make_shared<GlWireframeMesh>(ownerContext, name, vertexData, vertexSize, vertexCount, indexData,
 											 indexSize, lineCount, bOwnsVertexData);
+}
+
+bool mkTriangleIndicesToLineIndices(const uint8_t* indexData, const size_t indexSize, uint32_t triangleCount,
+									uint32_t* outLineIndices)
+{
+	if (indexData == nullptr || outLineIndices == nullptr)
+	{
+		return false;
+	}
+	if (indexSize != sizeof(uint16_t) && indexSize != sizeof(uint32_t))
+	{
+		return false;
+	}
+
+	const uint8_t* readPtr= indexData;
+	uint32_t* writePtr= outLineIndices;
+
+	for (uint32_t triangleIndex= 0; triangleIndex < triangleCount; ++triangleIndex)
+	{
+		uint32_t corners[3];
+		for (uint32_t& corner : corners)
+		{
+			if (indexSize == sizeof(uint16_t))
+			{
+				uint16_t narrowIndex= 0;
+				std::memcpy(&narrowIndex, readPtr, sizeof(uint16_t));
+				corner= narrowIndex;
+			}
+			else
+			{
+				std::memcpy(&corner, readPtr, sizeof(uint32_t));
+			}
+			readPtr+= indexSize;
+		}
+
+		writePtr[0]= corners[0];
+		writePtr[1]= corners[1];
+		writePtr[2]= corners[1];
+		writePtr[3]= corners[2];
+		writePtr[4]= corners[2];
+		writePtr[5]= corners[0];
+		writePtr+= 6;
+	}
+
+	return true;
+}
+
+IMkWireframeMeshPtr createMkWireframeMeshFromTriangles(IMkGraphicsContext* ownerContext, const std::string& name,
+													   const uint8_t* vertexData, const size_t vertexStride,
+													   const size_t positionOffset, uint32_t vertexCount,
+													   const uint8_t* indexData, const size_t indexSize,
+													   uint32_t triangleCount)
+{
+	// [x, y, z], [x, y, z], ...
+	const size_t positionSize= sizeof(float) * 3;
+
+	if (vertexData == nullptr || indexData == nullptr || positionOffset + positionSize > vertexStride)
+	{
+		return IMkWireframeMeshPtr();
+	}
+
+	// 3 lines per triangle, 2 indices per line. The mesh frees this as a byte array.
+	const uint32_t lineCount= triangleCount * 3;
+	uint8_t* lineIndexData= new uint8_t[(size_t)lineCount * 2 * sizeof(uint32_t)];
+	if (!mkTriangleIndicesToLineIndices(indexData, indexSize, triangleCount,
+										reinterpret_cast<uint32_t*>(lineIndexData)))
+	{
+		delete[] lineIndexData;
+		return IMkWireframeMeshPtr();
+	}
+
+	// Copy each position out of its vertex into a buffer of positions only
+	uint8_t* positions= new uint8_t[(size_t)vertexCount * positionSize];
+	{
+		const uint8_t* readPtr= vertexData + positionOffset;
+		uint8_t* writePtr= positions;
+
+		for (uint32_t vertexIndex= 0; vertexIndex < vertexCount; ++vertexIndex)
+		{
+			std::memcpy(writePtr, readPtr, positionSize);
+			readPtr+= vertexStride;
+			writePtr+= positionSize;
+		}
+	}
+
+	return CreateMkWireframeMesh(ownerContext, name, positions, positionSize, vertexCount, lineIndexData,
+								 sizeof(uint32_t), lineCount,
+								 true); // <-- wireframe mesh owns the buffers, cleans up on delete
 }
 
 void drawTransformedWireframeMesh(IMkCameraConstPtr camera, const glm::mat4& transform,
