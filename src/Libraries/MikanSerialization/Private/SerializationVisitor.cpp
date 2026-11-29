@@ -92,7 +92,7 @@ void IVisitor::setError(const std::string& msg)
 	{
 		m_pimpl->hasError= true;
 		m_pimpl->errorMessage= msg;
-#ifdef _DEBUG
+#if defined(_DEBUG) && defined(_MSC_VER)
 		__debugbreak();
 #endif
 	}

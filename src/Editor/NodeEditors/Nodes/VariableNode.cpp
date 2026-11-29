@@ -94,7 +94,7 @@ void VariableNodeConfig::readFromJSON(const configuru::Config& pt)
 }
 
 // -- VariableNode -----
-VariableNode::~VariableNode() { setOwnerGraph(NodeGraphPtr()); }
+VariableNode::~VariableNode() { VariableNode::setOwnerGraph(NodeGraphPtr()); }
 
 void VariableNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 {

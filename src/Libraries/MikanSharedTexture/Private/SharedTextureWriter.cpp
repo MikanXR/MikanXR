@@ -46,7 +46,7 @@ SharedTextureWriteAccessor::SharedTextureWriteAccessor(const std::string& sender
 {
 }
 
-SharedTextureWriteAccessor::~SharedTextureWriteAccessor() { dispose(); }
+SharedTextureWriteAccessor::~SharedTextureWriteAccessor() { SharedTextureWriteAccessor::dispose(); }
 
 bool SharedTextureWriteAccessor::getIsInitialized() const { return m_bIsInitialized; }
 

@@ -110,7 +110,7 @@ DrawLayerNode::~DrawLayerNode()
 	m_material= nullptr;
 
 	// Stop listening to events from owner graph
-	setOwnerGraph(NodeGraphPtr());
+	DrawLayerNode::setOwnerGraph(NodeGraphPtr());
 }
 
 bool DrawLayerNode::loadFromConfig(NodeConfigConstPtr nodeConfig)

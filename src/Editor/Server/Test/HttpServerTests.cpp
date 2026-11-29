@@ -3,8 +3,8 @@
 
 #include "HttpInterprocessMessageServer.h"
 
-#include "IxWebSocket/IXHttpClient.h"
-#include "IxWebSocket/IXSocket.h"
+#include "ixwebsocket/IXHttpClient.h"
+#include "ixwebsocket/IXSocket.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN

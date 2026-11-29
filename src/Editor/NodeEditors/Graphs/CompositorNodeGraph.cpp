@@ -119,6 +119,9 @@ CompositorNodeGraph::CompositorNodeGraph()
 	addNodeFactory<WriteDepthNodeFactory>();
 }
 
+// The base destructor cannot reach this class's disposeResources, so it runs from here
+CompositorNodeGraph::~CompositorNodeGraph() { CompositorNodeGraph::disposeResources(); }
+
 bool CompositorNodeGraph::createResources()
 {
 	assert(getOwnerWindow());
@@ -142,13 +145,16 @@ bool CompositorNodeGraph::createResources()
 	assert(linearToSrgbMaterial);
 	m_linearToSrgbMaterialInstance= createMkMaterialInstance(linearToSrgbMaterial);
 
-	// Start listening for stencil changes
-	getObjectSystemOfType<QuadStencilSystem>()->getTypedDefinition()->OnPropertyChanged+=
-		MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
-	getObjectSystemOfType<BoxStencilSystem>()->getTypedDefinition()->OnPropertyChanged+=
-		MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
-	getObjectSystemOfType<ModelStencilSystem>()->getTypedDefinition()->OnPropertyChanged+=
-		MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
+	// Start listening for stencil changes. The configs are remembered weakly so the listeners
+	// can be removed at destruction, when the owner window may no longer be there to ask.
+	const CommonConfigPtr stencilConfigs[]= {getObjectSystemOfType<QuadStencilSystem>()->getTypedDefinition(),
+											 getObjectSystemOfType<BoxStencilSystem>()->getTypedDefinition(),
+											 getObjectSystemOfType<ModelStencilSystem>()->getTypedDefinition()};
+	for (const CommonConfigPtr& stencilConfig : stencilConfigs)
+	{
+		stencilConfig->OnPropertyChanged+= MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
+		m_listenedStencilConfigs.push_back(stencilConfig);
+	}
 
 	// Create triangulated mesh used to render the layer onto
 	bool bSuccess= createLayerQuadMeshes();
@@ -167,13 +173,16 @@ void CompositorNodeGraph::disposeResources()
 	m_outputFrameBuffer= nullptr;
 	m_linearToSrgbMaterialInstance= nullptr;
 
-	// Stop listening for stencil changes
-	getObjectSystemOfType<QuadStencilSystem>()->getTypedDefinition()->OnPropertyChanged-=
-		MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
-	getObjectSystemOfType<BoxStencilSystem>()->getTypedDefinition()->OnPropertyChanged-=
-		MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
-	getObjectSystemOfType<ModelStencilSystem>()->getTypedDefinition()->OnPropertyChanged-=
-		MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
+	// Stop listening for stencil changes. A config that is already gone took its delegates with it.
+	for (const std::weak_ptr<CommonConfig>& weakConfig : m_listenedStencilConfigs)
+	{
+		if (CommonConfigPtr stencilConfig= weakConfig.lock())
+		{
+			stencilConfig->OnPropertyChanged-=
+				MakeDelegate(this, &CompositorNodeGraph::onStencilSystemConfigMarkedDirty);
+		}
+	}
+	m_listenedStencilConfigs.clear();
 
 	// Free rendering resources
 	m_stencilBoxMesh= nullptr;

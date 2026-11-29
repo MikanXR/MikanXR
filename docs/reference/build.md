@@ -6,7 +6,7 @@ How MikanXR is configured and built: toolchain, dependency setup, CMake targets,
 
 ## Toolchain
 
-- Windows only in practice (Win10/11). The CMake files carry Linux/Darwin branches but the Windows-specific install/copy steps and prebuilt deps make MSVC the supported path.
+- Windows (Win10/11) is the shipping platform and the only one with install rules, the installer, and every plugin. Linux builds `MikanCmd`, `Mikan`, and `unit_test_suite_cpp` and passes both test suites, with several features reporting unavailable. See [Linux](#linux) below.
 
 - MSVC via Visual Studio 2022 or 2026. CMake minimum 3.15 (`cmake_minimum_required` in the root `CMakeLists.txt`), but the `Visual Studio 18 2026` generator needs CMake 4.2 or newer.
 
@@ -42,6 +42,36 @@ The repo's batch files must keep CRLF line endings. `cmd` seeks by byte offset w
 
 ---
 
+## Linux
+
+The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else. The build is Ninja only.
+
+- **Setup.** `InitialSetup.sh` is the counterpart of `InitialSetup_x64.bat`. With `--apt` it first installs the distro packages its `APT_PACKAGES` list names, through sudo. It then fills `deps/`, skipping any dependency whose folder already exists, so a rerun resumes after a failed step. `--clean` removes `build/` and `deps/` first, and `--skip-deps` stops after the packages.
+
+- **What comes from where.**
+	- From apt: SDL2, SDL2_image, SDL2_ttf, GLEW, libharu, Lua 5.4, libcurl, OpenSSL, libclang 18, and the libraries CEF loads at run time
+	- Built from source into `deps/`: OpenCV 4.10.0 and easy_profiler 2.1.0
+	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the CPU package, from the NuGet feed the Windows script uses) and the Linux build of the same CEF version
+
+- **OpenCV is a source build** because the code needs 4.7 or later for `objdetect`'s ArUco detector and Ubuntu 24.04 packages 4.6. Its `BUILD_LIST` names only the modules the editor includes, so a new `opencv2/<module>` include in the editor needs that module added to the list in `InitialSetup.sh`.
+
+- **CEF's `libcef.so` is stripped** by the setup script. It ships with its symbol tables at over a gigabyte per configuration, which is most of what CI would otherwise cache.
+
+- **Configuring.** `tools/GenerateProjectFiles_Linux.sh` configures `build/` with Ninja, a Release build type, unity builds on, and both the runtime and library output directories set to `build/bin`. Shared libraries go to the library output directory on Linux, so setting both is what puts the plugin and library `.so` files beside the executables, where the module loader looks. Extra arguments pass through to cmake.
+
+- **Running.** The build tree runs in place. CMake's build RPATH points each binary at `build/bin` and at the `deps/` folders its libraries come from. There are no Linux install rules yet.
+
+- **What reports unavailable.**
+	- Shared textures: `MikanSharedTexture` compiles `Private/UnavailableTextureWriter.cpp` in place of the Spout writers, and the editor compiles against `Interprocess/SpoutUnavailable/SpoutLibrary.h`, a stand-in whose `GetSpout()` returns no library
+	- USB video: `MikanWMFVideo` is not built, and the editor reports the module as failed to load
+	- Service advertising: `ServiceAdvertiserUnavailable.cpp` takes the place of the DNS-SD registration
+	- DirectML: `OnnxSession` runs on the CPU provider
+	- Crash reports: `CrashHandler::install` returns false
+
+- **The Refureku generator** links the system libclang, found under `/usr/lib/llvm-18/lib`. The settings files name `msvc` as the compiler, which the generator can only query on Windows, so `cmake/ThirdParty.cmake` passes it GCC's implicit include directories through `--native-include-dir`. The generator logs one `msvc doesn't exist` error per run and carries on.
+
+---
+
 ## Configuring
 
 `GenerateProjectFiles_X64_VS2022.bat` and `GenerateProjectFiles_X64_VS2026.bat` are thin wrappers around `tools/GenerateProjectFiles_X64.bat`, which takes the generator name (`Visual Studio 17 2022` or `Visual Studio 18 2026`), configures `build/` with it and `-A x64`, and produces `build/Mikan.sln`. Neither passes `-T`, so each builds with its Visual Studio's default toolset. The helper stops early when `cmake` is not on PATH, since Visual Studio only puts its bundled CMake there inside a Developer Command Prompt. It passes the dependency locations as cache variables: `CEF_ROOT`, `OpenCV_DIR`, `OPENVR_ROOT_DIR`/`OPENVR_HEADERS_ROOT_DIR` (from `thirdparty/openvr`), the `SDL2*_LIBRARY`/`SDL2*_INCLUDE_DIR` pairs, `CMAKE_PREFIX_PATH` for easy_profiler, `NUGET_PATH`, `CMAKE_INSTALL_PREFIX=dist/Win64`, and `-DCMAKE_UNITY_BUILD=ON`.
@@ -53,7 +83,7 @@ Notable CMake options (defined in `cmake/ThirdParty.cmake` unless noted):
 
 - `MIKAN_WITH_ARKIT_VIDEO`: derived, not set by hand. On when GStreamer is enabled (`MIKAN_GSTREAMER_ENABLED`) and a CUDA Toolkit of 13.0 or newer was found (see `CUDA_PATH` below). It gates the `MikanARKitVideo` plugin, the copies of its DLL next to `Mikan.exe` and the test executable, and the `CudaGLInterop` sources the unit test suite dual-compiles (`MIKAN_ARKIT_CUDA_GL_INTEROP_AVAILABLE`, which switches `arkit_cuda_gl_interop_unit_tests.cpp` to a skip stub). The remaining ARKit test modules build either way and report a skip when the plugin DLL cannot load. Configure prints which way it resolved.
 
-- `CMAKE_UNITY_BUILD`: on in both local and CI configurations; see the gotcha below.
+- `CMAKE_UNITY_BUILD`: on in both local and CI configurations; see the gotcha below. The one exception is the weekly CI run on `main`, which builds with it off.
 
 - `CEF_ROOT`: defaults to the versioned folder under `deps/cef` if not given.
 
@@ -165,15 +195,17 @@ Release builds compile with `/Z7` and link with `/DEBUG:FULL /OPT:REF /OPT:ICF` 
 
 ## CI configuration
 
-`.github/workflows/build-and-test.yml` has five jobs:
+`.github/workflows/build-and-test.yml` has six jobs:
 
-- `changes` (Linux): classifies the diff against `main`. When it touches only files under `docs/`, translations, or both, the `build`, `format-check` and `ai-usage-check` jobs are skipped. A skipped job satisfies a required check, so branch protection is unchanged. `docs/ai-usage.json` keeps the full run because `ai-usage-check` reads it, and so does any change that reaches outside `docs/`, including the root `README.md`. Pushes to `main` and manual runs always run everything. The translation side is in [localization.md](./localization.md).
+- `changes` (Linux): classifies the diff against `main`. When it touches only files under `docs/`, translations, or both, the `build`, `build-linux`, `format-check` and `ai-usage-check` jobs are skipped. A skipped job satisfies a required check, so branch protection is unchanged. `docs/ai-usage.json` keeps the full run because `ai-usage-check` reads it, and so does any change that reaches outside `docs/`, including the root `README.md`. Pushes to `main` and manual runs always run everything. The translation side is in [localization.md](./localization.md).
 
 - `ai-usage-check` (Linux, no build tree): `python tools/token_stats.py --check`. Fails when the README badges or `TOKEN_STATS.md` have drifted from `docs/ai-usage.json`.
 
 - `format-check` (Linux, no build tree): `pipx install clang-format==19.1.5`, then `cmake -P cmake/RunClangFormat.cmake -- --check`. The version matches the 19.1.5 that `InitialSetup_x64.bat` puts in `deps/clang-format`; other major versions format differently.
 
 - `localization-check` (Linux, no build tree): `pip install polib`, then `python tools/localization.py check`. Fails when a committed string table is not what the generator produces from the catalogs, or when a translation breaks a loader rule. See [localization.md](./localization.md).
+
+- `build-linux` (`ubuntu-24.04`, GCC 13): initializes the same submodule list as `build`, installs the distro packages on every run (`InitialSetup.sh --apt --skip-deps`), caches `deps/` keyed on the hash of `InitialSetup.sh` and runs the script on a miss, then configures through `tools/GenerateProjectFiles_Linux.sh` with `-DMIKAN_WITH_GSTREAMER=OFF` and ccache as the compiler launcher. It builds `MikanCmd` and `unit_test_suite_cpp` and runs both suites from the workspace root. The crash reporter check and the client SDK build stay on the Windows job.
 
 - `build` (`windows-2025-vs2026`, Visual Studio 2026): initializes only the needed submodules (an explicit list in the workflow's `Init required submodules` step, so a submodule added to `.gitmodules` is added there too or the job fails on its first missing header), caches `deps/` keyed on the hash of `InitialSetup_x64.bat`, runs that script on a cache miss (it installs nothing system-wide, so no GStreamer), and configures with the Ninja generator instead of Visual Studio. Ninja is used specifically so `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache` takes effect (the VS/MSBuild generator ignores compiler launchers). Key configure differences from local:
 
@@ -196,6 +228,8 @@ The `build` job keeps that exact name because `main`'s branch protection require
 ## Gotchas
 
 - Unity build: `CMAKE_UNITY_BUILD=ON` concatenates unrelated translation units, so a transitively included `windows.h` can rewrite a same-named method via macro (e.g. `GetObject` becomes `GetObjectA`) and produce an `LNK2019` far from the actual conflict. Avoid method names that collide with Win32 macros (`GetObject`, `SendMessage`, `CreateWindow`, ...). Files with inclusion-order problems are opted out via `SKIP_UNITY_BUILD_INCLUSION` in `src/Editor/CMakeLists.txt`.
+
+- Unity build, the other direction: a source that forgets an include or a forward declaration still compiles when an earlier source in its unity unit brought the name in, and then breaks when a file is added or removed and the units regroup. `build-and-test.yml` builds `main` with `CMAKE_UNITY_BUILD=OFF` every Monday to catch that, and takes `-f unity=OFF` on a manual run ([commands.md](./commands.md)). A failure there is a source missing a declaration it uses ([standards.md](./standards.md), Files and headers), not a problem with the workflow.
 
 - CEF's `cmake/cef_variables.cmake` sets `CMAKE_CXX_FLAGS`, `CMAKE_CXX_FLAGS_DEBUG` and `CMAKE_CXX_FLAGS_RELEASE` to empty under Ninja, in whichever directory calls `find_package(CEF)`, because CEF's own targets take their flags from `CEF_COMPILER_FLAGS`. `src/Editor/CMakeLists.txt` saves the three before the call and restores them after, or `MikanEditor`, `Mikan` and `MikanCmd` would compile without `/O2`, `/DNDEBUG`, `/EHsc` and `/W4` in CI and release builds. `thirdparty/CMakeLists.txt` leaves them cleared for `libcef_dll_wrapper`. A new directory that calls `find_package(CEF)` and defines Mikan targets needs the same restore.
 

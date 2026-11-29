@@ -25,6 +25,7 @@
 #include "ProjectManager.h"
 
 #include "imgui.h"
+#include "StringUtils.h"
 
 #include <easy/profiler.h>
 
@@ -101,7 +102,7 @@ bool CEFBrowserEditorWindow::bindTextureSourceComponent(CEFTextureSourceComponen
 	if (textureSourceComponent)
 	{
 		const std::string& url= textureSourceComponent->getCEFTextureSourceDefinition()->getUrl();
-		strncpy_s(m_urlBuffer, sizeof(m_urlBuffer), url.c_str(), _TRUNCATE);
+		StringUtils::copyString(m_urlBuffer, sizeof(m_urlBuffer), url.c_str());
 
 		setTitle(locFormat("cefBrowser.windowTitleFmt", textureSourceComponent->getName().c_str()));
 	}
@@ -236,7 +237,7 @@ void CEFBrowserEditorWindow::update(float deltaSeconds)
 			const std::string& browserUrl= component->getBrowserUrl();
 			if (!browserUrl.empty() && browserUrl != m_urlBuffer)
 			{
-				strncpy_s(m_urlBuffer, sizeof(m_urlBuffer), browserUrl.c_str(), _TRUNCATE);
+				StringUtils::copyString(m_urlBuffer, sizeof(m_urlBuffer), browserUrl.c_str());
 			}
 		}
 	}

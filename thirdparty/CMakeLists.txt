@@ -4,7 +4,7 @@ add_subdirectory(fast_obj)
 set_target_properties(fast_obj_lib PROPERTIES FOLDER ThirdParty)
 
 MESSAGE(STATUS "Stepping into IxWebSocket")
-add_subdirectory(IxWebSocket)
+add_subdirectory(IXWebSocket)
 set_target_properties(ixwebsocket PROPERTIES FOLDER ThirdParty)
 # IxWebSocket's sources shadow locals, which the project's warning level reports
 if(MSVC)
@@ -21,11 +21,15 @@ if(DEFINED CEF_ROOT)
     # Override CEF's default /MT runtime with /MD to match Mikan's dynamic CRT.
     # CEF_RUNTIME_LIBRARY_FLAG is a CACHE string consumed by cef_variables.cmake before
     # libcef_dll_wrapper is configured, so setting it here (with FORCE) propagates correctly.
-    set(CEF_RUNTIME_LIBRARY_FLAG "/MD" CACHE STRING "Use dynamic CRT to match Mikan" FORCE)
+    if(MSVC)
+        set(CEF_RUNTIME_LIBRARY_FLAG "/MD" CACHE STRING "Use dynamic CRT to match Mikan" FORCE)
+    endif()
     # CEF defaults to /Zi, which writes a shared PDB the compiler serializes on. Mikan
     # builds everything else with /Z7 (Environment.cmake) so sccache can cache the object
     # files and unity builds stay correct, so override CEF's flag the same way.
-    set(CEF_DEBUG_INFO_FLAG "/Z7" CACHE STRING "Embed debug info so sccache and unity builds work" FORCE)
+    if(MSVC)
+        set(CEF_DEBUG_INFO_FLAG "/Z7" CACHE STRING "Embed debug info so sccache and unity builds work" FORCE)
+    endif()
     # Find CEF package
     find_package(CEF REQUIRED)
     # Add libcef_dll_wrapper

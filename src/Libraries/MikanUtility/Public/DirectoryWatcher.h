@@ -8,7 +8,8 @@
 #include <vector>
 
 // Recursive, extension-filtered watch of a directory, serviced by a per-frame poll
-// rather than a background thread. Backed by FindFirstChangeNotification on Windows.
+// rather than a background thread. Backed by FindFirstChangeNotification on Windows
+// and inotify on Linux.
 // A burst of OS signals debounces into one rescan, which is diffed against the last
 // snapshot to report what changed.
 class MIKAN_UTILITY_CLASS DirectoryWatcher
@@ -35,7 +36,7 @@ public:
 	bool isWatching() const;
 	void setDebounceSeconds(float seconds); // default 0.25f
 
-	// Call once per frame. Services the OS signal with WaitForSingleObject(handle, 0),
+	// Call once per frame. Services the OS signal without blocking,
 	// marks a change pending on a signal, and once no signal has arrived for the
 	// debounce window rescans, diffs against the last snapshot, and returns true
 	// with the diff. Returns false otherwise.
@@ -52,7 +53,7 @@ public:
 private:
 	std::filesystem::path m_directory;
 	std::string m_extension;
-	void* m_changeHandle= nullptr; // HANDLE from FindFirstChangeNotificationW
+	void* m_changeHandle= nullptr; // The OS change signal, opaque here
 	Snapshot m_snapshot;
 	bool m_bChangePending= false;
 	float m_quietSeconds= 0.f;

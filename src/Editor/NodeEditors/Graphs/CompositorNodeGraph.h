@@ -27,6 +27,7 @@ class CompositorNodeGraph : public NodeGraph
 {
 public:
 	CompositorNodeGraph();
+	virtual ~CompositorNodeGraph();
 
 	virtual bool createResources() override;
 	virtual void disposeResources() override;
@@ -93,6 +94,8 @@ protected:
 	std::map<MikanStencilID, MikanRenderModelResourcePtr> m_stencilMeshCache;
 	std::map<MikanStencilID, MikanRenderModelResourcePtr> m_depthMeshCache;
 	NodePtr m_compositeFrameEventNode;
+	// The stencil system configs whose property changes this graph listens to
+	std::vector<std::weak_ptr<CommonConfig>> m_listenedStencilConfigs;
 
 	friend class CompositorNodeGraphFactory;
 };

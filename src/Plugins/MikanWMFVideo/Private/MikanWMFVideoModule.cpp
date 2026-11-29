@@ -16,7 +16,7 @@ public:
 	{
 	}
 
-	virtual ~MikanWMFVideoModule() { shutdown(); }
+	virtual ~MikanWMFVideoModule() { MikanWMFVideoModule::shutdown(); }
 
 	bool startup() override
 	{

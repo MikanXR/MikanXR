@@ -6,11 +6,11 @@
 #include "ThreadUtils.h"
 #include "Version.h"
 
-#include "IxWebSocket/IXConnectionState.h"
-#include "IxWebSocket/IxNetSystem.h"
-#include "IxWebSocket/IXWebSocket.h"
-#include "IxWebSocket/IXWebSocketServer.h"
-#include "IxWebSocket/IXWebSocketSendData.h"
+#include "ixwebsocket/IXConnectionState.h"
+#include "ixwebsocket/IXNetSystem.h"
+#include "ixwebsocket/IXWebSocket.h"
+#include "ixwebsocket/IXWebSocketServer.h"
+#include "ixwebsocket/IXWebSocketSendData.h"
 
 #include "nlohmann/json.hpp"
 
@@ -181,7 +181,10 @@ WebsocketInterprocessMessageServer::WebsocketInterprocessMessageServer()
 {
 }
 
-WebsocketInterprocessMessageServer::~WebsocketInterprocessMessageServer() { dispose(); }
+WebsocketInterprocessMessageServer::~WebsocketInterprocessMessageServer()
+{
+	WebsocketInterprocessMessageServer::dispose();
+}
 
 bool WebsocketInterprocessMessageServer::initialize(bool bAllowRemote)
 {

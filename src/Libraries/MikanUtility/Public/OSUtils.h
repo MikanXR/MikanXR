@@ -2,6 +2,7 @@
 
 #include "MikanUtilityExport.h"
 
+#include <ctime>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -37,4 +38,14 @@ MIKAN_UTILITY_FUNC(bool) openPathsWithApplication(const std::vector<std::filesys
 /// expanded any placeholders in the command (e.g. a script editor command
 /// with {file}/{line} substituted) rather than appending paths after it.
 MIKAN_UTILITY_FUNC(bool) runCommandLine(const std::string& commandLine);
+
+/// Break a timestamp down into local calendar time, through the thread safe
+/// call of the platform.
+/// \return false when the conversion fails, with outTime left unchanged
+MIKAN_UTILITY_FUNC(bool) toLocalTime(std::time_t time, std::tm& outTime);
+
+/// Break a timestamp down into UTC calendar time, through the thread safe call
+/// of the platform.
+/// \return false when the conversion fails, with outTime left unchanged
+MIKAN_UTILITY_FUNC(bool) toUtcTime(std::time_t time, std::tm& outTime);
 }; // namespace OSUtils

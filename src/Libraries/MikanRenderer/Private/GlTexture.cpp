@@ -35,7 +35,7 @@ public:
 		determinePixelType();
 	}
 
-	virtual ~GlTexture() { disposeTexture(); }
+	virtual ~GlTexture() { GlTexture::disposeTexture(); }
 
 	virtual IMkTexture* setName(const std::string& name) override
 	{
@@ -685,7 +685,10 @@ class GlExternalTexture : public IMkExternalTexture
 public:
 	GlExternalTexture() {}
 
-	GlExternalTexture(const void* platformTexture) { setExternalPlatformTexture(const_cast<void*>(platformTexture)); }
+	GlExternalTexture(const void* platformTexture)
+	{
+		GlExternalTexture::setExternalPlatformTexture(const_cast<void*>(platformTexture));
+	}
 
 	virtual void setExternalPlatformTexture(void* platformTexture) override
 	{

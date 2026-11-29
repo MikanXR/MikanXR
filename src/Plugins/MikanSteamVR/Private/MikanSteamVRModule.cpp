@@ -10,7 +10,7 @@ public:
 	{
 	}
 
-	virtual ~MikanSteamVRModule() { shutdown(); }
+	virtual ~MikanSteamVRModule() { MikanSteamVRModule::shutdown(); }
 
 	bool startup() override
 	{

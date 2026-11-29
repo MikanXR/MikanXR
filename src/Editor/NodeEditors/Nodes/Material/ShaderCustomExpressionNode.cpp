@@ -329,7 +329,7 @@ void ShaderCustomExpressionNode::editorRenderPropertySheet(const NodeEditorState
 			ImGui::PushID((int)inputIndex);
 
 			char nameBuffer[64];
-			strncpy_s(nameBuffer, sizeof(nameBuffer), m_inputs[inputIndex].name.c_str(), _TRUNCATE);
+			StringUtils::copyString(nameBuffer, sizeof(nameBuffer), m_inputs[inputIndex].name.c_str());
 			const float nameWidth= ImGui::GetContentRegionAvail().x - typeComboWidth - removeButtonWidth
 								   - ImGui::GetStyle().ItemSpacing.x * 2.f;
 			ImGui::SetNextItemWidth(std::max(nameWidth, ImGui::GetFontSize() * 4.f));
@@ -365,7 +365,7 @@ void ShaderCustomExpressionNode::editorRenderPropertySheet(const NodeEditorState
 
 		// Body
 		ImGui::TextUnformatted(locText("nodes.expressionBody"));
-		strncpy_s(m_codeBuffer, sizeof(m_codeBuffer), m_code.c_str(), _TRUNCATE);
+		StringUtils::copyString(m_codeBuffer, sizeof(m_codeBuffer), m_code.c_str());
 		const ImVec2 bodySize(-FLT_MIN, ImGui::GetTextLineHeight() * k_customExpressionBodyLineCount);
 		if (ImGui::InputTextMultiline("##customExpressionCode", m_codeBuffer, sizeof(m_codeBuffer), bodySize,
 									  ImGuiInputTextFlags_AllowTabInput))

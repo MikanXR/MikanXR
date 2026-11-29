@@ -31,6 +31,11 @@ target_include_directories(MikanUtility PRIVATE ${MIKAN_UTILITY_INCL_DIRS})
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   # winhttp backs HttpDownloader, bcrypt backs HashUtils::sha256File.
   target_link_libraries(MikanUtility PRIVATE winhttp bcrypt)
+ELSE()
+  # libcurl backs HttpDownloader, OpenSSL's libcrypto backs HashUtils::sha256File.
+  find_package(CURL REQUIRED)
+  find_package(OpenSSL REQUIRED)
+  target_link_libraries(MikanUtility PRIVATE CURL::libcurl OpenSSL::Crypto)
 ENDIF()
 target_compile_definitions(MikanUtility PRIVATE MIKAN_UTILITY_EXPORTS)
 set_target_properties(MikanUtility PROPERTIES FOLDER MikanLibraries)

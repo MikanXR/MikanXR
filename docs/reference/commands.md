@@ -28,6 +28,15 @@ InitialSetup_x64.bat
 
 Downloads prebuilt dependencies into `deps/` (large download) and installs nothing system-wide. Warning: it deletes any existing `build/` and `deps/` first.
 
+On Linux (Ubuntu 24.04), one script does both halves:
+
+```
+./InitialSetup.sh --apt
+./InitialSetup.sh
+```
+
+The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV from source.
+
 ```
 git submodule update --init --recursive
 git config blame.ignoreRevsFile .git-blame-ignore-revs
@@ -48,6 +57,15 @@ GenerateProjectFiles_X64_VS2026.bat
 
 Run the one matching the installed Visual Studio. Each configures `build/` with its `Visual Studio 17 2022` or `Visual Studio 18 2026` generator and produces `build/Mikan.sln`. Both need `cmake` on PATH, and the 2026 generator needs CMake 4.2 or newer: install CMake, or run from a Visual Studio Developer Command Prompt, which puts the bundled copy on PATH. Rerun after `InitialSetup_x64.bat` (which wipes `build/`). The GStreamer video plugins build when GStreamer is installed and drop out otherwise (`MIKAN_WITH_GSTREAMER=AUTO`). Pass `-DMIKAN_WITH_GSTREAMER=ON` to make a missing GStreamer an error, or `OFF` to skip the plugins.
 
+On Linux:
+
+```
+./tools/GenerateProjectFiles_Linux.sh
+./tools/GenerateProjectFiles_Linux.sh -DCMAKE_BUILD_TYPE=Debug
+```
+
+Configures `build/` with Ninja and puts every executable and shared library in `build/bin`. Extra arguments pass through to cmake. Rerun it after `InitialSetup.sh` rebuilds a dependency: a build that reconfigures itself while a dependency is missing loses that dependency's paths.
+
 ---
 
 ## Build
@@ -63,6 +81,13 @@ cmake --build build --target unit_test_suite_cpp --config Release --parallel
 Or open `build\Mikan.sln` in Visual Studio and build there.
 
 Building `MikanCmd` also builds `Mikan` (dependency) and copies all runtime DLLs and plugin DLLs into the shared output folder.
+
+On Linux the same targets build without `--config`, since Ninja is a single configuration generator:
+
+```
+cmake --build build --target MikanCmd --parallel
+cmake --build build --target unit_test_suite_cpp --parallel
+```
 
 ---
 
@@ -84,7 +109,9 @@ build\bin\unit_test_suite_cpp.exe
 
 - `MikanCmd.exe -runTests` runs the editor unit test modules (tracker pose calibrator, capture archive, client-API property schema guard, depth mesh generator, depth of field, DMX universe RLE, file video source, legacy take migration, light environment persistence, script variable persistence, project asset catalog) and writes details to `MikanCmd.log` in the working directory in addition to stdout. Check that file if the run fails with no console output (e.g. a crash exit code like `0xC0000005`).
 
-- Both suites must pass in CI (`.github/workflows/build-and-test.yml`).
+- Both suites must pass in CI (`.github/workflows/build-and-test.yml`), on Windows and on Linux.
+
+- On Linux both run from the repo root, where the tests find `resources/`: `build/bin/MikanCmd -runTests` and `build/bin/unit_test_suite_cpp`.
 
 - The C# bindings have their own suite, built only under the Visual Studio generator and so not in CI: `cmake --build build --target unit_test_suite_csharp --config Release`, then `build\bindings\csharp\Tests\Release\unit_test_suite_csharp.exe`. Run it after a change to `bindings/csharp` or the C# generator.
 
@@ -191,7 +218,7 @@ Point at a specific binary with `cmake -DCLANG_FORMAT_EXE=path\to\clang-format -
 
 ## Static analysis
 
-The repo's `.clang-tidy` enables one check, `cppcoreguidelines-pro-type-member-init`, which reports a constructor that leaves a member unset and a local of plain struct type with no initializer. It is run on demand and is not a CI gate. clang-tidy reads a compile database, which only the Ninja generator writes, and it needs one entry per source file, so the tree is configured with the unity build off. From a Visual Studio developer command prompt:
+The repo's `.clang-tidy` enables two kinds of check. `cppcoreguidelines-pro-type-member-init` reports a constructor that leaves a member unset and a local of plain struct type with no initializer. `clang-analyzer-optin.cplusplus.VirtualCall` and `clang-analyzer-cplusplus.PureVirtualCall` report a constructor or destructor that calls one of its own class's virtual methods unqualified. They are run on demand and are not a CI gate. clang-tidy reads a compile database, which only the Ninja generator writes, and it needs one entry per source file, so the tree is configured with the unity build off. From a Visual Studio developer command prompt:
 
 ```
 cmake -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_UNITY_BUILD=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON ...
@@ -304,6 +331,12 @@ The test build runs on Visual Studio 2026. To check that Visual Studio 2022 stil
 gh workflow run build-and-test.yml -f vs=2022
 ```
 
+Every push and pull request builds with the unity build on. The same workflow builds `main` with it off every Monday, which is what fails on a source that only compiles beside its unity neighbours. To run that build on a branch before merging:
+
+```
+gh workflow run build-and-test.yml --ref <branch> -f unity=OFF
+```
+
 ---
 
 ## Reproducing the CI build locally
@@ -315,3 +348,5 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIKAN_WITH_GSTREAMER=OFF -D
 ```
 
 plus the same dependency path variables as `tools/GenerateProjectFiles_X64.bat`; see `.github/workflows/build-and-test.yml` for the exact full invocation. Note the C# bindings and C# client test are skipped under Ninja.
+
+The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=OFF` followed by the two builds and the two test runs above.

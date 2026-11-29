@@ -1,4 +1,5 @@
 # Run on demand over a non-unity compile database. Reports constructors that leave a member
-# unset and locals of plain struct type declared without an initializer.
-Checks: '-*,cppcoreguidelines-pro-type-member-init'
+# unset, locals of plain struct type declared without an initializer, and a constructor or
+# destructor that calls one of its own class's virtual methods unqualified.
+Checks: '-*,cppcoreguidelines-pro-type-member-init,clang-analyzer-optin.cplusplus.VirtualCall,clang-analyzer-cplusplus.PureVirtualCall'
 HeaderFilterRegex: '[/\\]src[/\\](Editor|Libraries|Plugins|Programs)[/\\]'

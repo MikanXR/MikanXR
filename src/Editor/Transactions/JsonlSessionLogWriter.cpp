@@ -1,5 +1,6 @@
 #include "JsonlSessionLogWriter.h"
 #include "Logger.h"
+#include "OSUtils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -27,11 +28,7 @@ std::string JsonlSessionLogWriter::makeLocalTimestampString(const char* format)
 {
 	const std::time_t now= std::time(nullptr);
 	std::tm localTime{};
-#if defined(_WIN32)
-	localtime_s(&localTime, &now);
-#else
-	localtime_r(&now, &localTime);
-#endif
+	OSUtils::toLocalTime(now, localTime);
 
 	char buffer[64];
 	std::strftime(buffer, sizeof(buffer), format, &localTime);

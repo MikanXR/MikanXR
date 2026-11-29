@@ -109,6 +109,10 @@ public:
 			const std::string line= m_lineBuffer.str();
 
 			(*g_logger_callback)((int)m_level, line.c_str());
+
+			// A line is emitted once: the thread safe stream writes from its own destructor,
+			// and the base destructor that follows must find nothing left
+			m_hasWrittenLog= false;
 		}
 	}
 };
@@ -120,7 +124,7 @@ ClientLoggerStream::ClientLoggerStream(ClientLogSeverityLevel level)
 
 ClientLoggerStream::~ClientLoggerStream()
 {
-	write_line();
+	ClientLoggerStream::write_line();
 	delete m_impl;
 }
 
@@ -217,6 +221,9 @@ ThreadSafeClientLoggerStream::ThreadSafeClientLoggerStream(ClientLogSeverityLeve
 	: ClientLoggerStream(level)
 {
 }
+
+// The base destructor cannot reach this class's write_line, so the locked write happens here
+ThreadSafeClientLoggerStream::~ThreadSafeClientLoggerStream() { ThreadSafeClientLoggerStream::write_line(); }
 
 void ThreadSafeClientLoggerStream::write_line()
 {

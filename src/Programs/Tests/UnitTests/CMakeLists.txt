@@ -28,7 +28,8 @@ list(APPEND UNIT_TEST_SRC
 # executable and MikanARKitVideo.dll. Needs the CUDA Toolkit headers/driver lib,
 # so it is gated on MIKAN_WITH_ARKIT_VIDEO, which is GStreamer plus a CUDA
 # Toolkit new enough for the plugin (see ThirdParty.cmake).
-# Additionally needs MikanRenderer (IMkTexture) and GLEW (GLuint/GL_TEXTURE_2D
+# Additionally needs MikanRenderer (IMkTexture), which the suite links in every
+# configuration below, and GLEW (GLuint/GL_TEXTURE_2D
 # types, required before cudaGL.h) - compiling it here proves it builds cleanly
 # against the real headers/libs on every run, even though its actual CUDA-GL
 # registration/mapping behavior needs a live GL context this headless console
@@ -48,14 +49,12 @@ if(MIKAN_WITH_ARKIT_VIDEO)
   list(APPEND UNIT_TEST_INCL_DIRS
     ${CUDA_TOOLKIT_INCLUDE_DIR}
     ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda
-    ${MIKAN_LIBRARIES_DIR}/MikanRenderer/Public
     ${GLEW_INCLUDE_DIRS}
   )
 
   list(APPEND UNIT_TEST_LIBS
     ${CUDA_DRIVER_LIBRARY}
     ${GLEW_LIBRARIES}
-    MikanRenderer
   )
 endif()
 
@@ -72,6 +71,7 @@ list(APPEND UNIT_TEST_INCL_DIRS
   ${MIKAN_LIBRARIES_DIR}/MikanCoreApp/Public
   ${MIKAN_LIBRARIES_DIR}/MikanMath/Public
   ${MIKAN_LIBRARIES_DIR}/MikanOnnx/Public
+  ${MIKAN_LIBRARIES_DIR}/MikanRenderer/Public
   ${MIKAN_LIBRARIES_DIR}/MikanSerialization/Public
   ${MIKAN_LIBRARIES_DIR}/MikanUtility/Public
   ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private
@@ -86,6 +86,7 @@ list(APPEND UNIT_TEST_LIBS
   MikanCoreApp
   MikanMath
   MikanOnnx
+  MikanRenderer
   MikanSerialization
   MikanUtility
 )
@@ -111,9 +112,14 @@ else()
 endif()
 SET_TARGET_PROPERTIES(unit_test_suite_cpp PROPERTIES FOLDER Test)
 
-# Create the command to run RefurekuGenerator
+# Create the command to run RefurekuGenerator.
+# The output directory is made first: the generator resolves a directory that exists to
+# its canonical path, and one it has to create only to an absolute path that still holds
+# the settings file's "..", which not every platform collapses and which then corrupts
+# the include path written into each generated source.
 add_custom_target(unit_test_suite_reflection
 					WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+					COMMAND ${CMAKE_COMMAND} -E make_directory "${RFK_GENERATED_ROOT_DIR}/UnitTests"
 					COMMAND "${RFK_GENERATOR_EXE}" ${RFK_GENERATOR_ARGS} "${CMAKE_CURRENT_LIST_DIR}/RefurekuSettings.toml") 
 set_target_properties(unit_test_suite_reflection PROPERTIES FOLDER Test)
 add_dependencies(unit_test_suite_reflection RefurekuGeneratorRuntime)
@@ -124,6 +130,7 @@ add_dependencies(unit_test_suite_cpp MikanClientCore)
 add_dependencies(unit_test_suite_cpp MikanClientAPI)
 add_dependencies(unit_test_suite_cpp MikanCoreApp)
 add_dependencies(unit_test_suite_cpp MikanMath)
+add_dependencies(unit_test_suite_cpp MikanRenderer)
 add_dependencies(unit_test_suite_cpp MikanSerialization)
 add_dependencies(unit_test_suite_cpp MikanSharedTexture)
 add_dependencies(unit_test_suite_cpp MikanUtility)
@@ -193,15 +200,13 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 	  COMMAND ${CMAKE_COMMAND} -E copy
 	  $<TARGET_FILE_DIR:MikanARKitVideo>/MikanARKitVideo.dll
 	  $<TARGET_FILE_DIR:unit_test_suite_cpp>)
-    # MikanARKitVideo.dll now links MikanRenderer (ticket D4, CudaGLInterop's
-    # IMkTexture usage) - needed alongside it for the DLL load to resolve, even
-    # though unit_test_suite_cpp itself never links MikanRenderer directly.
-    add_custom_command(
-	  TARGET unit_test_suite_cpp POST_BUILD
-	  COMMAND ${CMAKE_COMMAND} -E copy
-	  $<TARGET_FILE_DIR:MikanRenderer>/MikanRenderer.dll
-	  $<TARGET_FILE_DIR:unit_test_suite_cpp>)
   endif()
+  # The suite links MikanRenderer, and MikanARKitVideo.dll needs it beside it as well
+  add_custom_command(
+	TARGET unit_test_suite_cpp POST_BUILD
+	COMMAND ${CMAKE_COMMAND} -E copy
+	$<TARGET_FILE_DIR:MikanRenderer>/MikanRenderer.dll
+	$<TARGET_FILE_DIR:unit_test_suite_cpp>)
 ELSE() #Linux/Darwin
 ENDIF()
 

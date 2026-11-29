@@ -5,6 +5,7 @@
 #include "NodeEditorState.h"
 
 #include "imgui.h"
+#include "StringUtils.h"
 
 #include <cfloat>
 #include <cstring>
@@ -108,7 +109,7 @@ void CommentNode::editorRenderPropertySheet(const NodeEditorState& editorState)
 		ImGui::ColorEdit4("##commentColor", m_color.data(), ImGuiColorEditFlags_NoInputs);
 
 		ImGui::TextUnformatted(locText("nodes.commentText"));
-		strncpy_s(m_textBuffer, sizeof(m_textBuffer), m_text.c_str(), _TRUNCATE);
+		StringUtils::copyString(m_textBuffer, sizeof(m_textBuffer), m_text.c_str());
 		const ImVec2 textSize(-FLT_MIN, ImGui::GetTextLineHeight() * k_commentTextLineCount);
 		if (ImGui::InputTextMultiline("##commentText", m_textBuffer, sizeof(m_textBuffer), textSize))
 		{

@@ -20,13 +20,13 @@ public:
 		: m_ownerContext(ownerContext)
 	{
 	}
-	virtual ~GlShaderCache() { shutdown(); }
+	virtual ~GlShaderCache() { GlShaderCache::shutdown(); }
 
 	virtual bool startup() override { return InternalShaders::registerInternalShaders(this); }
 
 	virtual void shutdown() override { m_programCache.clear(); }
 
-	MkMaterialPtr GlShaderCache::registerMaterial(IMkShaderCodeConstPtr code)
+	MkMaterialPtr registerMaterial(IMkShaderCodeConstPtr code)
 	{
 		const std::string materialName= code->getProgramName();
 
@@ -51,7 +51,7 @@ public:
 		}
 	}
 
-	MkMaterialConstPtr GlShaderCache::getMaterialByName(const std::string& name)
+	MkMaterialConstPtr getMaterialByName(const std::string& name)
 	{
 		auto it= m_materialCache.find(name);
 		if (it != m_materialCache.end())
@@ -62,7 +62,7 @@ public:
 		return MkMaterialConstPtr();
 	}
 
-	IMkShaderPtr GlShaderCache::fetchCompiledIMkShader(IMkShaderCodeConstPtr code)
+	IMkShaderPtr fetchCompiledIMkShader(IMkShaderCodeConstPtr code)
 	{
 		auto it= m_programCache.find(code->getProgramName());
 		if (it != m_programCache.end())

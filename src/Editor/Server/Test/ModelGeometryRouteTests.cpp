@@ -5,7 +5,7 @@
 #include "MikanRenderModelResource.h"
 #include "ModelGeometryRequestHandler.h"
 
-#include "IxWebSocket/IXHttpClient.h"
+#include "ixwebsocket/IXHttpClient.h"
 
 #include <memory>
 #include <stdio.h>

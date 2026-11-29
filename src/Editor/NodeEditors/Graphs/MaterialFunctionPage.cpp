@@ -312,7 +312,7 @@ void MaterialFunctionPage::editorRenderPropertySheet(const NodeEditorState& edit
 
 		// Name (an identifier, committed on Enter so a half-typed name never lands)
 		char nameBuffer[64];
-		strncpy_s(nameBuffer, sizeof(nameBuffer), m_name.c_str(), _TRUNCATE);
+		StringUtils::copyString(nameBuffer, sizeof(nameBuffer), m_name.c_str());
 		if (MkGui::drawStringProperty(propertyStyle, "materialFunctionName", locText("materialEditor.functionName"),
 									  nameBuffer, sizeof(nameBuffer)))
 		{
@@ -336,7 +336,7 @@ void MaterialFunctionPage::editorRenderPropertySheet(const NodeEditorState& edit
 			ImGui::PushID((int)inputIndex);
 
 			char inputNameBuffer[64];
-			strncpy_s(inputNameBuffer, sizeof(inputNameBuffer), m_inputs[inputIndex].name.c_str(), _TRUNCATE);
+			StringUtils::copyString(inputNameBuffer, sizeof(inputNameBuffer), m_inputs[inputIndex].name.c_str());
 			const float nameWidth= ImGui::GetContentRegionAvail().x - typeComboWidth - removeButtonWidth
 								   - ImGui::GetStyle().ItemSpacing.x * 2.f;
 			ImGui::SetNextItemWidth(std::max(nameWidth, ImGui::GetFontSize() * 4.f));

@@ -10,9 +10,9 @@
 #include <assert.h>
 
 // -- GL Debug Callback --
-static void APIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
-											GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
-											const void* userParam);
+static void GLAPIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
+											  GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
+											  const void* userParam);
 
 // -- GlGraphicsContext --
 GlGraphicsContext::GlGraphicsContext(class IMkFontManager* fontManager)
@@ -24,7 +24,7 @@ GlGraphicsContext::~GlGraphicsContext()
 {
 	if (m_stateStack || m_lineRenderer || m_textRenderer || m_shaderCache || m_textureCache)
 	{
-		shutdown();
+		GlGraphicsContext::shutdown();
 	}
 }
 
@@ -171,9 +171,9 @@ static const char* g_szGLErrorSeverityNames[]= {
 	"UNKNOWN", "NOTIFICATION", "LOW", "MEDIUM", "HIGH",
 };
 
-static void APIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
-											GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
-											const void* userParam)
+static void GLAPIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgType, GLuint glMesgId,
+											  GLenum glMesgSeverity, GLsizei length, const GLchar* szGlMessage,
+											  const void* userParam)
 {
 	std::string glErrorSourceStr;
 	std::string glErrorTypeStr;
@@ -283,7 +283,7 @@ static void APIENTRY GLDebugMessageCallback(GLenum glMesgSource, GLenum glMesgTy
 			assert(false);
 		}
 
-#ifdef _DEBUG
+#if defined(_DEBUG) && defined(_MSC_VER)
 		if ((int)eventSeverity >= (int)eGLErrorSeverity::high)
 		{
 			__debugbreak();

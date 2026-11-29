@@ -53,6 +53,7 @@ class MIKAN_COREAPP_CLASS ThreadSafeLoggerStream : public LoggerStream
 {
 public:
 	ThreadSafeLoggerStream(LogSeverityLevel level);
+	virtual ~ThreadSafeLoggerStream();
 
 protected:
 	void write_line() override;

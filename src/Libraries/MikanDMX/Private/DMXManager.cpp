@@ -5,7 +5,7 @@
 std::unique_ptr<IDMXManager> IDMXManager::create() { return std::make_unique<DMXManager>(); }
 
 // -- DMXManager -----
-DMXManager::~DMXManager() { shutdown(); }
+DMXManager::~DMXManager() { DMXManager::shutdown(); }
 
 bool DMXManager::startup(const DMXManagerConfig& config) { return m_sendThread.start(config); }
 

@@ -2,6 +2,7 @@
 #include "CaptureArchiveWriter.h"
 #include "Logger.h"
 #include "MovieDecoder.h"
+#include "OSUtils.h"
 #include "PathUtils.h"
 #include "PoseTrack.h"
 #include "TakeNaming.h"
@@ -143,11 +144,7 @@ std::string makeUtcTimestamp(const std::filesystem::path& path)
 	const auto systemTime= std::chrono::clock_cast<std::chrono::system_clock>(fileTime);
 	const std::time_t seconds= std::chrono::system_clock::to_time_t(systemTime);
 	std::tm utcTime{};
-#if defined(_WIN32)
-	gmtime_s(&utcTime, &seconds);
-#else
-	gmtime_r(&seconds, &utcTime);
-#endif
+	OSUtils::toUtcTime(seconds, utcTime);
 	char buffer[32];
 	std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utcTime);
 	return buffer;

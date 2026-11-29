@@ -68,7 +68,7 @@ bool ShapeComponentDefinition::hasShapeGraphPath() const
 
 std::filesystem::path ShapeComponentDefinition::getShapeGraphPath() const
 {
-	return m_nodeGraphAssetRef ? m_nodeGraphAssetRef->assetPath : std::filesystem::path();
+	return m_nodeGraphAssetRef ? std::filesystem::path(m_nodeGraphAssetRef->assetPath) : std::filesystem::path();
 }
 
 void ShapeComponentDefinition::setShapeGraphPath(const std::filesystem::path& graphPath)

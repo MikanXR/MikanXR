@@ -6,6 +6,7 @@
 #include "NodeEditorState.h"
 #include "Graphs/NodeGraph.h"
 #include "MaterialCompiler/MaterialCompiler.h"
+#include "StringUtils.h"
 
 #include <cstring>
 
@@ -121,7 +122,7 @@ void ShaderSwizzleNode::editorRenderPropertySheet(const NodeEditorState& editorS
 		MkGuiStyleConstPtr propertyStyle= editorState.styleManager->getStyle("node_editor_property_value");
 
 		char maskBuffer[16];
-		strncpy_s(maskBuffer, sizeof(maskBuffer), m_mask.c_str(), _TRUNCATE);
+		StringUtils::copyString(maskBuffer, sizeof(maskBuffer), m_mask.c_str());
 		if (MkGui::drawStringProperty(propertyStyle, "shaderSwizzleMask", locText("nodes.swizzleMask"), maskBuffer,
 									  sizeof(maskBuffer)))
 		{

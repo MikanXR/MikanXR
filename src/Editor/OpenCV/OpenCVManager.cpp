@@ -57,7 +57,8 @@ bool OpenCVManager::parseOpenCLBuildInfo()
 		cv::ocl::Device device= cv::ocl::Device::getDefault();
 
 		const char* DeviceType= "Unknown";
-		switch (device.type())
+		// The device type constants are unsigned, and TYPE_ALL does not fit the int type() returns
+		switch ((unsigned int)device.type())
 		{
 		case cv::ocl::Device::TYPE_DEFAULT:
 			DeviceType= "DEFAULT";

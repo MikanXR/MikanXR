@@ -22,6 +22,24 @@ file(GLOB MIKAN_SHARED_TEXTURE_PUBLIC
     "${CMAKE_CURRENT_LIST_DIR}/Public/*.h"
 )
 
+# The writer backends are Spout over DirectX shared handles, which only Windows has. Elsewhere
+# the four backend factories come from one file that reports the transport unavailable, and
+# none of the Spout sources are compiled.
+set(MIKAN_SHARED_TEXTURE_UNAVAILABLE_SRC
+    "${CMAKE_CURRENT_LIST_DIR}/Private/UnavailableTextureWriter.cpp"
+)
+if (WIN32)
+  list(REMOVE_ITEM MIKAN_SHARED_TEXTURE_PRIVATE_SRC ${MIKAN_SHARED_TEXTURE_UNAVAILABLE_SRC})
+else()
+  file(GLOB MIKAN_SHARED_TEXTURE_SPOUT_WRITER_SRC
+      "${CMAKE_CURRENT_LIST_DIR}/Private/Spout*TextureWriter.cpp"
+      "${CMAKE_CURRENT_LIST_DIR}/Private/SharedTextureWriterBackend.cpp"
+  )
+  list(REMOVE_ITEM MIKAN_SHARED_TEXTURE_PRIVATE_SRC ${MIKAN_SHARED_TEXTURE_SPOUT_WRITER_SRC})
+  set(MIKAN_SHARED_TEXTURE_SPOUT2_DX_SRC "")
+  set(MIKAN_SHARED_TEXTURE_SPOUT2_GL_SRC "")
+endif()
+
 file(GLOB MIKAN_SHARED_TEXTURE_LIBRARY_SRC
     ${MIKAN_SHARED_TEXTURE_PUBLIC}
     ${MIKAN_SHARED_TEXTURE_PRIVATE_SRC}
@@ -82,7 +100,10 @@ target_link_libraries(MikanSharedTexture PRIVATE ${MIKAN_INTERPROCESS_REQ_LIBS})
 set_target_properties(MikanSharedTexture PROPERTIES FOLDER MikanLibraries)
 set_target_properties(MikanSharedTexture PROPERTIES CXX_VISIBILITY_PRESET hidden)
 set_target_properties(MikanSharedTexture PROPERTIES C_VISIBILITY_PRESET hidden)
-target_compile_definitions(MikanSharedTexture PRIVATE MIKAN_SHAREDTEXTURE_EXPORTS VK_NO_PROTOTYPES VK_USE_PLATFORM_WIN32_KHR)
+target_compile_definitions(MikanSharedTexture PRIVATE MIKAN_SHAREDTEXTURE_EXPORTS VK_NO_PROTOTYPES)
+if (WIN32)
+  target_compile_definitions(MikanSharedTexture PRIVATE VK_USE_PLATFORM_WIN32_KHR)
+endif()
 
 # Install - copy runtime dependencies to dist folder (for release)
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")

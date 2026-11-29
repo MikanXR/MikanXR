@@ -286,8 +286,10 @@ VRObjectSystem::TrackingRuntimeInitResult VRObjectSystem::initTrackingRuntimeOnT
 				MIKAN_LOG_INFO("VRObjectSystem::initTrackingRuntimeOnThread")
 					<< "Started VRDeviceManger for " << moduleName;
 
+#ifdef _WIN32
 				if (bComInitialized)
 					CoUninitialize();
+#endif // _WIN32
 				return result;
 			}
 			else

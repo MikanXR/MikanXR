@@ -1,9 +1,9 @@
 #include "HttpInterprocessMessageServer.h"
 #include "Logger.h"
 
-#include "IxWebSocket/IXHttpServer.h"
-#include "IxWebSocket/IXConnectionState.h"
-#include "IxWebSocket/IxNetSystem.h"
+#include "ixwebsocket/IXHttpServer.h"
+#include "ixwebsocket/IXConnectionState.h"
+#include "ixwebsocket/IXNetSystem.h"
 
 #include <algorithm>
 #include <cctype>

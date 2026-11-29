@@ -1,6 +1,7 @@
 #include "MikanClientLanguageGen.h"
 
 #include "Logger.h"
+#include "StringUtils.h"
 
 #include <algorithm>
 #include <fstream>
@@ -68,8 +69,8 @@ private:
 				classNames.push_back(structRef->getName());
 			}
 		}
-		std::sort(classNames.begin(), classNames.end(),
-				  [](std::string const& a, std::string const& b) { return stricmp(a.c_str(), b.c_str()) < 0; });
+		std::sort(classNames.begin(), classNames.end(), [](std::string const& a, std::string const& b)
+				  { return StringUtils::compareIgnoreCase(a.c_str(), b.c_str()) < 0; });
 
 		std::filesystem::path registryPath= m_context.outputPath / "MikanTypeRegistry.cs";
 
