@@ -35,7 +35,7 @@ void TextureSourceNodeConfig::readFromJSON(const configuru::Config& pt)
 }
 
 // -- TextureSourceNode -----
-TextureSourceNode::~TextureSourceNode() { setOwnerGraph(NodeGraphPtr()); }
+TextureSourceNode::~TextureSourceNode() { TextureSourceNode::setOwnerGraph(NodeGraphPtr()); }
 
 void TextureSourceNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 {

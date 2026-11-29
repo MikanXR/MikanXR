@@ -51,6 +51,7 @@ class ThreadSafeClientLoggerStream : public ClientLoggerStream
 {
 public:
 	ThreadSafeClientLoggerStream(ClientLogSeverityLevel level);
+	virtual ~ThreadSafeClientLoggerStream();
 
 protected:
 	void write_line() override;

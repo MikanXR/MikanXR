@@ -200,7 +200,7 @@ MikanARKitVideoDevice::MikanARKitVideoDevice(MikanARKitVideoDeviceManager* owner
 
 MikanARKitVideoDevice::~MikanARKitVideoDevice()
 {
-	close();
+	MikanARKitVideoDevice::close();
 	delete m_impl;
 }
 

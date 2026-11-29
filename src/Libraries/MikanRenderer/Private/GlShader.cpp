@@ -27,7 +27,7 @@ public:
 	{
 	}
 
-	~GlShader() { deleteProgram(); }
+	~GlShader() { GlShader::deleteProgram(); }
 
 	virtual IMkVertexDefinitionConstPtr getVertexDefinition() const override { return m_vertexDefinition; }
 

@@ -16,7 +16,7 @@ public:
 	{
 	}
 
-	virtual ~MikanGStreamerVideoModule() { shutdown(); }
+	virtual ~MikanGStreamerVideoModule() { MikanGStreamerVideoModule::shutdown(); }
 
 	bool startup() override
 	{

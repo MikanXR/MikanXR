@@ -8,7 +8,7 @@ GuiPanel::GuiPanel(AppStage* ownerAppStage)
 {
 }
 
-GuiPanel::~GuiPanel() { dispose(); }
+GuiPanel::~GuiPanel() { GuiPanel::dispose(); }
 
 MkGuiStyleManager* GuiPanel::getGuiStyleManager() const
 {

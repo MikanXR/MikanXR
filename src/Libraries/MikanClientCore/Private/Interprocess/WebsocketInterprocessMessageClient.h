@@ -7,7 +7,7 @@
 class WebsocketConnectionState;
 using WebsocketConnectionStatePtr= std::shared_ptr<WebsocketConnectionState>;
 
-class WebsocketInterprocessMessageClient : public IInterprocessMessageClient
+class WebsocketInterprocessMessageClient final : public IInterprocessMessageClient
 {
 public:
 	WebsocketInterprocessMessageClient(int protocolVersion);

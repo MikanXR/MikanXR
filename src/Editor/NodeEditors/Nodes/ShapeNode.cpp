@@ -29,7 +29,7 @@ void ShapeNodeConfig::readFromJSON(const configuru::Config& pt)
 }
 
 // -- ShapeNode -----
-ShapeNode::~ShapeNode() { setOwnerGraph(NodeGraphPtr()); }
+ShapeNode::~ShapeNode() { ShapeNode::setOwnerGraph(NodeGraphPtr()); }
 
 void ShapeNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 {

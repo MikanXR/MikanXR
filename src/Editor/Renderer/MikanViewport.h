@@ -13,7 +13,7 @@
 #include "glm/ext/vector_float3.hpp"
 #include "glm/ext/vector_float4.hpp"
 
-class MikanViewport : public std::enable_shared_from_this<MikanViewport>, public IMkViewport
+class MikanViewport final : public std::enable_shared_from_this<MikanViewport>, public IMkViewport
 {
 public:
 	MikanViewport(const class IEditorWindow* ownerWindow);

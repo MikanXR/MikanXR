@@ -32,7 +32,7 @@ SdlWindowContext::SdlWindowContext(IMkWindowContextManagerPtr ownerWindowManager
 {
 }
 
-SdlWindowContext::~SdlWindowContext() { shutdown(); }
+SdlWindowContext::~SdlWindowContext() { SdlWindowContext::shutdown(); }
 
 void SdlWindowContext::enableGLDataSharing()
 {

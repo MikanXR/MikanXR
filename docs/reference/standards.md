@@ -92,6 +92,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 - The build compiles at `/W4` and reports unused locals, a declaration that hides an outer local or a parameter, and signed/unsigned comparisons. The repo's own sources stay at zero for these, so new code fixes the cause rather than adding a suppression.
 
+- A constructor or destructor that calls one of its own class's virtual methods writes the call qualified (`~GlTexture() { GlTexture::disposeTexture(); }`), since the call never reaches a subclass there. A subclass whose override of that method does its own cleanup runs it from its own destructor, the same way, and the method has to be safe to run twice. A class nothing derives from can be marked `final` instead where the call sits in an ordinary method the constructor reaches.
+
 - A member of scalar, pointer, enum, fixed array, plain struct or glm type takes a default member initializer at its declaration (`int m_count= 0;`, `glm::mat4 m_xform= glm::mat4(1.f);`), since none of these is set by a constructor that does not name it. An id or index takes the sentinel the code tests against, not a blind zero. A local of plain struct type is declared with `= {}`.
 
 - Client-facing properties must stay consistent across the values struct, descriptor, and `getPropertyValue` implementation; the schema-guard test in `MikanCmd -runTests` enforces this (see [wire-protocol.md](./wire-protocol.md)).

@@ -182,6 +182,10 @@ public:
 			{
 				(*g_logger_callback)((int)m_level, line.c_str());
 			}
+
+			// A line is emitted once: the thread safe stream writes from its own destructor,
+			// and the base destructor that follows must find nothing left
+			m_hasWrittenLog= false;
 		}
 	}
 };
@@ -193,7 +197,7 @@ LoggerStream::LoggerStream(LogSeverityLevel level)
 
 LoggerStream::~LoggerStream()
 {
-	write_line();
+	LoggerStream::write_line();
 	delete m_impl;
 }
 
@@ -290,6 +294,9 @@ ThreadSafeLoggerStream::ThreadSafeLoggerStream(LogSeverityLevel level)
 	: LoggerStream(level)
 {
 }
+
+// The base destructor cannot reach this class's write_line, so the locked write happens here
+ThreadSafeLoggerStream::~ThreadSafeLoggerStream() { ThreadSafeLoggerStream::write_line(); }
 
 void ThreadSafeLoggerStream::write_line()
 {

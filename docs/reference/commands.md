@@ -191,7 +191,7 @@ Point at a specific binary with `cmake -DCLANG_FORMAT_EXE=path\to\clang-format -
 
 ## Static analysis
 
-The repo's `.clang-tidy` enables one check, `cppcoreguidelines-pro-type-member-init`, which reports a constructor that leaves a member unset and a local of plain struct type with no initializer. It is run on demand and is not a CI gate. clang-tidy reads a compile database, which only the Ninja generator writes, and it needs one entry per source file, so the tree is configured with the unity build off. From a Visual Studio developer command prompt:
+The repo's `.clang-tidy` enables two kinds of check. `cppcoreguidelines-pro-type-member-init` reports a constructor that leaves a member unset and a local of plain struct type with no initializer. `clang-analyzer-optin.cplusplus.VirtualCall` and `clang-analyzer-cplusplus.PureVirtualCall` report a constructor or destructor that calls one of its own class's virtual methods unqualified. They are run on demand and are not a CI gate. clang-tidy reads a compile database, which only the Ninja generator writes, and it needs one entry per source file, so the tree is configured with the unity build off. From a Visual Studio developer command prompt:
 
 ```
 cmake -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_UNITY_BUILD=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON ...

@@ -40,7 +40,7 @@ MikanWMFVideoDevice::MikanWMFVideoDevice(MikanWMFVideoDeviceManager* ownerDevice
 {
 }
 
-MikanWMFVideoDevice::~MikanWMFVideoDevice() { close(); }
+MikanWMFVideoDevice::~MikanWMFVideoDevice() { MikanWMFVideoDevice::close(); }
 
 // -- Device Listener
 void MikanWMFVideoDevice::addListener(IUsbVideoDeviceListener* listener)

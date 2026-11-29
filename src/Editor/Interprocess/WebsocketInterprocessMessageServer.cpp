@@ -181,7 +181,10 @@ WebsocketInterprocessMessageServer::WebsocketInterprocessMessageServer()
 {
 }
 
-WebsocketInterprocessMessageServer::~WebsocketInterprocessMessageServer() { dispose(); }
+WebsocketInterprocessMessageServer::~WebsocketInterprocessMessageServer()
+{
+	WebsocketInterprocessMessageServer::dispose();
+}
 
 bool WebsocketInterprocessMessageServer::initialize(bool bAllowRemote)
 {

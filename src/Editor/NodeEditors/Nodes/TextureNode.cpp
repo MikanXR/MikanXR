@@ -34,7 +34,7 @@ void TextureNodeConfig::readFromJSON(const configuru::Config& pt)
 TextureNode::~TextureNode()
 {
 	// Force de-registration of graph property change delegates
-	setOwnerGraph(NodeGraphPtr());
+	TextureNode::setOwnerGraph(NodeGraphPtr());
 }
 
 void TextureNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)

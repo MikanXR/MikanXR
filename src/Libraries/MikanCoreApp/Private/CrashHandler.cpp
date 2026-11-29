@@ -387,6 +387,7 @@ struct PurecallBase
 
 	// Calling through a separate member keeps the call virtual, and during the
 	// base constructor the vtable still points at the pure entry
+	// NOLINTNEXTLINE(clang-analyzer-cplusplus.PureVirtualCall)
 	void callFromConstructor() { pureMethod(); }
 	virtual void pureMethod()= 0;
 };

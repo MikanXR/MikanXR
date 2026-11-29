@@ -215,7 +215,7 @@ NodeGraph::NodeGraph()
 	addNodeFactory<VariableNodeFactory>();
 }
 
-NodeGraph::~NodeGraph() { disposeResources(); }
+NodeGraph::~NodeGraph() { NodeGraph::disposeResources(); }
 
 bool NodeGraph::loadFromConfig(const NodeGraphConfig& config)
 {

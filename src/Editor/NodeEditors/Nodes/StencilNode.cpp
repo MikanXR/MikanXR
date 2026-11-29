@@ -29,7 +29,7 @@ void StencilNodeConfig::readFromJSON(const configuru::Config& pt)
 }
 
 // -- StencilNode -----
-StencilNode::~StencilNode() { setOwnerGraph(NodeGraphPtr()); }
+StencilNode::~StencilNode() { StencilNode::setOwnerGraph(NodeGraphPtr()); }
 
 void StencilNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 {

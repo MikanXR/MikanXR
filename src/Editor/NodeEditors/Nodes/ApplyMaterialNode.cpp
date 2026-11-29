@@ -82,7 +82,7 @@ ApplyMaterialNode::~ApplyMaterialNode()
 	m_outTexturePin= nullptr;
 
 	// Stop listening to events from owner graph
-	setOwnerGraph(NodeGraphPtr());
+	ApplyMaterialNode::setOwnerGraph(NodeGraphPtr());
 }
 
 bool ApplyMaterialNode::loadFromConfig(NodeConfigConstPtr nodeConfig)

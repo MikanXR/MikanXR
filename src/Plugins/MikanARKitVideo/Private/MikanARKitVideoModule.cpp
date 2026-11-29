@@ -16,7 +16,7 @@ public:
 	{
 	}
 
-	virtual ~MikanARKitVideoModule() { shutdown(); }
+	virtual ~MikanARKitVideoModule() { MikanARKitVideoModule::shutdown(); }
 
 	bool startup() override
 	{

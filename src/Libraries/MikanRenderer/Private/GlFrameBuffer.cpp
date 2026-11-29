@@ -63,7 +63,7 @@ public:
 		m_clearColor= glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
 	}
 
-	virtual ~GlFrameBuffer() { disposeResources(); }
+	virtual ~GlFrameBuffer() { GlFrameBuffer::disposeResources(); }
 
 	virtual bool isValid() const override { return m_bIsValid; }
 

@@ -72,7 +72,7 @@ DrawShapeMeshNode::~DrawShapeMeshNode()
 	m_material= nullptr;
 
 	// Stop listening to events from owner graph
-	setOwnerGraph(NodeGraphPtr());
+	DrawShapeMeshNode::setOwnerGraph(NodeGraphPtr());
 }
 
 bool DrawShapeMeshNode::loadFromConfig(NodeConfigConstPtr nodeConfig)

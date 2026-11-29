@@ -80,7 +80,7 @@ MatteDepthRefineNode::~MatteDepthRefineNode()
 	m_depthTexturePin= nullptr;
 	m_outTexturePin= nullptr;
 
-	setOwnerGraph(NodeGraphPtr());
+	MatteDepthRefineNode::setOwnerGraph(NodeGraphPtr());
 }
 
 bool MatteDepthRefineNode::loadFromConfig(NodeConfigConstPtr nodeConfig)
