@@ -38,6 +38,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 - Forward-declaration headers named `*Fwd.h` (`ObjectSystemFwd.h`, `ComponentFwd.h`, `MkWindowFwd.h`, `ScriptingFwd.h`, `OpenCVFwd.h`) hold class forward declarations plus their smart-pointer aliases; headers prefer including a `Fwd` header or an inline `class Foo` forward over the full header. Inline `class Foo*` member/return declarations are also common (see `MikanServer.h`).
 
+- A header includes or forward declares every name it uses, and a source declares every alias it uses, so each compiles outside the unity build. A forward declaration sits at file scope: `struct X` written inside a namespace or a parameter list declares a new type there unless the real `X` is already visible.
+
 - Older files carry section banner comments like `//-- includes -----` and `//-- definitions -----` (e.g. `MikanServer.h`); newer files often omit them.
 
 - Each DLL has an export header (`MikanAPIExport.h`, `MkRendererExport.h`, ...) defining `MIKAN_<NAME>_EXPORTS`-gated macros; exported free functions are declared with `MIKAN_<NAME>_FUNC(ReturnType)`.

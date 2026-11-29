@@ -4,6 +4,7 @@
 #include "Shared/GuiPanel.h"
 
 struct ImVec2;
+class TransformGizmo;
 
 // The project's 3d scene view. The viewport renders into a frame buffer this panel
 // owns, sized to the panel each frame, and the panel presents it as an image with
