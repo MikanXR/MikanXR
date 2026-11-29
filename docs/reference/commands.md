@@ -304,6 +304,12 @@ The test build runs on Visual Studio 2026. To check that Visual Studio 2022 stil
 gh workflow run build-and-test.yml -f vs=2022
 ```
 
+Every push and pull request builds with the unity build on. The same workflow builds `main` with it off every Monday, which is what fails on a source that only compiles beside its unity neighbours. To run that build on a branch before merging:
+
+```
+gh workflow run build-and-test.yml --ref <branch> -f unity=OFF
+```
+
 ---
 
 ## Reproducing the CI build locally

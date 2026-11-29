@@ -6,6 +6,12 @@ name: Build and Test
 # The Windows build runs on Visual Studio 2026. A manual run can pick Visual Studio
 # 2022 instead, to check the older toolchain still builds: the Actions tab, or
 # gh workflow run build-and-test.yml -f vs=2022
+#
+# Every push and pull request builds with the unity build on, where a source that
+# forgets an include still compiles when a neighbour in its unity unit supplies the
+# name. The weekly run builds main with the unity build off, which is what fails on
+# such a source. A manual run can ask for the same on any branch:
+# gh workflow run build-and-test.yml --ref <branch> -f unity=OFF
 on:
   push:
     # The weblate branch is skipped: it holds translator commits whose JSON
@@ -15,6 +21,9 @@ on:
     branches: [ '**', '!weblate', '!weblate-sync' ]
   pull_request:
     branches: [ main, master ]
+  schedule:
+    # Mondays at 09:00 UTC, on the default branch, with the unity build off
+    - cron: '0 9 * * 1'
   workflow_dispatch:
     inputs:
       vs:
@@ -22,6 +31,11 @@ on:
         type: choice
         options: [ '2026', '2022' ]
         default: '2026'
+      unity:
+        description: Whether sources are compiled in unity batches
+        type: choice
+        options: [ 'ON', 'OFF' ]
+        default: 'ON'
 
 jobs:
   # -----------------------------------------------------------------
@@ -305,7 +319,7 @@ jobs:
             -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="%GITHUB_WORKSPACE%\build\bin" ^
             -DCMAKE_C_COMPILER_LAUNCHER=sccache ^
             -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ^
-            -DCMAKE_UNITY_BUILD=ON
+            -DCMAKE_UNITY_BUILD=${{ (github.event_name == 'schedule' || github.event.inputs.unity == 'OFF') && 'OFF' || 'ON' }}
 
           if %ERRORLEVEL% NEQ 0 (
             echo CMake configure failed
