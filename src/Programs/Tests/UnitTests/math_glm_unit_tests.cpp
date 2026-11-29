@@ -16,6 +16,7 @@ bool run_math_glm_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(math_glm_test_intersect_obb_with_ray);
 	UNIT_TEST_MODULE_CALL_TEST(math_glm_test_intersect_aabb_with_ray);
 	UNIT_TEST_MODULE_CALL_TEST(math_glm_test_mat4_composite);
+	UNIT_TEST_MODULE_CALL_TEST(math_glm_test_transform_default_rotation);
 	UNIT_TEST_MODULE_CALL_TEST(math_glm_test_closest_point_on_triangle);
 	UNIT_TEST_MODULE_CALL_TEST(math_glm_test_point_aabb_distance_sq);
 	UNIT_TEST_MODULE_END()
@@ -385,6 +386,30 @@ bool math_glm_test_mat4_composite()
 	assert(success);
 	success= glm_vec3_is_nearly_equal(z_axis, glm::vec3(0.f, 0.f, 1.f), k_normal_epsilon);
 	assert(success);
+
+	UNIT_TEST_COMPLETE()
+}
+
+// A transform built without a rotation holds the identity quaternion, so a rotation appended to
+// it takes effect
+bool math_glm_test_transform_default_rotation()
+{
+	UNIT_TEST_BEGIN("transform default rotation")
+
+	const glm::quat identity(1.f, 0.f, 0.f, 0.f);
+	const glm::quat quarterTurn= glm::angleAxis(k_real_half_pi, glm::vec3(0.f, 0.f, 1.f));
+
+	const GlmTransform defaultTransform;
+	const GlmTransform positionTransform(glm::vec3(1.f, 2.f, 3.f));
+	const GlmTransform singularTransform(glm::mat4(0.f));
+	success&= defaultTransform.getRotation() == identity;
+	success&= positionTransform.getRotation() == identity;
+	success&= singularTransform.getRotation() == identity;
+
+	GlmTransform rotatedTransform;
+	rotatedTransform.appendRotation(quarterTurn);
+	const glm::vec3 x_axis= glm_mat4_get_x_axis(rotatedTransform.getMat4());
+	success&= glm_vec3_is_nearly_equal(x_axis, glm::vec3(0.f, 1.f, 0.f), k_normal_epsilon);
 
 	UNIT_TEST_COMPLETE()
 }
