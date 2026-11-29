@@ -76,7 +76,7 @@ struct MonoLensTrackerCalibrationState
 		cv_apertureOffsetPositions.clear();
 
 		// Reset the output
-		rotationOffset= glm::dquat();
+		rotationOffset= glm::dquat(1.0, 0.0, 0.0, 0.0);
 		translationOffset= glm::dvec3(0.0);
 	}
 };
