@@ -1,0 +1,185 @@
+# Proposal: Linux port
+
+The decisions are accepted and phase 1, the headless build, is in. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
+
+## Goal
+
+Full editor parity on Linux, shipped as a Steam app:
+
+- the `Mikan` editor with its UI, live video sources, and SteamVR tracking
+- `MikanCmd` with both test suites and the offline pipelines
+- shared texture transport from native Linux clients to the editor
+- the editor's composited output reaching OBS
+- the client SDK, the C# bindings, and the Unreal plugin on Linux
+
+Windows stays the shipping platform throughout. Every phase lands on main with both test suites passing on both platforms.
+
+## Decisions
+
+### Platform and build
+
+- **Baseline.** Ubuntu 24.04 LTS with its system GCC 13 is the developer and CI baseline. No other distro or compiler is verified.
+
+- **Release build.** Release builds compile inside the Steam Linux Runtime SDK container and bundle every dependency the runtime does not provide, so the depot runs in the runtime on any distro. The runtime's glibc and libraries are older than Ubuntu 24.04's, so distro packages serve development only.
+
+- **Packaging.** A relocatable tarball built from the CMake install tree, with bundled libraries found through relative RPATHs. The same tree is the Steam depot content.
+
+- **Dependencies.** An `InitialSetup.sh` beside `InitialSetup_x64.bat`. It installs distro packages where Ubuntu 24.04 ships a usable version, and fetches pinned upstream binaries or builds from source into `deps/` for the rest. The Windows script is untouched.
+
+- **Landing.** Incremental on main behind platform guards. A Linux CI job arrives with the first milestone, and the set of targets it requires grows with each phase.
+
+- **First milestone linking.** `MikanCmd` links the whole editor, so each Windows-only module gets a Linux implementation behind its existing interface that reports the feature unavailable. Later phases replace each one. No `MIKAN_ENABLE_*` feature options are added.
+
+### Rendering and window
+
+- **GL context.** EGL on every path. `SDL_HINT_VIDEO_X11_FORCE_EGL` is set before `SDL_Init`, and the context request names GL 4.1 core.
+
+- **GL loader.** glad replaces GLEW on all platforms, since a GLX build of GLEW fails `glewInit()` on an EGL context.
+
+- **Display server.** SDL's X11 backend only, which is XWayland on a Wayland session. Native Wayland is deferred.
+
+- **Backend.** OpenGL stays. The `MikanRenderer` pipeline-state refactor in plan.md is independent of this port.
+
+### Shared texture transport
+
+- **Library.** libpipewire on both sides, with the sender and receiver code owned here. libfunnel is not used.
+
+- **Client paths.** Native Linux clients and the editor's output to OBS. Windows clients under Proton are deferred.
+
+- **Writers.** OpenGL and Vulkan. The D3D11 and D3D12 writers stay Windows only.
+
+- **Frame pairing.** Color, depth, and shadow stay three streams. Each stream's buffer metadata carries the frame index, and the editor's receiver matches the three by index before the compositor consumes them. `PublishCameraRenderTargetTextures` stays on the wire unchanged as the commit signal.
+
+- **Editor output.** A PipeWire video node with premultiplied alpha, which is what obs-pwvideo assumes. The Windows Spout output keeps its current alpha convention.
+
+- **Verification hardware.** One hybrid laptop (Intel HD 630 and GTX 1060 Mobile) covers three cases: Mesa on the Intel GPU, the NVIDIA proprietary driver with sender and receiver on the same GPU, and the memory-buffer fallback across the two. The laptop runs the spike in PRIME `on-demand` mode, where each process picks its GPU through the offload variables. In `nvidia` mode every process renders on the NVIDIA GPU by default, so only the same-GPU NVIDIA case comes without extra setup. Neither mode has been tried against the spike.
+
+### Devices
+
+- **USB video.** A new `MikanV4L2Video` plugin against the V4L2 API, sibling of `MikanWMFVideo`, under the existing plugin module contract.
+
+- **Tracking.** `MikanSteamVR` only, through OpenVR's `linux64` binaries. Monado and OpenXR are not part of this port. Verification uses real devices.
+
+### Runtime services
+
+- **ONNX Runtime.** The CUDA execution provider with CPU fallback. Other GPU vendors are deferred. The pinned 1.20.1 GPU build targets CUDA 12, which the verification laptop's Pascal card (GTX 1060) runs on the 580 driver branch. A later ONNX Runtime that requires CUDA 13 is expected to drop Pascal, so a version bump has to be checked against that card or against new verification hardware. The Pascal cutoff is from memory and not confirmed against NVIDIA's release notes.
+
+- **Crash reports.** Breakpad minidumps, verified through `MikanCmd -crash`.
+
+### Clients
+
+- **C++ SDK.** `MikanClientCore` and `MikanClientAPI` as Linux shared libraries in a `dist/ClientSDK/Linux64` tree beside `Win64`. `MikanClientTestCPP` with `-gl` and `-vk` is the verifying client.
+
+- **C# bindings.** SDK-style projects built with `dotnet`, and a native library name that resolves on both platforms.
+
+- **Unreal plugin.** `MikanXR_UE` on Linux, in its own repo, as the real-engine proof.
+
+## Assumptions
+
+These were chosen while drafting and not put to a decision. Each stands until corrected.
+
+- Breakpad is Linux only. The Windows SEH filter and minidump writer stay, so both platforms produce minidump-format files.
+- Avahi is the DNS-SD registration behind `ServiceAdvertiser` on Linux.
+- `MikanARKitVideo` keeps its GStreamer path and gets a Linux branch for its CUDA GL interop.
+
+## What is still Windows only
+
+Phase 1 closed the build system, source-level, and stub findings of the survey that preceded it. What remains is feature work, each item behind an interface that already reports it unavailable on Linux.
+
+- **Shared textures.** `MikanSharedTexture` is Spout over D3D11 and D3D12. Linux compiles a backend file whose factories return nothing, and the editor's Spout users compile against a stand-in library header. Phase 5 replaces both.
+
+- **USB video.** `MikanWMFVideo` is Media Foundation and is not built on Linux. Phase 4 adds `MikanV4L2Video`.
+
+- **GPU inference.** `OnnxSession` selects DirectML on Windows and runs on the CPU provider elsewhere. Phase 7 adds CUDA.
+
+- **Service advertising.** The DNS-SD registration is written against `windns.h`. Linux never advertises, so a phone has to be given the editor's address by hand. Phase 4 adds the Avahi registration.
+
+- **Crash reports.** `CrashHandler::install` returns false off Windows. Phase 7 adds Breakpad.
+
+- **`MikanARKitVideo`.** CMake detects the CUDA Toolkit on Windows only, so the plugin is not configured on Linux, and `Cuda/CudaGLInterop.cpp` includes `windows.h`.
+
+- **Install and packaging.** Every install rule and post-build copy has an empty Linux branch. The installer is Inno Setup.
+
+- **C#.** The bindings, their tests, and `MikanClientTestCSharp` use CMake's `LANGUAGES CSharp`, which only the Visual Studio generators support. `MikanClientTestCSharp` targets .NET Framework 4.7.2 with SharpDX and stays Windows only. `MikanCoreNative.cs` uses `[DllImport("MikanClientCore.dll")]`.
+
+- **Bindings codegen wrappers.** The TypeScript and C# binding steps generate `.bat` wrappers around `ClientCodeGen`, which is itself plain C++.
+
+### Dependencies
+
+| Dependency | Windows | Linux |
+|---|---|---|
+| SDL2, SDL2_image, SDL2_ttf | 2.30.10, 2.8.8, 2.24.0 prebuilt | distro packages |
+| OpenCV | 4.10.0 prebuilt | 4.10.0 source build, since the distro ships 4.6 |
+| GLEW | 2.2.0 prebuilt | distro package, until glad replaces it in phase 3 |
+| Spout2 | 2.007h | none, replaced by PipeWire in phase 5 |
+| easy_profiler | 2.1.0 prebuilt | 2.1.0 source build |
+| libharu | 2.4.5 static | distro package, 2.3.0 |
+| Lua | 5.4 vendored | distro package, 5.4 |
+| libclang, for the reflection generator | 23.1.2 vendored in Kodgen | distro package, 18 |
+| CEF | 145.0.27 | the same build's Linux tarball |
+| ONNX Runtime | 1.20.1 DirectML | 1.20.1 CPU, from the same NuGet feed |
+| OpenVR | submodule | `linux64` binaries in the submodule |
+| DXC | 1.9.2607 | not fetched yet, needed only by `MikanClientTestCPP`'s Vulkan path |
+
+The reflection generator calls only functions libclang has carried for many releases, so the older system library serves the headers Kodgen vendors.
+
+The Linux column describes development builds. A release build bundles whatever the Steam Linux Runtime lacks.
+
+## Phases
+
+Each phase lands on main and ends with both test suites passing on Windows and on the Linux CI job.
+
+1. **Headless build.** In. `MikanCmd`, `Mikan`, and `unit_test_suite_cpp` build on Ubuntu 24.04, both suites pass, and the `build-linux` CI job enforces it. `Mikan` links and has not been run.
+
+2. **Transport spike.** Done when the transport proposal is revised from measured behavior on all three GPU cases. A standalone prototype outside the editor, not shipped code.
+	- OpenGL and Vulkan senders
+	- an EGL receiver importing DMA-BUFs as `GL_TEXTURE_2D`
+	- format and modifier negotiation over libpipewire
+	- the frame index in buffer metadata
+	- the memory-buffer fallback
+
+3. **Windowed editor.** Done when `Mikan` runs on an X11 session with its panels, node editors, and browser windows working.
+	- glad in place of GLEW on both platforms
+	- the EGL context and the GL 4.1 core request
+	- CEF's Linux binary and helper process
+	- ImGui with multi-viewports
+	- the Linux install rules and post-build copies, which the editor is the first to need for CEF's resources
+
+4. **Video sources.** Done when a USB camera calibrates through the lens intrinsics flow and a phone streams through the ARKit source.
+	- `MikanV4L2Video`
+	- `MikanGStreamerVideo` verified
+	- the `MikanARKitVideo` Linux branch
+	- `MovieWriter`'s backend order
+	- the Avahi registration behind `ServiceAdvertiser`, which is how the phone finds the editor
+
+5. **Production transport.** Done when `MikanClientTestCPP` composites through the editor with `-gl` and `-vk`, and OBS shows the editor's output through obs-pwvideo. The wire-protocol rules apply if the contract changes.
+	- the PipeWire backend behind `SharedTextureWriter.h` and `SharedTextureReadAccessor`
+	- the editor's premultiplied output node
+	- the `dist/ClientSDK/Linux64` tree
+
+6. **SteamVR.** Done when live poses from real devices drive a calibrated camera in the editor.
+
+7. **ONNX on CUDA and crash reports.** Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
+
+8. **Client bindings.** Done when a C# client and the Unreal plugin each connect and composite on Linux.
+	- SDK-style C# projects under `dotnet`
+	- the portable native library name
+	- `MikanXR_UE` on Linux
+
+9. **Steam release.** Done when a release build from the Steam Linux Runtime SDK runs from a Steam depot.
+	- the bundled-library tarball
+	- a Linux job in `release.yml`
+	- the depot layout
+
+## Deferred
+
+Each is tracked in [plan.md](../plan.md).
+
+- Windows clients under Proton, which need a Spout to PipeWire bridge.
+- Native Wayland.
+- GPU execution providers for vendors other than NVIDIA.
+
+## Open questions
+
+- [ ] Which editor dependencies the Steam Linux Runtime already provides, and so which the release build bundles, and whether its compiler accepts the code. Answered by a compile inside the SDK container, which phase 1 did not run.
+- [ ] How the Linux tarball reaches the Steam package. MikanLauncher's Package action assembles the package from the release zips its `components.json` pins, and it has no Linux path yet.

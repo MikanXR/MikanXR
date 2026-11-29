@@ -1,14 +1,16 @@
 # Proposal: PipeWire as the shared texture transport on Linux
 
-Research only. No design is decided and nothing is built. This document records what was found about replacing Spout2 on Linux, the options that follow, a recommendation that has not been accepted, and the questions still open. Nothing here was run on a Linux machine. The sources are project READMEs, wikis, forum threads, and this repo's code.
+The transport is decided and nothing is built. This document records what was found about replacing Spout2 on Linux, the options that follow, the decision taken, and what the transport spike has to measure. Nothing here was run on a Linux machine. The sources are project READMEs, wikis, forum threads, and this repo's code. The port this serves is planned in [linux-port.md](./linux-port.md).
 
 ## Goal
 
-A Linux port needs a replacement for Spout2, which carries every rendered frame between a client and the editor and from the editor to its consumers. The replacement has to serve three paths:
+A Linux port needs a replacement for Spout2, which carries every rendered frame between a client and the editor and from the editor to its consumers. The research covered three paths:
 
 - a native Linux client writing its color, depth, and shadow buffers to the editor
 - a Windows client running under Proton (VNyan, Warudo, and most Unity hosts) that keeps writing Spout senders
 - the editor's composited output reaching OBS
+
+The port commits to the first and the third. The Proton path is deferred.
 
 ## What exists today
 
@@ -96,32 +98,54 @@ No official NVIDIA document on DMA-BUF import was found. These come from the NVI
 
 - **DMA-BUF descriptors over a Unix socket, no PipeWire.** The least code for the client-to-editor path. It gives no interop with OBS or with Proton-hosted clients.
 
-## Recommendation
+## Decision
 
-Not accepted. The first option, on the interop argument: most clients on Linux would be Windows apps under Proton that keep writing Spout senders. With spout2pw in front of them they appear as PipeWire sources, so one receiver in the editor reads native and Proton clients alike, and the editor's output becomes a PipeWire source that OBS reads through obs-pwvideo.
+libpipewire on both sides. The sender and receiver code is owned here, and libfunnel's unstable API stays out of the dependency set. PipeWire is kept over a private socket because the editor's output has to reach OBS, and a native client stream then stays readable by a Proton bridge if one is taken up later.
 
-The swap sits behind `SharedTextureWriter.h` and `SharedTextureReadAccessor`, so sender names, formats, and the publish pairing stay as they are on the wire.
+The swap sits behind `SharedTextureWriter.h` and `SharedTextureReadAccessor`, so sender names, formats, and the publish message stay as they are on the wire.
 
-The receiver would:
+- **Client paths.** Native Linux clients and the editor's output to OBS. Proton clients are deferred.
 
-- create its context through EGL
-- call `eglQueryDmaBufModifiersEXT`, drop the modifiers flagged external-only, and offer the rest in the PipeWire format negotiation
-- fall back to PipeWire memory buffers when the import fails, as OBS and Sunshine do, for hybrid and cross-vendor machines
+- **Writers.** OpenGL and Vulkan. Each exports its buffers as DMA-BUFs and negotiates format and modifier itself.
 
-## Open questions
+- **Streams.** A client's color, depth, and shadow buffers stay three streams.
 
-- [ ] Whether the frame index moves into PipeWire buffer metadata or stays paired only by `PublishCameraRenderTargetTextures`.
-- [ ] Whether a client's three buffers stay three streams or pack into one.
+- **Frame pairing.** Each stream's buffer metadata carries the frame index. The receiver matches the three streams by index before the compositor consumes them. `PublishCameraRenderTargetTextures` stays unchanged as the commit signal.
+
+- **Editor output.** A PipeWire video node with premultiplied alpha, matching obs-pwvideo. The Windows Spout output keeps its current alpha convention.
+
+- **GL context and loader.** The editor creates its context through EGL on every path, with `SDL_HINT_VIDEO_X11_FORCE_EGL` set on X11. glad replaces GLEW on all platforms.
+
+The receiver:
+
+- calls `eglQueryDmaBufModifiersEXT`, drops the modifiers flagged external-only, and offers the rest in the PipeWire format negotiation
+- falls back to PipeWire memory buffers when the import fails, as OBS and Sunshine do, for hybrid and cross-vendor machines
+
+## The transport spike
+
+A standalone prototype runs before any editor integration, and this document is revised from what it measures. It runs on one hybrid laptop (Intel HD 630 and GTX 1060 Mobile), which covers three cases:
+
+- Mesa on the Intel GPU, sender and receiver together
+- the NVIDIA proprietary driver, sender and receiver together
+- sender and receiver on different GPUs, through the memory-buffer fallback
+
+It has to settle:
+
+- [ ] Whether the NVIDIA driver imports a same-GPU buffer as `GL_TEXTURE_2D` through the modifiers it advertises, and which modifiers survive the external-only filter.
+- [ ] Whether the frame index survives in buffer metadata on every buffer type, including the memory-buffer fallback.
+- [ ] What matching three streams by index costs in latency when one stream's buffer arrives late.
+- [ ] Whether the packed depth and half float formats negotiate on both drivers.
+- [ ] Whether obs-pwvideo reads the editor's output node as it stands.
+
+## Deferred: Proton clients
+
 - [ ] Whether the Proton path depends on spout2pw as it stands, given the repository is archived, or on a bridge maintained here.
-- [ ] Whether the editor's output adopts premultiplied alpha on Linux to match obs-pwvideo.
-- [ ] GLEW built with `GLEW_EGL` or a different GL loader.
 
-## Not verified
+Not verified, and outside the spike:
 
-- A Proton client through spout2pw against the frame index pairing, given the bridge may skip or duplicate frames.
+- A Proton client through spout2pw against the frame index pairing, given the bridge may skip or duplicate frames and carries no frame index of ours.
 - The packed depth sender surviving the bridge byte for byte.
 - DXVK under Proton producing NVIDIA-native buffers that the editor imports as `GL_TEXTURE_2D`.
-- Any of the NVIDIA behavior on a machine here.
 
 ## Sources
 
