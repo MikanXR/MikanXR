@@ -150,7 +150,7 @@ void InlineRenameState::begin(int id, const std::string& currentName)
 {
 	activeId= id;
 	bFocusPending= true;
-	strncpy_s(buffer, sizeof(buffer), currentName.c_str(), _TRUNCATE);
+	StringUtils::copyString(buffer, sizeof(buffer), currentName.c_str());
 }
 
 void InlineRenameState::end()
@@ -166,7 +166,7 @@ static void trimInlineRenameBuffer(char* buffer, size_t bufSize)
 	const size_t lastIndex= text.find_last_not_of(" \t");
 	const std::string trimmed=
 		(firstIndex == std::string::npos) ? std::string() : text.substr(firstIndex, lastIndex - firstIndex + 1);
-	strncpy_s(buffer, bufSize, trimmed.c_str(), _TRUNCATE);
+	StringUtils::copyString(buffer, bufSize, trimmed.c_str());
 }
 
 eInlineRenameResult drawInlineRenameField(InlineRenameState& state, const std::string& fieldId)

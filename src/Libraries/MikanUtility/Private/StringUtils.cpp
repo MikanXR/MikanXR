@@ -7,6 +7,10 @@
 #include <assert.h>
 #include <stdarg.h>
 
+#if !(defined WIN32 || defined _WIN32 || defined WINCE)
+#include <strings.h>
+#endif
+
 #include <codecvt>
 #include <locale>
 #include <iostream>
@@ -79,6 +83,31 @@ int formatString(char* buffer, size_t buffer_size, const char* format, ...)
 	va_end(args);
 
 	return chars_written;
+}
+
+void copyString(char* buffer, size_t buffer_size, const char* source)
+{
+	if (buffer == nullptr || buffer_size == 0)
+	{
+		return;
+	}
+
+	const size_t length= (source != nullptr) ? strnlen(source, buffer_size - 1) : 0;
+
+	if (length > 0)
+	{
+		memcpy(buffer, source, length);
+	}
+	buffer[length]= 0;
+}
+
+int compareIgnoreCase(const char* a, const char* b)
+{
+#if defined WIN32 || defined _WIN32 || defined WINCE
+	return _stricmp(a, b);
+#else
+	return strcasecmp(a, b);
+#endif
 }
 
 std::vector<std::string> splitString(const std::string& s, char seperator)

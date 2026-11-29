@@ -8,7 +8,7 @@
 #include "ServerResponseHelpers.h"
 #include "WebsocketInterprocessMessageServer.h"
 
-#include "IxWebSocket/IXHttpClient.h"
+#include "ixwebsocket/IXHttpClient.h"
 
 #include <functional>
 #include <map>

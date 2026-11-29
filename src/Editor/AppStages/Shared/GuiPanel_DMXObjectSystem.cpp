@@ -6,6 +6,7 @@
 #include "Shared/GuiPanel_DMXObjectSystem.h"
 
 #include "imgui.h"
+#include "StringUtils.h"
 
 #include <algorithm>
 
@@ -26,7 +27,7 @@ void GuiPanel_DMXObjectSystem::onConstruct()
 
 			char ipBuf[64];
 			const std::string& ip= def->getNetworkInterfaceIP();
-			strncpy_s(ipBuf, ip.c_str(), sizeof(ipBuf) - 1);
+			StringUtils::copyString(ipBuf, sizeof(ipBuf), ip.c_str());
 			if (ImGui::InputText(locLabel("objectSystemPanel.networkInterfaceIP"), ipBuf, sizeof(ipBuf)))
 			{
 				const std::string newIp(ipBuf);
@@ -133,7 +134,7 @@ void GuiPanel_DMXObjectSystem::drawDestinationTable()
 			ImGui::PushID((int)ipIndex);
 
 			char ipBuf[64];
-			strncpy_s(ipBuf, ips[ipIndex].c_str(), sizeof(ipBuf) - 1);
+			StringUtils::copyString(ipBuf, sizeof(ipBuf), ips[ipIndex].c_str());
 			ImGui::SetNextItemWidth(160.f);
 			if (ImGui::InputText(locLabel("objectSystemPanel.dmxDestinationIP"), ipBuf, sizeof(ipBuf)))
 			{

@@ -3,6 +3,7 @@
 #include "MikanUtilityExport.h"
 
 #include "stdlib.h" // size_t
+#include <cstdint>
 #include <string>
 #include <sstream>
 #include <vector>
@@ -67,6 +68,17 @@ std::string stringify(t_arg_type arg, const Args&... args)
 /// \param format The formatting string that will be written to the buffer
 /// \return The number of characters successfully written
 MIKAN_UTILITY_FUNC(int) formatString(char* buffer, size_t buffer_size, const char* format, ...);
+
+/// Copies a string into the given target buffer, truncating it to fit.
+/// The buffer is always null terminated.
+/// \param buffer The target buffer to write in to
+/// \param buffer_size The size of the buffer in bytes, terminator included
+/// \param source The string to copy. A null source writes an empty string.
+MIKAN_UTILITY_FUNC(void) copyString(char* buffer, size_t buffer_size, const char* source);
+
+/// Compares two strings ignoring ASCII case.
+/// \return Negative, zero, or positive, as strcmp does
+MIKAN_UTILITY_FUNC(int) compareIgnoreCase(const char* a, const char* b);
 
 // Split a string on a single character seperator
 MIKAN_UTILITY_FUNC(std::vector<std::string>) splitString(const std::string& s, char seperator);

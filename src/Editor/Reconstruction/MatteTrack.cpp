@@ -1,5 +1,6 @@
 #include "MatteTrack.h"
 #include "Logger.h"
+#include "OSUtils.h"
 
 #include <configuru.hpp>
 
@@ -67,7 +68,7 @@ std::string makeCreatedString()
 {
 	const std::time_t now= std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
 	std::tm localTime= {};
-	if (localtime_s(&localTime, &now) != 0)
+	if (!OSUtils::toLocalTime(now, localTime))
 		return std::string();
 
 	char buffer[32];

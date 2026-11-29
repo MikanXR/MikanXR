@@ -246,8 +246,10 @@ NetworkVideoSourceSystem::NetworkVideoDeviceManagerInitResult NetworkVideoSource
 				MIKAN_LOG_INFO("NetworkVideoSourceSystem::initNetworkVideoDeviceManagerOnThread")
 					<< "Started NetworkVideoDeviceManger for " << moduleName;
 
+#ifdef _WIN32
 				if (bComInitialized)
 					CoUninitialize();
+#endif // _WIN32
 				return result;
 			}
 			else

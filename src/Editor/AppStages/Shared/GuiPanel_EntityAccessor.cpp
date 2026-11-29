@@ -278,7 +278,7 @@ void GuiPanel_EntityAccessor::drawPropertiesGui(const std::set<std::string>& pro
 			else
 			{
 				char buf[256];
-				strncpy_s(buf, sizeof(buf), v.c_str(), _TRUNCATE);
+				StringUtils::copyString(buf, sizeof(buf), v.c_str());
 				if (MkGui::drawStringProperty(m_defaultGuiStyle, uiFieldId, label, buf, sizeof(buf)))
 				{
 					newValue= buf;

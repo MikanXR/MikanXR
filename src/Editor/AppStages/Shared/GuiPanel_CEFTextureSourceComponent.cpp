@@ -3,6 +3,7 @@
 #include "CEFTextureSourceComponent.h"
 #include "LocText.h"
 #include "MkGuiDrawUtils.h"
+#include "StringUtils.h"
 
 bool GuiPanel_CEFTextureSourceComponent::init() { return initTypedPropertyInterface<CEFTextureSourceComponent>(); }
 
@@ -21,7 +22,7 @@ void GuiPanel_CEFTextureSourceComponent::onConstruct()
 
 			const std::string& currentUrl= comp->getCEFTextureSourceDefinition()->getUrl();
 			char buf[2048];
-			strncpy_s(buf, sizeof(buf), currentUrl.c_str(), _TRUNCATE);
+			StringUtils::copyString(buf, sizeof(buf), currentUrl.c_str());
 
 			if (MkGui::drawStringProperty(m_defaultGuiStyle,
 										  comp->makePropertyUIIdentifier(CEFTextureSourceDefinition::k_urlPropertyId),

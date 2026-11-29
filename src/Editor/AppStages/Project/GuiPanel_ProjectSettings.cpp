@@ -20,6 +20,7 @@
 #include "SpoutLogRelay.h"
 
 #include "imgui.h"
+#include "StringUtils.h"
 #include <algorithm>
 #include <cstring>
 
@@ -355,7 +356,7 @@ void GuiPanel_ProjectSettings::onGui()
 		// Script editor command (e.g. "code --reuse-window", "devenv /edit", "" = OS default)
 		auto appSettings= App::getInstance()->getAppSettings();
 		char editorBuf[256];
-		strncpy_s(editorBuf, appSettings->getScriptEditorCommand().c_str(), sizeof(editorBuf) - 1);
+		StringUtils::copyString(editorBuf, sizeof(editorBuf), appSettings->getScriptEditorCommand().c_str());
 		if (ImGui::InputText(locLabel("projectSettings.scriptEditorCommand"), editorBuf, sizeof(editorBuf)))
 		{
 			const std::string newCmd(editorBuf);
@@ -452,7 +453,8 @@ void GuiPanel_ProjectSettings::onGui()
 		{
 			const std::string& className= entry.componentClassName;
 			char prefixBuf[32];
-			strncpy_s(prefixBuf, appSettings->getComponentNamePrefix(className).c_str(), sizeof(prefixBuf) - 1);
+			StringUtils::copyString(prefixBuf, sizeof(prefixBuf),
+									appSettings->getComponentNamePrefix(className).c_str());
 			if (ImGui::InputText(className.c_str(), prefixBuf, sizeof(prefixBuf)))
 			{
 				const std::string newPrefix(prefixBuf);

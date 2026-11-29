@@ -10,6 +10,7 @@
 #include "MaterialCompiler/MaterialCompiler.h"
 
 #include "imgui.h"
+#include "StringUtils.h"
 
 #include <cstring>
 
@@ -230,7 +231,7 @@ void ShaderParameterNode::editorRenderPropertySheet(const NodeEditorState& edito
 		MkGuiStyleConstPtr propertyStyle= editorState.styleManager->getStyle("node_editor_property_value");
 
 		char nameBuffer[128];
-		strncpy_s(nameBuffer, sizeof(nameBuffer), m_parameterName.c_str(), _TRUNCATE);
+		StringUtils::copyString(nameBuffer, sizeof(nameBuffer), m_parameterName.c_str());
 		if (MkGui::drawStringProperty(propertyStyle, "shaderParameterName", locText("nodes.parameterName"), nameBuffer,
 									  sizeof(nameBuffer)))
 		{

@@ -671,8 +671,8 @@ bool AppStage_DepthMeshCapture::createStencilFromMesh()
 	// Unique per capture: regenerating under a reused path would collide with
 	// the model resource cache, which keys on the file path.
 	std::time_t now= std::time(nullptr);
-	std::tm timeInfo;
-	localtime_s(&timeInfo, &now);
+	std::tm timeInfo= {};
+	OSUtils::toLocalTime(now, timeInfo);
 	char stencilName[64];
 	std::strftime(stencilName, sizeof(stencilName), "DepthProxy_%Y%m%d_%H%M%S", &timeInfo);
 
