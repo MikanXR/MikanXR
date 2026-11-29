@@ -11,6 +11,14 @@ class IMkWindowContext;
 class IMkWindowContextManager;
 using IMkWindowContextManagerPtr= std::shared_ptr<IMkWindowContextManager>;
 
+// Which window and OpenGL context are current on the calling thread, as opaque handles.
+// Something that makes another context current reads this first and restores it after.
+struct MkGlCurrentState
+{
+	void* nativeWindow= nullptr;
+	void* nativeContext= nullptr;
+};
+
 class MIKAN_WINDOW_CLASS IMkWindowContextManager
 {
 public:
@@ -43,6 +51,14 @@ public:
 	virtual void pushCurrentWindowContext(IMkWindowContext* window)= 0;
 	virtual IMkWindowContext* getCurrentWindowContext() const= 0;
 	virtual void popCurrentWindowContext(IMkWindowContext* window)= 0;
+
+	// -- For code that renders into windows this manager did not create ----
+	// (the GUI's torn-out panels are OS windows its backend makes)
+	virtual MkGlCurrentState getCurrentGlState() const= 0;
+	virtual void restoreGlState(const MkGlCurrentState& state)= 0;
+	// The size in pixels of what a native window renders to, which on a high DPI
+	// display is larger than the window's size in screen coordinates
+	virtual void getNativeWindowDrawableSize(void* nativeWindow, int& outWidth, int& outHeight) const= 0;
 };
 
 MIKAN_WINDOW_FUNC(IMkWindowContextManagerPtr) createMkWindowContextManager();

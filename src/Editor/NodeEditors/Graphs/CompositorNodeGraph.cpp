@@ -75,7 +75,7 @@
 #include "Graphs/NodeEvaluator.h"
 
 #include <easy/profiler.h>
-#include <GL/glew.h>
+#include "MkGL.h"
 
 #include <map>
 

@@ -47,33 +47,13 @@ bool SdlWindowContextManager::startup()
 
 	if (success)
 	{
-		// Decide GL+GLSL versions
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-		// GL ES 2.0 + GLSL 100
-		m_glslVersion= "#version 100";
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-#elif defined(__APPLE__)
-		// GL 3.2 Core + GLSL 150
-		m_glslVersion= "#version 150";
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG); // Always required on Mac
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-#else
-		// GL 3.0 + GLSL 130
-		m_glslVersion= "#version 130";
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-#endif
-
-		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-		SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-		SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+		m_glBinding= createSdlGlBinding();
+		if (!m_glBinding->startup(m_glslVersion))
+		{
+			MIKAN_LOG_ERROR("SdlWindowContextManager::startup")
+				<< "Unable to set up OpenGL contexts: " << m_glBinding->getLastError();
+			success= false;
+		}
 	}
 
 	if (success)
@@ -93,6 +73,12 @@ bool SdlWindowContextManager::startup()
 void SdlWindowContextManager::shutdown()
 {
 	closeSplashWindow();
+
+	if (m_glBinding)
+	{
+		m_glBinding->shutdown();
+		m_glBinding.reset();
+	}
 
 	// Free cursors
 	if (cursor_default != nullptr)
@@ -304,6 +290,36 @@ void SdlWindowContextManager::popCurrentWindowContext(IMkWindowContext* window)
 	{
 		MIKAN_LOG_WARNING("SdlWindowContextManager::popCurrentWindowContext")
 			<< "Unable to pop window " << window->getTitle() << " (not current)";
+	}
+}
+
+MkGlCurrentState SdlWindowContextManager::getCurrentGlState() const
+{
+	MkGlCurrentState state;
+	if (m_glBinding)
+	{
+		state.nativeWindow= m_glBinding->getCurrentWindow();
+		state.nativeContext= m_glBinding->getCurrentContext();
+	}
+
+	return state;
+}
+
+void SdlWindowContextManager::restoreGlState(const MkGlCurrentState& state)
+{
+	if (m_glBinding)
+	{
+		m_glBinding->makeCurrent((SDL_Window*)state.nativeWindow, state.nativeContext);
+	}
+}
+
+void SdlWindowContextManager::getNativeWindowDrawableSize(void* nativeWindow, int& outWidth, int& outHeight) const
+{
+	outWidth= 0;
+	outHeight= 0;
+	if (m_glBinding && nativeWindow != nullptr)
+	{
+		m_glBinding->getDrawableSize((SDL_Window*)nativeWindow, outWidth, outHeight);
 	}
 }
 

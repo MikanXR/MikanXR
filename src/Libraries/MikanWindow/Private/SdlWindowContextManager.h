@@ -3,6 +3,7 @@
 //-- includes -----
 #include "IMkWindowContextManager.h"
 #include "SdlFwd.h"
+#include "SdlGlBinding.h"
 
 #include <string>
 #include <vector>
@@ -33,11 +34,18 @@ public:
 	virtual IMkWindowContext* getCurrentWindowContext() const override;
 	virtual void popCurrentWindowContext(IMkWindowContext* window) override;
 
+	virtual MkGlCurrentState getCurrentGlState() const override;
+	virtual void restoreGlState(const MkGlCurrentState& state) override;
+	virtual void getNativeWindowDrawableSize(void* nativeWindow, int& outWidth, int& outHeight) const override;
+
 	std::vector<SDL_Event>& getEvents() { return m_events; }
+	// How this manager's windows get their OpenGL context. Valid between startup and shutdown.
+	ISdlGlBinding* getGlBinding() const { return m_glBinding.get(); }
 
 private:
 	bool m_sdlInitialized= false;
 	std::string m_glslVersion;
+	SdlGlBindingPtr m_glBinding;
 
 	std::vector<IMkWindowContext*> m_mkWindowContextStack;
 

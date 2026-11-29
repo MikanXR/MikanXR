@@ -5,10 +5,11 @@
 #include "MkGuiTheme.h"
 #include "Logger.h"
 #include "IMkWindowContext.h"
+#include "IMkWindowContextManager.h"
 #include "IMkGraphicsContext.h"
 #include "IMkTextureCache.h"
 #include "MkWindowEvent.h"
-#include <GL/glew.h>
+#include "MkGL.h"
 
 #if defined(_WIN32)
 #include <SDL.h>
@@ -392,8 +393,10 @@ void MkGuiContext::renderPlatformWindows(const ViewportRenderedCallback& viewpor
 	// Each torn-out window renders on its own GL context, which the SDL backend
 	// creates sharing objects with this window's, so this window's context has to
 	// be current again before its own frame presents
-	SDL_Window* backupWindow= SDL_GL_GetCurrentWindow();
-	SDL_GLContext backupContext= SDL_GL_GetCurrentContext();
+	IMkWindowContextManagerPtr windowManager= m_window->getOwnerWindowManager();
+	if (!windowManager)
+		return;
+	const MkGlCurrentState backupGlState= windowManager->getCurrentGlState();
 
 	ImGui::UpdatePlatformWindows();
 
@@ -416,10 +419,7 @@ void MkGuiContext::renderPlatformWindows(const ViewportRenderedCallback& viewpor
 			SDL_Window* viewportWindow= SDL_GetWindowFromID((Uint32)(intptr_t)viewport->PlatformHandle);
 			int drawableWidth= 0;
 			int drawableHeight= 0;
-			if (viewportWindow != nullptr)
-			{
-				SDL_GL_GetDrawableSize(viewportWindow, &drawableWidth, &drawableHeight);
-			}
+			windowManager->getNativeWindowDrawableSize(viewportWindow, drawableWidth, drawableHeight);
 
 			viewportRenderedCallback(viewport->ID, drawableWidth, drawableHeight);
 		}
@@ -437,7 +437,7 @@ void MkGuiContext::renderPlatformWindows(const ViewportRenderedCallback& viewpor
 			platformIO.Renderer_SwapBuffers(viewport, nullptr);
 	}
 
-	SDL_GL_MakeCurrent(backupWindow, backupContext);
+	windowManager->restoreGlState(backupGlState);
 }
 
 bool MkGuiContext::ownsPlatformWindow(uint32_t windowId)

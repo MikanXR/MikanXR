@@ -1,5 +1,6 @@
 #include "MkError.h"
 #include "GlCommon.h"
+#include "GlDebug.h"
 #include "MkMaterial.h"
 #include "MkMaterialInstance.h"
 #include "IMkShader.h"
@@ -46,7 +47,7 @@ public:
 		checkHasAnyMkError("MikanTextRenderer::startup()", __FILE__, __LINE__);
 
 		glBindVertexArray(m_textQuadVAO);
-		glObjectLabel(GL_VERTEX_ARRAY, m_textQuadVAO, -1, "TextRendererQuads");
+		mkGlObjectLabel(GL_VERTEX_ARRAY, m_textQuadVAO, "TextRendererQuads");
 		glBindBuffer(GL_ARRAY_BUFFER, m_textQuadVBO);
 
 		glBufferData(GL_ARRAY_BUFFER, m_maxTextQuadVertexCount * sizeof(TextQuadVertex), nullptr, GL_DYNAMIC_DRAW);

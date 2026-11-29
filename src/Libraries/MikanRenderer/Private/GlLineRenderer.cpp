@@ -1,5 +1,6 @@
 #include "MkError.h"
 #include "GlCommon.h"
+#include "GlDebug.h"
 #include "IMkLineRenderer.h"
 #include "IMkCamera.h"
 #include "IMkShader.h"
@@ -47,7 +48,7 @@ protected:
 			checkHasAnyMkError("GlLineRenderer::PointBufferState::createGlBufferState()", __FILE__, __LINE__);
 
 			glBindVertexArray(m_pointVAO);
-			glObjectLabel(GL_VERTEX_ARRAY, m_pointVAO, -1, "LineRendererPoints");
+			mkGlObjectLabel(GL_VERTEX_ARRAY, m_pointVAO, "LineRendererPoints");
 			glBindBuffer(GL_ARRAY_BUFFER, m_pointVBO);
 
 			glBufferData(GL_ARRAY_BUFFER, m_maxPoints * sizeof(Point), nullptr, GL_DYNAMIC_DRAW);

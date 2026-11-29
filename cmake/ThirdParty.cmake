@@ -72,6 +72,11 @@ else()
   find_package(GLEW REQUIRED)
 endif()
 
+# OpenGL as the project's sources reach it: through MkGL.h, which picks the loader. These
+# two variables are what a target that calls OpenGL adds, in place of naming the loader.
+set (MIKAN_GL_INCLUDE_DIRS ${ROOT_DIR}/src/Libraries/MikanGL/Public ${GLEW_INCLUDE_DIRS})
+set (MIKAN_GL_LIBRARIES ${GLEW_LIBRARIES})
+
 # libharu (PDF writer)
 if (WIN32)
   set (LIBHARU_INCLUDE_DIRS ${ROOT_DIR}/deps/libharu-2.4.5-static/include)

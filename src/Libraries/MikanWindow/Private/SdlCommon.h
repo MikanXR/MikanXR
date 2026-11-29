@@ -1,6 +1,6 @@
 #pragma once
 
-#include <GL/glew.h>
+#include "MkGL.h"
 
 #if defined(_WIN32)
 #if defined(IMGUI_IMPL_OPENGL_ES2)

@@ -15,6 +15,9 @@ enum class eGraphicsAPI
 	COUNT
 };
 
+// Resolves a graphics API entry point by name against the context that is current
+using MkNativeSymbolResolver= void* (*)(const char* symbolName);
+
 class IMkGraphicsContext
 {
 public:
@@ -32,6 +35,10 @@ public:
 	// for getNativeGraphicsContext().
 	virtual void onNativeContextCreated(void* nativeContext)= 0;
 	virtual void* getNativeGraphicsContext() const= 0;
+	// Called by the windowing system before startup(), with how it resolves the graphics
+	// API's entry points for the context it made. A context that loads its API some other
+	// way ignores it.
+	virtual void setNativeSymbolResolver(MkNativeSymbolResolver resolver) { (void)resolver; }
 
 	// Window dimensions - updated by the windowing system on resize
 	virtual float getWidth() const= 0;
