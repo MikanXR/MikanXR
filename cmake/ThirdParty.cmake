@@ -36,10 +36,19 @@ endif()
 # Configuru
 set (CONFIGURU_INCLUDE_DIR ${ROOT_DIR}/thirdparty/Configuru)
 
+# dylib is header only, and its own install rules write its header, pkg-config file, and CMake
+# package files, none of which belong in the app tree. They also name CMAKE_INSTALL_LIBDIR,
+# which is empty on a first configure and sends the pkg-config file to the filesystem root.
+# CMake 3.28 can leave a fetched project's install rules out.
+set (DYLIB_FETCH_OPTIONS)
+if (NOT CMAKE_VERSION VERSION_LESS 3.28)
+  set (DYLIB_FETCH_OPTIONS EXCLUDE_FROM_ALL)
+endif()
 FetchContent_Declare(
     dylib
     GIT_REPOSITORY "https://github.com/martin-olivier/dylib"
     GIT_TAG        "v2.2.1"
+    ${DYLIB_FETCH_OPTIONS}
 )
 FetchContent_MakeAvailable(dylib)
 
