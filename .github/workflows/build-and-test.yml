@@ -293,7 +293,7 @@ jobs:
           mv dist/Linux64 "${RUNNER_TEMP}/Mikan"
           cd "${RUNNER_TEMP}/Mikan"
           unresolved=$(for binary in Mikan MikanCmd lib*.so; do
-            ldd "${binary}" | grep -E "not found|${GITHUB_WORKSPACE}" | sed "s|^|${binary}: |"
+            ldd "${binary}" | grep -E "not found|${GITHUB_WORKSPACE}" | sed "s|^|${binary}: |" || true
           done)
           if [ -n "${unresolved}" ]; then
             echo "Libraries that do not resolve inside the install tree:"

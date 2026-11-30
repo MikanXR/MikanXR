@@ -255,6 +255,6 @@ The `build` job keeps that exact name because `main`'s branch protection require
 
 - OpenCV's Windows pack maps `MSVC_VERSION` to a runtime folder only up to 194x (VS2022), so under the VS2026 compiler its `OpenCVConfig.cmake` finds no binaries and OpenCV silently drops out, surfacing later as missing `opencv2/*.hpp` includes. `cmake/ThirdParty.cmake` presets `OpenCV_ARCH`/`OpenCV_RUNTIME` to `x64`/`vc16` for `MSVC_VERSION` 1950 and newer, the only runtime the pack ships.
 
-- The TypeScript binding targets require `npm` on PATH; if it is missing, configuration emits a warning and skips them.
+- The TypeScript binding targets require `npm` on PATH; if it is missing, configuration emits a warning and skips them. They are configured on Windows only, since they run the generator through a batch file wrapper.
 
 - Refureku generated headers land in `build/RfkGenerated/<Library>`. The `*Reflection` custom targets regenerate them before each dependent build.

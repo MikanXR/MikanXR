@@ -131,6 +131,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] `eMkStateFlagType::light0` and `texture2d` are compatibility-profile switches. On a core-profile context `GlState` tracks them and sends nothing to OpenGL. Remove them once no caller sets them.
 	- [ ] Triage the GCC warnings. The Linux build compiles with no warning flags of its own and still reports several hundred. Decide the GCC warning set that matches `/W4` and fix or suppress what it reports.
 	- [ ] `MikanGStreamerVideo` and `MikanSteamVR` build on Linux and install, and neither has been exercised there. The GStreamer plugin loads in the editor. CI configures with `-DMIKAN_WITH_GSTREAMER=OFF`, so it does not build that one.
+	- [ ] The TypeScript bindings target is configured on Windows only. It runs `MikanClientCodeGen` through a generated batch file, so the Linux build needs a wrapper of its own before it can regenerate or compile the bindings. `MikanClientCodeGen` itself builds on Linux.
 	- [ ] `MikanClientTestCPP` is configured on Windows only. It links the Windows SDL2 package and reads frames through Spout, so it joins the Linux build with the client transport.
 	- [ ] Compile the tree inside the Steam Linux Runtime SDK container, to learn which dependencies the runtime lacks and whether its compiler accepts the code. Needs podman or docker.
 	- [ ] `LocalizationRemoteFetcher` now downloads through `HttpDownloader`. Confirm on Windows that a first launch still fills the localization cache from the CDN, since no test reaches the network.
