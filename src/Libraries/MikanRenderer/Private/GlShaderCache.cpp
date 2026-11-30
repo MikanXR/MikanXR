@@ -557,7 +557,6 @@ IMkShaderCodeConstPtr getUnpackRGBALinearDepthTextureShaderCode()
 										  R""""(
 				#version 330 core
 				out vec4 FragColor;
-				out float gl_FragDepth;
 
 				in vec2 TexCoords;
 
@@ -926,7 +925,6 @@ IMkShaderCodeConstPtr getPLinearDepthShaderCode()
 				in float depth;
 
 				out vec4 FragColor;
-				out float gl_FragDepth;
 
 				void main()
 				{
@@ -1160,7 +1158,6 @@ IMkShaderCodeConstPtr getPTLinearToHardwareDepthShaderCode()
 										  R""""(
 				#version 330 core
 				out vec4 FragColor;
-				out float gl_FragDepth;
 
 				in vec2 TexCoords;
 
@@ -2037,7 +2034,6 @@ IMkShaderCodeConstPtr getPTMatteDepthRefineShaderCode()
 										  R""""(
 				#version 330 core
 				out vec4 FragColor;
-				out float gl_FragDepth;
 
 				in vec2 TexCoords;
 

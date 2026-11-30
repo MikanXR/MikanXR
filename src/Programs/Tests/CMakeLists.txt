@@ -1,6 +1,12 @@
 # Step into the subdirectories
-MESSAGE(STATUS "Stepping into MikanClientTestCPP")
-add_subdirectory(MikanClientTestCPP)
+# The C++ client test links the Windows SDL2 package and reads its frames through Spout, so
+# it stays out of other platforms' builds until a client transport exists there.
+if(WIN32)
+  MESSAGE(STATUS "Stepping into MikanClientTestCPP")
+  add_subdirectory(MikanClientTestCPP)
+else()
+  MESSAGE(STATUS "Skipping MikanClientTestCPP (Windows only)")
+endif()
 # C# targets are only supported by the Visual Studio generators. Under
 # other generators (e.g. Ninja, used in CI for sccache support) enabling
 # the CSharp language fails, so skip this project there. It is not part

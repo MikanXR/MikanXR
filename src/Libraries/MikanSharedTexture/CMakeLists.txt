@@ -110,4 +110,6 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   install(TARGETS MikanSharedTexture
       RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 ELSE() #Linux/Darwin
+  install(TARGETS MikanSharedTexture
+      LIBRARY DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 ENDIF()

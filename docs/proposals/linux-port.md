@@ -135,7 +135,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 2. **Transport spike.** In. A standalone prototype measured zero-copy DMA-BUF transfer over PipeWire on both GPUs from OpenGL and Vulkan senders, the frame index in buffer metadata, three-stream matching, and the memory fallback. The results and what they changed are in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md).
 
-3. **Windowed editor.** Done when `Mikan` runs on an X11 session with its panels, node editors, and browser windows working.
+3. **Windowed editor.** In. Done when `Mikan` runs on an X11 session with its panels, node editors, and browser windows working.
 	- glad in place of GLEW on Linux, behind the one GL header
 	- the EGL surface and GL 4.1 core context created on SDL's X11 window, with swap and the secondary windows' shared contexts
 	- CEF's Linux binary and helper process

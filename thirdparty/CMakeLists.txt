@@ -11,6 +11,8 @@ if(UNIX AND NOT APPLE)
   target_include_directories(glad PUBLIC glad/include)
   target_compile_definitions(glad PRIVATE GLAD_API_CALL_EXPORT_BUILD)
   set_target_properties(glad PROPERTIES FOLDER ThirdParty)
+  install(TARGETS glad
+      LIBRARY DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 endif()
 
 MESSAGE(STATUS "Stepping into IxWebSocket")

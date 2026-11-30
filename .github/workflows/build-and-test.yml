@@ -274,6 +274,92 @@ jobs:
       - name: Run C++ unit tests
         run: build/bin/unit_test_suite_cpp
 
+      # Everything else the Linux configure defines: the editor, the
+      # plugins, and the bindings generator. The install step needs all
+      # of it built.
+      - name: Build remaining targets
+        run: cmake --build build --parallel
+
+      - name: Install
+        run: cmake --install build
+
+      # The install tree has to run from wherever it is unpacked, so it
+      # is moved out of the workspace before anything in it is loaded.
+      # A library that still resolves into the workspace, or not at all,
+      # fails the step, and the editor test suite then runs against the
+      # installed resources.
+      - name: Check the relocated install tree
+        run: |
+          mv dist/Linux64 "${RUNNER_TEMP}/Mikan"
+          cd "${RUNNER_TEMP}/Mikan"
+          unresolved=$(for binary in Mikan MikanCmd lib*.so; do
+            ldd "${binary}" | grep -E "not found|${GITHUB_WORKSPACE}" | sed "s|^|${binary}: |" || true
+          done)
+          if [ -n "${unresolved}" ]; then
+            echo "Libraries that do not resolve inside the install tree:"
+            echo "${unresolved}"
+            exit 1
+          fi
+          ./MikanCmd -runTests
+
+      - name: Install the virtual display
+        run: sudo apt-get -o Acquire::Retries=5 install -y xvfb libgl1-mesa-dri libegl-mesa0 gdb
+
+      # The installed editor has to reach its main menu on Mesa's
+      # software renderer, answer the automation channel, render a
+      # frame, and exit cleanly. The editor is a direct child of
+      # timeout, so a hung one is terminated, and killed if it ignores
+      # that. An editor still running half a minute after the drive has its
+      # threads' stacks printed first, since a hang leaves nothing else
+      # to read. Its output is printed on every path.
+      - name: Start the installed editor under a virtual display
+        working-directory: ${{ runner.temp }}/Mikan
+        timeout-minutes: 10
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          DISPLAY: ":99"
+        run: |
+          automate="python3 ${GITHUB_WORKSPACE}/tools/automate.py"
+          screenshot="${RUNNER_TEMP}/mikan_main_menu.png"
+          Xvfb "${DISPLAY}" -screen 0 1920x1080x24 > "${RUNNER_TEMP}/Xvfb.out" 2>&1 &
+          xvfb_pid=$!
+          for attempt in $(seq 1 30); do
+            if [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ]; then
+              break
+            fi
+            sleep 1
+          done
+          timeout --kill-after=10 240 ./Mikan -automationServer > "${RUNNER_TEMP}/Mikan.out" 2>&1 &
+          timeout_pid=$!
+          set +e
+          # The client retries its connection for 90 seconds, which is the wait for the editor
+          # to come up, and gives each command 30 seconds to answer
+          ${automate} --wait 90 --timeout 30 "app info" "screenshot window 0 ${screenshot}" "app quit"
+          drive_exit=$?
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "${timeout_pid}" 2> /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if kill -0 "${timeout_pid}" 2> /dev/null; then
+            echo "===== The editor is still running. Thread stacks: ====="
+            sudo timeout 60 gdb -p "$(pgrep -o -x Mikan)" -batch -ex "thread apply all bt" 2>&1 | tail -n 400
+            kill "${timeout_pid}"
+          fi
+          wait "${timeout_pid}"
+          editor_exit=$?
+          kill "${xvfb_pid}"
+          echo "===== Mikan output ====="
+          cat "${RUNNER_TEMP}/Mikan.out"
+          echo "===== Xvfb output ====="
+          tail -n 20 "${RUNNER_TEMP}/Xvfb.out"
+          echo "========================"
+          if [ "${drive_exit}" -ne 0 ] || [ "${editor_exit}" -ne 0 ] || [ ! -s "${screenshot}" ]; then
+            echo "Editor smoke test failed: drive ${drive_exit}, editor ${editor_exit}"
+            exit 1
+          fi
+
   # The job keeps the name "build", which main's branch protection requires by name.
   # Pushes and pull requests carry no inputs and get the Visual Studio 2026 image; the
   # explicit label keeps a future relabel of windows-2025 from changing the toolchain.
