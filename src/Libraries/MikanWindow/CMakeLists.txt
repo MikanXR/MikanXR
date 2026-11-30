@@ -12,6 +12,14 @@ file(GLOB MIKAN_WINDOW_PRIVATE_SRC
 	"${CMAKE_CURRENT_LIST_DIR}/Private/*.cpp"
 )
 
+# One implementation of the GL binding per platform: EGL on Linux, where SDL cannot make
+# the contexts, and SDL's own contexts everywhere else
+if(UNIX AND NOT APPLE)
+	list(FILTER MIKAN_WINDOW_PRIVATE_SRC EXCLUDE REGEX "SdlGlBinding_Sdl\\.cpp$")
+else()
+	list(FILTER MIKAN_WINDOW_PRIVATE_SRC EXCLUDE REGEX "SdlGlBinding_Egl\\.cpp$")
+endif()
+
 file(GLOB MIKAN_WINDOW_SRC
 	${MIKAN_WINDOW_HEADER}
 	${MIKAN_WINDOW_PRIVATE_SRC}
@@ -41,6 +49,10 @@ list(APPEND MIKAN_WINDOW_REQ_LIBS
 	MikanCoreApp
 	MikanRenderer
 	MikanUtility)
+
+if(UNIX AND NOT APPLE)
+	list(APPEND MIKAN_WINDOW_REQ_LIBS OpenGL::EGL X11::X11)
+endif()
 
 add_library(MikanWindow SHARED ${MIKAN_WINDOW_SRC})
 target_link_libraries(MikanWindow ${MIKAN_WINDOW_REQ_LIBS})

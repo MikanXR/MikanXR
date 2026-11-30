@@ -22,6 +22,10 @@ public:
 
 	// The SDL window flags a window needs at creation to be rendered to through a context
 	virtual uint32_t getWindowFlags() const= 0;
+	// False when SDL can make a context for a window it creates on its own behalf. True
+	// when only this binding can, so such a window is bound through makeCurrent with
+	// the context that is current.
+	virtual bool bindsForeignWindows() const= 0;
 
 	// The next context made shares its objects with the one that is current
 	virtual void shareNextContextWithCurrent()= 0;

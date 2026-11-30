@@ -31,7 +31,7 @@ APT_PACKAGES=(
 	build-essential cmake ninja-build ccache pkg-config git curl unzip
 	pipx python3-venv
 	libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
-	libglew-dev libgl-dev libegl-dev
+	libgl-dev libegl-dev
 	libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
 	libhpdf-dev liblua5.4-dev
 	libcurl4-openssl-dev libssl-dev

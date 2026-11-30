@@ -63,19 +63,30 @@ find_package(SDL2 REQUIRED)
 find_package(SDL2_image REQUIRED)
 find_package(SDL2TTF REQUIRED)
 
-# GL Extension Wrangler (GLEW)
-if (WIN32) 
+# The OpenGL loader: GLEW on Windows, glad (vendored in thirdparty/glad) on Linux, where the
+# editor's contexts are made through EGL and the distro's GLEW is built for GLX
+if (WIN32)
   set (GLEW_INCLUDE_DIRS ${ROOT_DIR}/deps/glew-2.2.0/include)
   set (GLEW_LIBRARIES ${ROOT_DIR}/deps/glew-2.2.0/lib/Release/x64/glew32.lib)
   set (GLEW_SHARED_LIBRARIES ${ROOT_DIR}/deps/glew-2.2.0/bin/Release/x64/glew32.dll)
-else()
+  set (MIKAN_GL_LOADER_INCLUDE_DIRS ${GLEW_INCLUDE_DIRS})
+  set (MIKAN_GL_LOADER_LIBRARIES ${GLEW_LIBRARIES})
+elseif (APPLE)
   find_package(GLEW REQUIRED)
+  set (MIKAN_GL_LOADER_INCLUDE_DIRS ${GLEW_INCLUDE_DIRS})
+  set (MIKAN_GL_LOADER_LIBRARIES ${GLEW_LIBRARIES})
+else()
+  set (MIKAN_GL_LOADER_INCLUDE_DIRS ${ROOT_DIR}/thirdparty/glad/include)
+  set (MIKAN_GL_LOADER_LIBRARIES glad)
+  # The system EGL, which the window layer makes its contexts with
+  find_package(OpenGL REQUIRED COMPONENTS EGL)
+  find_package(X11 REQUIRED)
 endif()
 
 # OpenGL as the project's sources reach it: through MkGL.h, which picks the loader. These
 # two variables are what a target that calls OpenGL adds, in place of naming the loader.
-set (MIKAN_GL_INCLUDE_DIRS ${ROOT_DIR}/src/Libraries/MikanGL/Public ${GLEW_INCLUDE_DIRS})
-set (MIKAN_GL_LIBRARIES ${GLEW_LIBRARIES})
+set (MIKAN_GL_INCLUDE_DIRS ${ROOT_DIR}/src/Libraries/MikanGL/Public ${MIKAN_GL_LOADER_INCLUDE_DIRS})
+set (MIKAN_GL_LIBRARIES ${MIKAN_GL_LOADER_LIBRARIES})
 
 # libharu (PDF writer)
 if (WIN32)

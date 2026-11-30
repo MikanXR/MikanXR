@@ -59,6 +59,16 @@ public:
 	// The size in pixels of what a native window renders to, which on a high DPI
 	// display is larger than the window's size in screen coordinates
 	virtual void getNativeWindowDrawableSize(void* nativeWindow, int& outWidth, int& outHeight) const= 0;
+
+	// True where a native window made outside the window classes, such as a GUI
+	// backend's torn-out window, gets no context of its own. Its owner renders it
+	// through the context that is current, using the three calls below.
+	virtual bool getBindsForeignNativeWindows() const= 0;
+	// Makes the context that is current render to the given native window
+	virtual bool makeCurrentOnNativeWindow(void* nativeWindow)= 0;
+	virtual void swapNativeWindow(void* nativeWindow)= 0;
+	// Called before such a window is destroyed
+	virtual void releaseNativeWindow(void* nativeWindow)= 0;
 };
 
 MIKAN_WINDOW_FUNC(IMkWindowContextManagerPtr) createMkWindowContextManager();

@@ -48,6 +48,7 @@ public:
 	virtual void shutdown() override {}
 
 	virtual uint32_t getWindowFlags() const override { return SDL_WINDOW_OPENGL; }
+	virtual bool bindsForeignWindows() const override { return false; }
 
 	virtual void shareNextContextWithCurrent() override { SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1); }
 

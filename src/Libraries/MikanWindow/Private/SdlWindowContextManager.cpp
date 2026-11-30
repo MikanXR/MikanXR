@@ -323,4 +323,35 @@ void SdlWindowContextManager::getNativeWindowDrawableSize(void* nativeWindow, in
 	}
 }
 
+bool SdlWindowContextManager::getBindsForeignNativeWindows() const
+{
+	return m_glBinding && m_glBinding->bindsForeignWindows();
+}
+
+bool SdlWindowContextManager::makeCurrentOnNativeWindow(void* nativeWindow)
+{
+	if (!m_glBinding || nativeWindow == nullptr)
+		return false;
+
+	void* currentContext= m_glBinding->getCurrentContext();
+
+	return currentContext != nullptr && m_glBinding->makeCurrent((SDL_Window*)nativeWindow, currentContext);
+}
+
+void SdlWindowContextManager::swapNativeWindow(void* nativeWindow)
+{
+	if (m_glBinding && nativeWindow != nullptr)
+	{
+		m_glBinding->swapWindow((SDL_Window*)nativeWindow);
+	}
+}
+
+void SdlWindowContextManager::releaseNativeWindow(void* nativeWindow)
+{
+	if (m_glBinding && nativeWindow != nullptr)
+	{
+		m_glBinding->onWindowDestroyed((SDL_Window*)nativeWindow);
+	}
+}
+
 IMkWindowContextManagerPtr createMkWindowContextManager() { return std::make_shared<SdlWindowContextManager>(); }
