@@ -49,9 +49,9 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 - **Setup.** `InitialSetup.sh` is the counterpart of `InitialSetup_x64.bat`. With `--apt` it first installs the distro packages its `APT_PACKAGES` list names, through sudo. It then fills `deps/`, skipping any dependency whose folder already exists, so a rerun resumes after a failed step. `--clean` removes `build/` and `deps/` first, and `--skip-deps` stops after the packages.
 
 - **What comes from where.**
-	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, libjpeg, Lua 5.4, libcurl, OpenSSL, the Avahi client library, libclang 18, and the libraries CEF loads at run time
+	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, libjpeg, Lua 5.4, libcurl, OpenSSL, the Avahi client library, PipeWire, GBM, libdrm, libclang 18, and the libraries CEF loads at run time
 	- Built from source into `deps/`: OpenCV 4.10.0 and easy_profiler 2.1.0
-	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the CPU package, from the NuGet feed the Windows script uses) and the Linux build of the same CEF version
+	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the CPU package, from the NuGet feed the Windows script uses), the Linux build of the same CEF version, and the Linux archive of the same DirectX Shader Compiler release, of which only `dxc` and its two libraries are kept
 
 - **OpenCV is a source build** because the code needs 4.7 or later for `objdetect`'s ArUco detector and Ubuntu 24.04 packages 4.6. Its `BUILD_LIST` names only the modules the editor includes, so a new `opencv2/<module>` include in the editor needs that module added to the list in `InitialSetup.sh`.
 
@@ -78,7 +78,7 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 - **Install run paths.** `CMAKE_INSTALL_RPATH` is `$ORIGIN` on Linux, so every installed target looks beside itself. OpenCV's libraries are built with the absolute path of `deps/opencv/lib` as their run path, and an install step rewrites it to `$ORIGIN` on the installed copies. SDL2, Lua, libharu, and the libraries CEF needs still come from the distro's packages.
 
 - **What reports unavailable.**
-	- Shared textures: `MikanSharedTexture` compiles `Private/UnavailableTextureWriter.cpp` in place of the Spout writers, and the editor compiles against `Interprocess/SpoutUnavailable/SpoutLibrary.h`, a stand-in whose `GetSpout()` returns no library
+	- Shared textures: `MikanSharedTexture` builds its OpenGL and Vulkan writers on PipeWire where `libpipewire-0.3`, `gbm`, and `libdrm` are found, and `Private/UnavailableTextureWriter.cpp` supplies the Direct3D factories, which return no writer. Without those three packages it supplies all four, and the receiver the editor reads client frames through. The editor's other Spout users (`SpoutTextureSourceComponent`, `SpoutLogRelay`) compile against `Interprocess/SpoutUnavailable/SpoutLibrary.h`, a stand-in whose `GetSpout()` returns no library
 	- ARKit hardware decode: `MikanARKitVideo` is built without its CUDA tier and decodes in software
 	- DirectML: `OnnxSession` runs on the CPU provider
 	- Crash reports: `CrashHandler::install` returns false
@@ -193,6 +193,15 @@ Output locations: under the VS generator, executables land in per-target config 
 - `symbols/`: the PDBs of the Mikan DLLs in `bin/`
 - `version.txt`
 
+On Linux the tree is `dist/ClientSDK/Linux64`, and it is smaller:
+
+- `include/`: the same headers
+- `lib/`: `libMikanClientAPI.so` and the libraries it loads that this build makes, which are the five other Mikan libraries, `libRefureku.so`, and `libglad.so`
+- `bindings/csharp/src/`: the C# binding sources
+- `version.txt`
+
+A shared library is both what a client links and what it loads, so `lib/` does the work of the Windows tree's `lib/` and `bin/`. The Mikan libraries and glad are installed as targets, which gives each the `$ORIGIN` run path, so the tree works from wherever it is unpacked. PipeWire, GBM, and EGL are not in it: they come from the client machine's distro. `PACKAGE_CLIENT_SDK` writes a `.tar.gz` there.
+
 The header list is explicit, so a header reaches clients only by being named there, and the file holds every SDK rule. Its rules belong to two components. `ClientSDK` first clears the tree, so a file dropped from a list does not survive a reinstall, then installs everything but the C# bindings. `ClientSDKCSharp` installs the C# bindings into the existing tree. A `ClientSDK`-only install therefore leaves no C# bindings, and `INSTALL_CLIENT_SDK` runs both in order.
 
 `src/Programs/Tests/ClientSdkConsumer` is a standalone project, never added to the main build, that builds against an installed SDK the way a client does. It compiles each installed header in a translation unit of its own, against only the SDK's `include/` and `thirdparty/Vulkan-Headers` (which `MikanCoreVulkanTypes.h` needs from the client), and links an executable that calls into all three import libraries. A header that includes an unlisted repo header, or a missing import library, fails it. CI installs the SDK and builds the consumer after the test targets.
@@ -221,7 +230,7 @@ Release builds compile with `/Z7` and link with `/DEBUG:FULL /OPT:REF /OPT:ICF` 
 
 - `localization-check` (Linux, no build tree): `pip install polib`, then `python tools/localization.py check`. Fails when a committed string table is not what the generator produces from the catalogs, or when a translation breaks a loader rule. See [localization.md](./localization.md).
 
-- `build-linux` (`ubuntu-24.04`, GCC 13): initializes the same submodule list as `build`, installs the distro packages on every run (`InitialSetup.sh --apt --skip-deps`), caches `deps/` keyed on the hash of `InitialSetup.sh` and runs the script on a miss, then configures through `tools/GenerateProjectFiles_Linux.sh` with `-DMIKAN_WITH_GSTREAMER=ON` and ccache as the compiler launcher, so `MikanGStreamerVideo` is built there and a runner without the GStreamer packages fails at configure. It builds `MikanCmd` and `unit_test_suite_cpp` and runs both suites from the workspace root. It then builds the remaining targets, installs, moves `dist/Linux64` out of the workspace, fails if any installed binary resolves a library into the workspace or not at all, and runs `MikanCmd -runTests` from the moved tree. Last, it starts the installed `Mikan` under Xvfb on Mesa's software renderer (`LIBGL_ALWAYS_SOFTWARE=1`), on a runner with no OpenCL device, and through the automation channel reads `app info`, captures the main window, and quits. The step fails unless the drive and the editor both exit 0 and the capture exists. The crash reporter check and the client SDK build stay on the Windows job.
+- `build-linux` (`ubuntu-24.04`, GCC 13): initializes the same submodule list as `build`, installs the distro packages on every run (`InitialSetup.sh --apt --skip-deps`), caches `deps/` keyed on the hash of `InitialSetup.sh` and runs the script on a miss, then configures through `tools/GenerateProjectFiles_Linux.sh` with `-DMIKAN_WITH_GSTREAMER=ON` and ccache as the compiler launcher, so `MikanGStreamerVideo` is built there and a runner without the GStreamer packages fails at configure. It builds `MikanCmd` and `unit_test_suite_cpp` and runs both suites from the workspace root. It then builds the remaining targets, installs, moves `dist/Linux64` out of the workspace, fails if any installed binary resolves a library into the workspace or not at all, and runs `MikanCmd -runTests` from the moved tree. Last, it starts the installed `Mikan` under Xvfb on Mesa's software renderer (`LIBGL_ALWAYS_SOFTWARE=1`), on a runner with no OpenCL device, and through the automation channel reads `app info`, captures the main window, and quits. The step fails unless the drive and the editor both exit 0 and the capture exists. It also installs the client SDK, moves `dist/ClientSDK/Linux64` out of the workspace, builds `ClientSdkConsumer` against the moved tree, fails if any SDK library resolves into the workspace or not at all, and runs the consumer. The crash reporter check stays on the Windows job.
 
 - `build` (`windows-2025-vs2026`, Visual Studio 2026): initializes only the needed submodules (an explicit list in the workflow's `Init required submodules` step, so a submodule added to `.gitmodules` is added there too or the job fails on its first missing header), caches `deps/` keyed on the hash of `InitialSetup_x64.bat`, runs that script on a cache miss (it installs nothing system-wide, so no GStreamer), and configures with the Ninja generator instead of Visual Studio. Ninja is used specifically so `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache` takes effect (the VS/MSBuild generator ignores compiler launchers). Key configure differences from local:
 

@@ -1,6 +1,6 @@
 # Proposal: Linux port
 
-The decisions are accepted, and phases 1 and 2, the headless build and the transport spike, are in. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
+The decisions are accepted, and phases 1 to 5 are in, from the headless build through the production transport. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
 
 ## Goal
 
@@ -88,7 +88,7 @@ These were chosen while drafting and not put to a decision. Each stands until co
 
 Phase 1 closed the build system, source-level, and stub findings of the survey that preceded it. What remains is feature work, each item behind an interface that already reports it unavailable on Linux.
 
-- **Shared textures.** `MikanSharedTexture` is Spout over D3D11 and D3D12. Linux compiles a backend file whose factories return nothing, and the editor's Spout users compile against a stand-in library header. Phase 5 replaces both. With client and editor on different GPUs the transport falls to memory copies, which the spike measured at 7 to 14 ms per 1080p stream, so that arrangement is a degraded case.
+- **Shared textures.** `MikanSharedTexture` is Spout over D3D11 and D3D12. On Linux its OpenGL and Vulkan writers and its receiver are built on PipeWire, and the editor's output is a node OBS reads through obs-pwvideo. With client and editor on different GPUs the transport falls to memory copies, which the spike measured at 7 to 14 ms per 1080p stream, so that arrangement is a degraded case.
 
 - **USB video.** In. `MikanV4L2Video` is the Linux backend, where `MikanWMFVideo` is Media Foundation and is not built.
 
@@ -121,7 +121,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 | CEF | 145.0.27 | the same build's Linux tarball |
 | ONNX Runtime | 1.20.1 DirectML | 1.20.1 CPU, from the same NuGet feed |
 | OpenVR | submodule | `linux64` binaries in the submodule |
-| DXC | 1.9.2607 | not fetched yet, needed only by `MikanClientTestCPP`'s Vulkan path |
+| DXC | 1.9.2607 | the same release's Linux archive, trimmed to the compiler and its two libraries |
 
 The reflection generator calls only functions libclang has carried for many releases, so the older system library serves the headers Kodgen vendors.
 
@@ -149,10 +149,10 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 	- `MovieWriter`'s backend order
 	- the Avahi registration behind `ServiceAdvertiser`, which is how the phone finds the editor
 
-5. **Production transport.** Done when `MikanClientTestCPP` composites through the editor with `-gl` and `-vk`, and OBS shows the editor's output through obs-pwvideo. The wire-protocol rules apply if the contract changes.
+5. **Production transport.** In, apart from the items `plan.md` lists. Done when `MikanClientTestCPP` composites through the editor with `-gl` and `-vk`, and OBS shows the editor's output through obs-pwvideo. The wire-protocol rules apply if the contract changes.
 	- the PipeWire backend behind `SharedTextureWriter.h` and `SharedTextureReadAccessor`
 	- registry-driven linking and the realtime receive path
-	- writer synchronization, by fence or explicit sync
+	- writer synchronization, which is a fence the PipeWire loop watches
 	- the check against an OBS new enough for obs-pwvideo, which the spike could not run
 	- the editor's premultiplied output node
 	- the `dist/ClientSDK/Linux64` tree
