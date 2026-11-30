@@ -560,17 +560,34 @@ void CEFTextureSourceComponent::sendTextInput(const char* utf8Text, const CEFBro
 	const std::wstring wideText= StringUtils::convertUTF8StringToWString(utf8Text);
 	const uint32_t modifiers= makeCefEventFlags(inputState);
 
-	for (wchar_t wideChar : wideText)
+	auto sendCodeUnit= [this, modifiers](char16_t codeUnit)
 	{
 		CefKeyEvent keyEvent;
 		keyEvent.type= KEYEVENT_CHAR;
 		keyEvent.modifiers= modifiers;
-		keyEvent.windows_key_code= (int)wideChar;
-		keyEvent.character= (char16_t)wideChar;
-		keyEvent.unmodified_character= (char16_t)wideChar;
+		keyEvent.windows_key_code= (int)codeUnit;
+		keyEvent.character= codeUnit;
+		keyEvent.unmodified_character= codeUnit;
 		keyEvent.native_key_code= 0;
 
 		m_browser->GetHost()->SendKeyEvent(keyEvent);
+	};
+
+	for (wchar_t wideChar : wideText)
+	{
+		// A wide character is already a UTF-16 code unit where wchar_t is 16 bits. Where it is 32
+		// bits it is a whole code point, and one past the basic plane goes out as a surrogate pair.
+		const uint32_t codePoint= (uint32_t)wideChar;
+		if (codePoint > 0xFFFF)
+		{
+			const uint32_t offset= codePoint - 0x10000;
+			sendCodeUnit((char16_t)(0xD800 + (offset >> 10)));
+			sendCodeUnit((char16_t)(0xDC00 + (offset & 0x3FF)));
+		}
+		else
+		{
+			sendCodeUnit((char16_t)codePoint);
+		}
 	}
 }
 
