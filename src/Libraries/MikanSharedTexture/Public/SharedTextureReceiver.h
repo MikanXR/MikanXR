@@ -1,0 +1,41 @@
+#pragma once
+
+#include "SharedTextureExport.h"
+#include "SharedTextureLogger.h"
+#include "SharedTextureWriter.h"
+
+#include <memory>
+#include <stdint.h>
+#include <string>
+
+/// Receives one sender's frames on a platform whose shared texture transport carries a
+/// queue of frames, each stamped with the frame index it was rendered for. Every call is
+/// made on the thread whose OpenGL context the frames are copied into, with that context
+/// current.
+class ISharedTextureReceiver
+{
+public:
+	virtual ~ISharedTextureReceiver()= default;
+
+	/// The size of the sender's frames. False until the sender has appeared and been linked.
+	virtual bool getFrameSize(uint32_t& outWidth, uint32_t& outHeight)= 0;
+
+	/// Whether the frame stamped with the index has arrived and is still held
+	virtual bool hasFrame(int64_t frameIndex)= 0;
+
+	/// Copies the frame stamped with the index into a GL_TEXTURE_2D of the frame's size, the
+	/// frame's first row at the texture's first row. Frames that arrived before it are let go.
+	/// False when the frame is not held.
+	virtual bool receiveFrame(int64_t frameIndex, uint32_t glTextureId)= 0;
+
+	/// Lets go of the frame stamped with the index and every frame that arrived before it
+	virtual void discardFrame(int64_t frameIndex)= 0;
+};
+using ISharedTextureReceiverPtr= std::shared_ptr<ISharedTextureReceiver>;
+
+/// A receiver for the sender of the given name, which need not exist yet, whose frames are
+/// of the given buffer type. Empty where the transport is one whose senders are opened by
+/// name through its own library, and where the transport's daemon cannot be reached.
+MIKAN_SHAREDTEXTURE_FUNC(ISharedTextureReceiverPtr) createSharedTextureReceiver(const std::string& senderName,
+																				SharedColorBufferType bufferType,
+																				SharedTextureLogCallback logCallback);

@@ -41,6 +41,10 @@ public:
 	virtual bool writeColorFrameTexture(void* apiTexturePtr)= 0;
 	virtual bool writeDepthFrameTexture(void* apiTexturePtr, float zNear, float zFar)= 0;
 	virtual bool writeShadowFrameTexture(void* apiTexturePtr)= 0;
+	// Called once the client has written every buffer of a frame. A backend whose transport
+	// carries the frame index with the pixels sends them here. One whose senders always hold
+	// the latest write has nothing to do.
+	virtual void publishFrame(int64_t /*frameIndex*/) {}
 	virtual void* getPackDepthTextureResourcePtr() const= 0;
 };
 using ISharedTextureWriterBackendPtr= std::unique_ptr<ISharedTextureWriterBackend>;

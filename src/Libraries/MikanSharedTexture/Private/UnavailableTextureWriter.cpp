@@ -1,13 +1,16 @@
 #include "SharedTextureWriterBackend.h"
 
-// The writer backends of a platform with no shared texture transport. Each factory hands back
+// The writer backends a platform has no shared texture transport for. Each factory hands back
 // no backend, which the accessor reports as a failed initialize, so a client's render target
 // allocation fails the way it does when a backend cannot open its senders.
 
+// Where PipeWire is found the OpenGL and Vulkan writers are built on it, each in its own file
+#if !defined(MIKAN_SHARED_TEXTURE_PIPEWIRE)
 ISharedTextureWriterBackendPtr createOpenGLTextureWriter(const SharedTextureWriterContext& /*context*/)
 {
 	return nullptr;
 }
+#endif
 
 ISharedTextureWriterBackendPtr createDX11TextureWriter(const SharedTextureWriterContext& /*context*/)
 {
@@ -19,7 +22,9 @@ ISharedTextureWriterBackendPtr createDX12TextureWriter(const SharedTextureWriter
 	return nullptr;
 }
 
+#if !defined(MIKAN_SHARED_TEXTURE_PIPEWIRE)
 ISharedTextureWriterBackendPtr createVulkanTextureWriter(const SharedTextureWriterContext& /*context*/)
 {
 	return nullptr;
 }
+#endif

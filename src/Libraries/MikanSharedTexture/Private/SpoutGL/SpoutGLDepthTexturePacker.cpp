@@ -2,7 +2,9 @@
 
 #include "SharedTextureLogger.h"
 #include "SharedTextureWriter.h"
+#if defined(_WIN32)
 #include "SpoutLibrary.h"
+#endif
 #include "SpoutGLDepthTexturePacker.h"
 
 #include <sstream>

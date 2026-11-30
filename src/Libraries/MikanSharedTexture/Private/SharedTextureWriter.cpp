@@ -26,6 +26,7 @@ public:
 	virtual bool writeColorFrameTexture(void* apiTexturePtr) override;
 	virtual bool writeDepthFrameTexture(void* apiTexturePtr, float zNear, float zFar) override;
 	virtual bool writeShadowFrameTexture(void* apiTexturePtr) override;
+	virtual void publishFrame(int64_t frameIndex) override;
 	virtual void* getPackDepthTextureResourcePtr() const override;
 
 private:
@@ -164,6 +165,14 @@ bool SharedTextureWriteAccessor::writeDepthFrameTexture(void* apiTexturePtr, flo
 bool SharedTextureWriteAccessor::writeShadowFrameTexture(void* apiTexturePtr)
 {
 	return m_backend != nullptr && m_backend->writeShadowFrameTexture(apiTexturePtr);
+}
+
+void SharedTextureWriteAccessor::publishFrame(int64_t frameIndex)
+{
+	if (m_backend != nullptr)
+	{
+		m_backend->publishFrame(frameIndex);
+	}
 }
 
 void* SharedTextureWriteAccessor::getPackDepthTextureResourcePtr() const
