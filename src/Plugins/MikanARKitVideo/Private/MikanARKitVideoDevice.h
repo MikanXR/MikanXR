@@ -1,7 +1,9 @@
 #pragma once
 
 #include "IARKitVideoDevice.h"
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 #include "Cuda/CudaGLInterop.h"
+#endif
 
 #include <future>
 #include <mutex>
@@ -90,6 +92,7 @@ public:
 protected:
 	bool openOnThread();
 
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 	// Called from update()'s appsink-pull site once per successfully-decoded CUDA
 	// frame (ticket E3). Resizes the CUDA-GL luma/chroma textures on dimension
 	// change and copies the decoded NV12 planes into them - no CUDA kernel
@@ -117,6 +120,7 @@ protected:
 	// GStreamer's own internal context push/pop during gst_buffer_map) could have
 	// changed what's current.
 	bool ensureCudaContext();
+#endif
 
 	// Fans an already-built ARKitVideoFrameBundle out to listeners. Called from
 	// update()'s appsink-pull site, on the main/GL thread - unlike before pose
@@ -167,6 +171,7 @@ private:
 	std::mutex m_listenersMutex;
 	std::set<IARKitVideoDeviceListener*> m_listeners;
 
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 	bool m_bTexturePipelineInitialized= false;
 	int m_textureWidth= 0;
 	int m_textureHeight= 0;
@@ -180,4 +185,5 @@ private:
 	bool m_bLoggedNoCudaDeviceForGL= false;
 
 	CudaGLColorTexture m_colorTexture;
+#endif
 };

@@ -1,6 +1,8 @@
 #include "MikanARKitVideoDevice.h"
 #include "ARKitRTPHeaderExtension.h"
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 #include "Cuda/CudaErrorHandling.h"
+#endif
 #include "IMkTexture.h"
 #include "MikanARKitVideoDeviceManager.h"
 #include "Logger.h"
@@ -19,7 +21,9 @@
 #endif
 
 #include <gst/app/gstappsink.h>
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 #include <gst/cuda/gstcudamemory.h>
+#endif
 #include <gst/gst.h>
 #include <gst/video/video.h>
 
@@ -91,7 +95,7 @@ struct GStreamerImpl
 	// H.264 decoder confirmed to load in-process on this project's GStreamer
 	// distribution (see project memory on the in-process decoder-plugin gap;
 	// avdec_h264/gst-libav is not installed).
-	std::string buildSoftwarePipelineString() const
+	std::string buildSoftwarePipelineString(const char* decoderElement= "openh264dec") const
 	{
 		std::stringstream ss;
 		ss << "udpsrc port=" << videoPort << " "
@@ -108,7 +112,7 @@ struct GStreamerImpl
 		   << "! rtpjitterbuffer latency=" << k_jitterBufferLatencyMs << " "
 		   << "! rtph264depay name=depay "
 		   << "! h264parse "
-		   << "! openh264dec "
+		   << "! " << decoderElement << " "
 		   << "! videoconvert "
 		   << "! video/x-raw,format=BGR "
 		   << "! appsink name=sink";
@@ -247,6 +251,7 @@ bool MikanARKitVideoDevice::openOnThread()
 	// plugin isn't available, which is exactly what makes falling back to the
 	// software pipeline cleanly possible at open()-time rather than discovering
 	// the failure lazily on first buffer.
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 	const std::string hardwarePipelineString= m_impl->buildHardwarePipelineString();
 
 	GError* error= nullptr;
@@ -283,6 +288,42 @@ bool MikanARKitVideoDevice::openOnThread()
 	{
 		m_decodeTier= eDecodeTier::hardware;
 	}
+#else
+	// The hardware tier is not built here, so the software pipeline is the only
+	// one. Which H.264 decoder a GStreamer install carries varies, so each is
+	// tried in turn. An explicit element name makes a missing one fail right here.
+	static const char* const k_softwareDecoderElements[]= {"openh264dec", "avdec_h264"};
+	for (const char* decoderElement : k_softwareDecoderElements)
+	{
+		GError* error= nullptr;
+		m_impl->pipeline= gst_parse_launch(m_impl->buildSoftwarePipelineString(decoderElement).c_str(), &error);
+		if (error == nullptr)
+		{
+			MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread") << "Software decode through " << decoderElement;
+			break;
+		}
+
+		MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread")
+			<< "Software decoder " << decoderElement << " is unavailable: " << error->message;
+		g_error_free(error);
+
+		// A pipeline can come back alongside the error, missing the element that failed
+		if (m_impl->pipeline != nullptr)
+		{
+			gst_object_unref(m_impl->pipeline);
+			m_impl->pipeline= nullptr;
+		}
+	}
+
+	if (m_impl->pipeline == nullptr)
+	{
+		MIKAN_LOG_ERROR("MikanARKitVideoDevice::openOnThread")
+			<< "No software H.264 decoder is installed (GStreamer's openh264 or libav plugin)";
+		return false;
+	}
+
+	m_decodeTier= eDecodeTier::software;
+#endif
 
 	m_impl->appsink= gst_bin_get_by_name(GST_BIN(m_impl->pipeline), "sink");
 	if (m_impl->appsink == nullptr)
@@ -472,6 +513,7 @@ void MikanARKitVideoDevice::update(float deltaSeconds)
 					<< ", but no frameSeq RTP header extension meta was present";
 			}
 
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 			if (m_decodeTier == eDecodeTier::hardware)
 			{
 				// GST_MAP_CUDA maps the buffer's device pointer itself rather than
@@ -524,6 +566,7 @@ void MikanARKitVideoDevice::update(float deltaSeconds)
 				}
 			}
 			else // eDecodeTier::software
+#endif
 			{
 				// Software tier decodes straight to packed BGR host memory
 				// (videoconvert ! video/x-raw,format=BGR - see
@@ -610,6 +653,7 @@ void MikanARKitVideoDevice::close()
 	// on CUDA context corruption after a fault), so the safest contract is "fully
 	// rebuilt on next successful decode", matching how m_impl->pipeline itself is
 	// unconditionally torn down and rebuilt below.
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 	if (m_bTexturePipelineInitialized)
 	{
 		m_colorTexture.shutdown();
@@ -628,6 +672,7 @@ void MikanARKitVideoDevice::close()
 		cuCtxDestroy(m_cudaContext);
 		m_cudaContext= nullptr;
 	}
+#endif
 
 	if (m_impl->pipeline != nullptr)
 	{
@@ -660,6 +705,7 @@ void MikanARKitVideoDevice::close()
 }
 
 // -- Zero-copy CUDA-GL texture pipeline (ticket E3) -----
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 bool MikanARKitVideoDevice::ensureCudaContext()
 {
 	if (m_cudaContext != nullptr)
@@ -772,6 +818,12 @@ uint32_t MikanARKitVideoDevice::getChromaTextureGlId() const
 	IMkTexturePtr texture= m_colorTexture.getChromaTexture();
 	return texture != nullptr ? texture->getGlTextureId() : 0;
 }
+#else
+// The software tier hands its pixels over in the frame bundle and has no textures of its own
+uint32_t MikanARKitVideoDevice::getLumaTextureGlId() const { return 0; }
+
+uint32_t MikanARKitVideoDevice::getChromaTextureGlId() const { return 0; }
+#endif
 
 // -- Video Settings -----
 bool MikanARKitVideoDevice::isVideoSettingSupported(const eVideoSettingType) const { return false; }

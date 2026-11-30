@@ -396,13 +396,26 @@ if(MIKAN_GSTREAMER_ENABLED)
     set(CUDA_DRIVER_LIBRARY "${MIKAN_CUDA_TOOLKIT_ROOT}/lib/x64/cuda.lib")
   endif()
 
-  # MikanARKitVideo needs the CUDA Toolkit on top of GStreamer. The Toolkit is a separate
-  # system install, so a machine can have GStreamer and not have it: the plugin and the CUDA
-  # half of the unit test suite then drop out and the rest of a GStreamer build is unaffected.
+  # MikanARKitVideo has two decode tiers. Its hardware tier needs the CUDA Toolkit on top of
+  # GStreamer, and MIKAN_ARKIT_CUDA_ENABLED says whether that tier and the CUDA half of the
+  # unit test suite are built. The Toolkit is a separate system install, so a machine can
+  # have GStreamer and not have it.
+  # On Windows the plugin is built only with its hardware tier, so without the Toolkit it
+  # drops out and the rest of a GStreamer build is unaffected. Elsewhere the Toolkit is
+  # not looked for yet, and the plugin is built with its software tier alone.
+  set(MIKAN_ARKIT_CUDA_ENABLED OFF)
   set(MIKAN_WITH_ARKIT_VIDEO OFF)
   if(CUDA_DRIVER_LIBRARY)
+    set(MIKAN_ARKIT_CUDA_ENABLED ON)
     set(MIKAN_WITH_ARKIT_VIDEO ON)
     MESSAGE(STATUS "CUDA Toolkit ${CUDA_TOOLKIT_VERSION} found at ${MIKAN_CUDA_TOOLKIT_ROOT} - building MikanARKitVideo")
+  elseif(NOT WIN32)
+    if(GSTREAMER_RTP_LIBRARY AND GSTREAMER_APP_LIBRARY AND GSTREAMER_VIDEO_LIBRARY)
+      set(MIKAN_WITH_ARKIT_VIDEO ON)
+      MESSAGE(STATUS "Building MikanARKitVideo with software decode only")
+    else()
+      MESSAGE(STATUS "GStreamer's app, video, or rtp library was not found - skipping MikanARKitVideo")
+    endif()
   elseif(MIKAN_CUDA_TOOLKIT_ROOT)
     MESSAGE(STATUS "CUDA Toolkit ${CUDA_TOOLKIT_VERSION} at ${MIKAN_CUDA_TOOLKIT_ROOT} has no lib/x64/cuda.lib - skipping MikanARKitVideo")
   elseif(CUDA_PATH_VERSION)
@@ -414,6 +427,7 @@ if(MIKAN_GSTREAMER_ENABLED)
   find_package(GObject REQUIRED)
   set(GSTREAMER_BIN_DIR ${GSTREAMER_ROOT}/bin)
 else()
+  set(MIKAN_ARKIT_CUDA_ENABLED OFF)
   set(MIKAN_WITH_ARKIT_VIDEO OFF)
 endif()
 

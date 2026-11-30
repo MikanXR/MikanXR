@@ -1,7 +1,9 @@
 #include "MikanARKitVideoModule.h"
 #include "MikanARKitVideoDeviceManager.h"
 #include "IARKitVideoDeviceModule.h"
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 #include "Cuda/CudaDriverVersion.h"
+#endif
 
 #include <gst/gst.h>
 #include <gst/gstparse.h>
@@ -22,6 +24,7 @@ public:
 	{
 		MIKAN_LOG_INFO("MikanARKitVideoModule") << "Initializing MikanARKitVideoModule";
 
+#if defined(MIKAN_ARKIT_CUDA_TIER)
 		// Every video frame goes through CUDA-GL interop, and an older driver faults in
 		// the CUDA calls rather than failing them, so refuse to start before any are made
 		int driverVersion= 0;
@@ -43,6 +46,7 @@ public:
 			}
 			return false;
 		}
+#endif
 
 		// Initialize GStreamer (used for the RTP video receive path - see Track C2).
 		// Intentionally don't pass in the command line arguments.
