@@ -2,6 +2,7 @@
 #include "App.h"
 #include "DiscreteGpuPreference.h"
 #include "MikanCefApp.h"
+#include "include/base/cef_compiler_specific.h"
 #include "ThreadUtils.h"
 
 #ifdef WIN32
@@ -30,7 +31,10 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	return app.exec(__argc, __argv);
 }
 #else
-extern "C" int main(int argc, char* argv[])
+// Chromium gives each helper process it forks a new stack canary, and those
+// processes return through this function when they finish. A stack check here
+// would compare against the canary from before the fork and abort the helper.
+extern "C" NO_STACK_PROTECTOR int main(int argc, char* argv[])
 {
 	// On Linux/macOS, CefMainArgs wraps (argc, argv) instead of an HINSTANCE.
 	CefMainArgs cef_args(argc, argv);
