@@ -14,6 +14,9 @@ public:
 
 	MkStateStack& getMkStateStack();
 
+	/// Has the context made through GLX where EGL is the default. Called before create.
+	void setUseGlx(bool bUseGlx) { m_bUseGlx= bUseGlx; }
+
 	virtual MikanClientGraphicsApi getGraphicsApi() const override { return MikanClientGraphicsApi_OpenGL; }
 	virtual void* getGraphicsDeviceInterface() const override;
 	virtual struct SDL_Window* getSDLWindow() const override;
@@ -41,4 +44,5 @@ private:
 	IMkExternalTexturePtr m_depthPackExternalTexture;
 
 	MikanCameraID m_lastRenderedCameraId= INVALID_MIKAN_ID;
+	bool m_bUseGlx= false;
 };

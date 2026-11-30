@@ -1,11 +1,10 @@
 # Step into the subdirectories
-# The C++ client test links the Windows SDL2 package and reads its frames through Spout, so
-# it stays out of other platforms' builds until a client transport exists there.
-if(WIN32)
+# The C++ client test needs a shared texture transport to write through
+if(WIN32 OR MIKAN_PIPEWIRE_FOUND)
   MESSAGE(STATUS "Stepping into MikanClientTestCPP")
   add_subdirectory(MikanClientTestCPP)
 else()
-  MESSAGE(STATUS "Skipping MikanClientTestCPP (Windows only)")
+  MESSAGE(STATUS "Skipping MikanClientTestCPP (no shared texture transport)")
 endif()
 # C# targets are only supported by the Visual Studio generators. Under
 # other generators (e.g. Ninja, used in CI for sccache support) enabling
@@ -16,6 +15,10 @@ if(CMAKE_GENERATOR MATCHES "Visual Studio")
   add_subdirectory(MikanClientTestCSharp)
 else()
   MESSAGE(STATUS "Skipping MikanClientTestCSharp (requires a Visual Studio generator)")
+endif()
+if(MIKAN_PIPEWIRE_FOUND)
+  MESSAGE(STATUS "Stepping into SharedTextureTest")
+  add_subdirectory(SharedTextureTest)
 endif()
 MESSAGE(STATUS "Stepping into UnitTests")
 add_subdirectory(UnitTests)

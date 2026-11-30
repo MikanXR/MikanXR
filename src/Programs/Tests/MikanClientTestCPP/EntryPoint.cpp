@@ -1,6 +1,8 @@
 #include "TestApp.h"
 #include "TestFrameDump.h"
+#if defined(_WIN32)
 #include "TestSpoutProbe.h"
+#endif
 #include "DiscreteGpuPreference.h"
 #include "Logger.h"
 #include <SDL.h>
@@ -13,6 +15,7 @@
 // discrete one
 MIKAN_REQUEST_DISCRETE_GPU()
 
+#if defined(_WIN32)
 // -probe <sender> <png>: read any Spout sender by name through the editor's receiver path and
 // write it as a PNG, then exit. No window, no client connection: a drive uses it to see what
 // another client (a game engine) is actually publishing, independent of any compositor graph.
@@ -41,13 +44,16 @@ static int probeSpoutSender(const char* senderName, const char* pngPath)
 	log_dispose();
 	return exitCode;
 }
+#endif // defined(_WIN32)
 
 int main(int argc, char* argv[])
 {
+#if defined(_WIN32)
 	if (argc == 4 && std::strcmp(argv[1], "-probe") == 0)
 	{
 		return probeSpoutSender(argv[2], argv[3]);
 	}
+#endif
 
 	TestApp app;
 

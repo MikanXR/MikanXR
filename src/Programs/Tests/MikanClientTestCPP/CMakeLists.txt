@@ -38,6 +38,11 @@ file(GLOB MIKAN_CLIENT_TEST_VK_SHADER_SRC "${CMAKE_CURRENT_LIST_DIR}/Vulkan/Shad
 set_source_files_properties(${MIKAN_CLIENT_TEST_VK_SHADER_SRC} PROPERTIES HEADER_FILE_ONLY ON)
 source_group("Vulkan\\Shaders" FILES ${MIKAN_CLIENT_TEST_VK_SHADER_SRC})
 
+# Xlib's macros take common names (Success, None, Bool), so the one file that includes it
+# stays out of the merged translation units
+set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/OpenGL/TestEglWindowContext.cpp"
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+
 # volk is compiled into the executable so it carries no link-time Vulkan dependency
 set_source_files_properties(${VOLK_SOURCE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 source_group("ThirdParty" FILES ${VOLK_SOURCE})
@@ -50,6 +55,15 @@ set(MIKAN_CLIENT_TEST_SPOUT_DX_SRC
 )
 set_source_files_properties(${MIKAN_CLIENT_TEST_SPOUT_DX_SRC} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 source_group("ThirdParty\\SpoutDX" FILES ${MIKAN_CLIENT_TEST_SPOUT_DX_SRC})
+
+# Direct3D and the Spout readback are Windows alone
+if (NOT WIN32)
+  set(MIKAN_CLIENT_TEST_DX_SRC "")
+  set(MIKAN_CLIENT_TEST_SPOUT_DX_SRC "")
+  list(REMOVE_ITEM MIKAN_CLIENT_TEST_SHARED_SRC
+      "${CMAKE_CURRENT_LIST_DIR}/Shared/TestSpoutProbe.h"
+      "${CMAKE_CURRENT_LIST_DIR}/Shared/TestSpoutProbe.cpp")
+endif()
 
 set(MIKAN_CLIENT_TEST_SRC
     ${MIKAN_CLIENT_TEST_APP_SRC}
@@ -80,24 +94,31 @@ list(APPEND MIKAN_CLIENT_TEST_INCL_DIRS
   ${MIKAN_LIBRARIES_DIR}/MikanUtility/Public
   ${SPOUT2_INCLUDE_DIRS}
   ${ROOT_DIR}/thirdparty/glm/
-  ${GLEW_INCLUDE_DIRS}
+  ${MIKAN_GL_INCLUDE_DIRS}
   ${NLOHMANN_JSON_INCLUDE_DIR}
   ${SDL2_INCLUDE_DIR}
   ${STB_INCLUDE_DIRS}
   ${RFK_INCLUDE_DIR})
 
-# SDL2main is needed for Windows to provide the main() entry point
-set(SDL2MAIN_LIBRARY ${ROOT_DIR}/deps/SDL2-2.30.10/lib/x64/SDL2main.lib)
+if (WIN32)
+  # SDL2main is needed for Windows to provide the main() entry point
+  set(SDL2MAIN_LIBRARY ${ROOT_DIR}/deps/SDL2-2.30.10/lib/x64/SDL2main.lib)
+
+  list(APPEND MIKAN_CLIENT_TEST_REQ_LIBS
+    d3d11
+    d3dcompiler
+    dxguid
+    comctl32
+    ${SDL2MAIN_LIBRARY})
+else()
+  # The OpenGL context is made through EGL on the X11 window SDL makes
+  list(APPEND MIKAN_CLIENT_TEST_REQ_LIBS OpenGL::EGL X11::X11)
+endif()
 
 list(APPEND MIKAN_CLIENT_TEST_REQ_LIBS
-  d3d11
-  d3dcompiler
-  dxguid
-  comctl32
-  ${SDL2MAIN_LIBRARY}
   ${SDL2_LIBRARY}
   ${MIKAN_EXTRA_LIBS}
-  ${GLEW_LIBRARIES}
+  ${MIKAN_GL_LIBRARIES}
   ${SPOUT2_LIBRARIES}
   MikanClientCore
   MikanClientAPI
@@ -114,9 +135,9 @@ target_compile_definitions(MikanClientTestCPP PRIVATE VK_NO_PROTOTYPES)
 SET_TARGET_PROPERTIES(MikanClientTestCPP PROPERTIES FOLDER Test WIN32_EXECUTABLE FALSE)
 
 # Locate a SPIR-V capable dxc. The Windows SDK's dxc.exe is built without SPIR-V codegen, so only the
-# DirectXShaderCompiler release under deps/ (fetched by InitialSetup_x64.bat) or an explicit
+# DirectXShaderCompiler release under deps/ (fetched by the InitialSetup scripts) or an explicit
 # -DDXC_EXECUTABLE=<path> qualifies.
-find_program(DXC_EXECUTABLE NAMES dxc HINTS "${ROOT_DIR}/deps/dxc/bin/x64" NO_DEFAULT_PATH)
+find_program(DXC_EXECUTABLE NAMES dxc HINTS "${ROOT_DIR}/deps/dxc/bin/x64" "${ROOT_DIR}/deps/dxc/bin" NO_DEFAULT_PATH)
 
 if (DXC_EXECUTABLE)
   set(MIKAN_CLIENT_TEST_SPV_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
@@ -144,7 +165,7 @@ if (DXC_EXECUTABLE)
     TARGET MikanClientTestCPP POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${MIKAN_CLIENT_TEST_SPV_DIR} $<TARGET_FILE_DIR:MikanClientTestCPP>/shaders)
 else()
-  message(WARNING "dxc.exe not found: the MikanClientTestCPP -vk path will have no shaders")
+  message(WARNING "dxc not found: the MikanClientTestCPP -vk path will have no shaders")
 endif()
 
 # Runtime dependencies

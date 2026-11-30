@@ -1,11 +1,15 @@
 #include "TestApp.h"
+#if defined(_WIN32)
 #include "TestGraphicsContext_DX.h"
+#endif
 #include "TestGraphicsContext_GL.h"
 #include "TestGraphicsContext_VK.h"
 #include "TestCameraRenderTarget.h"
 #include "TestFrameDump.h"
 #include "TestMikanClient.h"
+#if defined(_WIN32)
 #include "TestSpoutProbe.h"
+#endif
 #include "MikanAPI.h"
 #include "SharedTextureUtility.h"
 #include "Logger.h"
@@ -17,7 +21,6 @@
 #else
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_events.h>
-#include <SDL2/SDL_syswm.h>
 #endif
 
 #include <cstdlib>
@@ -99,10 +102,20 @@ bool TestApp::startup(int argc, char** argv)
 		{
 			m_graphicsContext= std::make_unique<TestGraphicsContext_GL>(this);
 		}
+#if defined(_WIN32)
 		else if (graphicsApiArg == "-dx")
 		{
 			m_graphicsContext= std::make_unique<TestGraphicsContext_DX>(this);
 		}
+#else
+		else if (graphicsApiArg == "-glx")
+		{
+			// OpenGL through a context SDL makes, which on X11 is GLX
+			auto glContext= std::make_unique<TestGraphicsContext_GL>(this);
+			glContext->setUseGlx(true);
+			m_graphicsContext= std::move(glContext);
+		}
+#endif
 		else if (graphicsApiArg == "-vk")
 		{
 			m_graphicsContext= std::make_unique<TestGraphicsContext_VK>(this);
@@ -286,6 +299,7 @@ void TestApp::dumpCameraFrame()
 		MIKAN_LOG_ERROR("dumpCameraFrame") << "Failed to write " << m_dumpPath;
 	}
 
+#if defined(_WIN32)
 	// For a camera Mikan knows, also read the shared textures back through Spout so the dump shows
 	// what the editor's reader would see, beside what the client rendered
 	if (cameraId == INVALID_MIKAN_ID)
@@ -318,4 +332,5 @@ void TestApp::dumpCameraFrame()
 			MIKAN_LOG_ERROR("dumpCameraFrame") << "Failed to read back Spout sender " << senderName;
 		}
 	}
+#endif // defined(_WIN32)
 }
