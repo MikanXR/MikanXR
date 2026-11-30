@@ -4,7 +4,7 @@
 #include "unit_test.h"
 
 // Same compile-time guard as before - this file needs CUDA (only available
-// when MIKAN_WITH_ARKIT_VIDEO is ON, which is GStreamer plus an installed CUDA
+// when MIKAN_ARKIT_CUDA_ENABLED is ON, which is GStreamer plus an installed CUDA
 // Toolkit - see UnitTests/CMakeLists.txt, which defines
 // MIKAN_ARKIT_CUDA_GL_INTEROP_AVAILABLE for exactly this).
 #if defined(MIKAN_ARKIT_CUDA_GL_INTEROP_AVAILABLE)

@@ -82,7 +82,7 @@ These were chosen while drafting and not put to a decision. Each stands until co
 
 - Breakpad is Linux only. The Windows SEH filter and minidump writer stay, so both platforms produce minidump-format files.
 - Avahi is the DNS-SD registration behind `ServiceAdvertiser` on Linux.
-- `MikanARKitVideo` keeps its GStreamer path and gets a Linux branch for its CUDA GL interop.
+- `MikanARKitVideo` keeps its GStreamer path. On Linux it is built with its software decode tier in phase 4, and gets a Linux branch for its CUDA GL interop with phase 7's CUDA.
 
 ## What is still Windows only
 
@@ -98,7 +98,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 
 - **Crash reports.** `CrashHandler::install` returns false off Windows. Phase 7 adds Breakpad.
 
-- **`MikanARKitVideo`.** CMake detects the CUDA Toolkit on Windows only, so the plugin is not configured on Linux, and `Cuda/CudaGLInterop.cpp` includes `windows.h`.
+- **`MikanARKitVideo`.** In, on its software decode tier. CMake detects the CUDA Toolkit on Windows only, so the hardware tier is not built on Linux.
 
 - **Install and packaging.** Every install rule and post-build copy has an empty Linux branch. The installer is Inno Setup.
 
@@ -159,7 +159,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 6. **SteamVR.** Done when live poses from real devices drive a calibrated camera in the editor.
 
-7. **ONNX on CUDA and crash reports.** Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
+7. **ONNX on CUDA and crash reports.** Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, the ARKit plugin's hardware decode tier builds and runs on Linux, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
 
 8. **Client bindings.** Done when a C# client and the Unreal plugin each connect and composite on Linux.
 	- SDK-style C# projects under `dotnet`

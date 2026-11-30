@@ -38,8 +38,8 @@ endif()
 # Driver API C++ - no GObject/GstMeta registration, so (unlike
 # ARKitRTPHeaderExtension.cpp above) it's safe to dual-compile into both this
 # executable and MikanARKitVideo.dll. Needs the CUDA Toolkit headers/driver lib,
-# so it is gated on MIKAN_WITH_ARKIT_VIDEO, which is GStreamer plus a CUDA
-# Toolkit new enough for the plugin (see ThirdParty.cmake).
+# so it is gated on MIKAN_ARKIT_CUDA_ENABLED, which is GStreamer plus a CUDA
+# Toolkit new enough for the plugin's hardware tier (see ThirdParty.cmake).
 # Additionally needs MikanRenderer (IMkTexture), which the suite links in every
 # configuration below, and GLEW (GLuint/GL_TEXTURE_2D
 # types, required before cudaGL.h) - compiling it here proves it builds cleanly
@@ -50,7 +50,7 @@ endif()
 # gates that test file's actual test body (vs. a skip stub) on this block having
 # run - there's no PTX/kernel module to gate on anymore since "Phase 6" moved
 # NV12->RGBA conversion out of CUDA entirely.
-if(MIKAN_WITH_ARKIT_VIDEO)
+if(MIKAN_ARKIT_CUDA_ENABLED)
   list(APPEND UNIT_TEST_SRC
     ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda/CudaDriverVersion.h
     ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda/CudaDriverVersion.cpp
@@ -113,7 +113,7 @@ target_compile_definitions(unit_test_suite_cpp PRIVATE ENABLE_MIKANAPI_REFLECTIO
 # csharp_interop_unit_tests reads bindings/csharp/Native/MikanCoreNative.cs, which is source rather
 # than a build artifact, so it needs the repo it was configured from
 target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_REPO_ROOT_DIR="${ROOT_DIR}")
-if(MIKAN_WITH_ARKIT_VIDEO)
+if(MIKAN_ARKIT_CUDA_ENABLED)
   target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_ARKIT_CUDA_GL_INTEROP_AVAILABLE)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

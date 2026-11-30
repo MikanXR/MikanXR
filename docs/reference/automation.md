@@ -374,6 +374,12 @@ python tools/arkit_debug_stub.py
 python tools/automate.py "arkit status" "arkit send ping" "log tail 20 info"
 ```
 
+`tools/arkit_rtp_test_sender.py` stands in for the phone's video stream in the same way: H.264 over RTP to an ARKit video source's base port, with a moving pose, intrinsics, and a frame sequence in the header extension. A camera on that source then reports `pose_driven_per_frame` as `true`, and its `relative_position` follows the sender's sideways sweep. It runs on the system Python with the GStreamer bindings, not the repo's `.venv`.
+
+```
+python3 tools/arkit_rtp_test_sender.py --port <base_port>
+```
+
 Mutations and undo/redo run inside the node editor window's next update (its GL and gui contexts are only current there), so those replies land a frame late, and a mutation's undo snapshot commits on the window's next quiescent frame. A drive polls `nodegraph info` (or rides automate.py's inter-command delay) before asserting `can_undo`.
 
 ## Client helper
