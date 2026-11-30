@@ -10,8 +10,8 @@ namespace MikanXR
 		public const string k_componentClassName = "CompositorComponent";
 		public const string k_ownerSystemName = "CompositorObjectSystem";
 
-		public int owner_scene_id;
-		public string compositor_graph_path;
+		public int owner_scene_id = -1;
+		public string compositor_graph_path = "";
 
 		public override string RuntimeClassName => "MikanCompositorComponentValues";
 

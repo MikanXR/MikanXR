@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class MikanOutputComponentValues : MikanComponentValues
 	{
-		public bool enabled;
+		public bool enabled = true;
 
 		public override string RuntimeClassName => "MikanOutputComponentValues";
 
@@ -47,10 +47,10 @@ namespace MikanXR
 		public const string k_componentClassName = "RTPOutputComponent";
 		public const string k_ownerSystemName = "RTPOutputSystem";
 
-		public string rtp_output_host;
-		public int rtp_output_port;
-		public int rtp_output_height;
-		public int rtp_output_bitrate_kbps;
+		public string rtp_output_host = "";
+		public int rtp_output_port = 5004;
+		public int rtp_output_height = 720;
+		public int rtp_output_bitrate_kbps = 4000;
 
 		public override string RuntimeClassName => "MikanRTPOutputComponentValues";
 
@@ -102,7 +102,7 @@ namespace MikanXR
 		public const string k_componentClassName = "SpoutOutputComponent";
 		public const string k_ownerSystemName = "SpoutOutputSystem";
 
-		public string spout_output_name;
+		public string spout_output_name = "";
 
 		public override string RuntimeClassName => "MikanSpoutOutputComponentValues";
 

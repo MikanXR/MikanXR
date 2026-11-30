@@ -7,8 +7,8 @@ namespace MikanXR
 {
 	public class MikanAppStageChangedEvent : MikanEvent
 	{
-		public string new_app_state_name;
-		public string old_app_state_name;
+		public string new_app_state_name = "";
+		public string old_app_state_name = "";
 
 		public MikanAppStageChangedEvent()
 		{
@@ -52,8 +52,8 @@ namespace MikanXR
 
 	public class MikanRemoteControlEvent : MikanEvent
 	{
-		public string remoteControlEvent;
-		public List<string> parameters;
+		public string remoteControlEvent = "";
+		public List<string> parameters = new List<string>();
 
 		public MikanRemoteControlEvent()
 		{

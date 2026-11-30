@@ -37,6 +37,8 @@ struct AllocatedInstance
 	std::shared_ptr<MikanRequest> requestHolder;
 	std::shared_ptr<MikanResponse> responseHolder;
 	std::shared_ptr<Serialization::PolymorphicStruct> polymorphicHolder;
+	// A struct with none of the bases above
+	std::shared_ptr<void> plainHolder;
 
 	bool isValid() const { return rawPtr != nullptr; }
 };
@@ -74,9 +76,23 @@ protected:
 	// on its exceptions first: a failed open, here or in any later write, throws std::ios_base::failure.
 	static void openOutputFile(std::ofstream& file, std::filesystem::path const& path);
 
-	// A default-constructed instance of structRef, or an invalid one when no known base class
-	// is found or allocation fails.
+	// A default-constructed instance of structRef, or an invalid one when the struct cannot be
+	// default constructed.
 	static AllocatedInstance tryAllocateStructInstance(rfk::Struct const& structRef);
+
+	// The struct a field of this type holds by value, or nullptr when the type is anything else
+	// (a string, a container, a polymorphic pointer, an enum, a fundamental).
+	static rfk::Struct const* getValueStructType(rfk::Type const& type);
+
+	// The declared value an enum field holds, or nullptr when its integer matches none.
+	static rfk::EnumValue const* readEnumFieldValue(rfk::Enum const& enumType, void const* fieldPtr);
+
+	// The fields of structType, in wire order, whose value in the instance differs from what a
+	// default-constructed structType holds. A field that is itself a struct differs when any
+	// field inside it does. Strings, containers and pointers never count as differing. Empty when
+	// structType has no default instance to compare with.
+	static std::vector<rfk::Field const*> getFieldsDifferingFromDefault(rfk::Struct const& structType,
+																		void const* instancePtr);
 
 	// Reorders structs so every base comes before the types deriving from it, for a language
 	// whose file cannot reference a type declared later in it.

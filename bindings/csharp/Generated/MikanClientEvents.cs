@@ -7,8 +7,8 @@ namespace MikanXR
 {
 	public class MikanConnectedEvent : MikanEvent
 	{
-		public MikanClientAPIVersion serverVersion;
-		public MikanClientAPIVersion minClientVersion;
+		public MikanClientAPIVersion serverVersion = new MikanClientAPIVersion();
+		public MikanClientAPIVersion minClientVersion = new MikanClientAPIVersion();
 		public bool isClientCompatible;
 		public int httpPort;
 
@@ -62,8 +62,8 @@ namespace MikanXR
 
 	public class MikanDisconnectedEvent : MikanEvent
 	{
-		public MikanDisconnectCode code;
-		public string reason;
+		public MikanDisconnectCode code = MikanDisconnectCode.Normal;
+		public string reason = "";
 
 		public MikanDisconnectedEvent()
 		{

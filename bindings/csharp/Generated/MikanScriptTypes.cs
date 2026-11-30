@@ -10,7 +10,7 @@ namespace MikanXR
 		public const string k_componentClassName = "ScriptComponent";
 		public const string k_ownerSystemName = "ScriptObjectSystem";
 
-		public string script_path;
+		public string script_path = "";
 
 		public override string RuntimeClassName => "MikanScriptComponentValues";
 
@@ -47,7 +47,7 @@ namespace MikanXR
 
 	public class MikanScriptMessageInfo : MikanSerializableObject
 	{
-		public string content;
+		public string content = "";
 
 		public override void WriteFields(JObject json)
 		{

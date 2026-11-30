@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class GetDMXData : MikanRequest
 	{
-		public List<int> dmx_universe_ids;
+		public List<int> dmx_universe_ids = new List<int>();
 
 		public GetDMXData()
 		{
@@ -49,7 +49,7 @@ namespace MikanXR
 
 	public class MikanDMXDataResponse : MikanResponse
 	{
-		public MikanDMXData dmx_data;
+		public MikanDMXData dmx_data = new MikanDMXData();
 
 		public MikanDMXDataResponse()
 		{
@@ -89,7 +89,7 @@ namespace MikanXR
 
 	public class SetLightDMXDataSubcription : MikanRequest
 	{
-		public List<int> light_ids;
+		public List<int> light_ids = new List<int>();
 		public bool subscribe;
 
 		public SetLightDMXDataSubcription()

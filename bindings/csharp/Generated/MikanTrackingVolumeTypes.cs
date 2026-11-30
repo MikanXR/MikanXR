@@ -127,7 +127,7 @@ namespace MikanXR
 
 	public class MikanTrackingVolumeComponentValues : MikanComponentValues
 	{
-		public int origin_marker_id;
+		public int origin_marker_id = -1;
 
 		public override string RuntimeClassName => "MikanTrackingVolumeComponentValues";
 
@@ -167,13 +167,13 @@ namespace MikanXR
 		public const string k_componentClassName = "VRTrackingVolumeComponent";
 		public const string k_ownerSystemName = "VRTrackingVolumeSystem";
 
-		public MikanTrackingRuntime tracking_runtime;
-		public int charuco_mount_id;
-		public MikanVector3f charuco_mount_offset_mm;
-		public int utility_marker_id;
-		public List<int> tracking_mount_ids;
-		public MikanMatrix4f vr_space_to_stage_space;
-		public MikanTrackingSpace display_tracking_space;
+		public MikanTrackingRuntime tracking_runtime = MikanTrackingRuntime.INVALID;
+		public int charuco_mount_id = -1;
+		public MikanVector3f charuco_mount_offset_mm = new MikanVector3f();
+		public int utility_marker_id = -1;
+		public List<int> tracking_mount_ids = new List<int>();
+		public MikanMatrix4f vr_space_to_stage_space = new MikanMatrix4f();
+		public MikanTrackingSpace display_tracking_space = MikanTrackingSpace.INVALID;
 
 		public override string RuntimeClassName => "MikanVRTrackingVolumeComponentValues";
 

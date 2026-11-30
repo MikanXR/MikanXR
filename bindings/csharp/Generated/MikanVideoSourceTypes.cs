@@ -349,8 +349,8 @@ namespace MikanXR
 		public const string k_componentClassName = "FileVideoSourceComponent";
 		public const string k_ownerSystemName = "FileVideoSourceSystem";
 
-		public string media_path;
-		public string pose_track_path;
+		public string media_path = "";
+		public string pose_track_path = "";
 		public bool loop;
 		public int playback_state;
 		public float playback_time;
@@ -411,9 +411,9 @@ namespace MikanXR
 
 	public class MikanMonoIntrinsics : MikanBaseIntrinsics
 	{
-		public MikanDistortionCoefficients distortion_coefficients;
-		public MikanMatrix3d distorted_camera_matrix;
-		public MikanMatrix3d undistorted_camera_matrix;
+		public MikanDistortionCoefficients distortion_coefficients = new MikanDistortionCoefficients();
+		public MikanMatrix3d distorted_camera_matrix = new MikanMatrix3d();
+		public MikanMatrix3d undistorted_camera_matrix = new MikanMatrix3d();
 
 		public override string RuntimeClassName => "MikanMonoIntrinsics";
 
@@ -461,10 +461,10 @@ namespace MikanXR
 		public const string k_componentClassName = "NetworkVideoSourceComponent";
 		public const string k_ownerSystemName = "NetworkVideoObjectSystem";
 
-		public string protocol;
-		public string ip_address;
+		public string protocol = "";
+		public string ip_address = "";
 		public int port;
-		public string path;
+		public string path = "";
 
 		public override string RuntimeClassName => "MikanNetworkVideoSourceValues";
 
@@ -513,19 +513,19 @@ namespace MikanXR
 
 	public class MikanStereoIntrinsics : MikanBaseIntrinsics
 	{
-		public MikanDistortionCoefficients left_distortion_coefficients;
-		public MikanMatrix3d left_camera_matrix;
-		public MikanDistortionCoefficients right_distortion_coefficients;
-		public MikanMatrix3d right_camera_matrix;
-		public MikanMatrix3d left_rectification_rotation;
-		public MikanMatrix3d right_rectification_rotation;
-		public MikanMatrix4x3d left_rectification_projection;
-		public MikanMatrix4x3d right_rectification_projection;
-		public MikanMatrix3d rotation_between_cameras;
-		public MikanVector3d translation_between_cameras;
-		public MikanMatrix3d essential_matrix;
-		public MikanMatrix3d fundamental_matrix;
-		public MikanMatrix4d reprojection_matrix;
+		public MikanDistortionCoefficients left_distortion_coefficients = new MikanDistortionCoefficients();
+		public MikanMatrix3d left_camera_matrix = new MikanMatrix3d();
+		public MikanDistortionCoefficients right_distortion_coefficients = new MikanDistortionCoefficients();
+		public MikanMatrix3d right_camera_matrix = new MikanMatrix3d();
+		public MikanMatrix3d left_rectification_rotation = new MikanMatrix3d();
+		public MikanMatrix3d right_rectification_rotation = new MikanMatrix3d();
+		public MikanMatrix4x3d left_rectification_projection = new MikanMatrix4x3d();
+		public MikanMatrix4x3d right_rectification_projection = new MikanMatrix4x3d();
+		public MikanMatrix3d rotation_between_cameras = new MikanMatrix3d();
+		public MikanVector3d translation_between_cameras = new MikanVector3d();
+		public MikanMatrix3d essential_matrix = new MikanMatrix3d();
+		public MikanMatrix3d fundamental_matrix = new MikanMatrix3d();
+		public MikanMatrix4d reprojection_matrix = new MikanMatrix4d();
 
 		public override string RuntimeClassName => "MikanStereoIntrinsics";
 
@@ -612,7 +612,7 @@ namespace MikanXR
 	{
 		public const string k_systemName = "USBVideoSourceSystem";
 
-		public Dictionary<string, string> usb_device_map;
+		public Dictionary<string, string> usb_device_map = new Dictionary<string, string>();
 
 		public override string RuntimeClassName => "MikanUSBVideoSourceSystemValues";
 
@@ -652,16 +652,16 @@ namespace MikanXR
 		public const string k_componentClassName = "USBVideoSourceComponent";
 		public const string k_ownerSystemName = "USBVideoSourceSystem";
 
-		public string current_friendly_name;
-		public string current_device_path;
-		public string video_mode;
-		public string video_resolution;
-		public string video_fps;
-		public string video_format;
-		public List<float> video_settings;
-		public List<string> video_resolutions;
-		public List<string> video_frame_rates;
-		public List<string> video_formats;
+		public string current_friendly_name = "";
+		public string current_device_path = "";
+		public string video_mode = "";
+		public string video_resolution = "";
+		public string video_fps = "";
+		public string video_format = "";
+		public List<float> video_settings = new List<float>();
+		public List<string> video_resolutions = new List<string>();
+		public List<string> video_frame_rates = new List<string>();
+		public List<string> video_formats = new List<string>();
 		public bool brightness_valid;
 		public float brightness_fraction;
 		public bool contrast_valid;
@@ -914,7 +914,7 @@ namespace MikanXR
 
 	public class MikanVideoSourceIntrinsics : MikanSerializableObject
 	{
-		public PolymorphicObject intrinsics_ptr;
+		public PolymorphicObject intrinsics_ptr = new PolymorphicObject();
 		public MikanIntrinsicsType intrinsics_type;
 
 		public override void WriteFields(JObject json)
@@ -954,7 +954,7 @@ namespace MikanXR
 
 	public class MikanVideoSourceValues : MikanComponentValues
 	{
-		public PolymorphicObject intrinsics_ptr;
+		public PolymorphicObject intrinsics_ptr = new PolymorphicObject();
 		public MikanIntrinsicsType intrinsics_type;
 		public bool is_frame_mirrored;
 		public bool is_buffer_mirrored;

@@ -7,8 +7,8 @@ namespace MikanXR
 {
 	public class MikanCompositorStartedEvent : MikanEvent
 	{
-		public int compositor_id;
-		public int camera_id;
+		public int compositor_id = -1;
+		public int camera_id = -1;
 
 		public MikanCompositorStartedEvent()
 		{
@@ -52,8 +52,8 @@ namespace MikanXR
 
 	public class MikanCompositorStoppedEvent : MikanEvent
 	{
-		public int compositor_id;
-		public int camera_id;
+		public int compositor_id = -1;
+		public int camera_id = -1;
 
 		public MikanCompositorStoppedEvent()
 		{

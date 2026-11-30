@@ -7,10 +7,10 @@ namespace MikanXR
 {
 	public class MikanFunctionDescriptor : MikanSerializableObject
 	{
-		public string ownerSystemClass;
-		public string ownerComponentClass;
-		public string functionName;
-		public string displayName;
+		public string ownerSystemClass = "";
+		public string ownerComponentClass = "";
+		public string functionName = "";
+		public string displayName = "";
 
 		public override void WriteFields(JObject json)
 		{

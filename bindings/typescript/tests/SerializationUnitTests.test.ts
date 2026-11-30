@@ -25,7 +25,10 @@ import {
   MikanStringValue,
   MikanVector3fValue,
 } from '../types/MikanVariantTypes';
-import { MikanVector3f } from '../types/MikanMathTypes';
+import { MikanVector3f, MikanQuatf, MikanMatrix4f, MikanTransform } from '../types/MikanMathTypes';
+import { MikanClientInfo } from '../types/MikanClientTypes';
+import { MikanClientGraphicsApi } from '../types/MikanCoreConstants';
+import { MikanRGBPixelGridComponentValues } from '../types/MikanLightTypes';
 import { SystemGetValuesResponse } from '../types/MikanPropertyRequests';
 import { MikanMarkerSystemValues, MikanMarkerDictionaryType } from '../types/MikanMarkerTypes';
 
@@ -253,6 +256,24 @@ describe('SerializationUnitTests', () => {
 
       expect(success).toBe(true);
       expect(deserialized.string_field).toBe('');
+    });
+  });
+
+  describe('Default Values', () => {
+    it('should start a plain struct at its C++ defaults', () => {
+      const quat = new MikanQuatf();
+      expect([quat.w, quat.x, quat.y, quat.z]).toEqual([1, 0, 0, 0]);
+      expect(new MikanMatrix4f().x0).toBe(1);
+      expect(new MikanMatrix4f().y0).toBe(0);
+      expect(new MikanTransform().rotation.w).toBe(1);
+      expect(new MikanClientInfo().graphicsAPI).toBe(MikanClientGraphicsApi.UNKNOWN);
+    });
+
+    it('should start a struct field at its own initializer', () => {
+      const pixelGrid = new MikanRGBPixelGridComponentValues();
+      expect(pixelGrid.grid_columns).toBe(8);
+      expect(pixelGrid.pixel_size_mm).toBeInstanceOf(MikanVector3f);
+      expect([pixelGrid.pixel_size_mm.x, pixelGrid.pixel_size_mm.y, pixelGrid.pixel_size_mm.z]).toEqual([30, 30, 10]);
     });
   });
 

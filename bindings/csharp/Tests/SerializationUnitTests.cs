@@ -547,6 +547,68 @@ namespace MikanXR
 			return success;
 		}
 
+		// A newly constructed generated type holds what the C++ struct declares, and holds no null
+		public bool TestDefaultConstructedValues()
+		{
+			bool success = true;
+			int tested = 0, skipped = 0;
+
+			// Every type writes as constructed, with no nested object, list or string left to fill
+			List<string> typeNames = MikanTypeRegistry.GetTypeNames();
+			typeNames.Sort(StringComparer.Ordinal);
+			foreach (string typeName in typeNames)
+			{
+				if (!WireTypeFiller.IsSerializable(MikanTypeRegistry.Create(typeName).GetType()))
+				{
+					skipped++;
+					continue;
+				}
+
+				try
+				{
+					string expectedJson = JsonSerializer.serializeToJsonString(MikanTypeRegistry.Create(typeName));
+
+					MikanSerializableObject actual = MikanTypeRegistry.Create(typeName);
+					if (!JsonDeserializer.deserializeFromJsonString(expectedJson, actual) ||
+						JsonSerializer.serializeToJsonString(actual) != expectedJson)
+					{
+						Console.WriteLine("    " + typeName + " did not read back its defaults");
+						success = false;
+					}
+				}
+				catch (Exception e)
+				{
+					Console.WriteLine("    " + typeName + " exception: " + e.Message);
+					success = false;
+				}
+
+				tested++;
+			}
+
+			// A plain struct
+			var quat = new MikanQuatf();
+			success &= quat.w == 1.0f && quat.x == 0.0f && quat.y == 0.0f && quat.z == 0.0f;
+			success &= new MikanMatrix4f().x0 == 1.0f && new MikanMatrix4f().y0 == 0.0f;
+			success &= new MikanClientInfo().graphicsAPI == MikanClientGraphicsApi.UNKNOWN;
+			success &= new MikanClientInfo().clientId == "";
+
+			// A struct nested in another starts as its own default
+			success &= new MikanTransform().rotation.w == 1.0f;
+
+			// A values struct: a scalar, a flag, and a struct field with its own initializer
+			success &= new MikanModelStencilComponentValues().client_holdout;
+			var pixelGrid = new MikanRGBPixelGridComponentValues();
+			success &= pixelGrid.grid_columns == 8;
+			success &= pixelGrid.pixel_size_mm.x == 30.0f && pixelGrid.pixel_size_mm.z == 10.0f;
+
+			// An object initializer still overrides a default
+			success &= new MikanQuatf() { w = 0.5f }.w == 0.5f;
+
+			Console.WriteLine($"    TestDefaultConstructedValues ({tested} types, {skipped} with pointer or ulong fields skipped) - " +
+				(success ? "PASSED" : "FAILED"));
+			return success;
+		}
+
 		public bool RunAllTests()
 		{
 			bool success = true;
@@ -558,6 +620,7 @@ namespace MikanXR
 			success &= TestJsonRoundTrip();
 			success &= TestGeneratedTypesRoundTrip();
 			success &= TestFieldAccessByName();
+			success &= TestDefaultConstructedValues();
 
 			Console.WriteLine("  SerializationUnitTests module - " + (success ? "PASSED" : "FAILED"));
 			return success;

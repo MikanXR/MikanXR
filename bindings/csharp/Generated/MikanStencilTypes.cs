@@ -109,9 +109,9 @@ namespace MikanXR
 		public const string k_componentClassName = "ModelStencilComponent";
 		public const string k_ownerSystemName = "ModelStencilSystem";
 
-		public string model_path;
-		public string geometry_url;
-		public bool client_holdout;
+		public string model_path = "";
+		public string geometry_url = "";
+		public bool client_holdout = true;
 
 		public override string RuntimeClassName => "MikanModelStencilComponentValues";
 

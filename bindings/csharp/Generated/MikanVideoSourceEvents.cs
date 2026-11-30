@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class MikanVideoSourceAlignmentEvent : MikanEvent
 	{
-		public int video_source_id;
+		public int video_source_id = -1;
 		public bool is_aligned;
 		public bool marker_visible;
 		public bool is_watching;

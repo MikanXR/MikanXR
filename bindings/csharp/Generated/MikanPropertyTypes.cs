@@ -7,9 +7,9 @@ namespace MikanXR
 {
 	public class MikanPropertyDescriptor : MikanSerializableObject
 	{
-		public string ownerSystemClass;
-		public string ownerComponentClass;
-		public string fieldName;
+		public string ownerSystemClass = "";
+		public string ownerComponentClass = "";
+		public string fieldName = "";
 		public MikanVariantType fieldType;
 		public bool isReadOnly;
 
@@ -62,11 +62,11 @@ namespace MikanXR
 
 	public class MikanPropertyValue : MikanSerializableObject
 	{
-		public string ownerSystem;
-		public string ownerComponentClass;
-		public int componentId;
-		public string fieldName;
-		public MikanVariant fieldValue;
+		public string ownerSystem = "";
+		public string ownerComponentClass = "";
+		public int componentId = -1;
+		public string fieldName = "";
+		public MikanVariant fieldValue = new MikanVariant();
 
 		public override void WriteFields(JObject json)
 		{

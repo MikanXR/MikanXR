@@ -7,13 +7,13 @@ namespace MikanXR
 {
 	public class MikanClientInfo : MikanSerializableObject
 	{
-		public string clientId;
-		public string engineName;
-		public string engineVersion;
-		public string applicationName;
-		public string applicationVersion;
-		public string xrDeviceName;
-		public MikanClientGraphicsApi graphicsAPI;
+		public string clientId = "";
+		public string engineName = "";
+		public string engineVersion = "";
+		public string applicationName = "";
+		public string applicationVersion = "";
+		public string xrDeviceName = "";
+		public MikanClientGraphicsApi graphicsAPI = MikanClientGraphicsApi.UNKNOWN;
 		public bool supportsRGB24;
 		public bool supportsRGBA32;
 		public bool supportsBGRA32;

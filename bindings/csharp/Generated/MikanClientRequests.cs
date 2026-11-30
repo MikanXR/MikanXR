@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class DisposeClientRequest : MikanRequest
 	{
-		public string clientId;
+		public string clientId = "";
 
 		public DisposeClientRequest()
 		{
@@ -49,7 +49,7 @@ namespace MikanXR
 
 	public class InitClientRequest : MikanRequest
 	{
-		public MikanClientInfo clientInfo;
+		public MikanClientInfo clientInfo = new MikanClientInfo();
 
 		public InitClientRequest()
 		{

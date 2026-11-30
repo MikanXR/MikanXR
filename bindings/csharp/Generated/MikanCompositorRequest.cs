@@ -7,8 +7,8 @@ namespace MikanXR
 {
 	public class SetCompositorReturnFeed : MikanRequest
 	{
-		public int compositor_id;
-		public string host;
+		public int compositor_id = -1;
+		public string host = "";
 		public int port;
 		public bool enable;
 

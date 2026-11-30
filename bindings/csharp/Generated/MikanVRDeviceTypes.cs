@@ -88,9 +88,9 @@ namespace MikanXR
 
 		public MikanVRDeviceApi vr_device_api;
 		public MikanVRDeviceType vr_device_type;
-		public int vr_device_index;
-		public string vr_device_path;
-		public List<string> socket_names;
+		public int vr_device_index = -1;
+		public string vr_device_path = "";
+		public List<string> socket_names = new List<string>();
 
 		public override string RuntimeClassName => "MikanVRDeviceComponentValues";
 
@@ -145,7 +145,7 @@ namespace MikanXR
 	{
 		public const string k_systemName = "VRObjectSystem";
 
-		public List<string> vr_device_path_list;
+		public List<string> vr_device_path_list = new List<string>();
 
 		public override string RuntimeClassName => "MikanVRObjectSystemValues";
 

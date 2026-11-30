@@ -7,8 +7,8 @@ namespace MikanXR
 {
 	public class AllocateCameraRenderTargetTextures : MikanRequest
 	{
-		public int camera_id;
-		public MikanRenderTargetDescriptor descriptor;
+		public int camera_id = -1;
+		public MikanRenderTargetDescriptor descriptor = new MikanRenderTargetDescriptor();
 
 		public AllocateCameraRenderTargetTextures()
 		{
@@ -54,7 +54,7 @@ namespace MikanXR
 
 	public class FreeCameraRenderTargetTextures : MikanRequest
 	{
-		public int camera_id;
+		public int camera_id = -1;
 
 		public FreeCameraRenderTargetTextures()
 		{
@@ -96,7 +96,7 @@ namespace MikanXR
 
 	public class GetCameraProperties : MikanRequest
 	{
-		public int camera_id;
+		public int camera_id = -1;
 
 		public GetCameraProperties()
 		{
@@ -138,16 +138,16 @@ namespace MikanXR
 
 	public class MikanCameraPropertiesResponse : MikanResponse
 	{
-		public int camera_id;
+		public int camera_id = -1;
 		public bool compositor_running;
-		public MikanVector3f camera_forward;
-		public MikanVector3f camera_up;
-		public MikanVector3f camera_position;
-		public MikanVector2i pixel_size;
-		public MikanVector2i aux_pixel_size;
-		public MikanVector2d focal_length;
-		public MikanVector2d principal_point;
-		public MikanVector2d z_bounds;
+		public MikanVector3f camera_forward = new MikanVector3f();
+		public MikanVector3f camera_up = new MikanVector3f();
+		public MikanVector3f camera_position = new MikanVector3f();
+		public MikanVector2i pixel_size = new MikanVector2i();
+		public MikanVector2i aux_pixel_size = new MikanVector2i();
+		public MikanVector2d focal_length = new MikanVector2d();
+		public MikanVector2d principal_point = new MikanVector2d();
+		public MikanVector2d z_bounds = new MikanVector2d();
 
 		public MikanCameraPropertiesResponse()
 		{
@@ -223,7 +223,7 @@ namespace MikanXR
 
 	public class PublishCameraRenderTargetTextures : MikanRequest
 	{
-		public int camera_id;
+		public int camera_id = -1;
 		public long frame_index;
 
 		public PublishCameraRenderTargetTextures()
@@ -270,7 +270,7 @@ namespace MikanXR
 
 	public class WriteCameraColorRenderTargetTexture : MikanRequest
 	{
-		public int camera_id;
+		public int camera_id = -1;
 		public IntPtr api_color_texture_ptr;
 
 		public WriteCameraColorRenderTargetTexture()
@@ -317,7 +317,7 @@ namespace MikanXR
 
 	public class WriteCameraDepthRenderTargetTexture : MikanRequest
 	{
-		public int camera_id;
+		public int camera_id = -1;
 		public IntPtr api_depth_texture_ptr;
 		public float z_near;
 		public float z_far;
@@ -374,7 +374,7 @@ namespace MikanXR
 
 	public class WriteCameraShadowRenderTargetTexture : MikanRequest
 	{
-		public int camera_id;
+		public int camera_id = -1;
 		public IntPtr api_shadow_texture_ptr;
 
 		public WriteCameraShadowRenderTargetTexture()

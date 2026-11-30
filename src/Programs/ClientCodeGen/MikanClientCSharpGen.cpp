@@ -4,6 +4,9 @@
 #include "StringUtils.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <string>
@@ -190,9 +193,33 @@ private:
 		// The order these go out in is the wire order, so it has to be the serializer's. The
 		// generated WriteFields and ReadFields walk them in this order too.
 		const Serialization::FieldList sortedFields= Serialization::getStructFieldsInWireOrder(&structRef);
+
+		// Each field starts at what a default-constructed C++ struct holds, read from a live one
+		bool success= true;
+		AllocatedInstance instance= tryAllocateStructInstance(structRef);
+		if (!instance.isValid())
+		{
+			MIKAN_LOG_ERROR("MikanClientCodeGen")
+				<< "Struct " << className << " cannot be default constructed to read its field defaults";
+			success= false;
+		}
 		for (rfk::Field const* field : sortedFields)
 		{
-			moduleFile << "\t\tpublic " << getCSharpType(*field) << " " << field->getName() << ";" << std::endl;
+			void const* fieldPtr= instance.isValid() ? field->getConstPtrUnsafe(instance.rawPtr) : nullptr;
+			std::string initializer;
+			if (!buildFieldInitializer(field->getType(), fieldPtr, initializer))
+			{
+				MIKAN_LOG_ERROR("MikanClientCodeGen")
+					<< "Field " << className << "::" << field->getName() << " has a default value C# cannot spell";
+				success= false;
+			}
+
+			moduleFile << "\t\tpublic " << getCSharpType(*field) << " " << field->getName();
+			if (!initializer.empty())
+			{
+				moduleFile << " = " << initializer;
+			}
+			moduleFile << ";" << std::endl;
 		}
 
 		// Emit a constructor to set the typeName field if this is a MikanRequest/Response/Event
@@ -224,10 +251,9 @@ private:
 			moduleFile << "\t\tpublic override string RuntimeClassName => \"" << className << "\";" << std::endl;
 		}
 
-		bool success= true;
 		if (!sortedFields.empty())
 		{
-			success= emitCSharpFieldMembers(moduleFile, className, sortedFields);
+			success&= emitCSharpFieldMembers(moduleFile, className, sortedFields);
 		}
 
 		// End of the struct definition
@@ -315,6 +341,142 @@ private:
 		moduleFile << "\t\t}" << std::endl;
 
 		return success;
+	}
+
+	// What a field declaration is initialized with, or empty when the C# default already is the
+	// value. fieldPtr is the field in a default-constructed C++ struct, or null when there is none,
+	// in which case a value field keeps the C# default. A field that holds a reference is always
+	// constructed, so a new object serializes without the client filling every member first.
+	static bool buildFieldInitializer(rfk::Type const& type, void const* fieldPtr, std::string& outInitializer)
+	{
+		outInitializer.clear();
+
+		switch (classifyType(type))
+		{
+		case ValueKind::String:
+			outInitializer= "\"\"";
+			return true;
+		case ValueKind::Polymorphic:
+		case ValueKind::List:
+		case ValueKind::Map:
+			outInitializer= "new " + getCSharpType(type) + "()";
+			return true;
+		case ValueKind::Object:
+			if (fieldPtr != nullptr)
+				return buildValueExpr(type, fieldPtr, outInitializer);
+
+			outInitializer= "new " + getCSharpType(type) + "()";
+			return true;
+		case ValueKind::Enum:
+		case ValueKind::Fundamental:
+		{
+			static const char k_zeroBytes[sizeof(int64_t)]= {};
+			const size_t valueSize= type.getArchetype()->getMemorySize();
+
+			if (fieldPtr == nullptr
+				|| (valueSize <= sizeof(k_zeroBytes) && memcmp(fieldPtr, k_zeroBytes, valueSize) == 0))
+				return true;
+
+			return buildValueExpr(type, fieldPtr, outInitializer);
+		}
+		default:
+			// A pointer is an IntPtr, whose default is the null it means
+			return true;
+		}
+	}
+
+	// A C# expression for the value valuePtr holds: a literal, an enum member, or a constructed
+	// object whose initializer sets the fields that differ from its own type's default.
+	static bool buildValueExpr(rfk::Type const& type, void const* valuePtr, std::string& outExpr)
+	{
+		switch (classifyType(type))
+		{
+		case ValueKind::Object:
+		{
+			outExpr= "new " + getCSharpType(type) + "()";
+
+			rfk::Struct const* structType= getValueStructType(type);
+			if (structType == nullptr)
+				return true;
+
+			std::string members;
+			for (rfk::Field const* field : getFieldsDifferingFromDefault(*structType, valuePtr))
+			{
+				std::string memberExpr;
+				if (!buildValueExpr(field->getType(), field->getConstPtrUnsafe(valuePtr), memberExpr))
+					return false;
+
+				members+= (members.empty() ? "" : ", ") + std::string(field->getName()) + " = " + memberExpr;
+			}
+			if (!members.empty())
+			{
+				outExpr+= " { " + members + " }";
+			}
+			return true;
+		}
+		case ValueKind::Enum:
+		{
+			// Only a value with a wire name is a member of the generated enum
+			rfk::Enum const* enumType= rfk::enumCast(type.getArchetype());
+			rfk::EnumValue const* enumValue= readEnumFieldValue(*enumType, valuePtr);
+			auto const* property= enumValue ? enumValue->getProperty<Serialization::EnumStringValue>() : nullptr;
+			if (property == nullptr)
+				return false;
+
+			outExpr= std::string(enumType->getName()) + "." + property->getValue();
+			return true;
+		}
+		case ValueKind::Fundamental:
+			return buildFundamentalLiteral(type, valuePtr, outExpr);
+		default:
+			return false;
+		}
+	}
+
+	static bool buildFundamentalLiteral(rfk::Type const& type, void const* valuePtr, std::string& outLiteral)
+	{
+		const std::string suffix= getFundamentalSuffix(type);
+		char buffer[64];
+
+		if (suffix == "Bool")
+			outLiteral= *reinterpret_cast<bool const*>(valuePtr) ? "true" : "false";
+		else if (suffix == "Byte")
+			outLiteral= std::to_string((unsigned)*reinterpret_cast<uint8_t const*>(valuePtr));
+		else if (suffix == "SByte")
+			outLiteral= std::to_string((int)*reinterpret_cast<int8_t const*>(valuePtr));
+		else if (suffix == "UShort")
+			outLiteral= std::to_string((unsigned)*reinterpret_cast<uint16_t const*>(valuePtr));
+		else if (suffix == "Short")
+			outLiteral= std::to_string((int)*reinterpret_cast<int16_t const*>(valuePtr));
+		else if (suffix == "UInt")
+			outLiteral= std::to_string(*reinterpret_cast<uint32_t const*>(valuePtr)) + "u";
+		else if (suffix == "Int")
+			outLiteral= std::to_string(*reinterpret_cast<int32_t const*>(valuePtr));
+		else if (suffix == "ULong")
+			outLiteral= std::to_string(*reinterpret_cast<uint64_t const*>(valuePtr)) + "UL";
+		else if (suffix == "Long")
+			outLiteral= std::to_string(*reinterpret_cast<int64_t const*>(valuePtr)) + "L";
+		else if (suffix == "Float")
+		{
+			const float value= *reinterpret_cast<float const*>(valuePtr);
+			if (!std::isfinite(value))
+				return false;
+
+			// The shortest text that reads back as the same value
+			outLiteral= std::string(buffer, std::to_chars(buffer, buffer + sizeof(buffer), value).ptr) + "f";
+		}
+		else if (suffix == "Double")
+		{
+			const double value= *reinterpret_cast<double const*>(valuePtr);
+			if (!std::isfinite(value))
+				return false;
+
+			outLiteral= std::string(buffer, std::to_chars(buffer, buffer + sizeof(buffer), value).ptr) + "d";
+		}
+		else
+			return false;
+
+		return true;
 	}
 
 	// The kinds of value the wire carries, as the serializer sees them

@@ -89,17 +89,17 @@ namespace MikanXR
 		public const string k_componentClassName = "CameraComponent";
 		public const string k_ownerSystemName = "CameraObjectSystem";
 
-		public int stage_id;
-		public int tracking_mount_id;
-		public int video_source_id;
+		public int stage_id = -1;
+		public int tracking_mount_id = -1;
+		public int video_source_id = -1;
 		public int tracking_frame_delay;
 		public MikanCameraFrameSyncMode frame_sync_mode;
 		public bool pose_driven_per_frame;
-		public float client_color_render_scale;
-		public float client_aux_render_scale;
-		public MikanClientMaxBufferDimension client_max_buffer_dimension;
-		public MikanQuatd aperture_orientation_offset;
-		public MikanVector3d aperture_position_offset;
+		public float client_color_render_scale = 1f;
+		public float client_aux_render_scale = 1f;
+		public MikanClientMaxBufferDimension client_max_buffer_dimension = MikanClientMaxBufferDimension.Dim4096;
+		public MikanQuatd aperture_orientation_offset = new MikanQuatd();
+		public MikanVector3d aperture_position_offset = new MikanVector3d();
 		public bool has_valid_aperture_offset;
 
 		public override string RuntimeClassName => "MikanCameraComponentValues";

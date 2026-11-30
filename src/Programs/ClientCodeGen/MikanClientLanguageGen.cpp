@@ -2,6 +2,7 @@
 
 #include "ReflectionHandles.h"
 
+#include <cstring>
 #include <functional>
 #include <map>
 #include <set>
@@ -73,6 +74,104 @@ AllocatedInstance MikanClientLanguageGen::tryAllocateStructInstance(rfk::Struct 
 	{
 		result.polymorphicHolder= structRef.makeSharedInstance<Serialization::PolymorphicStruct>();
 		result.rawPtr= result.polymorphicHolder.get();
+	}
+	else
+	{
+		// A plain struct has no reflected base to ask makeSharedInstance for. Asking for a type
+		// with no archetype skips its pointer adjustment, which a struct built as itself does not
+		// need, and the control block still destroys the struct that was really made.
+		struct UnreflectedStorage
+		{
+		};
+
+		result.plainHolder= structRef.makeSharedInstance<UnreflectedStorage>();
+		result.rawPtr= result.plainHolder.get();
+	}
+
+	return result;
+}
+
+rfk::Struct const* MikanClientLanguageGen::getValueStructType(rfk::Type const& type)
+{
+	rfk::Archetype const* archetype= type.getArchetype();
+	if (archetype == nullptr || type.isPointer() || type.isCArray() || type == rfk::getType<std::string>())
+		return nullptr;
+
+	if (archetype->getKind() == rfk::EEntityKind::Struct)
+	{
+		return rfk::structCast(archetype);
+	}
+	else if (archetype->getKind() == rfk::EEntityKind::Class)
+	{
+		rfk::Class const* classType= rfk::classCast(archetype);
+		std::string className= classType->getName();
+
+		if (className != "String" && className != "PolymorphicObjectPtr"
+			&& classType->getClassKind() != rfk::EClassKind::TemplateInstantiation)
+		{
+			return classType;
+		}
+	}
+
+	return nullptr;
+}
+
+rfk::EnumValue const* MikanClientLanguageGen::readEnumFieldValue(rfk::Enum const& enumType, void const* fieldPtr)
+{
+	int64_t enumIntValue= 0;
+	switch (enumType.getUnderlyingArchetype().getMemorySize())
+	{
+	case sizeof(int64_t):
+		enumIntValue= *reinterpret_cast<int64_t const*>(fieldPtr);
+		break;
+	case sizeof(int32_t):
+		enumIntValue= *reinterpret_cast<int32_t const*>(fieldPtr);
+		break;
+	case sizeof(int16_t):
+		enumIntValue= *reinterpret_cast<int16_t const*>(fieldPtr);
+		break;
+	case sizeof(int8_t):
+		enumIntValue= *reinterpret_cast<int8_t const*>(fieldPtr);
+		break;
+	}
+
+	return enumType.getEnumValue(enumIntValue);
+}
+
+std::vector<rfk::Field const*> MikanClientLanguageGen::getFieldsDifferingFromDefault(rfk::Struct const& structType,
+																					 void const* instancePtr)
+{
+	std::vector<rfk::Field const*> result;
+
+	AllocatedInstance defaultInstance= tryAllocateStructInstance(structType);
+	if (!defaultInstance.isValid())
+		return result;
+
+	for (rfk::Field const* field : Serialization::getStructFieldsInWireOrder(&structType))
+	{
+		rfk::Type const& fieldType= field->getType();
+		rfk::Archetype const* archetype= fieldType.getArchetype();
+		if (archetype == nullptr || fieldType.isPointer() || fieldType.isCArray())
+			continue;
+
+		void const* fieldPtr= field->getConstPtrUnsafe(instancePtr);
+		void const* defaultPtr= field->getConstPtrUnsafe(defaultInstance.rawPtr);
+
+		if (rfk::Struct const* nestedType= getValueStructType(fieldType))
+		{
+			if (!getFieldsDifferingFromDefault(*nestedType, fieldPtr).empty())
+			{
+				result.push_back(field);
+			}
+		}
+		else if (archetype->getKind() == rfk::EEntityKind::Enum
+				 || archetype->getKind() == rfk::EEntityKind::FundamentalArchetype)
+		{
+			if (memcmp(fieldPtr, defaultPtr, archetype->getMemorySize()) != 0)
+			{
+				result.push_back(field);
+			}
+		}
 	}
 
 	return result;

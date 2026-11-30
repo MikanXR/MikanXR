@@ -7,15 +7,15 @@ namespace MikanXR
 {
 	public class MikanMatrix3d : MikanSerializableObject
 	{
-		public double x0;
+		public double x0 = 1d;
 		public double x1;
 		public double x2;
 		public double y0;
-		public double y1;
+		public double y1 = 1d;
 		public double y2;
 		public double z0;
 		public double z1;
-		public double z2;
+		public double z2 = 1d;
 
 		public override void WriteFields(JObject json)
 		{
@@ -82,22 +82,22 @@ namespace MikanXR
 
 	public class MikanMatrix4d : MikanSerializableObject
 	{
-		public double x0;
+		public double x0 = 1d;
 		public double x1;
 		public double x2;
 		public double x3;
 		public double y0;
-		public double y1;
+		public double y1 = 1d;
 		public double y2;
 		public double y3;
 		public double z0;
 		public double z1;
-		public double z2;
+		public double z2 = 1d;
 		public double z3;
 		public double w0;
 		public double w1;
 		public double w2;
-		public double w3;
+		public double w3 = 1d;
 
 		public override void WriteFields(JObject json)
 		{
@@ -192,22 +192,22 @@ namespace MikanXR
 
 	public class MikanMatrix4f : MikanSerializableObject
 	{
-		public float x0;
+		public float x0 = 1f;
 		public float x1;
 		public float x2;
 		public float x3;
 		public float y0;
-		public float y1;
+		public float y1 = 1f;
 		public float y2;
 		public float y3;
 		public float z0;
 		public float z1;
-		public float z2;
+		public float z2 = 1f;
 		public float z3;
 		public float w0;
 		public float w1;
 		public float w2;
-		public float w3;
+		public float w3 = 1f;
 
 		public override void WriteFields(JObject json)
 		{
@@ -302,17 +302,17 @@ namespace MikanXR
 
 	public class MikanMatrix4x3d : MikanSerializableObject
 	{
-		public double x0;
+		public double x0 = 1d;
 		public double x1;
 		public double x2;
 		public double x3;
 		public double y0;
-		public double y1;
+		public double y1 = 1d;
 		public double y2;
 		public double y3;
 		public double z0;
 		public double z1;
-		public double z2;
+		public double z2 = 1d;
 		public double z3;
 
 		public override void WriteFields(JObject json)
@@ -392,7 +392,7 @@ namespace MikanXR
 
 	public class MikanQuatd : MikanSerializableObject
 	{
-		public double w;
+		public double w = 1d;
 		public double x;
 		public double y;
 		public double z;
@@ -442,7 +442,7 @@ namespace MikanXR
 
 	public class MikanQuatf : MikanSerializableObject
 	{
-		public float w;
+		public float w = 1f;
 		public float x;
 		public float y;
 		public float z;
@@ -537,9 +537,9 @@ namespace MikanXR
 
 	public class MikanTransform : MikanSerializableObject
 	{
-		public MikanVector3f scale;
-		public MikanQuatf rotation;
-		public MikanVector3f position;
+		public MikanVector3f scale = new MikanVector3f();
+		public MikanQuatf rotation = new MikanQuatf();
+		public MikanVector3f position = new MikanVector3f();
 
 		public override void WriteFields(JObject json)
 		{

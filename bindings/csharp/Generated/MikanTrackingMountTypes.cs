@@ -10,9 +10,9 @@ namespace MikanXR
 		public const string k_componentClassName = "TrackingMountComponent";
 		public const string k_ownerSystemName = "TrackingMountObjectSystem";
 
-		public string device_path;
-		public string socket_name;
-		public List<string> available_socket_names;
+		public string device_path = "";
+		public string socket_name = "";
+		public List<string> available_socket_names = new List<string>();
 
 		public override string RuntimeClassName => "MikanTrackingMountComponentValues";
 

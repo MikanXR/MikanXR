@@ -131,7 +131,7 @@ export class MikanDMXSequenceComponentValues extends MikanComponentValues {
   scroll_text: string = '';
   font_path: string = '';
   text_pixel_height: number = 0;
-  foreground_color: MikanVector3f = new MikanVector3f();
+  foreground_color: MikanVector3f = Object.assign(new MikanVector3f(), { x: 1, y: 1, z: 1 });
   background_color: MikanVector3f = new MikanVector3f();
   scroll_direction: MikanDMXScrollDirection = MikanDMXScrollDirection.Left;
   scroll_speed: number = 8;
@@ -200,8 +200,8 @@ export class MikanRGBPixelGridComponentValues extends MikanDMXFixtureComponentVa
   static readonly k_ownerSystemName = 'RGBPixelGridSystem';
   grid_columns: number = 8;
   grid_rows: number = 8;
-  pixel_size_mm: MikanVector3f = new MikanVector3f();
-  pixel_separation_mm: MikanVector2f = new MikanVector2f();
+  pixel_size_mm: MikanVector3f = Object.assign(new MikanVector3f(), { x: 30, y: 30, z: 10 });
+  pixel_separation_mm: MikanVector2f = Object.assign(new MikanVector2f(), { x: 40, y: 40 });
   origin_pixel: MikanPixelGridOrigin = MikanPixelGridOrigin.UpperLeft;
   zig_zag: boolean = false;
 
@@ -242,7 +242,7 @@ export class MikanRGBSpotLightSystemValues extends MikanSystemValues {
 }
 
 export class MikanUniverseDMXData {
-  dmx_universe_id: number = 0;
+  dmx_universe_id: number = 1;
   buffer_format: MikanDMXBufferFormat = MikanDMXBufferFormat.DMXUncompressed;
   buffer_data: number[] = [];
 

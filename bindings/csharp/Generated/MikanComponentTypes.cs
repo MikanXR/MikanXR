@@ -7,8 +7,8 @@ namespace MikanXR
 {
 	public class MikanComponentValues : PolymorphicStruct
 	{
-		public int component_id;
-		public string component_name;
+		public int component_id = -1;
+		public string component_name = "";
 
 		public override string RuntimeClassName => "MikanComponentValues";
 

@@ -45,9 +45,9 @@ namespace MikanXR
 		public const string k_componentClassName = "StageComponent";
 		public const string k_ownerSystemName = "StageObjectSystem";
 
-		public int tracking_volume_id;
-		public MikanVector3f stage_bounds_min;
-		public MikanVector3f stage_bounds_max;
+		public int tracking_volume_id = -1;
+		public MikanVector3f stage_bounds_min = new MikanVector3f();
+		public MikanVector3f stage_bounds_max = new MikanVector3f();
 
 		public override string RuntimeClassName => "MikanStageComponentValues";
 

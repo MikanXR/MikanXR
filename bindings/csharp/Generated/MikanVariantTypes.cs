@@ -111,7 +111,7 @@ namespace MikanXR
 
 	public class MikanBoolArrayValue : MikanVariantBase
 	{
-		public List<bool> value;
+		public List<bool> value = new List<bool>();
 
 		public override string RuntimeClassName => "MikanBoolArrayValue";
 
@@ -222,7 +222,7 @@ namespace MikanXR
 
 	public class MikanFloatArrayValue : MikanVariantBase
 	{
-		public List<float> value;
+		public List<float> value = new List<float>();
 
 		public override string RuntimeClassName => "MikanFloatArrayValue";
 
@@ -296,7 +296,7 @@ namespace MikanXR
 
 	public class MikanIntArrayValue : MikanVariantBase
 	{
-		public List<int> value;
+		public List<int> value = new List<int>();
 
 		public override string RuntimeClassName => "MikanIntArrayValue";
 
@@ -407,7 +407,7 @@ namespace MikanXR
 
 	public class MikanMatrix4fValue : MikanVariantBase
 	{
-		public MikanMatrix4f value;
+		public MikanMatrix4f value = new MikanMatrix4f();
 
 		public override string RuntimeClassName => "MikanMatrix4fValue";
 
@@ -444,7 +444,7 @@ namespace MikanXR
 
 	public class MikanQuatdValue : MikanVariantBase
 	{
-		public MikanQuatd value;
+		public MikanQuatd value = new MikanQuatd();
 
 		public override string RuntimeClassName => "MikanQuatdValue";
 
@@ -481,7 +481,7 @@ namespace MikanXR
 
 	public class MikanQuatfValue : MikanVariantBase
 	{
-		public MikanQuatf value;
+		public MikanQuatf value = new MikanQuatf();
 
 		public override string RuntimeClassName => "MikanQuatfValue";
 
@@ -518,7 +518,7 @@ namespace MikanXR
 
 	public class MikanStringArrayValue : MikanVariantBase
 	{
-		public List<string> value;
+		public List<string> value = new List<string>();
 
 		public override string RuntimeClassName => "MikanStringArrayValue";
 
@@ -555,7 +555,7 @@ namespace MikanXR
 
 	public class MikanStringMapValue : MikanVariantBase
 	{
-		public Dictionary<string, string> value;
+		public Dictionary<string, string> value = new Dictionary<string, string>();
 
 		public override string RuntimeClassName => "MikanStringMapValue";
 
@@ -592,7 +592,7 @@ namespace MikanXR
 
 	public class MikanStringValue : MikanVariantBase
 	{
-		public string value;
+		public string value = "";
 
 		public override string RuntimeClassName => "MikanStringValue";
 
@@ -629,7 +629,7 @@ namespace MikanXR
 
 	public class MikanUByteArrayValue : MikanVariantBase
 	{
-		public List<byte> value;
+		public List<byte> value = new List<byte>();
 
 		public override string RuntimeClassName => "MikanUByteArrayValue";
 
@@ -741,7 +741,7 @@ namespace MikanXR
 	public class MikanVariant : MikanSerializableObject
 	{
 		public MikanVariantType value_type;
-		public PolymorphicObject value_ptr;
+		public PolymorphicObject value_ptr = new PolymorphicObject();
 
 		public override void WriteFields(JObject json)
 		{
@@ -786,7 +786,7 @@ namespace MikanXR
 
 	public class MikanVector2dValue : MikanVariantBase
 	{
-		public MikanVector2d value;
+		public MikanVector2d value = new MikanVector2d();
 
 		public override string RuntimeClassName => "MikanVector2dValue";
 
@@ -823,7 +823,7 @@ namespace MikanXR
 
 	public class MikanVector2fValue : MikanVariantBase
 	{
-		public MikanVector2f value;
+		public MikanVector2f value = new MikanVector2f();
 
 		public override string RuntimeClassName => "MikanVector2fValue";
 
@@ -860,7 +860,7 @@ namespace MikanXR
 
 	public class MikanVector3dValue : MikanVariantBase
 	{
-		public MikanVector3d value;
+		public MikanVector3d value = new MikanVector3d();
 
 		public override string RuntimeClassName => "MikanVector3dValue";
 
@@ -897,7 +897,7 @@ namespace MikanXR
 
 	public class MikanVector3fValue : MikanVariantBase
 	{
-		public MikanVector3f value;
+		public MikanVector3f value = new MikanVector3f();
 
 		public override string RuntimeClassName => "MikanVector3fValue";
 
@@ -934,7 +934,7 @@ namespace MikanXR
 
 	public class MikanVector4dValue : MikanVariantBase
 	{
-		public MikanVector4d value;
+		public MikanVector4d value = new MikanVector4d();
 
 		public override string RuntimeClassName => "MikanVector4dValue";
 
@@ -971,7 +971,7 @@ namespace MikanXR
 
 	public class MikanVector4fValue : MikanVariantBase
 	{
-		public MikanVector4f value;
+		public MikanVector4f value = new MikanVector4f();
 
 		public override string RuntimeClassName => "MikanVector4fValue";
 
