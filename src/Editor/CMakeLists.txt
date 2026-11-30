@@ -423,12 +423,17 @@ file(GLOB MIKAN_INTERPROCESS_SRC
     "${CMAKE_CURRENT_LIST_DIR}/Interprocess/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Interprocess/*.h"
 )
-# The DNS-SD registration is written against the Windows API. Elsewhere a file that never
-# advertises takes its place.
+# The DNS-SD registration is one file per platform: the Windows API, the Avahi daemon
+# where its client library was found, and otherwise a file that never advertises.
 if (WIN32)
+  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserUnavailable.cpp")
+  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp")
+elseif (MIKAN_AVAHI_FOUND)
+  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp")
   list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserUnavailable.cpp")
 else()
   list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp")
+  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp")
 endif()
 source_group("Interprocess" FILES ${MIKAN_INTERPROCESS_SRC})
 
@@ -774,6 +779,7 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/HttpInterproc
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SharedTextureReader.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutLogRelay.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 # The editor tests stay out of the unity build: their anonymous namespace helpers repeat
 # names from one test file to the next and would collide in a shared translation unit.
@@ -798,6 +804,9 @@ target_include_directories(MikanEditor PUBLIC ${MIKAN_INCL_DIRS})
 # The lrdb headers shadow locals, so they are included as external headers, which report no warnings
 target_include_directories(MikanEditor SYSTEM PUBLIC ${ROOT_DIR}/thirdparty/lrdb/include)
 target_link_libraries(MikanEditor PUBLIC ${MIKAN_REQ_LIBS})
+if (MIKAN_AVAHI_FOUND)
+  target_link_libraries(MikanEditor PRIVATE PkgConfig::AVAHI_CLIENT)
+endif()
 target_compile_definitions(MikanEditor PUBLIC ENABLE_SERIALIZATION_REFLECTION)
 target_compile_definitions(MikanEditor PUBLIC ENABLE_MIKANCORE_REFLECTION)
 target_compile_definitions(MikanEditor PUBLIC ENABLE_MIKANAPI_REFLECTION)

@@ -94,7 +94,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 
 - **GPU inference.** `OnnxSession` selects DirectML on Windows and runs on the CPU provider elsewhere. Phase 7 adds CUDA.
 
-- **Service advertising.** The DNS-SD registration is written against `windns.h`. Linux never advertises, so a phone has to be given the editor's address by hand. Phase 4 adds the Avahi registration.
+- **Service advertising.** In. The DNS-SD registration is written against `windns.h` on Windows and against the Avahi daemon on Linux.
 
 - **Crash reports.** `CrashHandler::install` returns false off Windows. Phase 7 adds Breakpad.
 
@@ -142,7 +142,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 	- ImGui with multi-viewports
 	- the Linux install rules and post-build copies, which the editor is the first to need for CEF's resources
 
-4. **Video sources.** Done when a USB camera calibrates through the lens intrinsics flow and a phone streams through the ARKit source.
+4. **Video sources.** In, apart from the checks by hand that `plan.md` lists. Done when a USB camera calibrates through the lens intrinsics flow and a phone streams through the ARKit source.
 	- `MikanV4L2Video`
 	- `MikanGStreamerVideo` verified
 	- the `MikanARKitVideo` Linux branch
