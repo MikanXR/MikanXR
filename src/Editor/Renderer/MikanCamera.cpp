@@ -458,7 +458,10 @@ void MikanCamera::adjustOrbitTargetPosition(const glm::vec3& deltaTarget)
 
 void MikanCamera::applyMonoCameraIntrinsics(MikanVideoSourceIntrinsics* cameraIntrinsics)
 {
-	assert(cameraIntrinsics->intrinsics_type == MikanIntrinsicsType::MONO_CAMERA_INTRINSICS);
+	// A video source that has not been through lens calibration carries no mono
+	// intrinsics, and the camera keeps the projection it already has
+	if (cameraIntrinsics == nullptr || cameraIntrinsics->intrinsics_type != MikanIntrinsicsType::MONO_CAMERA_INTRINSICS)
+		return;
 
 	const MikanMonoIntrinsics& monoIntrinsics= cameraIntrinsics->getMonoIntrinsics();
 	monoIntrinsics.undistorted_camera_matrix;
