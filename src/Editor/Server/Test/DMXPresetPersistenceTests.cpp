@@ -112,7 +112,8 @@ bool dmx_preset_test_property_round_trip()
 	{
 		UNIT_TEST_COMPLETE()
 	}
-	success&= UNIT_TEST_CHECK(channelCounts.getIntArrayValue()[0] == 12 && channelCounts.getIntArrayValue()[1] == 3);
+	success&= UNIT_TEST_CHECK(channelCounts.getIntArrayValue().size() == 2 && channelCounts.getIntArrayValue()[0] == 12
+							  && channelCounts.getIntArrayValue()[1] == 3);
 	success&=
 		UNIT_TEST_CHECK(channelData.getUByteArrayValue().size() == 15 && channelData.getUByteArrayValue()[12] == 255);
 

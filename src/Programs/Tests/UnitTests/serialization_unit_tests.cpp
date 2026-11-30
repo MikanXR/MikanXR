@@ -231,6 +231,8 @@ bool serialization_utility_test_reflection_from_json()
 	SerializationTestStruct actual= {};
 	std::string deserializeError;
 	bool bCanDeserialize= Serialization::deserializeFromJsonString(jsonString, actual, deserializeError);
+	success&= UNIT_TEST_CHECK(bCanDeserialize);
+	success&= UNIT_TEST_CHECK(deserializeError.empty());
 
 	success&= verify_serialization_test_struct(actual, expected);
 
