@@ -431,6 +431,22 @@ else()
   set(MIKAN_WITH_ARKIT_VIDEO OFF)
 endif()
 
+# Avahi, through which the editor advertises itself on the network where the DNS-SD
+# registration is not the Windows one. Without it the editor is built to never advertise.
+set(MIKAN_AVAHI_FOUND OFF)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig QUIET)
+  if (PKG_CONFIG_FOUND)
+    pkg_check_modules(AVAHI_CLIENT IMPORTED_TARGET avahi-client)
+    if (AVAHI_CLIENT_FOUND)
+      set(MIKAN_AVAHI_FOUND ON)
+    endif()
+  endif()
+  if (NOT MIKAN_AVAHI_FOUND)
+    MESSAGE(STATUS "Avahi client library not found - the editor will not advertise itself on the network")
+  endif()
+endif()
+
 # Nlohmann JSON
 set (NLOHMANN_JSON_INCLUDE_DIR ${ROOT_DIR}/thirdparty/nlohmann_json/include)
 

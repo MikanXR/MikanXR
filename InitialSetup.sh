@@ -33,7 +33,7 @@ APT_PACKAGES=(
 	libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
 	libgl-dev libegl-dev
 	libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
-	libhpdf-dev liblua5.4-dev
+	libhpdf-dev liblua5.4-dev libavahi-client-dev
 	libcurl4-openssl-dev libssl-dev
 	libclang-18-dev
 	libgtk-3-dev libnss3-dev libasound2-dev

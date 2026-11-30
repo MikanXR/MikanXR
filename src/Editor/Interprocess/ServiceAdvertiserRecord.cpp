@@ -1,10 +1,17 @@
 #include "ServiceAdvertiser.h"
+#include "App.h"
+#include "AppSettingsConfig.h"
+#include "ARKitVideoSourceSystem.h"
+#include "InterprocessMessageServerInterface.h"
+#include "MainWindow.h"
+#include "ProjectManager.h"
 
 #include <algorithm>
 #include <sstream>
 
 // The parts of the advertisement that are the same on every platform: what the service is
-// called and what its record says. The registration itself is per platform.
+// called, what its record says, and what the editor's settings ask to have advertised.
+// The registration itself is per platform.
 
 const char* ServiceAdvertiser::k_serviceType= "_mikanxr._tcp";
 
@@ -33,4 +40,33 @@ ServiceAdvertiser::TxtRecord ServiceAdvertiser::buildTxtRecord(const std::vector
 std::string ServiceAdvertiser::buildInstanceLabel(const std::string& computerName)
 {
 	return "MikanXR (" + computerName + ")";
+}
+
+ServiceAdvertiser::AdvertisedState ServiceAdvertiser::gatherDesiredState() const
+{
+	AdvertisedState state;
+
+	AppSettingsConfigPtr appSettings= m_ownerWindow->getOwnerApp()->getAppSettings();
+	state.bEnabled= appSettings->getHttpServerAllowRemote();
+	if (!state.bEnabled)
+		return state;
+
+	state.httpPort= appSettings->getHttpServerPort();
+	state.websocketPort= WEBSOCKET_SERVER_PORT_NUMBER;
+
+	ProjectManagerPtr projectManager= m_ownerWindow->getProjectManager();
+	ARKitVideoSourceSystemPtr arkitSystem=
+		projectManager ? projectManager->getSystemOfType<ARKitVideoSourceSystem>() : nullptr;
+	if (arkitSystem)
+	{
+		for (const auto& entry : arkitSystem->getComponentMap())
+		{
+			ARKitVideoSourceComponentPtr source= entry.second.lock();
+			if (source)
+				state.arkitBasePorts.push_back(source->getARKitVideoSourceDefinition()->getBasePort());
+		}
+	}
+	std::sort(state.arkitBasePorts.begin(), state.arkitBasePorts.end());
+
+	return state;
 }

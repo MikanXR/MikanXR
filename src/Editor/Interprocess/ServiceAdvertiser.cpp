@@ -187,35 +187,6 @@ bool ServiceAdvertiser::isAdvertising() const
 	return m_activeRegistration != nullptr && m_activeRegistration->phase == eRegistrationPhase::registered;
 }
 
-ServiceAdvertiser::AdvertisedState ServiceAdvertiser::gatherDesiredState() const
-{
-	AdvertisedState state;
-
-	AppSettingsConfigPtr appSettings= m_ownerWindow->getOwnerApp()->getAppSettings();
-	state.bEnabled= appSettings->getHttpServerAllowRemote();
-	if (!state.bEnabled)
-		return state;
-
-	state.httpPort= appSettings->getHttpServerPort();
-	state.websocketPort= WEBSOCKET_SERVER_PORT_NUMBER;
-
-	ProjectManagerPtr projectManager= m_ownerWindow->getProjectManager();
-	ARKitVideoSourceSystemPtr arkitSystem=
-		projectManager ? projectManager->getSystemOfType<ARKitVideoSourceSystem>() : nullptr;
-	if (arkitSystem)
-	{
-		for (const auto& entry : arkitSystem->getComponentMap())
-		{
-			ARKitVideoSourceComponentPtr source= entry.second.lock();
-			if (source)
-				state.arkitBasePorts.push_back(source->getARKitVideoSourceDefinition()->getBasePort());
-		}
-	}
-	std::sort(state.arkitBasePorts.begin(), state.arkitBasePorts.end());
-
-	return state;
-}
-
 void ServiceAdvertiser::registerService(const AdvertisedState& state)
 {
 	DnsSdRegistration* registration= new DnsSdRegistration();

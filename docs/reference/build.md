@@ -49,7 +49,7 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 - **Setup.** `InitialSetup.sh` is the counterpart of `InitialSetup_x64.bat`. With `--apt` it first installs the distro packages its `APT_PACKAGES` list names, through sudo. It then fills `deps/`, skipping any dependency whose folder already exists, so a rerun resumes after a failed step. `--clean` removes `build/` and `deps/` first, and `--skip-deps` stops after the packages.
 
 - **What comes from where.**
-	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, libjpeg, Lua 5.4, libcurl, OpenSSL, libclang 18, and the libraries CEF loads at run time
+	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, libjpeg, Lua 5.4, libcurl, OpenSSL, the Avahi client library, libclang 18, and the libraries CEF loads at run time
 	- Built from source into `deps/`: OpenCV 4.10.0 and easy_profiler 2.1.0
 	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the CPU package, from the NuGet feed the Windows script uses) and the Linux build of the same CEF version
 
@@ -79,7 +79,6 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 
 - **What reports unavailable.**
 	- Shared textures: `MikanSharedTexture` compiles `Private/UnavailableTextureWriter.cpp` in place of the Spout writers, and the editor compiles against `Interprocess/SpoutUnavailable/SpoutLibrary.h`, a stand-in whose `GetSpout()` returns no library
-	- Service advertising: `ServiceAdvertiserUnavailable.cpp` takes the place of the DNS-SD registration
 	- ARKit hardware decode: `MikanARKitVideo` is built without its CUDA tier and decodes in software
 	- DirectML: `OnnxSession` runs on the CPU provider
 	- Crash reports: `CrashHandler::install` returns false
