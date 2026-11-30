@@ -62,6 +62,12 @@ target_link_libraries(MikanClientCore PRIVATE ${MIKAN_CLIENT_REQ_LIBS})
 set_target_properties(MikanClientCore PROPERTIES FOLDER ClientAPI)
 set_target_properties(MikanClientCore PROPERTIES CXX_VISIBILITY_PRESET hidden)
 set_target_properties(MikanClientCore PROPERTIES C_VISIBILITY_PRESET hidden)
+# The client library keeps its copy of IXWebSocket to itself, as a Windows DLL does.
+# Left exported, its globals merge with those of a host that links IXWebSocket too, and
+# both copies destroy the one set of objects at exit.
+if (UNIX AND NOT APPLE)
+  target_link_options(MikanClientCore PRIVATE "LINKER:--exclude-libs,libixwebsocket.a")
+endif()
 target_compile_definitions(MikanClientCore PRIVATE MIKAN_CORE_EXPORTS)
 target_compile_definitions(MikanClientCore PRIVATE ENABLE_MIKANCORE_REFLECTION)
 target_compile_definitions(MikanClientCore PRIVATE ENABLE_SERIALIZATION_REFLECTION)

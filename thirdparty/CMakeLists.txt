@@ -3,6 +3,16 @@ MESSAGE(STATUS "Stepping into fast_obj")
 add_subdirectory(fast_obj)
 set_target_properties(fast_obj_lib PROPERTIES FOLDER ThirdParty)
 
+# glad, the OpenGL loader on Linux. A shared library, so every module that calls OpenGL
+# reads the one set of entry points that a single load fills in.
+if(UNIX AND NOT APPLE)
+  MESSAGE(STATUS "Adding glad")
+  add_library(glad SHARED glad/src/gl.c)
+  target_include_directories(glad PUBLIC glad/include)
+  target_compile_definitions(glad PRIVATE GLAD_API_CALL_EXPORT_BUILD)
+  set_target_properties(glad PROPERTIES FOLDER ThirdParty)
+endif()
+
 MESSAGE(STATUS "Stepping into IxWebSocket")
 add_subdirectory(IXWebSocket)
 set_target_properties(ixwebsocket PROPERTIES FOLDER ThirdParty)

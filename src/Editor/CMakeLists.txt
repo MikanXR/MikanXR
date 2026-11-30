@@ -1002,6 +1002,15 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   # avoid a parallel-build race copying the same files into the same folder.
   copy_mikan_runtime_deps(Mikan)
 ELSE() #Linux/Darwin
+  # Chromium reads its data files (ICU, the resource packs, the V8 snapshot) from the
+  # executable's own directory, and aborts at startup without them
+  if(DEFINED CEF_ROOT)
+    COPY_FILES(Mikan "${CEF_BINARY_FILES}" "$<IF:$<CONFIG:Debug>,${CEF_BINARY_DIR_DEBUG},${CEF_BINARY_DIR_RELEASE}>" "$<TARGET_FILE_DIR:Mikan>")
+    COPY_FILES(Mikan "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "$<TARGET_FILE_DIR:Mikan>")
+    # Chromium looks for those files beside libcef.so, so the copy beside the executable
+    # has to be the one the loader finds, ahead of the one under deps/ it was linked from
+    set_target_properties(Mikan PROPERTIES BUILD_RPATH "$ORIGIN")
+  endif()
 ENDIF()
 
 # Install - copy runtime dependencies to dist folder (for release)

@@ -256,12 +256,15 @@ bool App::startup(int argc, char** argv)
 		CefSettings cefSettings;
 		cefSettings.windowless_rendering_enabled= true;
 		cefSettings.multi_threaded_message_loop= false;
-		cefSettings.no_sandbox= false;
-
 #ifdef WIN32
+		cefSettings.no_sandbox= false;
 		CefMainArgs main_args(GetModuleHandle(nullptr));
 #else
-		CefMainArgs main_args(0, nullptr);
+		// Chromium's Linux sandbox needs either a setuid root helper beside the
+		// executable or unprivileged user namespaces, neither of which a build
+		// tree or an unpacked install can count on
+		cefSettings.no_sandbox= true;
+		CefMainArgs main_args(argc, argv);
 #endif
 
 		CefRefPtr<MikanCefApp> cef_app= new MikanCefApp();

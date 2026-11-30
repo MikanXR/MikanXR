@@ -4,7 +4,11 @@
 // header and none includes a loader's header directly, so which loader a platform uses
 // is decided here.
 
+#if defined(__linux__)
+#include <glad/gl.h>
+#else
 #include <GL/glew.h>
+#endif
 
 #include <string>
 
@@ -14,6 +18,26 @@ using MkGlSymbolResolver= void* (*)(const char* symbolName);
 
 // Loads the OpenGL entry points for the context that is current on the calling thread.
 // Called once per process that makes OpenGL calls, after its first context is current.
+#if defined(__linux__)
+inline bool mkLoadGL(MkGlSymbolResolver resolveSymbol, std::string& outError)
+{
+	if (resolveSymbol == nullptr)
+	{
+		outError= "No OpenGL symbol resolver was supplied";
+		return false;
+	}
+
+	const auto resolve= [](void* userData, const char* symbolName) -> GLADapiproc
+	{ return (GLADapiproc)((MkGlSymbolResolver)userData)(symbolName); };
+	if (gladLoadGLUserPtr(resolve, (void*)resolveSymbol) == 0)
+	{
+		outError= "glad found no OpenGL entry points on the current context";
+		return false;
+	}
+
+	return true;
+}
+#else
 inline bool mkLoadGL(MkGlSymbolResolver resolveSymbol, std::string& outError)
 {
 	// GLEW finds the entry points through the platform's own lookup
@@ -29,3 +53,4 @@ inline bool mkLoadGL(MkGlSymbolResolver resolveSymbol, std::string& outError)
 
 	return true;
 }
+#endif

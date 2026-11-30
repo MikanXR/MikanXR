@@ -51,6 +51,32 @@
 // The app-wide user scale multiplier, applied on top of each monitor's content scale
 static float g_userUiScale= 1.f;
 
+// Where the SDL backend cannot give a torn-out window a context, the window manager
+// binds each one to the main window's context, and has to let go of a window before
+// the backend destroys it. Only the main window's context enables viewports, so one
+// manager and one wrapped callback serve the process.
+static IMkWindowContextManager* g_foreignWindowBinder= nullptr;
+static void (*g_backendDestroyWindow)(ImGuiViewport* viewport)= nullptr;
+
+static SDL_Window* getViewportSdlWindow(const ImGuiViewport* viewport)
+{
+	return SDL_GetWindowFromID((Uint32)(intptr_t)viewport->PlatformHandle);
+}
+
+static void destroyForeignPlatformWindow(ImGuiViewport* viewport)
+{
+	if (g_foreignWindowBinder != nullptr && (viewport->Flags & ImGuiViewportFlags_OwnedByApp) == 0
+		&& viewport->PlatformHandle != nullptr)
+	{
+		g_foreignWindowBinder->releaseNativeWindow(getViewportSdlWindow(viewport));
+	}
+
+	if (g_backendDestroyWindow != nullptr)
+	{
+		g_backendDestroyWindow(viewport);
+	}
+}
+
 MkGuiContext::MkGuiContext(class IMkWindowContext* window, const std::string& iniFilePath, bool bEnableDocking,
 						   bool bEnableViewports)
 	: m_window(window)
@@ -201,8 +227,22 @@ bool MkGuiContext::initImGuiSDLBackend()
 	{
 	case eGraphicsAPI::OpenGL:
 	{
-		void* glContext= m_window->getGraphicsContext()->getNativeGraphicsContext();
+		IMkWindowContextManagerPtr windowManager= m_window->getOwnerWindowManager();
+		const bool bBindsForeignWindows= windowManager && windowManager->getBindsForeignNativeWindows();
+
+		// Given a context, the backend makes one more for each torn-out window. Given
+		// none, it makes them as plain windows, which is what the window manager needs
+		// to bind them itself.
+		void* glContext= bBindsForeignWindows ? nullptr : m_window->getGraphicsContext()->getNativeGraphicsContext();
 		success= ImGui_ImplSDL2_InitForOpenGL(sdlWindow, glContext);
+
+		if (success && bBindsForeignWindows && m_bEnableViewports)
+		{
+			ImGuiPlatformIO& platformIO= ImGui::GetPlatformIO();
+			g_foreignWindowBinder= windowManager.get();
+			g_backendDestroyWindow= platformIO.Platform_DestroyWindow;
+			platformIO.Platform_DestroyWindow= &destroyForeignPlatformWindow;
+		}
 	}
 	break;
 	default:
@@ -224,17 +264,10 @@ bool MkGuiContext::initImGuiSDLBackend()
 
 bool MkGuiContext::initImGuiOpenGlBackend()
 {
-	// Decide GL+GLSL versions
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-	// GL ES 2.0 + GLSL 100
-	const char* glsl_version= "#version 100";
-#elif defined(__APPLE__)
-	// GL 3.2 Core + GLSL 150
-	const char* glsl_version= "#version 150";
-#else
-	// GL 3.0 + GLSL 130
-	const char* glsl_version= "#version 130";
-#endif
+	// The #version line that matches the contexts the window layer makes
+	IMkWindowContextManagerPtr windowManager= m_window->getOwnerWindowManager();
+	const std::string glslVersion= windowManager ? windowManager->getGlslVersion() : std::string();
+	const char* glsl_version= glslVersion.empty() ? nullptr : glslVersion.c_str();
 
 	if (ImGui_ImplOpenGL3_Init(glsl_version))
 	{
@@ -310,6 +343,11 @@ void MkGuiContext::shutdown()
 		case eWindowAPI::SDL:
 			ImGui_ImplSDL2_Shutdown();
 			m_imguiWindowAPI= eWindowAPI::INVALID;
+			if (m_bEnableViewports)
+			{
+				g_foreignWindowBinder= nullptr;
+				g_backendDestroyWindow= nullptr;
+			}
 			break;
 		}
 
@@ -390,13 +428,15 @@ void MkGuiContext::renderPlatformWindows(const ViewportRenderedCallback& viewpor
 	if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0)
 		return;
 
-	// Each torn-out window renders on its own GL context, which the SDL backend
-	// creates sharing objects with this window's, so this window's context has to
-	// be current again before its own frame presents
+	// Each torn-out window renders either on its own GL context, which the SDL backend
+	// creates sharing objects with this window's, or on this window's context bound to
+	// it by the window manager. Both leave this window needing to be made current
+	// again before its own frame presents.
 	IMkWindowContextManagerPtr windowManager= m_window->getOwnerWindowManager();
 	if (!windowManager)
 		return;
 	const MkGlCurrentState backupGlState= windowManager->getCurrentGlState();
+	const bool bBindsForeignWindows= windowManager->getBindsForeignNativeWindows();
 
 	ImGui::UpdatePlatformWindows();
 
@@ -411,12 +451,14 @@ void MkGuiContext::renderPlatformWindows(const ViewportRenderedCallback& viewpor
 
 		if (platformIO.Platform_RenderWindow)
 			platformIO.Platform_RenderWindow(viewport, nullptr);
+		if (bBindsForeignWindows && !windowManager->makeCurrentOnNativeWindow(getViewportSdlWindow(viewport)))
+			continue;
 		if (platformIO.Renderer_RenderWindow)
 			platformIO.Renderer_RenderWindow(viewport, nullptr);
 
 		if (viewportRenderedCallback)
 		{
-			SDL_Window* viewportWindow= SDL_GetWindowFromID((Uint32)(intptr_t)viewport->PlatformHandle);
+			SDL_Window* viewportWindow= getViewportSdlWindow(viewport);
 			int drawableWidth= 0;
 			int drawableHeight= 0;
 			windowManager->getNativeWindowDrawableSize(viewportWindow, drawableWidth, drawableHeight);
@@ -433,6 +475,8 @@ void MkGuiContext::renderPlatformWindows(const ViewportRenderedCallback& viewpor
 
 		if (platformIO.Platform_SwapBuffers)
 			platformIO.Platform_SwapBuffers(viewport, nullptr);
+		if (bBindsForeignWindows)
+			windowManager->swapNativeWindow(getViewportSdlWindow(viewport));
 		if (platformIO.Renderer_SwapBuffers)
 			platformIO.Renderer_SwapBuffers(viewport, nullptr);
 	}

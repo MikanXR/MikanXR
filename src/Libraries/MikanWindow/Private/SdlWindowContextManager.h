@@ -37,6 +37,10 @@ public:
 	virtual MkGlCurrentState getCurrentGlState() const override;
 	virtual void restoreGlState(const MkGlCurrentState& state) override;
 	virtual void getNativeWindowDrawableSize(void* nativeWindow, int& outWidth, int& outHeight) const override;
+	virtual bool getBindsForeignNativeWindows() const override;
+	virtual bool makeCurrentOnNativeWindow(void* nativeWindow) override;
+	virtual void swapNativeWindow(void* nativeWindow) override;
+	virtual void releaseNativeWindow(void* nativeWindow) override;
 
 	std::vector<SDL_Event>& getEvents() { return m_events; }
 	// How this manager's windows get their OpenGL context. Valid between startup and shutdown.

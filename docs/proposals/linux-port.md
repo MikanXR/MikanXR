@@ -34,7 +34,7 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 - **GL context.** EGL on every path, GL 4.1 core. On X11 SDL creates a plain window and the window layer creates the EGL surface and context on it. SDL 2.30.0's own EGL path, `SDL_HINT_VIDEO_X11_FORCE_EGL`, fails to create a window on the NVIDIA driver.
 
-- **GL loader.** glad replaces GLEW on all platforms, since a GLX build of GLEW fails `glewInit()` on an EGL context.
+- **GL loader.** glad on Linux, since a GLX build of GLEW fails `glewInit()` on an EGL context. Both loaders sit behind one header, `MkGL.h`. Windows keeps GLEW until the swap can be made and tested on a Windows machine, because it changes the client SDK's runtime files.
 
 - **Display server.** SDL's X11 backend only, which is XWayland on a Wayland session. Native Wayland is deferred.
 
@@ -112,7 +112,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 |---|---|---|
 | SDL2, SDL2_image, SDL2_ttf | 2.30.10, 2.8.8, 2.24.0 prebuilt | distro packages |
 | OpenCV | 4.10.0 prebuilt | 4.10.0 source build, since the distro ships 4.6 |
-| GLEW | 2.2.0 prebuilt | distro package, until glad replaces it in phase 3 |
+| GLEW | 2.2.0 prebuilt | none, replaced by the vendored glad |
 | Spout2 | 2.007h | none, replaced by PipeWire in phase 5 |
 | easy_profiler | 2.1.0 prebuilt | 2.1.0 source build |
 | libharu | 2.4.5 static | distro package, 2.3.0 |
@@ -136,7 +136,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 2. **Transport spike.** In. A standalone prototype measured zero-copy DMA-BUF transfer over PipeWire on both GPUs from OpenGL and Vulkan senders, the frame index in buffer metadata, three-stream matching, and the memory fallback. The results and what they changed are in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md).
 
 3. **Windowed editor.** Done when `Mikan` runs on an X11 session with its panels, node editors, and browser windows working.
-	- glad in place of GLEW on both platforms
+	- glad in place of GLEW on Linux, behind the one GL header
 	- the EGL surface and GL 4.1 core context created on SDL's X11 window, with swap and the secondary windows' shared contexts
 	- CEF's Linux binary and helper process
 	- ImGui with multi-viewports

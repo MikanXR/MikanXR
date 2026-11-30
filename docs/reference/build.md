@@ -49,13 +49,19 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 - **Setup.** `InitialSetup.sh` is the counterpart of `InitialSetup_x64.bat`. With `--apt` it first installs the distro packages its `APT_PACKAGES` list names, through sudo. It then fills `deps/`, skipping any dependency whose folder already exists, so a rerun resumes after a failed step. `--clean` removes `build/` and `deps/` first, and `--skip-deps` stops after the packages.
 
 - **What comes from where.**
-	- From apt: SDL2, SDL2_image, SDL2_ttf, GLEW, libharu, Lua 5.4, libcurl, OpenSSL, libclang 18, and the libraries CEF loads at run time
+	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, Lua 5.4, libcurl, OpenSSL, libclang 18, and the libraries CEF loads at run time
 	- Built from source into `deps/`: OpenCV 4.10.0 and easy_profiler 2.1.0
 	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the CPU package, from the NuGet feed the Windows script uses) and the Linux build of the same CEF version
 
 - **OpenCV is a source build** because the code needs 4.7 or later for `objdetect`'s ArUco detector and Ubuntu 24.04 packages 4.6. Its `BUILD_LIST` names only the modules the editor includes, so a new `opencv2/<module>` include in the editor needs that module added to the list in `InitialSetup.sh`.
 
 - **CEF's `libcef.so` is stripped** by the setup script. It ships with its symbol tables at over a gigabyte per configuration, which is most of what CI would otherwise cache.
+
+- **The OpenGL loader is glad**, vendored under `thirdparty/glad` and built as the shared library `libglad.so`. The distro's GLEW is built for GLX and fails `glewInit` on the EGL contexts the editor makes. The files were generated once with `pipx run --spec glad2==2.0.8 glad --reproducible --api gl:core=4.1 --extensions GL_KHR_debug --out-path thirdparty/glad c`, and nothing regenerates them at build time. A call the renderer adds from a later OpenGL version or another extension needs them regenerated with that added.
+
+- **CEF's runtime files are copied beside `Mikan`** by a post-build step: `libcef.so`, the ANGLE and SwiftShader libraries, the resource packs, `icudtl.dat`, the V8 snapshot, and `locales/`. Chromium reads its data files from the directory `libcef.so` was loaded from and aborts at startup without them, so `Mikan` carries `$ORIGIN` at the front of its build run path to load that copy ahead of the one under `deps/`.
+
+- **Running the editor.** `build/bin/Mikan` is launched from the repo root, since it resolves `resources/` from the working directory, on an X11 session or XWayland.
 
 - **Configuring.** `tools/GenerateProjectFiles_Linux.sh` configures `build/` with Ninja, a Release build type, unity builds on, and both the runtime and library output directories set to `build/bin`. Shared libraries go to the library output directory on Linux, so setting both is what puts the plugin and library `.so` files beside the executables, where the module loader looks. Extra arguments pass through to cmake.
 

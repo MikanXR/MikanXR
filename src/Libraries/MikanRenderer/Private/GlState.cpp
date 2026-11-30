@@ -33,6 +33,29 @@ GLenum g_glFlagTypeMapping[(int)eMkStateFlagType::COUNT]= {
 	GL_PROGRAM_POINT_SIZE, // programPointSize,
 };
 
+// Fixed-function lighting and texturing switches exist only in the compatibility profile.
+// A core-profile context reports GL_INVALID_ENUM for them, so there the flag is tracked
+// and never sent to OpenGL.
+static bool isFlagInContextProfile(int flagIndex)
+{
+	if (flagIndex != (int)eMkStateFlagType::light0 && flagIndex != (int)eMkStateFlagType::texture2d)
+		return true;
+
+	static const bool bIsCoreProfile= []()
+	{
+		GLint profileMask= 0;
+		glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profileMask);
+		// A context older than 3.2 has no profiles, leaves the mask at zero and
+		// raises an error for the query
+		while (glGetError() != GL_NO_ERROR)
+		{
+		}
+		return (profileMask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+	}();
+
+	return !bIsCoreProfile;
+}
+
 class GlState : public IMkState
 {
 public:
@@ -71,7 +94,7 @@ public:
 			for (int flagIndex= 0; flagIndex < (int)eMkStateFlagType::COUNT; ++flagIndex)
 			{
 				const GLenum glFlag= g_glFlagTypeMapping[flagIndex];
-				const bool isFlagEnabled= (glIsEnabled(glFlag) == GL_TRUE);
+				const bool isFlagEnabled= isFlagInContextProfile(flagIndex) && (glIsEnabled(glFlag) == GL_TRUE);
 
 				m_flags[flagIndex]= isFlagEnabled;
 				MkStateLog(this) << "Initial Flag: " << g_glFlagName[flagIndex] << "=" << isFlagEnabled;
@@ -94,13 +117,16 @@ public:
 
 				if (parentFlagValue != currentflagValue)
 				{
-					if (parentFlagValue)
+					if (isFlagInContextProfile(flagIndex))
 					{
-						glEnable(glFlag);
-					}
-					else
-					{
-						glDisable(glFlag);
+						if (parentFlagValue)
+						{
+							glEnable(glFlag);
+						}
+						else
+						{
+							glDisable(glFlag);
+						}
 					}
 
 					MkStateLog(this) << "Restore Flag: " << g_glFlagName[flagIndex] << " " << currentflagValue << " -> "
@@ -154,7 +180,10 @@ public:
 
 		if (!m_flags[flagIndex])
 		{
-			glEnable(g_glFlagTypeMapping[flagIndex]);
+			if (isFlagInContextProfile(flagIndex))
+			{
+				glEnable(g_glFlagTypeMapping[flagIndex]);
+			}
 			m_flags[flagIndex]= true;
 
 			MkStateLog(this) << "Enable Flag: " << g_glFlagName[flagIndex];
@@ -169,7 +198,10 @@ public:
 
 		if (m_flags[flagIndex])
 		{
-			glDisable(g_glFlagTypeMapping[flagIndex]);
+			if (isFlagInContextProfile(flagIndex))
+			{
+				glDisable(g_glFlagTypeMapping[flagIndex]);
+			}
 			m_flags[flagIndex]= false;
 
 			MkStateLog(this) << "Disable Flag: " << g_glFlagName[flagIndex];
