@@ -24,6 +24,12 @@ include(cmake/ThirdParty.cmake)
 # ARCH_LABEL set in Environment.cmake
 set(MIKAN_ARCH_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/${ARCH_LABEL}")
 
+# Everything installs into one flat folder on Linux, so each binary finds its libraries beside
+# itself and the folder can be moved or unpacked anywhere
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	set(CMAKE_INSTALL_RPATH "$ORIGIN")
+endif()
+
 include(cmake/Branding.cmake)
 include(cmake/Installer.cmake)
 include(cmake/ClangFormat.cmake)

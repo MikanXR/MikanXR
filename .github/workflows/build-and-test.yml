@@ -274,6 +274,69 @@ jobs:
       - name: Run C++ unit tests
         run: build/bin/unit_test_suite_cpp
 
+      # Everything else the Linux configure defines: the editor, the
+      # plugins, and the bindings generator. The install step needs all
+      # of it built.
+      - name: Build remaining targets
+        run: cmake --build build --parallel
+
+      - name: Install
+        run: cmake --install build
+
+      # The install tree has to run from wherever it is unpacked, so it
+      # is moved out of the workspace before anything in it is loaded.
+      # A library that still resolves into the workspace, or not at all,
+      # fails the step, and the editor test suite then runs against the
+      # installed resources.
+      - name: Check the relocated install tree
+        run: |
+          mv dist/Linux64 "${RUNNER_TEMP}/Mikan"
+          cd "${RUNNER_TEMP}/Mikan"
+          unresolved=$(for binary in Mikan MikanCmd lib*.so; do
+            ldd "${binary}" | grep -E "not found|${GITHUB_WORKSPACE}" | sed "s|^|${binary}: |"
+          done)
+          if [ -n "${unresolved}" ]; then
+            echo "Libraries that do not resolve inside the install tree:"
+            echo "${unresolved}"
+            exit 1
+          fi
+          ./MikanCmd -runTests
+
+      - name: Install the virtual display
+        run: sudo apt-get -o Acquire::Retries=5 install -y xvfb libgl1-mesa-dri libegl-mesa0
+
+      # The installed editor has to reach its main menu on Mesa's
+      # software renderer, answer the automation channel, render a
+      # frame, and exit cleanly. The timeout ends a hung editor, which
+      # then fails the exit code check.
+      - name: Start the installed editor under a virtual display
+        working-directory: ${{ runner.temp }}/Mikan
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          automate="python3 ${GITHUB_WORKSPACE}/tools/automate.py"
+          screenshot="${RUNNER_TEMP}/mikan_main_menu.png"
+          timeout 180 xvfb-run -a -s "-screen 0 1920x1080x24" ./Mikan -automationServer > "${RUNNER_TEMP}/Mikan.out" 2>&1 &
+          editor_pid=$!
+          for attempt in $(seq 1 60); do
+            if ${automate} "app info" > /dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          set +e
+          ${automate} "app info" "screenshot window 0 ${screenshot}" "app quit"
+          drive_exit=$?
+          wait "${editor_pid}"
+          editor_exit=$?
+          echo "===== Mikan output ====="
+          cat "${RUNNER_TEMP}/Mikan.out"
+          echo "========================"
+          if [ "${drive_exit}" -ne 0 ] || [ "${editor_exit}" -ne 0 ] || [ ! -s "${screenshot}" ]; then
+            echo "Editor smoke test failed: drive ${drive_exit}, editor ${editor_exit}"
+            exit 1
+          fi
+
   # The job keeps the name "build", which main's branch protection requires by name.
   # Pushes and pull requests carry no inputs and get the Visual Studio 2026 image; the
   # explicit label keeps a future relabel of windows-2025 from changing the toolchain.

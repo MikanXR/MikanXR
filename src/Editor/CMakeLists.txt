@@ -1068,31 +1068,57 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
       "${EASY_PROFILER_FOLDER}/easy_profiler.dll"
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 
-  install(DIRECTORY ${ROOT_DIR}/resources
-    DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
-    # *.txt carries the font license files, which must ship alongside the fonts
-    # The graph, material, shader, and model sources ship too: a project reads
-    # the bundled ones through the asset overlay rather than owning copies
-    FILES_MATCHING PATTERN "*.jpg" PATTERN "*.png" PATTERN "*.ttf" PATTERN "*.json" PATTERN "*.txt" PATTERN "*.lua" PATTERN "*.onnx"
-      PATTERN "*.compgraph" PATTERN "*.shapegraph" PATTERN "*.matgraph" PATTERN "*.compmat" PATTERN "*.shapemat"
-      PATTERN "*.vert" PATTERN "*.frag" PATTERN "*.obj" PATTERN "*.mtl" PATTERN "*.glb")
-
-  # Install CEF binary and resource files
-  if(DEFINED CEF_ROOT)
-    foreach(_cef_file ${CEF_BINARY_FILES})
-      install(FILES "${CEF_BINARY_DIR_RELEASE}/${_cef_file}"
-          DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
-    endforeach()
-    foreach(_cef_file ${CEF_RESOURCE_FILES})
-      if(IS_DIRECTORY "${CEF_RESOURCE_DIR}/${_cef_file}")
-        install(DIRECTORY "${CEF_RESOURCE_DIR}/${_cef_file}"
-            DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
-      else()
-        install(FILES "${CEF_RESOURCE_DIR}/${_cef_file}"
-            DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
-      endif()
-    endforeach()
-  endif()
-
 ELSE() #Linux/Darwin
+  install(TARGETS Mikan MikanCmd
+      RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+
+  # The libraries under deps/ and the build tree that the distro does not provide. A versioned
+  # library installs with the links its SONAME resolves through
+  install(DIRECTORY "${OpenCV_INSTALL_PATH}/lib/"
+      DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
+      FILES_MATCHING PATTERN "libopencv_*.so.*"
+      PATTERN "cmake" EXCLUDE)
+  install(DIRECTORY "${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/"
+      DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
+      FILES_MATCHING PATTERN "libonnxruntime*.so*")
+  # OpenCV's libraries are built with the absolute path of deps/ as their run path, which is
+  # where each would otherwise look for the OpenCV modules it depends on
+  install(CODE "
+      file(GLOB _opencv_libs \"${MIKAN_ARCH_INSTALL_PATH}/libopencv_*.so.*\")
+      foreach(_opencv_lib \${_opencv_libs})
+        if(NOT IS_SYMLINK \"\${_opencv_lib}\")
+          file(RPATH_SET FILE \"\${_opencv_lib}\" NEW_RPATH \"\\$ORIGIN\")
+        endif()
+      endforeach()")
+  install(FILES
+      $<TARGET_FILE:easy_profiler>
+      "${RFK_SHARED_LIBRARIES}"
+      "${OPENVR_LIBRARY}"
+      DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 ENDIF()
+
+install(DIRECTORY ${ROOT_DIR}/resources
+  DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
+  # *.txt carries the font license files, which must ship alongside the fonts
+  # The graph, material, shader, and model sources ship too: a project reads
+  # the bundled ones through the asset overlay rather than owning copies
+  FILES_MATCHING PATTERN "*.jpg" PATTERN "*.png" PATTERN "*.ttf" PATTERN "*.json" PATTERN "*.txt" PATTERN "*.lua" PATTERN "*.onnx"
+    PATTERN "*.compgraph" PATTERN "*.shapegraph" PATTERN "*.matgraph" PATTERN "*.compmat" PATTERN "*.shapemat"
+    PATTERN "*.vert" PATTERN "*.frag" PATTERN "*.obj" PATTERN "*.mtl" PATTERN "*.glb")
+
+# Install CEF binary and resource files
+if(DEFINED CEF_ROOT)
+  foreach(_cef_file ${CEF_BINARY_FILES})
+    install(FILES "${CEF_BINARY_DIR_RELEASE}/${_cef_file}"
+        DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  endforeach()
+  foreach(_cef_file ${CEF_RESOURCE_FILES})
+    if(IS_DIRECTORY "${CEF_RESOURCE_DIR}/${_cef_file}")
+      install(DIRECTORY "${CEF_RESOURCE_DIR}/${_cef_file}"
+          DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+    else()
+      install(FILES "${CEF_RESOURCE_DIR}/${_cef_file}"
+          DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+    endif()
+  endforeach()
+endif()

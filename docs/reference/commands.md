@@ -89,6 +89,13 @@ cmake --build build --target MikanCmd --parallel
 cmake --build build --target unit_test_suite_cpp --parallel
 ```
 
+A Linux install tree needs every target built, then installs to `dist/Linux64`:
+
+```
+cmake --build build --parallel
+cmake --install build
+```
+
 ---
 
 ## Run tests
@@ -349,4 +356,4 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIKAN_WITH_GSTREAMER=OFF -D
 
 plus the same dependency path variables as `tools/GenerateProjectFiles_X64.bat`; see `.github/workflows/build-and-test.yml` for the exact full invocation. Note the C# bindings and C# client test are skipped under Ninja.
 
-The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=OFF` followed by the two builds and the two test runs above.
+The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=OFF` followed by the two builds and the two test runs above, then the full build, the install, the relocated install tree check, and the editor start under Xvfb.

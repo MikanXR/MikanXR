@@ -6,7 +6,7 @@ How MikanXR is configured and built: toolchain, dependency setup, CMake targets,
 
 ## Toolchain
 
-- Windows (Win10/11) is the shipping platform and the only one with install rules, the installer, and every plugin. Linux builds `MikanCmd`, `Mikan`, and `unit_test_suite_cpp` and passes both test suites, with several features reporting unavailable. See [Linux](#linux) below.
+- Windows (Win10/11) is the shipping platform and the only one with the installer and every plugin. Linux builds and installs `MikanCmd` and `Mikan`, and passes both test suites, with several features reporting unavailable. See [Linux](#linux) below.
 
 - MSVC via Visual Studio 2022 or 2026. CMake minimum 3.15 (`cmake_minimum_required` in the root `CMakeLists.txt`), but the `Visual Studio 18 2026` generator needs CMake 4.2 or newer.
 
@@ -65,7 +65,17 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 
 - **Configuring.** `tools/GenerateProjectFiles_Linux.sh` configures `build/` with Ninja, a Release build type, unity builds on, and both the runtime and library output directories set to `build/bin`. Shared libraries go to the library output directory on Linux, so setting both is what puts the plugin and library `.so` files beside the executables, where the module loader looks. Extra arguments pass through to cmake.
 
-- **Running.** The build tree runs in place. CMake's build RPATH points each binary at `build/bin` and at the `deps/` folders its libraries come from. There are no Linux install rules yet.
+- **Running.** The build tree runs in place. CMake's build RPATH points each binary at `build/bin` and at the `deps/` folders its libraries come from.
+
+- **Installing.** `cmake --install build` fills `dist/Linux64`, one flat folder that runs from wherever it is moved or unpacked, with that folder as the working directory. It needs every target built first (`cmake --build build`). The folder holds:
+	- `Mikan` and `MikanCmd`
+	- the Mikan libraries and the plugins that built
+	- `libglad.so`
+	- the libraries the distro does not provide: OpenCV, ONNX Runtime, easy_profiler, Refureku, and OpenVR
+	- CEF's runtime files
+	- `resources/`
+
+- **Install run paths.** `CMAKE_INSTALL_RPATH` is `$ORIGIN` on Linux, so every installed target looks beside itself. OpenCV's libraries are built with the absolute path of `deps/opencv/lib` as their run path, and an install step rewrites it to `$ORIGIN` on the installed copies. SDL2, Lua, libharu, and the libraries CEF needs still come from the distro's packages.
 
 - **What reports unavailable.**
 	- Shared textures: `MikanSharedTexture` compiles `Private/UnavailableTextureWriter.cpp` in place of the Spout writers, and the editor compiles against `Interprocess/SpoutUnavailable/SpoutLibrary.h`, a stand-in whose `GetSpout()` returns no library
@@ -211,7 +221,7 @@ Release builds compile with `/Z7` and link with `/DEBUG:FULL /OPT:REF /OPT:ICF` 
 
 - `localization-check` (Linux, no build tree): `pip install polib`, then `python tools/localization.py check`. Fails when a committed string table is not what the generator produces from the catalogs, or when a translation breaks a loader rule. See [localization.md](./localization.md).
 
-- `build-linux` (`ubuntu-24.04`, GCC 13): initializes the same submodule list as `build`, installs the distro packages on every run (`InitialSetup.sh --apt --skip-deps`), caches `deps/` keyed on the hash of `InitialSetup.sh` and runs the script on a miss, then configures through `tools/GenerateProjectFiles_Linux.sh` with `-DMIKAN_WITH_GSTREAMER=OFF` and ccache as the compiler launcher. It builds `MikanCmd` and `unit_test_suite_cpp` and runs both suites from the workspace root. The crash reporter check and the client SDK build stay on the Windows job.
+- `build-linux` (`ubuntu-24.04`, GCC 13): initializes the same submodule list as `build`, installs the distro packages on every run (`InitialSetup.sh --apt --skip-deps`), caches `deps/` keyed on the hash of `InitialSetup.sh` and runs the script on a miss, then configures through `tools/GenerateProjectFiles_Linux.sh` with `-DMIKAN_WITH_GSTREAMER=OFF` and ccache as the compiler launcher. It builds `MikanCmd` and `unit_test_suite_cpp` and runs both suites from the workspace root. It then builds the remaining targets, installs, moves `dist/Linux64` out of the workspace, fails if any installed binary resolves a library into the workspace or not at all, and runs `MikanCmd -runTests` from the moved tree. Last, it starts the installed `Mikan` under Xvfb on Mesa's software renderer (`LIBGL_ALWAYS_SOFTWARE=1`), and through the automation channel reads `app info`, captures the main window, and quits. The step fails unless the drive and the editor both exit 0 and the capture exists. The crash reporter check and the client SDK build stay on the Windows job.
 
 - `build` (`windows-2025-vs2026`, Visual Studio 2026): initializes only the needed submodules (an explicit list in the workflow's `Init required submodules` step, so a submodule added to `.gitmodules` is added there too or the job fails on its first missing header), caches `deps/` keyed on the hash of `InitialSetup_x64.bat`, runs that script on a cache miss (it installs nothing system-wide, so no GStreamer), and configures with the Ninja generator instead of Visual Studio. Ninja is used specifically so `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache` takes effect (the VS/MSBuild generator ignores compiler launchers). Key configure differences from local:
 

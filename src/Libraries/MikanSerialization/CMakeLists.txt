@@ -57,4 +57,6 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   install(TARGETS MikanSerialization
       RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})	  
 ELSE() #Linux/Darwin
+  install(TARGETS MikanSerialization
+      LIBRARY DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 ENDIF()
