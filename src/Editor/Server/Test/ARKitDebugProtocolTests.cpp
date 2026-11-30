@@ -2,7 +2,6 @@
 #include "ARKitDebugProtocol.h"
 #include "unit_test.h"
 
-#include <cassert>
 #include <string>
 
 namespace
@@ -21,20 +20,18 @@ bool arkit_debug_protocol_test_split_first_word()
 	std::string rest;
 
 	ARKitDebugProtocol::splitFirstWord("log info hello  world", word, rest);
-	success&= (word == "log");
+	success&= UNIT_TEST_CHECK(word == "log");
 	// The remainder keeps its own internal spacing, since relayed text passes
 	// through untouched
-	success&= (rest == "info hello  world");
+	success&= UNIT_TEST_CHECK(rest == "info hello  world");
 
 	ARKitDebugProtocol::splitFirstWord("solo", word, rest);
-	success&= (word == "solo");
-	success&= (rest.empty());
+	success&= UNIT_TEST_CHECK(word == "solo");
+	success&= UNIT_TEST_CHECK(rest.empty());
 
 	ARKitDebugProtocol::splitFirstWord("", word, rest);
-	success&= (word.empty());
-	success&= (rest.empty());
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(word.empty());
+	success&= UNIT_TEST_CHECK(rest.empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -46,18 +43,16 @@ bool arkit_debug_protocol_test_hello_accepts_valid_handshake()
 	int version= 0;
 	std::string deviceName;
 
-	success&= ARKitDebugProtocol::parseHello("hello 1 Test iPhone", version, deviceName);
-	success&= (version == 1);
-	success&= (deviceName == "Test iPhone");
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::parseHello("hello 1 Test iPhone", version, deviceName));
+	success&= UNIT_TEST_CHECK(version == 1);
+	success&= UNIT_TEST_CHECK(deviceName == "Test iPhone");
 
 	// The device name is optional
 	version= 0;
 	deviceName= "stale";
-	success&= ARKitDebugProtocol::parseHello("hello 2", version, deviceName);
-	success&= (version == 2);
-	success&= (deviceName.empty());
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::parseHello("hello 2", version, deviceName));
+	success&= UNIT_TEST_CHECK(version == 2);
+	success&= UNIT_TEST_CHECK(deviceName.empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -70,17 +65,15 @@ bool arkit_debug_protocol_test_hello_rejects_malformed_handshake()
 	std::string deviceName;
 
 	// Wrong keyword: anything before the handshake must be a hello
-	success&= !ARKitDebugProtocol::parseHello("log info too early", version, deviceName);
-	success&= !ARKitDebugProtocol::parseHello("", version, deviceName);
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseHello("log info too early", version, deviceName));
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseHello("", version, deviceName));
 
 	// A non-numeric version must not silently read as version 0, which would
 	// otherwise be compared against the real version and rejected for the
 	// wrong reason
-	success&= !ARKitDebugProtocol::parseHello("hello v1 iPhone", version, deviceName);
-	success&= !ARKitDebugProtocol::parseHello("hello", version, deviceName);
-	success&= !ARKitDebugProtocol::parseHello("hello -1 iPhone", version, deviceName);
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseHello("hello v1 iPhone", version, deviceName));
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseHello("hello", version, deviceName));
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseHello("hello -1 iPhone", version, deviceName));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -92,18 +85,16 @@ bool arkit_debug_protocol_test_classify_line()
 	using ARKitDebugProtocol::eLineKind;
 	std::string body;
 
-	success&= (ARKitDebugProtocol::classifyLine("log warning dropped a frame", body) == eLineKind::log);
-	success&= (body == "warning dropped a frame");
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::classifyLine("log warning dropped a frame", body) == eLineKind::log);
+	success&= UNIT_TEST_CHECK(body == "warning dropped a frame");
 
-	success&= (ARKitDebugProtocol::classifyLine("reply 3", body) == eLineKind::reply);
-	success&= (body == "3");
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::classifyLine("reply 3", body) == eLineKind::reply);
+	success&= UNIT_TEST_CHECK(body == "3");
 
-	success&= (ARKitDebugProtocol::classifyLine("hello 1 iPhone", body) == eLineKind::unknown);
-	success&= (ARKitDebugProtocol::classifyLine("", body) == eLineKind::unknown);
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::classifyLine("hello 1 iPhone", body) == eLineKind::unknown);
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::classifyLine("", body) == eLineKind::unknown);
 	// A near miss is not a log line
-	success&= (ARKitDebugProtocol::classifyLine("logging something", body) == eLineKind::unknown);
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::classifyLine("logging something", body) == eLineKind::unknown);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -116,25 +107,23 @@ bool arkit_debug_protocol_test_log_body_levels()
 	std::string text;
 
 	ARKitDebugProtocol::parseLogBody("warning encode stalled", level, text);
-	success&= (level == k_warningLevel);
-	success&= (text == "encode stalled");
+	success&= UNIT_TEST_CHECK(level == k_warningLevel);
+	success&= UNIT_TEST_CHECK(text == "encode stalled");
 
 	ARKitDebugProtocol::parseLogBody("trace frameSeq=12", level, text);
-	success&= (level == k_traceLevel);
-	success&= (text == "frameSeq=12");
+	success&= UNIT_TEST_CHECK(level == k_traceLevel);
+	success&= UNIT_TEST_CHECK(text == "frameSeq=12");
 
 	// An unrecognized level keeps the whole body as the message rather than
 	// eating the first word, so a vocabulary mismatch loses formatting instead
 	// of dropping a diagnostic
 	ARKitDebugProtocol::parseLogBody("verbose something happened", level, text);
-	success&= (level == k_infoLevel);
-	success&= (text == "verbose something happened");
+	success&= UNIT_TEST_CHECK(level == k_infoLevel);
+	success&= UNIT_TEST_CHECK(text == "verbose something happened");
 
 	ARKitDebugProtocol::parseLogBody("", level, text);
-	success&= (level == k_infoLevel);
-	success&= (text.empty());
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(level == k_infoLevel);
+	success&= UNIT_TEST_CHECK(text.empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -145,26 +134,24 @@ bool arkit_debug_protocol_test_reply_count_bounds()
 
 	int count= -1;
 
-	success&= ARKitDebugProtocol::parseReplyCount("0", k_maxReplyLines, count);
-	success&= (count == 0);
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::parseReplyCount("0", k_maxReplyLines, count));
+	success&= UNIT_TEST_CHECK(count == 0);
 
-	success&= ARKitDebugProtocol::parseReplyCount("7", k_maxReplyLines, count);
-	success&= (count == 7);
+	success&= UNIT_TEST_CHECK(ARKitDebugProtocol::parseReplyCount("7", k_maxReplyLines, count));
+	success&= UNIT_TEST_CHECK(count == 7);
 
 	// Non-numeric must not read as 0, which would silently complete a command
 	// with an empty reply
-	success&= !ARKitDebugProtocol::parseReplyCount("x", k_maxReplyLines, count);
-	success&= !ARKitDebugProtocol::parseReplyCount("", k_maxReplyLines, count);
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseReplyCount("x", k_maxReplyLines, count));
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseReplyCount("", k_maxReplyLines, count));
 
 	// A leading minus is not all digits, so negatives are rejected by the same
 	// check rather than needing their own
-	success&= !ARKitDebugProtocol::parseReplyCount("-1", k_maxReplyLines, count);
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseReplyCount("-1", k_maxReplyLines, count));
 
 	// Bounded so a broken peer cannot make the channel accumulate without limit
-	success&= !ARKitDebugProtocol::parseReplyCount("1001", k_maxReplyLines, count);
-	success&= !ARKitDebugProtocol::parseReplyCount("99999999999", k_maxReplyLines, count);
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseReplyCount("1001", k_maxReplyLines, count));
+	success&= UNIT_TEST_CHECK(!ARKitDebugProtocol::parseReplyCount("99999999999", k_maxReplyLines, count));
 
 	UNIT_TEST_COMPLETE()
 }

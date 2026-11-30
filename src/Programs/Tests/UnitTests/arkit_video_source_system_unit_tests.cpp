@@ -1,7 +1,6 @@
 //-- includes -----
 #include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -91,13 +90,10 @@ static bool arkit_video_source_system_test_initial_state()
 	ensureModuleManagerInitialized();
 
 	ARKitVideoDeviceManagerLoader system;
-	success=
-		(system.getARKitVideoManagerState() == ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::uninitialized);
-	assert(success);
-	success= success && !system.isLoading();
-	assert(success);
-	success= success && (system.getARKitVideoDeviceManager() == nullptr);
-	assert(success);
+	success&= UNIT_TEST_CHECK(system.getARKitVideoManagerState()
+							  == ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::uninitialized);
+	success&= UNIT_TEST_CHECK(!system.isLoading());
+	success&= UNIT_TEST_CHECK(system.getARKitVideoDeviceManager() == nullptr);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -111,14 +107,12 @@ static bool arkit_video_source_system_test_real_plugin_loads_successfully_no_cra
 	ARKitVideoDeviceManagerLoader system;
 
 	system.update(0.016f);
-	success=
-		(system.getARKitVideoManagerState() != ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::uninitialized);
-	assert(success);
+	success&= UNIT_TEST_CHECK(system.getARKitVideoManagerState()
+							  != ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::uninitialized);
 
 	const bool reachedTerminalState=
 		pollUntil(system, [&] { return isTerminalState(system.getARKitVideoManagerState()); });
-	success= success && reachedTerminalState;
-	assert(success);
+	success&= UNIT_TEST_CHECK(reachedTerminalState);
 
 	// GStreamer is required (checked by both the GStreamerUtils runtime pre-check and
 	// gst_init_check() inside MikanARKitVideoModule::startup()); if it's genuinely
@@ -126,15 +120,12 @@ static bool arkit_video_source_system_test_real_plugin_loads_successfully_no_cra
 	// still-graceful outcome. On this development environment GStreamer is
 	// installed and the plugin DLL is now real, so "ready" is what's expected.
 	const auto state= system.getARKitVideoManagerState();
-	success= success && isTerminalState(state);
-	assert(success);
-	success= success && !system.isLoading();
-	assert(success);
+	success&= UNIT_TEST_CHECK(isTerminalState(state));
+	success&= UNIT_TEST_CHECK(!system.isLoading());
 
 	if (state == ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::ready)
 	{
-		success= success && (system.getARKitVideoDeviceManager() != nullptr);
-		assert(success);
+		success&= UNIT_TEST_CHECK(system.getARKitVideoDeviceManager() != nullptr);
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -156,8 +147,7 @@ static bool arkit_video_source_system_test_repeated_update_while_initializing_is
 
 	const bool reachedTerminalState=
 		pollUntil(system, [&] { return isTerminalState(system.getARKitVideoManagerState()); });
-	success= reachedTerminalState;
-	assert(success);
+	success&= UNIT_TEST_CHECK(reachedTerminalState);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -174,32 +164,27 @@ static bool arkit_video_source_system_test_manager_ready_callback_fires_on_succe
 	system.addManagerReadyCallback([&] { ++callbackCount; });
 
 	// Not yet ready - must not have fired synchronously.
-	success= (callbackCount == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(callbackCount == 0);
 
 	const bool reachedTerminalState=
 		pollUntil(system, [&] { return isTerminalState(system.getARKitVideoManagerState()); });
-	success= success && reachedTerminalState;
-	assert(success);
+	success&= UNIT_TEST_CHECK(reachedTerminalState);
 
 	if (system.getARKitVideoManagerState() == ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::ready)
 	{
-		success= success && (callbackCount == 1);
-		assert(success);
+		success&= UNIT_TEST_CHECK(callbackCount == 1);
 
 		// A callback registered after the manager is already ready must fire
 		// immediately (synchronously), not just on the original transition.
 		int secondCallbackCount= 0;
 		system.addManagerReadyCallback([&] { ++secondCallbackCount; });
-		success= success && (secondCallbackCount == 1);
-		assert(success);
+		success&= UNIT_TEST_CHECK(secondCallbackCount == 1);
 	}
 	else
 	{
 		// GStreamer not installed on whatever machine ran this - failure must
 		// never fire the ready callback (nothing to retry).
-		success= success && (callbackCount == 0);
-		assert(success);
+		success&= UNIT_TEST_CHECK(callbackCount == 0);
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -221,9 +206,8 @@ static bool arkit_video_source_system_test_independent_instances()
 	ARKitVideoDeviceManagerLoader* systemB= new ARKitVideoDeviceManagerLoader();
 
 	systemA->update(0.016f);
-	success=
-		(systemB->getARKitVideoManagerState() == ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::uninitialized);
-	assert(success);
+	success&= UNIT_TEST_CHECK(systemB->getARKitVideoManagerState()
+							  == ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::uninitialized);
 
 	const bool bothReachedTerminalState= pollUntil(*systemA,
 												   [&]
@@ -232,20 +216,17 @@ static bool arkit_video_source_system_test_independent_instances()
 													   return isTerminalState(systemA->getARKitVideoManagerState())
 															  && isTerminalState(systemB->getARKitVideoManagerState());
 												   });
-	success= success && bothReachedTerminalState;
-	assert(success);
+	success&= UNIT_TEST_CHECK(bothReachedTerminalState);
 
 	// Both systems resolve the same underlying module name ("MikanARKitVideo")
 	// through MikanModuleManager's cache-by-name singleton, but each still gets
 	// its own IARKitVideoDeviceManager instance from
 	// createARKitVideoDeviceManager() (a fresh std::make_shared per call) - i.e.
 	// independent managers sharing one underlying module.
-	success= success && (systemA->getARKitVideoManagerState() == systemB->getARKitVideoManagerState());
-	assert(success);
+	success&= UNIT_TEST_CHECK(systemA->getARKitVideoManagerState() == systemB->getARKitVideoManagerState());
 	if (systemA->getARKitVideoManagerState() == ARKitVideoDeviceManagerLoader::eARKitVideoManagerState::ready)
 	{
-		success= success && (systemA->getARKitVideoDeviceManager() != systemB->getARKitVideoDeviceManager());
-		assert(success);
+		success&= UNIT_TEST_CHECK(systemA->getARKitVideoDeviceManager() != systemB->getARKitVideoDeviceManager());
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -273,25 +254,29 @@ static bool arkit_video_source_system_test_full_open_close_cycle_via_loaded_plug
 	}
 
 	IARKitVideoDeviceManagerPtr manager= system.getARKitVideoDeviceManager();
-	success= (manager != nullptr);
-	assert(success);
+	success&= UNIT_TEST_CHECK(manager != nullptr);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	ARKitVideoConnectionSettings settings;
 	settings.basePort= 41400; // pose=41402 (see Wire Protocol Reference)
 
 	IARKitVideoDevicePtr device= manager->createVideoDevice(settings);
-	success= success && (device != nullptr);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device != nullptr);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	SourceSystemRecordingListener listener;
 	device->addListener(&listener);
 
-	success= success && (device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
 
 	const eVideoOpeningStatus openResult= device->open();
-	success= success && (openResult == eVideoOpeningStatus::opening);
-	assert(success);
+	success&= UNIT_TEST_CHECK(openResult == eVideoOpeningStatus::opening);
 
 	// As of "Phase 7", openOnThread() tries hardware (nvh264dec) first and falls
 	// back to software (openh264dec) if that pipeline fails to build - see
@@ -317,8 +302,7 @@ static bool arkit_video_source_system_test_full_open_close_cycle_via_loaded_plug
 		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(20));
 	}
-	success= success && reachedTerminalOpenState;
-	assert(success);
+	success&= UNIT_TEST_CHECK(reachedTerminalOpenState);
 
 	if (device->getVideoOpeningStatus() != eVideoOpeningStatus::open)
 	{
@@ -347,14 +331,11 @@ static bool arkit_video_source_system_test_full_open_close_cycle_via_loaded_plug
 	}
 
 	device->close();
-	success= success && (device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
-	assert(success);
-	success= success && (device->getVideoStreamingStatus() == eVideoStreamingStatus::stopped);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
+	success&= UNIT_TEST_CHECK(device->getVideoStreamingStatus() == eVideoStreamingStatus::stopped);
 
 	manager->destroyVideoDevice(device);
-	success= success && (manager->getDeviceCount() == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(manager->getDeviceCount() == 0);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -372,14 +353,12 @@ static bool arkit_video_source_system_test_dispose_blocks_on_inflight_init_and_i
 	// dispose() while init may still be in flight must not crash or hang forever,
 	// regardless of whether that load would have succeeded or failed.
 	system.dispose();
-	success= (system.getARKitVideoDeviceManager() == nullptr);
-	assert(success);
+	success&= UNIT_TEST_CHECK(system.getARKitVideoDeviceManager() == nullptr);
 
 	// Calling it again (and letting the destructor call it a third time) must
 	// also be safe.
 	system.dispose();
-	success= success && (system.getARKitVideoDeviceManager() == nullptr);
-	assert(success);
+	success&= UNIT_TEST_CHECK(system.getARKitVideoDeviceManager() == nullptr);
 
 	UNIT_TEST_COMPLETE()
 }

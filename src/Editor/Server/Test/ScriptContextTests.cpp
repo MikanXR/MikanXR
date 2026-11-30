@@ -13,7 +13,6 @@
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
 
-#include <assert.h>
 #include <fstream>
 #include <filesystem>
 #include <memory>
@@ -102,6 +101,12 @@ bool exposeInstance(const std::shared_ptr<CommonScriptContext>& context, MikanSc
 					const char* globalName= "test_inst")
 {
 	lua_State* L= context->getLuaState();
+	// A failed load disposes the script state
+	if (L == nullptr)
+	{
+		return false;
+	}
+
 	const bool bPushed= context->pushBehaviorInstance(L, scriptId);
 	lua_setglobal(L, globalName);
 	return bPushed;
@@ -181,24 +186,19 @@ bool script_module_test_resolves_project_scripts()
 											   "test_folder_name = folder.name\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->runScriptFile(callerPath, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->runScriptFile(callerPath, 1));
 
 	std::string result;
-	success&= context->evalString("return test_shade", result) && result == "42";
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->evalString("return test_shade", result) && result == "42");
 
 	// A dotted name maps to a subfolder, and a folder name to its init.lua
-	success&= context->evalString("return test_sub_name", result) && result == "sub";
-	assert(success);
-	success&= context->evalString("return test_folder_name", result) && result == "init";
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->evalString("return test_sub_name", result) && result == "sub");
+	success&= UNIT_TEST_CHECK(context->evalString("return test_folder_name", result) && result == "init");
 
 	// The module ran once and its result is cached under the name it was required by
-	success&= context->evalString("return package.loaded['test_color'] ~= nil", result) && result == "true";
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(context->evalString("return package.loaded['test_color'] ~= nil", result) && result == "true");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -214,14 +214,11 @@ bool script_module_test_resolves_bundled_scripts()
 											   "test_has_easing = type(easing) == 'table'\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->runScriptFile(callerPath, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->runScriptFile(callerPath, 1));
 
 	std::string result;
-	success&= context->evalString("return test_has_easing", result) && result == "true";
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->evalString("return test_has_easing", result) && result == "true");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -236,16 +233,14 @@ bool script_module_test_chunk_name_is_project_relative()
 		project.writeScript("test_caller.lua", "test_source = require('test_source').source\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->runScriptFile(callerPath, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->runScriptFile(callerPath, 1));
 
 	// The same form runScriptFile assigns, which is what the debugger's
 	// source root makes breakpoint paths relative to
 	std::string result;
-	success&= context->evalString("return test_source", result) && result == "@scripts/test_source.lua";
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(context->evalString("return test_source", result) && result == "@scripts/test_source.lua");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -263,18 +258,15 @@ bool script_module_test_missing_module_names_scripts_folder()
 											   "test_err = err\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->runScriptFile(callerPath, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->runScriptFile(callerPath, 1));
 
 	std::string result;
-	success&= context->evalString("return test_ok", result) && result == "false";
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->evalString("return test_ok", result) && result == "false");
 
 	const std::string scriptsDir= project.getScriptsDir().generic_string();
-	success&= context->evalString("return test_err", result) && result.find(scriptsDir) != std::string::npos;
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(context->evalString("return test_err", result) && result.find(scriptsDir) != std::string::npos);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -284,8 +276,11 @@ bool script_context_test_pushes_concrete_component_class()
 	UNIT_TEST_BEGIN("a component pushes as its concrete class, not the static one")
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	lua_State* L= context->getLuaState();
 
@@ -315,29 +310,23 @@ bool script_context_test_pushes_concrete_component_class()
 
 	// Held as the base type, which is how a group hands its fixtures out
 	MikanComponentPtr fixture= grid;
-	success&= context->pushComponent(L, fixture);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->pushComponent(L, fixture));
 	lua_setglobal(L, "test_fixture");
 
 	// columns and rows live on RGBPixelGridComponent. They read back only if
 	// the userdata carries that class's metatable rather than the base's.
 	std::string result;
-	success&= context->evalString("return test_fixture.columns", result) && result == "6";
-	assert(success);
-	success&= context->evalString("return test_fixture.rows", result) && result == "4";
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->evalString("return test_fixture.columns", result) && result == "6");
+	success&= UNIT_TEST_CHECK(context->evalString("return test_fixture.rows", result) && result == "4");
 
 	// The inherited surface still resolves through the class hierarchy
-	success&= context->evalString("return test_fixture.className", result)
-			  && result == RGBPixelGridComponent::k_componentClassName;
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->evalString("return test_fixture.className", result)
+							  && result == RGBPixelGridComponent::k_componentClassName);
 
 	// A null component is nil rather than a missing global
-	success&= context->pushComponent(L, MikanComponentPtr());
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->pushComponent(L, MikanComponentPtr()));
 	lua_setglobal(L, "test_absent_fixture");
-	success&= context->evalString("return test_absent_fixture == nil", result) && result == "true";
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->evalString("return test_absent_fixture == nil", result) && result == "true");
 
 	// getFixtureAtIndex reaches the context back through the state it is called
 	// with. This group has no owner, so nothing resolves and every index is nil,
@@ -345,10 +334,9 @@ bool script_context_test_pushes_concrete_component_class()
 	DMXFixtureGroupComponent::bindLuaFunctions(L);
 	auto group= std::make_shared<DMXFixtureGroupComponent>(MikanObjectWeakPtr());
 	group->setDefinition(std::make_shared<DMXFixtureGroupDefinition>());
-	success&= static_cast<bool>(luabridge::setGlobal(L, group.get(), "test_group"));
-	assert(success);
-	success&= context->evalString("return test_group:getFixtureAtIndex(0) == nil", result) && result == "true";
-	assert(success);
+	success&= UNIT_TEST_CHECK(static_cast<bool>(luabridge::setGlobal(L, group.get(), "test_group")));
+	success&= UNIT_TEST_CHECK(context->evalString("return test_group:getFixtureAtIndex(0) == nil", result)
+							  && result == "true");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -359,21 +347,20 @@ bool script_behavior_test_extend_and_construct()
 	UNIT_TEST_BEGIN("ScriptBehavior classes extend, construct, and chain")
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
 
 	// Both spellings make a subclass; calling a subclass makes an instance
 	std::string result;
-	success&= context->evalString("Base = ScriptBehavior:extend('Base')\n"
-								  "function Base:init() self.value = 1 end\n"
-								  "function Base:describe() return 'base ' .. self.value end\n"
-								  "Derived = Base:extend('Derived')\n"
-								  "function Derived:init() Derived.super.init(self) self.value = self.value + 1 end\n"
-								  "Short = ScriptBehavior()\n"
-								  "inst = Derived()\n"
-								  "short_inst = Short()\n",
-								  result);
-	assert(success);
+	success&= UNIT_TEST_CHECK(
+		context->evalString("Base = ScriptBehavior:extend('Base')\n"
+							"function Base:init() self.value = 1 end\n"
+							"function Base:describe() return 'base ' .. self.value end\n"
+							"Derived = Base:extend('Derived')\n"
+							"function Derived:init() Derived.super.init(self) self.value = self.value + 1 end\n"
+							"Short = ScriptBehavior()\n"
+							"inst = Derived()\n"
+							"short_inst = Short()\n",
+							result));
 
 	success&= evalEquals(context, "return inst.value", "2");
 	success&= evalEquals(context, "return inst:describe()", "base 2");
@@ -384,13 +371,11 @@ bool script_behavior_test_extend_and_construct()
 	success&= evalEquals(context, "return tostring(inst)", "Derived instance");
 	success&= evalEquals(context, "return tostring(Short)", "ScriptBehavior");
 	success&= evalEquals(context, "return type(short_inst._paramOrder)", "table");
-	success&= evalEquals(context, "return require('ScriptBehavior') == ScriptBehavior", "true");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return require('ScriptBehavior') == ScriptBehavior", "true"));
 
 	// Methods list in declaration order, subclass first, base excluded
-	success&=
-		evalEquals(context, "return table.concat(ScriptBehavior.__collectMethodNames(Derived), ',')", "init,describe");
-	assert(success);
+	success&= UNIT_TEST_CHECK(
+		evalEquals(context, "return table.concat(ScriptBehavior.__collectMethodNames(Derived), ',')", "init,describe"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -407,19 +392,18 @@ bool script_behavior_test_class_from_return_value()
 											"return Mine\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 7);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 7));
 
 	// The returned class wins over the one created last
 	const CommonScriptContext::BehaviorInstance* instance= context->findBehavior(7);
-	success&= instance != nullptr && instance->className == "Mine";
-	assert(success);
-	success&= context->isScriptLoaded(7);
-	assert(success);
-	success&= exposeInstance(context, 7) && evalEquals(context, "return test_inst.tag", "mine");
-	assert(success);
+	success&= UNIT_TEST_CHECK(instance != nullptr && instance->className == "Mine");
+	success&= UNIT_TEST_CHECK(context->isScriptLoaded(7));
+	success&= UNIT_TEST_CHECK(exposeInstance(context, 7) && evalEquals(context, "return test_inst.tag", "mine"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -435,18 +419,18 @@ bool script_behavior_test_class_from_last_created()
 												"function Lights:init() self.count = 3 end\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 3);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 3));
 
 	// An unnamed class takes the file stem
 	const CommonScriptContext::BehaviorInstance* instance= context->findBehavior(3);
-	success&= instance != nullptr && instance->className == "stage_lights";
-	assert(success);
+	success&= UNIT_TEST_CHECK(instance != nullptr && instance->className == "stage_lights");
 	success&= evalEquals(context, "return tostring(Lights)", "stage_lights");
-	success&= exposeInstance(context, 3) && evalEquals(context, "return test_inst.count", "3");
-	assert(success);
+	success&= UNIT_TEST_CHECK(exposeInstance(context, 3) && evalEquals(context, "return test_inst.count", "3"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -461,17 +445,13 @@ bool script_behavior_test_no_class_is_load_error()
 	auto context= std::make_shared<CommonScriptContext>();
 	ScriptErrorListener listener;
 	context->OnScriptError+= MakeDelegate(&listener, &ScriptErrorListener::onScriptError);
-	success&= context->createScriptState();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
 
-	success&= !context->loadBehavior(path, 1);
-	assert(success);
-	success&= !context->hasLoadedScript();
-	assert(success);
-	success&= listener.errors.size() == 1 && listener.errors[0].kind == eScriptErrorKind::load
-			  && listener.errors[0].scriptId == 1 && listener.errors[0].resolvedPath == path
-			  && listener.errors[0].message.find("no ScriptBehavior class") != std::string::npos;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!context->loadBehavior(path, 1));
+	success&= UNIT_TEST_CHECK(!context->hasLoadedScript());
+	success&= UNIT_TEST_CHECK(listener.errors.size() == 1 && listener.errors[0].kind == eScriptErrorKind::load
+							  && listener.errors[0].scriptId == 1 && listener.errors[0].resolvedPath == path
+							  && listener.errors[0].message.find("no ScriptBehavior class") != std::string::npos);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -489,31 +469,28 @@ bool script_behavior_test_init_error_is_load_error()
 	auto context= std::make_shared<CommonScriptContext>();
 	ScriptErrorListener listener;
 	context->OnScriptError+= MakeDelegate(&listener, &ScriptErrorListener::onScriptError);
-	success&= context->createScriptState();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
 
-	success&= !context->loadBehavior(path, 1);
-	assert(success);
-	success&= !context->hasLoadedScript();
-	assert(success);
-	success&= listener.errors.size() == 1;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!context->loadBehavior(path, 1));
+	success&= UNIT_TEST_CHECK(!context->hasLoadedScript());
+	success&= UNIT_TEST_CHECK(listener.errors.size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 	const ScriptError& error= listener.errors[0];
-	success&= error.kind == eScriptErrorKind::load && error.chunkName == "scripts/broken.lua" && error.line == 3
-			  && error.message == "boom" && error.resolvedPath == path
-			  && error.traceback.find("stack traceback") != std::string::npos && error.context == "broken:init";
-	assert(success);
+	success&= UNIT_TEST_CHECK(error.kind == eScriptErrorKind::load && error.chunkName == "scripts/broken.lua"
+							  && error.line == 3 && error.message == "boom" && error.resolvedPath == path
+							  && error.traceback.find("stack traceback") != std::string::npos
+							  && error.context == "broken:init");
 
 	// A syntax error is reported the same way
 	const std::filesystem::path badPath= project.writeScript("syntax.lua", "Bad = ScriptBehavior()\n"
 																		   "function Bad:init(\n");
-	success&= context->createScriptState();
-	assert(success);
-	success&= !context->loadBehavior(badPath, 2);
-	assert(success);
-	success&= listener.errors.size() == 2 && listener.errors[1].kind == eScriptErrorKind::load
-			  && listener.errors[1].chunkName == "scripts/syntax.lua" && listener.errors[1].line > 0;
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(!context->loadBehavior(badPath, 2));
+	success&= UNIT_TEST_CHECK(listener.errors.size() == 2 && listener.errors[1].kind == eScriptErrorKind::load
+							  && listener.errors[1].chunkName == "scripts/syntax.lua" && listener.errors[1].line > 0);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -539,33 +516,34 @@ bool script_behavior_test_parameter_reflection()
 										  "function Params:Trigger_Go(args) end\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 	bindPixelGridClass(context);
 
-	success&= context->loadBehavior(path, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 1));
 
 	// Declaration order, without the private field, the table, or the function
 	std::vector<std::string> names;
 	context->getVariableNamesForScript(1, names);
-	success&= names == std::vector<std::string>{"enabled", "count", "speed", "label", "offset", "grid"};
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK((names == std::vector<std::string>{"enabled", "count", "speed", "label", "offset", "grid"}));
 
 	const std::vector<CommonScriptContext::VariableBinding>& bindings= context->getScriptVariables();
-	success&= bindings.size() == 6 && bindings[0].type == MikanVariantType::BOOL
-			  && bindings[1].type == MikanVariantType::INT && bindings[2].type == MikanVariantType::FLOAT
-			  && bindings[3].type == MikanVariantType::STRING && bindings[4].type == MikanVariantType::VECTOR3F
-			  && bindings[5].isComponentReference() && bindings[5].componentClass == "RGBPixelGridComponent";
-	assert(success);
+	success&= UNIT_TEST_CHECK(
+		bindings.size() == 6 && bindings[0].type == MikanVariantType::BOOL && bindings[1].type == MikanVariantType::INT
+		&& bindings[2].type == MikanVariantType::FLOAT && bindings[3].type == MikanVariantType::STRING
+		&& bindings[4].type == MikanVariantType::VECTOR3F && bindings[5].isComponentReference()
+		&& bindings[5].componentClass == "RGBPixelGridComponent");
 
 	// The sentinel became nil, the other defaults stayed in place
 	success&= exposeInstance(context, 1);
 	success&= evalEquals(context, "return test_inst.grid == nil", "true");
 	success&= evalEquals(context, "return test_inst.count", "2");
 	success&= evalEquals(context, "return test_inst.offset.y", "2.0");
-	success&= evalEquals(context, "return test_inst._private", "5");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst._private", "5"));
 
 	// A write of the matching type lands on the instance; a mismatch is refused
 	success&=
@@ -574,8 +552,7 @@ bool script_behavior_test_parameter_reflection()
 	success&= !context->setVariableValue(2, "count", MikanVariant(9));
 	success&= context->setVariableValue(1, "offset", MikanVariant(MikanVector3f{4.f, 5.f, 6.f}))
 			  && evalEquals(context, "return test_inst.offset.z", "6.0");
-	success&= context->hasVariable(1, "label") && !context->hasVariable(1, "_private");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->hasVariable(1, "label") && !context->hasVariable(1, "_private"));
 
 	// An unknown component class in a ComponentRef is a load error
 	ScriptErrorListener listener;
@@ -584,8 +561,8 @@ bool script_behavior_test_parameter_reflection()
 		project.writeScript("bad_ref.lua", "BadRef = ScriptBehavior()\n"
 										   "function BadRef:init() self.thing = ComponentRef('NoSuchComponent') end\n");
 	success&= !context->loadBehavior(badPath, 2);
-	success&= listener.errors.size() == 1 && listener.errors[0].message.find("NoSuchComponent") != std::string::npos;
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.errors.size() == 1
+							  && listener.errors[0].message.find("NoSuchComponent") != std::string::npos);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -608,16 +585,17 @@ bool script_behavior_test_store_resolution()
 	definition.setScriptVariable("speed", MikanVariant(std::string("fast")));
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 1, &definition);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 1, &definition));
 
 	success&= exposeInstance(context, 1);
 	success&= evalEquals(context, "return test_inst.count", "11");
 	success&= evalEquals(context, "return test_inst.speed", "2.0");
-	success&= evalEquals(context, "return test_inst.name", "default");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.name", "default"));
 
 	// The adopted defaults are now in the store, and the wrong-typed entry was replaced
 	MikanVariant stored;
@@ -625,8 +603,8 @@ bool script_behavior_test_store_resolution()
 		definition.getScriptVariableOfType("speed", MikanVariantType::FLOAT, stored) && stored.getFloatValue() == 2.f;
 	success&= definition.getScriptVariableOfType("name", MikanVariantType::STRING, stored)
 			  && std::string(stored.getUtf8Value()) == "default";
-	success&= definition.getScriptVariableOfType("count", MikanVariantType::INT, stored) && stored.getIntValue() == 11;
-	assert(success);
+	success&= UNIT_TEST_CHECK(definition.getScriptVariableOfType("count", MikanVariantType::INT, stored)
+							  && stored.getIntValue() == 11);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -643,19 +621,19 @@ bool script_behavior_test_shared_file_per_instance()
 										  "function Shared:Trigger_Bump(args) self.speed = self.speed + 1 end\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 1) && context->loadBehavior(path, 2);
-	assert(success);
-	success&= evalEquals(context, "return chunk_runs", "1");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 1) && context->loadBehavior(path, 2));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return chunk_runs", "1"));
 
 	// A parameter write reaches one instance only
 	success&= context->setVariableValue(1, "speed", MikanVariant(5.f));
 	success&= exposeInstance(context, 1, "inst_a") && exposeInstance(context, 2, "inst_b");
 	success&= evalEquals(context, "return inst_a.speed", "5.0");
-	success&= evalEquals(context, "return inst_b.speed", "1.0");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return inst_b.speed", "1.0"));
 
 	// So does a targeted trigger, while a broadcast reaches both
 	success&= context->invokeScriptTrigger("Bump", {}, 2);
@@ -663,12 +641,10 @@ bool script_behavior_test_shared_file_per_instance()
 	success&= evalEquals(context, "return inst_b.speed", "2.0");
 	success&= context->invokeScriptTrigger("Bump");
 	success&= evalEquals(context, "return inst_a.speed", "6.0");
-	success&= evalEquals(context, "return inst_b.speed", "3.0");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return inst_b.speed", "3.0"));
 
 	// A second load of the same id is refused
-	success&= !context->loadBehavior(path, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!context->loadBehavior(path, 1));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -687,36 +663,30 @@ bool script_behavior_test_trigger_targeting()
 									 "function B:Trigger_Ping(args) b_hits = (b_hits or 0) + 1 end\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(pathA, 1) && context->loadBehavior(pathB, 2);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->loadBehavior(pathA, 1) && context->loadBehavior(pathB, 2));
 
 	std::vector<std::string> names;
 	context->getBehaviorTriggerNames(1, names);
-	success&= names == std::vector<std::string>{"Ping", "Only"};
-	assert(success);
+	success&= UNIT_TEST_CHECK((names == std::vector<std::string>{"Ping", "Only"}));
 
 	std::vector<MikanScriptID> targets;
 	context->findBehaviorsWithTrigger("Ping", targets);
 	success&= targets == std::vector<MikanScriptID>{1, 2};
 	targets.clear();
 	context->findBehaviorsWithTrigger("Only", targets);
-	success&= targets == std::vector<MikanScriptID>{1};
-	assert(success);
+	success&= UNIT_TEST_CHECK(targets == std::vector<MikanScriptID>{1});
 
 	success&= context->invokeScriptTrigger("Ping", {{"user", "bob"}}, 1);
 	success&= evalEquals(context, "return a_hits", "1") && evalEquals(context, "return a_user", "bob")
 			  && evalEquals(context, "return b_hits", "nil");
 	success&= context->invokeScriptTrigger("Ping");
-	success&= evalEquals(context, "return a_hits", "2") && evalEquals(context, "return b_hits", "1");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return a_hits", "2") && evalEquals(context, "return b_hits", "1"));
 
 	// An unknown trigger, or one the target lacks, fires nothing
 	success&= !context->invokeScriptTrigger("Nope");
 	success&= !context->invokeScriptTrigger("Only", {}, 2);
-	success&= evalEquals(context, "return a_hits", "2");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return a_hits", "2"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -737,27 +707,25 @@ bool script_behavior_test_trigger_error_keeps_state()
 	auto context= std::make_shared<CommonScriptContext>();
 	ScriptErrorListener listener;
 	context->OnScriptError+= MakeDelegate(&listener, &ScriptErrorListener::onScriptError);
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 4);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 4));
 
-	success&= !context->invokeScriptTrigger("Boom");
-	assert(success);
-	success&= context->hasLoadedScript() && context->hasBehavior(4);
-	assert(success);
-	success&= listener.errors.size() == 1;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!context->invokeScriptTrigger("Boom"));
+	success&= UNIT_TEST_CHECK(context->hasLoadedScript() && context->hasBehavior(4));
+	success&= UNIT_TEST_CHECK(listener.errors.size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 	const ScriptError& error= listener.errors[0];
-	success&= error.kind == eScriptErrorKind::trigger && error.scriptId == 4 && error.context == "Boom:Trigger_Boom"
-			  && error.chunkName == "scripts/boom.lua" && error.line == 4 && error.resolvedPath == path
-			  && error.message.find("attempt to index") != std::string::npos
-			  && error.traceback.find("stack traceback") != std::string::npos;
-	assert(success);
+	success&= UNIT_TEST_CHECK(error.kind == eScriptErrorKind::trigger && error.scriptId == 4
+							  && error.context == "Boom:Trigger_Boom" && error.chunkName == "scripts/boom.lua"
+							  && error.line == 4 && error.resolvedPath == path
+							  && error.message.find("attempt to index") != std::string::npos
+							  && error.traceback.find("stack traceback") != std::string::npos);
 
 	// The next trigger still runs
-	success&= context->invokeScriptTrigger("Fine") && evalEquals(context, "return fine", "true");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->invokeScriptTrigger("Fine") && evalEquals(context, "return fine", "true"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -777,24 +745,19 @@ bool script_behavior_test_coroutine_error_keeps_state()
 	auto context= std::make_shared<CommonScriptContext>();
 	ScriptErrorListener listener;
 	context->OnScriptError+= MakeDelegate(&listener, &ScriptErrorListener::onScriptError);
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 1));
 
-	success&= context->invokeScriptTrigger("Start");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->invokeScriptTrigger("Start"));
 	context->updateScript(1.f / 60.f);
 	context->updateScript(1.f / 60.f);
 	context->updateScript(1.f / 60.f);
 
 	// The failing coroutine reported once, the other one still ran, and the
 	// state is still there
-	success&= listener.errors.size() == 1 && listener.errors[0].kind == eScriptErrorKind::coroutine
-			  && listener.errors[0].message == "late" && listener.errors[0].line == 3;
-	assert(success);
-	success&= context->hasLoadedScript() && evalEquals(context, "return survivor", "true");
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.errors.size() == 1 && listener.errors[0].kind == eScriptErrorKind::coroutine
+							  && listener.errors[0].message == "late" && listener.errors[0].line == 3);
+	success&= UNIT_TEST_CHECK(context->hasLoadedScript() && evalEquals(context, "return survivor", "true"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -815,15 +778,17 @@ bool script_behavior_test_message_handler_order()
 									  "function MC:OnMessage(m) seen = seen .. 'c' return true end\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(pathA, 1) && context->loadBehavior(pathB, 2) && context->loadBehavior(pathC, 3);
-	assert(success);
-	success&= context->findBehavior(1)->bHasMessageHandler && !context->findBehavior(1)->triggerNames.size();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->loadBehavior(pathA, 1) && context->loadBehavior(pathB, 2)
+							  && context->loadBehavior(pathC, 3));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&=
+		UNIT_TEST_CHECK(context->findBehavior(1)->bHasMessageHandler && !context->findBehavior(1)->triggerNames.size());
 
-	success&= context->invokeScriptMessageHandler("hi") && evalEquals(context, "return seen", "abhi");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->invokeScriptMessageHandler("hi") && evalEquals(context, "return seen", "abhi"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -839,24 +804,21 @@ bool script_behavior_test_http_trigger_names()
 										"function Http:Trigger_Local(args) end\n");
 
 	auto context= std::make_shared<CommonScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 1));
 
 	std::vector<std::string> triggers;
 	context->getBehaviorTriggerNames(1, triggers);
 	std::vector<std::string> httpTriggers;
 	context->getBehaviorHttpTriggerNames(1, httpTriggers);
-	success&= triggers == std::vector<std::string>{"Local"} && httpTriggers == std::vector<std::string>{"GiftSub"};
-	assert(success);
+	success&= UNIT_TEST_CHECK(triggers == std::vector<std::string>{"Local"}
+							  && httpTriggers == std::vector<std::string>{"GiftSub"});
 
 	// An HTTP trigger is not reachable as a plain trigger
 	success&= !context->invokeScriptTrigger("GiftSub");
 	success&= context->invokeScriptHttpTrigger(1, "GiftSub", {{"user", "amy"}});
 	success&= evalEquals(context, "return gift_user", "amy");
-	success&= !context->invokeScriptHttpTrigger(1, "Missing", {});
-	assert(success);
+	success&= UNIT_TEST_CHECK(!context->invokeScriptHttpTrigger(1, "Missing", {}));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -874,14 +836,12 @@ bool script_behavior_test_call_behavior_method()
 	auto context= std::make_shared<CommonScriptContext>();
 	ScriptErrorListener listener;
 	context->OnScriptError+= MakeDelegate(&listener, &ScriptErrorListener::onScriptError);
-	success&= context->createScriptState();
-	assert(success);
-	success&= context->loadBehavior(path, 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 1));
 
-	success&= context->behaviorHasMethod(1, "SequenceUpdate") && !context->behaviorHasMethod(1, "SequenceStart")
-			  && !context->behaviorHasMethod(2, "SequenceUpdate");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->behaviorHasMethod(1, "SequenceUpdate")
+							  && !context->behaviorHasMethod(1, "SequenceStart")
+							  && !context->behaviorHasMethod(2, "SequenceUpdate"));
 
 	const CommonScriptContext::LuaArgPusher pushArgs= [](lua_State* L)
 	{
@@ -893,21 +853,19 @@ bool script_behavior_test_call_behavior_method()
 
 	std::string error;
 	success&= context->callBehaviorMethod(1, "SequenceUpdate", pushArgs, error) && error.empty();
-	success&= evalEquals(context, "return last_t", "1.5") && evalEquals(context, "return last_dt", "0.25");
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(evalEquals(context, "return last_t", "1.5") && evalEquals(context, "return last_dt", "0.25"));
 
 	// A missing method is not an error; a missing script is
 	success&= context->callBehaviorMethod(1, "SequenceStart", pushArgs, error) && error.empty();
-	success&= !context->callBehaviorMethod(2, "SequenceStart", pushArgs, error) && !error.empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(!context->callBehaviorMethod(2, "SequenceStart", pushArgs, error) && !error.empty());
 
 	// An error fills outError, reports as a sequence error, and keeps the state
 	success&= !context->callBehaviorMethod(1, "SequenceStop", pushArgs, error, eScriptErrorKind::sequence);
 	success&= error.find("stop failed") != std::string::npos;
 	success&= listener.errors.size() == 1 && listener.errors[0].kind == eScriptErrorKind::sequence
 			  && listener.errors[0].context == "Seq:SequenceStop" && listener.errors[0].line == 3;
-	success&= context->hasLoadedScript();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->hasLoadedScript());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -922,8 +880,11 @@ bool script_behavior_test_component_ref_refresh()
 									   "function Ref:init() self.grid = ComponentRef('RGBPixelGridComponent') end\n");
 
 	auto context= std::make_shared<SingleComponentScriptContext>();
-	success&= context->createScriptState();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 	bindPixelGridClass(context);
 
 	auto grid= std::make_shared<RGBPixelGridComponent>(MikanObjectWeakPtr());
@@ -936,24 +897,20 @@ bool script_behavior_test_component_ref_refresh()
 	// The stored reference resolves at load
 	ScriptDefinition definition;
 	definition.setScriptComponentVariable("grid", "RGBPixelGridComponent", 1008);
-	success&= context->loadBehavior(path, 1, &definition);
-	assert(success);
-	success&= exposeInstance(context, 1) && evalEquals(context, "return test_inst.grid.columns", "6");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->loadBehavior(path, 1, &definition));
+	success&= UNIT_TEST_CHECK(exposeInstance(context, 1) && evalEquals(context, "return test_inst.grid.columns", "6"));
 
 	// The object about to be destroyed reads as nil, then comes back
 	context->refreshComponentVariables(1008);
 	success&= evalEquals(context, "return test_inst.grid == nil", "true");
 	context->refreshComponentVariables();
-	success&= evalEquals(context, "return test_inst.grid.rows", "4");
-	assert(success);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.grid.rows", "4"));
 
 	// A write of another id resolves nothing, a write back resolves again
 	success&= context->setVariableValue(1, "grid", MikanVariant(1049))
 			  && evalEquals(context, "return test_inst.grid == nil", "true");
-	success&= context->setVariableValue(1, "grid", MikanVariant(1008))
-			  && evalEquals(context, "return test_inst.grid.columns", "6");
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->setVariableValue(1, "grid", MikanVariant(1008))
+							  && evalEquals(context, "return test_inst.grid.columns", "6"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -966,24 +923,21 @@ bool script_error_test_parse_location()
 	int line= 0;
 	std::string message;
 
-	success= CommonScriptContext::parseLuaErrorLocation("scripts/a.lua:12: attempt to index a nil value", chunk, line,
-														message)
-			 && chunk == "scripts/a.lua" && line == 12 && message == "attempt to index a nil value";
-	assert(success);
+	success&= UNIT_TEST_CHECK(CommonScriptContext::parseLuaErrorLocation(
+								  "scripts/a.lua:12: attempt to index a nil value", chunk, line, message)
+							  && chunk == "scripts/a.lua" && line == 12 && message == "attempt to index a nil value");
 
 	// The drive colon is not a line separator
-	success&= CommonScriptContext::parseLuaErrorLocation("D:/x/a.lua:3: msg", chunk, line, message)
-			  && chunk == "D:/x/a.lua" && line == 3 && message == "msg";
-	assert(success);
+	success&= UNIT_TEST_CHECK(CommonScriptContext::parseLuaErrorLocation("D:/x/a.lua:3: msg", chunk, line, message)
+							  && chunk == "D:/x/a.lua" && line == 3 && message == "msg");
 
 	// Lua shortens long names; the prefix is kept for the resolver
-	success&= CommonScriptContext::parseLuaErrorLocation("...ources/scripts/long.lua:7: msg", chunk, line, message)
-			  && chunk == "...ources/scripts/long.lua" && line == 7;
-	assert(success);
+	success&= UNIT_TEST_CHECK(
+		CommonScriptContext::parseLuaErrorLocation("...ources/scripts/long.lua:7: msg", chunk, line, message)
+		&& chunk == "...ources/scripts/long.lua" && line == 7);
 
-	success&= !CommonScriptContext::parseLuaErrorLocation("no location here", chunk, line, message) && chunk.empty()
-			  && line == 0 && message == "no location here";
-	assert(success);
+	success&= UNIT_TEST_CHECK(!CommonScriptContext::parseLuaErrorLocation("no location here", chunk, line, message)
+							  && chunk.empty() && line == 0 && message == "no location here");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -997,27 +951,21 @@ bool script_error_test_resolves_project_then_bundled()
 
 	auto context= std::make_shared<CommonScriptContext>();
 
-	success= context->resolveScriptErrorPath("scripts/mine.lua") == projectScript;
-	assert(success);
-	success&= context->resolveScriptErrorPath("@scripts/mine.lua") == projectScript;
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->resolveScriptErrorPath("scripts/mine.lua") == projectScript);
+	success&= UNIT_TEST_CHECK(context->resolveScriptErrorPath("@scripts/mine.lua") == projectScript);
 
 	// Not in the project, so the bundled copy answers
 	const std::filesystem::path bundledEasing= PathUtils::getResourceDirectory() / "scripts" / "easing.lua";
-	success&= context->resolveScriptErrorPath("scripts/easing.lua") == bundledEasing;
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->resolveScriptErrorPath("scripts/easing.lua") == bundledEasing);
 
 	// A shortened name matches by suffix
-	success&= context->resolveScriptErrorPath("...cripts/easing.lua") == bundledEasing;
-	assert(success);
-	success&= context->resolveScriptErrorPath("...ripts/mine.lua") == projectScript;
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->resolveScriptErrorPath("...cripts/easing.lua") == bundledEasing);
+	success&= UNIT_TEST_CHECK(context->resolveScriptErrorPath("...ripts/mine.lua") == projectScript);
 
 	// An absolute path stands, a missing one is empty
 	success&= context->resolveScriptErrorPath(projectScript.generic_string()) == projectScript;
 	success&= context->resolveScriptErrorPath("scripts/absent.lua").empty();
-	success&= context->resolveScriptErrorPath("").empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(context->resolveScriptErrorPath("").empty());
 
 	UNIT_TEST_COMPLETE()
 }

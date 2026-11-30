@@ -6,7 +6,6 @@
 #include "Light/RGBPixelGridComponent.h"
 
 #include <array>
-#include <assert.h>
 #include <math.h>
 #include <memory>
 #include <stdio.h>
@@ -88,39 +87,23 @@ bool dmx_sequence_test_json_round_trip()
 	DMXSequenceDefinition restored;
 	restored.readFromJSON(source.writeToJSON());
 
-	success= (restored.getGroupId() == 1263);
-	assert(success);
-	success&= (restored.getScriptComponentId() == 1234);
-	assert(success);
-	success&= fabsf(restored.getDurationSeconds() - 2.5f) < 1e-5f;
-	assert(success);
-	success&= !restored.getLoop();
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.getGroupId() == 1263);
+	success&= UNIT_TEST_CHECK(restored.getScriptComponentId() == 1234);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getDurationSeconds() - 2.5f) < 1e-5f);
+	success&= UNIT_TEST_CHECK(!restored.getLoop());
 
-	success&= (restored.getContentSource() == eDMXSequenceContentSource::scrollText);
-	assert(success);
-	success&= (restored.getContentPath() == std::filesystem::path("textures/banner.gif"));
-	assert(success);
-	success&= (restored.getScrollText() == "\xE3\x81\x82 Mikan");
-	assert(success);
-	success&= (restored.getTextPixelHeight() == 12);
-	assert(success);
-	success&= fabsf(restored.getForegroundColor().y - 0.5f) < 1e-5f;
-	assert(success);
-	success&= fabsf(restored.getBackgroundColor().x - 0.125f) < 1e-5f;
-	assert(success);
-	success&= (restored.getScrollDirection() == eDMXScrollDirection::up);
-	assert(success);
-	success&= fabsf(restored.getScrollSpeed() - 24.f) < 1e-5f;
-	assert(success);
-	success&= (restored.getSpriteFrameWidth() == 16 && restored.getSpriteFrameHeight() == 8);
-	assert(success);
-	success&= fabsf(restored.getSpriteFps() - 24.f) < 1e-5f;
-	assert(success);
-	success&= fabsf(restored.getPlaybackSpeedScale() - 0.5f) < 1e-5f;
-	assert(success);
-	success&= fabsf(restored.getBrightness() - 0.4f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.getContentSource() == eDMXSequenceContentSource::scrollText);
+	success&= UNIT_TEST_CHECK(restored.getContentPath() == std::filesystem::path("textures/banner.gif"));
+	success&= UNIT_TEST_CHECK(restored.getScrollText() == "\xE3\x81\x82 Mikan");
+	success&= UNIT_TEST_CHECK(restored.getTextPixelHeight() == 12);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getForegroundColor().y - 0.5f) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getBackgroundColor().x - 0.125f) < 1e-5f);
+	success&= UNIT_TEST_CHECK(restored.getScrollDirection() == eDMXScrollDirection::up);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getScrollSpeed() - 24.f) < 1e-5f);
+	success&= UNIT_TEST_CHECK(restored.getSpriteFrameWidth() == 16 && restored.getSpriteFrameHeight() == 8);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getSpriteFps() - 24.f) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getPlaybackSpeedScale() - 0.5f) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getBrightness() - 0.4f) < 1e-5f);
 
 	// A project saved before the content sources existed keeps its behaviour:
 	// none of the new keys are present, and it loads as script-driven with the
@@ -134,15 +117,11 @@ bool dmx_sequence_test_json_round_trip()
 
 	DMXSequenceDefinition migrated;
 	migrated.readFromJSON(legacy);
-	success&= (migrated.getContentSource() == eDMXSequenceContentSource::script);
-	assert(success);
-	success&= (migrated.getScrollDirection() == eDMXScrollDirection::left);
-	assert(success);
-	success&= (migrated.getForegroundColor().x == 1.f && migrated.getBackgroundColor().x == 0.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(migrated.getContentSource() == eDMXSequenceContentSource::script);
+	success&= UNIT_TEST_CHECK(migrated.getScrollDirection() == eDMXScrollDirection::left);
+	success&= UNIT_TEST_CHECK(migrated.getForegroundColor().x == 1.f && migrated.getBackgroundColor().x == 0.f);
 	// A sequence that predates the dimmer plays at full output
-	success&= (migrated.getBrightness() == 1.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(migrated.getBrightness() == 1.f);
 
 	// A project saved with a handler name has no script to map it to, so the
 	// sequence loads unassigned and is picked again in the panel
@@ -151,8 +130,7 @@ bool dmx_sequence_test_json_round_trip()
 	named["sequence_name"]= "chase";
 	DMXSequenceDefinition unassigned;
 	unassigned.readFromJSON(named);
-	success&= (unassigned.getScriptComponentId() == INVALID_MIKAN_ID);
-	assert(success);
+	success&= UNIT_TEST_CHECK(unassigned.getScriptComponentId() == INVALID_MIKAN_ID);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -167,26 +145,22 @@ bool dmx_sequence_test_advance_time()
 	// Looping wraps past the duration
 	float time= 1.8f;
 	DMXSequenceComponent::advanceTime(time, 0.5f, 2.f, true, bWrapped, bFinished);
-	success= bWrapped && !bFinished && fabsf(time - 0.3f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(bWrapped && !bFinished && fabsf(time - 0.3f) < 1e-5f);
 
 	// Not looping clamps to the duration and finishes
 	time= 1.8f;
 	DMXSequenceComponent::advanceTime(time, 0.5f, 2.f, false, bWrapped, bFinished);
-	success&= !bWrapped && bFinished && time == 2.f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!bWrapped && bFinished && time == 2.f);
 
 	// Inside the duration nothing happens
 	time= 0.5f;
 	DMXSequenceComponent::advanceTime(time, 0.25f, 2.f, false, bWrapped, bFinished);
-	success&= !bWrapped && !bFinished && fabsf(time - 0.75f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!bWrapped && !bFinished && fabsf(time - 0.75f) < 1e-5f);
 
 	// Zero duration is unbounded
 	time= 100.f;
 	DMXSequenceComponent::advanceTime(time, 1.f, 0.f, false, bWrapped, bFinished);
-	success&= !bWrapped && !bFinished && time == 101.f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!bWrapped && !bFinished && time == 101.f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -198,28 +172,25 @@ bool dmx_sequence_test_frame_buffer_writers()
 	DMXSequenceComponentPtr sequence= makeSequenceComponent();
 
 	std::vector<uint8_t> values;
-	success= !sequence->getFrameBufferValues(1223, values);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!sequence->getFrameBufferValues(1223, values));
 
 	// A color write creates a three-byte slice
 	sequence->setFixtureColor(1223, 255, 40, 0);
-	success&= sequence->getFrameBufferValues(1223, values) && values == std::vector<uint8_t>{255, 40, 0};
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK((sequence->getFrameBufferValues(1223, values) && values == std::vector<uint8_t>{255, 40, 0}));
 
 	// A channel write replaces the slice at any length
 	sequence->setFixtureChannels(1223, {1, 2, 3, 4, 5, 6});
-	success&= sequence->getFrameBufferValues(1223, values) && values.size() == 6 && values[5] == 6;
-	assert(success);
+	success&= UNIT_TEST_CHECK(sequence->getFrameBufferValues(1223, values) && values.size() == 6 && values[5] == 6);
 
 	// A color write onto a longer slice keeps the tail
 	sequence->setFixtureColor(1223, 9, 9, 9);
-	success&= sequence->getFrameBufferValues(1223, values) && values == std::vector<uint8_t>{9, 9, 9, 4, 5, 6};
-	assert(success);
+	success&= UNIT_TEST_CHECK(
+		(sequence->getFrameBufferValues(1223, values) && values == std::vector<uint8_t>{9, 9, 9, 4, 5, 6}));
 
 	// Without a group a pixel write is ignored rather than guessing a layout
 	sequence->setPixel(1091, 0, 0, 1, 2, 3);
-	success&= !sequence->getFrameBufferValues(1091, values);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!sequence->getFrameBufferValues(1091, values));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -234,57 +205,48 @@ bool dmx_sequence_test_scroll_offset()
 
 	// One sweep runs the content in from one side and out the other
 	const float period= DMXSequenceContent::computeScrollPeriod(speed, contentExtent, gridExtent);
-	success= fabsf(period - (float)(contentExtent + gridExtent) / speed) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(period - (float)(contentExtent + gridExtent) / speed) < 1e-5f);
 
 	// Scrolling left starts with the window a whole grid before the content
 	float offset= DMXSequenceContent::computeScrollOffset(0.f, speed, eDMXScrollDirection::left, contentExtent,
 														  gridExtent, false);
-	success&= fabsf(offset + (float)gridExtent) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(offset + (float)gridExtent) < 1e-5f);
 
 	// and ends past its far edge, so the last pixel has cleared the grid
 	offset= DMXSequenceContent::computeScrollOffset(period, speed, eDMXScrollDirection::left, contentExtent, gridExtent,
 													false);
-	success&= fabsf(offset - (float)contentExtent) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(offset - (float)contentExtent) < 1e-5f);
 
 	// Right is the same sweep run backwards
-	success&= fabsf(DMXSequenceContent::computeScrollOffset(0.f, speed, eDMXScrollDirection::right, contentExtent,
-															gridExtent, false)
-					- (float)contentExtent)
-			  < 1e-5f;
-	assert(success);
-	success&= fabsf(DMXSequenceContent::computeScrollOffset(period, speed, eDMXScrollDirection::right, contentExtent,
-															gridExtent, false)
-					+ (float)gridExtent)
-			  < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(DMXSequenceContent::computeScrollOffset(0.f, speed, eDMXScrollDirection::right,
+																			contentExtent, gridExtent, false)
+									- (float)contentExtent)
+							  < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(DMXSequenceContent::computeScrollOffset(period, speed, eDMXScrollDirection::right,
+																			contentExtent, gridExtent, false)
+									+ (float)gridExtent)
+							  < 1e-5f);
 
 	// Up and down travel the same distances as left and right
-	success&= fabsf(DMXSequenceContent::computeScrollOffset(1.f, speed, eDMXScrollDirection::up, contentExtent,
-															gridExtent, false)
-					- DMXSequenceContent::computeScrollOffset(1.f, speed, eDMXScrollDirection::left, contentExtent,
-															  gridExtent, false))
-			  < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(DMXSequenceContent::computeScrollOffset(1.f, speed, eDMXScrollDirection::up,
+																			contentExtent, gridExtent, false)
+									- DMXSequenceContent::computeScrollOffset(1.f, speed, eDMXScrollDirection::left,
+																			  contentExtent, gridExtent, false))
+							  < 1e-5f);
 
 	// Looping wraps on the sweep, so one period in is back at the start
-	success&= fabsf(DMXSequenceContent::computeScrollOffset(period, speed, eDMXScrollDirection::left, contentExtent,
-															gridExtent, true)
-					+ (float)gridExtent)
-			  < 1e-5f;
-	assert(success);
-	success&= fabsf(DMXSequenceContent::computeScrollOffset(period + 1.f, speed, eDMXScrollDirection::left,
-															contentExtent, gridExtent, true)
-					- DMXSequenceContent::computeScrollOffset(1.f, speed, eDMXScrollDirection::left, contentExtent,
-															  gridExtent, true))
-			  < 1e-4f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(DMXSequenceContent::computeScrollOffset(period, speed, eDMXScrollDirection::left,
+																			contentExtent, gridExtent, true)
+									+ (float)gridExtent)
+							  < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(DMXSequenceContent::computeScrollOffset(
+										period + 1.f, speed, eDMXScrollDirection::left, contentExtent, gridExtent, true)
+									- DMXSequenceContent::computeScrollOffset(1.f, speed, eDMXScrollDirection::left,
+																			  contentExtent, gridExtent, true))
+							  < 1e-4f);
 
 	// A stopped scroll has no period rather than dividing by zero
-	success&= DMXSequenceContent::computeScrollPeriod(0.f, contentExtent, gridExtent) == 0.f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeScrollPeriod(0.f, contentExtent, gridExtent) == 0.f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -295,41 +257,29 @@ bool dmx_sequence_test_animation_frame()
 
 	const std::vector<int> delays= {100, 200, 100};
 
-	success= fabsf(DMXSequenceContent::computeAnimationPeriod(delays, 1.f) - 0.4f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(DMXSequenceContent::computeAnimationPeriod(delays, 1.f) - 0.4f) < 1e-5f);
 	// Twice the speed is half the period
-	success&= fabsf(DMXSequenceContent::computeAnimationPeriod(delays, 2.f) - 0.2f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(DMXSequenceContent::computeAnimationPeriod(delays, 2.f) - 0.2f) < 1e-5f);
 
 	// Each frame holds for its own delay
-	success&= DMXSequenceContent::computeAnimationFrame(0.f, delays, 1.f, true) == 0;
-	assert(success);
-	success&= DMXSequenceContent::computeAnimationFrame(0.05f, delays, 1.f, true) == 0;
-	assert(success);
-	success&= DMXSequenceContent::computeAnimationFrame(0.15f, delays, 1.f, true) == 1;
-	assert(success);
-	success&= DMXSequenceContent::computeAnimationFrame(0.25f, delays, 1.f, true) == 1;
-	assert(success);
-	success&= DMXSequenceContent::computeAnimationFrame(0.35f, delays, 1.f, true) == 2;
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.f, delays, 1.f, true) == 0);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.05f, delays, 1.f, true) == 0);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.15f, delays, 1.f, true) == 1);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.25f, delays, 1.f, true) == 1);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.35f, delays, 1.f, true) == 2);
 
 	// Looping wraps back to the first frame
-	success&= DMXSequenceContent::computeAnimationFrame(0.45f, delays, 1.f, true) == 0;
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.45f, delays, 1.f, true) == 0);
 
 	// Not looping holds the last frame instead
-	success&= DMXSequenceContent::computeAnimationFrame(0.45f, delays, 1.f, false) == 2;
-	assert(success);
-	success&= DMXSequenceContent::computeAnimationFrame(100.f, delays, 1.f, false) == 2;
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.45f, delays, 1.f, false) == 2);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(100.f, delays, 1.f, false) == 2);
 
 	// The speed scale moves the frame boundaries with the period
-	success&= DMXSequenceContent::computeAnimationFrame(0.15f, delays, 2.f, true) == 2;
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.15f, delays, 2.f, true) == 2);
 
 	// No frames is answered rather than indexed into
-	success&= DMXSequenceContent::computeAnimationFrame(0.f, {}, 1.f, true) == -1;
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::computeAnimationFrame(0.f, {}, 1.f, true) == -1);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -342,32 +292,33 @@ bool dmx_sequence_test_sprite_sheet_slicing()
 	const DMXPixelCanvas sheet= makeCoordinateCanvas(6, 4);
 
 	std::vector<DMXPixelCanvas> frames;
-	success= DMXSequenceContent::sliceSpriteSheet(sheet, 3, 2, frames) && frames.size() == 4;
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::sliceSpriteSheet(sheet, 3, 2, frames) && frames.size() == 4);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	// Frame 1 is the top right cell, so its first pixel is the sheet's (3, 0)
 	uint8_t pixel[3];
 	frames[1].getPixel(0, 0, nullptr, pixel);
-	success&= (pixel[0] == 4 && pixel[1] == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(pixel[0] == 4 && pixel[1] == 1);
 
 	// Frame 2 starts the second row, at the sheet's (0, 2)
 	frames[2].getPixel(0, 0, nullptr, pixel);
-	success&= (pixel[0] == 1 && pixel[1] == 3);
-	assert(success);
+	success&= UNIT_TEST_CHECK(pixel[0] == 1 && pixel[1] == 3);
 
 	// A zero frame size means square frames the height of the sheet
 	const DMXPixelCanvas strip= makeCoordinateCanvas(12, 4);
-	success&= DMXSequenceContent::sliceSpriteSheet(strip, 0, 0, frames) && frames.size() == 3;
-	assert(success);
-	success&= (frames[0].width == 4 && frames[0].height == 4);
-	assert(success);
+	success&= UNIT_TEST_CHECK(DMXSequenceContent::sliceSpriteSheet(strip, 0, 0, frames) && frames.size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(frames[0].width == 4 && frames[0].height == 4);
 
 	// A frame larger than the sheet is refused rather than reading past it
-	success&= !DMXSequenceContent::sliceSpriteSheet(sheet, 100, 2, frames);
-	assert(success);
-	success&= !DMXSequenceContent::sliceSpriteSheet(DMXPixelCanvas(), 3, 2, frames);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!DMXSequenceContent::sliceSpriteSheet(sheet, 100, 2, frames));
+	success&= UNIT_TEST_CHECK(!DMXSequenceContent::sliceSpriteSheet(DMXPixelCanvas(), 3, 2, frames));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -379,30 +330,25 @@ bool dmx_sequence_test_utf8_decode()
 	std::vector<uint32_t> codepoints;
 
 	DMXSequenceContent::decodeUtf8("AB", codepoints);
-	success= (codepoints.size() == 2 && codepoints[0] == 'A' && codepoints[1] == 'B');
-	assert(success);
+	success&= UNIT_TEST_CHECK(codepoints.size() == 2 && codepoints[0] == 'A' && codepoints[1] == 'B');
 
 	// Two, three, and four byte sequences: U+00E9, U+3042, U+1F600
 	DMXSequenceContent::decodeUtf8("\xC3\xA9\xE3\x81\x82\xF0\x9F\x98\x80", codepoints);
-	success&=
-		(codepoints.size() == 3 && codepoints[0] == 0xE9u && codepoints[1] == 0x3042u && codepoints[2] == 0x1F600u);
-	assert(success);
+	success&= UNIT_TEST_CHECK(codepoints.size() == 3 && codepoints[0] == 0xE9u && codepoints[1] == 0x3042u
+							  && codepoints[2] == 0x1F600u);
 
 	// A stray continuation byte becomes one replacement and the scan moves on
 	DMXSequenceContent::decodeUtf8("\x80"
 								   "A",
 								   codepoints);
-	success&= (codepoints.size() == 2 && codepoints[0] == 0xFFFDu && codepoints[1] == 'A');
-	assert(success);
+	success&= UNIT_TEST_CHECK(codepoints.size() == 2 && codepoints[0] == 0xFFFDu && codepoints[1] == 'A');
 
 	// A truncated sequence at the end does not read past the string
 	DMXSequenceContent::decodeUtf8("A\xE3\x81", codepoints);
-	success&= (codepoints.size() >= 2 && codepoints[0] == 'A' && codepoints[1] == 0xFFFDu);
-	assert(success);
+	success&= UNIT_TEST_CHECK(codepoints.size() >= 2 && codepoints[0] == 'A' && codepoints[1] == 0xFFFDu);
 
 	DMXSequenceContent::decodeUtf8("", codepoints);
-	success&= codepoints.empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(codepoints.empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -422,15 +368,17 @@ bool dmx_sequence_test_canvas_blit()
 	std::vector<uint8_t> values;
 	DMXSequenceContent::blitWindow(canvas, 0, 0, *grid, background, values);
 
-	success= (values.size() == (size_t)columns * rows * 3);
-	assert(success);
+	success&= UNIT_TEST_CHECK(values.size() == (size_t)columns * rows * 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 	for (int row= 0; row < rows && success; ++row)
 	{
 		for (int col= 0; col < columns && success; ++col)
 		{
 			const size_t offset= (size_t)(row * columns + col) * 3;
-			success&= (values[offset] == (uint8_t)(col + 1) && values[offset + 1] == (uint8_t)(row + 1));
-			assert(success);
+			success&= UNIT_TEST_CHECK(values[offset] == (uint8_t)(col + 1) && values[offset + 1] == (uint8_t)(row + 1));
 		}
 	}
 
@@ -443,8 +391,7 @@ bool dmx_sequence_test_canvas_blit()
 		for (int col= 0; col < columns && success; ++col)
 		{
 			const size_t offset= (size_t)grid->getPixelWireIndex(col, row) * 3;
-			success&= (values[offset] == (uint8_t)(col + 1) && values[offset + 1] == (uint8_t)(row + 1));
-			assert(success);
+			success&= UNIT_TEST_CHECK(values[offset] == (uint8_t)(col + 1) && values[offset + 1] == (uint8_t)(row + 1));
 		}
 	}
 
@@ -453,13 +400,11 @@ bool dmx_sequence_test_canvas_blit()
 	DMXSequenceContent::blitWindow(canvas, 2, 0, *grid, background, values);
 	// Cell (2, 0) reads the canvas at x = 4, which is outside it
 	const size_t pastOffset= (size_t)grid->getPixelWireIndex(2, 0) * 3;
-	success&= (values[pastOffset] == background[0] && values[pastOffset + 1] == background[1]
-			   && values[pastOffset + 2] == background[2]);
-	assert(success);
+	success&= UNIT_TEST_CHECK(values[pastOffset] == background[0] && values[pastOffset + 1] == background[1]
+							  && values[pastOffset + 2] == background[2]);
 	// while cell (0, 0) has slid onto the canvas's x = 2
 	const size_t shiftedOffset= (size_t)grid->getPixelWireIndex(0, 0) * 3;
-	success&= (values[shiftedOffset] == 3);
-	assert(success);
+	success&= UNIT_TEST_CHECK(values[shiftedOffset] == 3);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -471,28 +416,23 @@ bool dmx_sequence_test_brightness()
 	// Full brightness is the identity, and is skipped rather than rounded
 	std::vector<uint8_t> values= {255, 128, 0, 7};
 	DMXSequenceComponent::applyBrightness(values, 1.f);
-	success= (values == std::vector<uint8_t>{255, 128, 0, 7});
-	assert(success);
+	success&= UNIT_TEST_CHECK((values == std::vector<uint8_t>{255, 128, 0, 7}));
 
 	// Half, rounded to nearest
 	values= {255, 128, 0, 7};
 	DMXSequenceComponent::applyBrightness(values, 0.5f);
-	success&= (values == std::vector<uint8_t>{128, 64, 0, 4});
-	assert(success);
+	success&= UNIT_TEST_CHECK((values == std::vector<uint8_t>{128, 64, 0, 4}));
 
 	// Zero is off, and out of range values are clamped rather than wrapping
 	values= {255, 128, 3};
 	DMXSequenceComponent::applyBrightness(values, 0.f);
-	success&= (values == std::vector<uint8_t>{0, 0, 0});
-	assert(success);
+	success&= UNIT_TEST_CHECK((values == std::vector<uint8_t>{0, 0, 0}));
 	values= {255, 128, 3};
 	DMXSequenceComponent::applyBrightness(values, 5.f);
-	success&= (values == std::vector<uint8_t>{255, 128, 3});
-	assert(success);
+	success&= UNIT_TEST_CHECK((values == std::vector<uint8_t>{255, 128, 3}));
 	values= {255, 128, 3};
 	DMXSequenceComponent::applyBrightness(values, -1.f);
-	success&= (values == std::vector<uint8_t>{0, 0, 0});
-	assert(success);
+	success&= UNIT_TEST_CHECK((values == std::vector<uint8_t>{0, 0, 0}));
 
 	// The byte multiply is what an HSV round trip that scales V produces: for a
 	// fixed hue and saturation every channel is linear in V. Checked against a
@@ -539,8 +479,7 @@ bool dmx_sequence_test_brightness()
 			for (int channel= 0; channel < 3; ++channel)
 			{
 				const int fromHsv= std::clamp((int)std::lround(rgb[channel] * 255.f), 0, 255);
-				success&= (std::abs((int)scaled[channel] - fromHsv) <= 1);
-				assert(success);
+				success&= UNIT_TEST_CHECK(std::abs((int)scaled[channel] - fromHsv) <= 1);
 			}
 		}
 	}

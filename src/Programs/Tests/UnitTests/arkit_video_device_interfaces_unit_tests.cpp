@@ -1,7 +1,6 @@
 //-- includes -----
 #include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -173,49 +172,43 @@ static bool arkit_video_device_interfaces_test_module_manager_device_chain()
 	UNIT_TEST_BEGIN("module -> manager -> device chain wires together and is callable")
 
 	StubARKitVideoDeviceModule module;
-	success= module.startup();
-	assert(success);
+	success&= UNIT_TEST_CHECK(module.startup());
 
 	IARKitVideoDeviceManagerPtr manager= module.createARKitVideoDeviceManager();
-	success= success && (manager != nullptr);
-	assert(success);
+	success&= UNIT_TEST_CHECK(manager != nullptr);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
-	success= success && manager->startup();
-	assert(success);
+	success&= UNIT_TEST_CHECK(manager->startup());
 
 	ARKitVideoConnectionSettings settings;
 	settings.basePort= 27100;
 
 	IARKitVideoDevicePtr device= manager->createVideoDevice(settings);
-	success= success && (device != nullptr);
-	assert(success);
-	success= success && (manager->getDeviceCount() == 1);
-	assert(success);
-	success= success && (manager->getDeviceByIndex(0) == device);
-	assert(success);
-	success= success && (manager->getDeviceByPath(device->getDevicePath()) == device);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device != nullptr);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(manager->getDeviceCount() == 1);
+	success&= UNIT_TEST_CHECK(manager->getDeviceByIndex(0) == device);
+	success&= UNIT_TEST_CHECK(manager->getDeviceByPath(device->getDevicePath()) == device);
 
-	success= success && (device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
-	assert(success);
-	success= success && (device->open() == eVideoOpeningStatus::open);
-	assert(success);
-	success= success && (device->getVideoOpeningStatus() == eVideoOpeningStatus::open);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
+	success&= UNIT_TEST_CHECK(device->open() == eVideoOpeningStatus::open);
+	success&= UNIT_TEST_CHECK(device->getVideoOpeningStatus() == eVideoOpeningStatus::open);
 
-	success= success && (device->startVideoStream() == eVideoStreamingStatus::started);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device->startVideoStream() == eVideoStreamingStatus::started);
 	device->stopVideoStream();
-	success= success && (device->getVideoStreamingStatus() == eVideoStreamingStatus::stopped);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device->getVideoStreamingStatus() == eVideoStreamingStatus::stopped);
 
 	device->close();
-	success= success && (device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
-	assert(success);
+	success&= UNIT_TEST_CHECK(device->getVideoOpeningStatus() == eVideoOpeningStatus::closed);
 
 	manager->destroyVideoDevice(device);
-	success= success && (manager->getDeviceCount() == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(manager->getDeviceCount() == 0);
 
 	manager->shutdown();
 	module.shutdown();
@@ -228,22 +221,17 @@ static bool arkit_video_device_interfaces_test_manager_update_and_startup_tracki
 	UNIT_TEST_BEGIN("manager startup/update/shutdown lifecycle is distinct from per-device open/close")
 
 	StubARKitVideoDeviceManager manager;
-	success= !manager.wasStartedUp();
-	assert(success);
+	success&= UNIT_TEST_CHECK(!manager.wasStartedUp());
 
-	success= success && manager.startup();
-	assert(success);
-	success= success && manager.wasStartedUp();
-	assert(success);
+	success&= UNIT_TEST_CHECK(manager.startup());
+	success&= UNIT_TEST_CHECK(manager.wasStartedUp());
 
 	manager.update(0.016f);
 	manager.update(0.016f);
-	success= success && (manager.getUpdateCount() == 2);
-	assert(success);
+	success&= UNIT_TEST_CHECK(manager.getUpdateCount() == 2);
 
 	manager.shutdown();
-	success= success && !manager.wasStartedUp();
-	assert(success);
+	success&= UNIT_TEST_CHECK(!manager.wasStartedUp());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -257,9 +245,8 @@ static bool arkit_video_device_interfaces_test_listener_dispatch()
 	device.addListener(&listener);
 
 	device.open();
-	success=
-		(listener.closedCount == 0); // notifyDeviceOpened has no counter (default no-op override) - just must not crash
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.closedCount
+							  == 0); // notifyDeviceOpened has no counter (default no-op override) - just must not crash
 
 	ARKitVideoFrameBundle bundle;
 	bundle.frameSeq= 42;
@@ -271,22 +258,18 @@ static bool arkit_video_device_interfaces_test_listener_dispatch()
 	bundle.pose.fx= 1428.5f;
 
 	device.simulateFrameBundle(bundle);
-	success= success && (listener.bundleCount == 1);
-	assert(success);
-	success= success && (listener.lastBundle.frameSeq == 42);
-	success= success && (listener.lastBundle.timestampUs == 123456789ULL);
-	success= success && (listener.lastBundle.hasVideo && listener.lastBundle.videoWidth == 1920);
-	success= success && (listener.lastBundle.hasPose && listener.lastBundle.pose.fx == 1428.5f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.bundleCount == 1);
+	success&= UNIT_TEST_CHECK(listener.lastBundle.frameSeq == 42);
+	success&= UNIT_TEST_CHECK(listener.lastBundle.timestampUs == 123456789ULL);
+	success&= UNIT_TEST_CHECK(listener.lastBundle.hasVideo && listener.lastBundle.videoWidth == 1920);
+	success&= UNIT_TEST_CHECK(listener.lastBundle.hasPose && listener.lastBundle.pose.fx == 1428.5f);
 
 	device.close();
-	success= success && (listener.closedCount == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.closedCount == 1);
 
 	device.removeListener(&listener);
 	device.simulateFrameBundle(bundle);
-	success= success && (listener.bundleCount == 1); // unchanged - listener was removed
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.bundleCount == 1); // unchanged - listener was removed
 
 	UNIT_TEST_COMPLETE()
 }
@@ -296,15 +279,11 @@ static bool arkit_video_device_interfaces_test_frame_bundle_default_state()
 	UNIT_TEST_BEGIN("ARKitVideoFrameBundle/ARKitPoseFrameBuffer default-construct cleanly")
 
 	ARKitVideoFrameBundle bundle;
-	success= (bundle.frameSeq == 0 && bundle.timestampUs == 0);
-	assert(success);
-	success= success && (!bundle.hasVideo && bundle.videoData == nullptr && bundle.videoWidth == 0);
-	assert(success);
-	success= success && (!bundle.hasPose && bundle.pose.fx == 0.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(bundle.frameSeq == 0 && bundle.timestampUs == 0);
+	success&= UNIT_TEST_CHECK(!bundle.hasVideo && bundle.videoData == nullptr && bundle.videoWidth == 0);
+	success&= UNIT_TEST_CHECK(!bundle.hasPose && bundle.pose.fx == 0.f);
 	for (int i= 0; success && i < 16; ++i)
-		success= (bundle.pose.transform[i] == 0.f);
-	assert(success);
+		success&= UNIT_TEST_CHECK(bundle.pose.transform[i] == 0.f);
 
 	UNIT_TEST_COMPLETE()
 }

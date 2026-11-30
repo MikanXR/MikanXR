@@ -3,7 +3,6 @@
 
 #include "DirectoryWatcher.h"
 
-#include <assert.h>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -108,22 +107,20 @@ bool directory_watcher_test_diff_is_pure()
 	DirectoryWatcher::diff(before, after, changes);
 
 	// A rename is a removed old name plus an added new name, so this is two of each
-	success&= changes.added.size() == 2;
-	success&= containsPath(changes.added, "added.lua");
-	success&= containsPath(changes.added, "new_name.lua");
+	success&= UNIT_TEST_CHECK(changes.added.size() == 2);
+	success&= UNIT_TEST_CHECK(containsPath(changes.added, "added.lua"));
+	success&= UNIT_TEST_CHECK(containsPath(changes.added, "new_name.lua"));
 
-	success&= changes.removed.size() == 2;
-	success&= containsPath(changes.removed, "removed.lua");
-	success&= containsPath(changes.removed, "old_name.lua");
+	success&= UNIT_TEST_CHECK(changes.removed.size() == 2);
+	success&= UNIT_TEST_CHECK(containsPath(changes.removed, "removed.lua"));
+	success&= UNIT_TEST_CHECK(containsPath(changes.removed, "old_name.lua"));
 
-	success&= changes.modified.size() == 1;
-	success&= containsPath(changes.modified, "modified.lua");
+	success&= UNIT_TEST_CHECK(changes.modified.size() == 1);
+	success&= UNIT_TEST_CHECK(containsPath(changes.modified, "modified.lua"));
 
-	success&= !containsPath(changes.added, "unchanged.lua");
-	success&= !containsPath(changes.removed, "unchanged.lua");
-	success&= !containsPath(changes.modified, "unchanged.lua");
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(!containsPath(changes.added, "unchanged.lua"));
+	success&= UNIT_TEST_CHECK(!containsPath(changes.removed, "unchanged.lua"));
+	success&= UNIT_TEST_CHECK(!containsPath(changes.modified, "unchanged.lua"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -140,12 +137,10 @@ bool directory_watcher_test_scan_filters_extension()
 	DirectoryWatcher::Snapshot snapshot;
 	DirectoryWatcher::scan(dir.path(), ".lua", snapshot);
 
-	success&= snapshot.size() == 2;
-	success&= snapshot.find(dir.path() / "a.lua") != snapshot.end();
-	success&= snapshot.find(dir.path() / "sub" / "c.LUA") != snapshot.end();
-	success&= snapshot.find(dir.path() / "b.txt") == snapshot.end();
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(snapshot.size() == 2);
+	success&= UNIT_TEST_CHECK(snapshot.find(dir.path() / "a.lua") != snapshot.end());
+	success&= UNIT_TEST_CHECK(snapshot.find(dir.path() / "sub" / "c.LUA") != snapshot.end());
+	success&= UNIT_TEST_CHECK(snapshot.find(dir.path() / "b.txt") == snapshot.end());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -157,8 +152,11 @@ bool directory_watcher_test_reports_changes()
 	ScopedTempDir dir("mikan_directory_watcher_test_reports");
 
 	DirectoryWatcher watcher;
-	success&= watcher.watch(dir.path(), ".lua");
-	assert(success);
+	success&= UNIT_TEST_CHECK(watcher.watch(dir.path(), ".lua"));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	const std::filesystem::path scriptPath= dir.path() / "a.lua";
 
@@ -166,8 +164,7 @@ bool directory_watcher_test_reports_changes()
 	writeFile(scriptPath, "return 1\n");
 	DirectoryWatcher::ChangeSet changes;
 	bool bReported= pollUntilReported(watcher, changes);
-	success&= bReported;
-	assert(bReported && "watcher never reported the created file within the 5s deadline");
+	success&= UNIT_TEST_CHECK(bReported && "watcher never reported the created file within the 5s deadline");
 	success&= containsPath(changes.added, scriptPath);
 
 	// Modified: rewrite the content and bump the write time explicitly, since the
@@ -177,15 +174,13 @@ bool directory_watcher_test_reports_changes()
 	const std::filesystem::file_time_type currentTime= std::filesystem::last_write_time(scriptPath, ec);
 	std::filesystem::last_write_time(scriptPath, currentTime + std::chrono::seconds(1), ec);
 	bReported= pollUntilReported(watcher, changes);
-	success&= bReported;
-	assert(bReported && "watcher never reported the modified file within the 5s deadline");
+	success&= UNIT_TEST_CHECK(bReported && "watcher never reported the modified file within the 5s deadline");
 	success&= containsPath(changes.modified, scriptPath);
 
 	// Removed
 	std::filesystem::remove(scriptPath, ec);
 	bReported= pollUntilReported(watcher, changes);
-	success&= bReported;
-	assert(bReported && "watcher never reported the removed file within the 5s deadline");
+	success&= UNIT_TEST_CHECK(bReported && "watcher never reported the removed file within the 5s deadline");
 	success&= containsPath(changes.removed, scriptPath);
 
 	UNIT_TEST_COMPLETE()
@@ -198,8 +193,11 @@ bool directory_watcher_test_debounces()
 	ScopedTempDir dir("mikan_directory_watcher_test_debounce");
 
 	DirectoryWatcher watcher;
-	success&= watcher.watch(dir.path(), ".lua");
-	assert(success);
+	success&= UNIT_TEST_CHECK(watcher.watch(dir.path(), ".lua"));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	const std::filesystem::path scriptPath= dir.path() / "a.lua";
 
@@ -209,23 +207,20 @@ bool directory_watcher_test_debounces()
 
 	DirectoryWatcher::ChangeSet changes;
 	bool bReported= pollUntilReported(watcher, changes);
-	success&= bReported;
-	assert(bReported && "watcher never reported the debounced burst within the 5s deadline");
+	success&= UNIT_TEST_CHECK(bReported && "watcher never reported the debounced burst within the 5s deadline");
 
 	// Both writes are one file appearing for the first time, so it names the file once
 	const size_t totalNamedPaths= changes.added.size() + changes.modified.size();
-	success&= totalNamedPaths == 1;
-	success&= containsPath(changes.added, scriptPath) || containsPath(changes.modified, scriptPath);
+	success&= UNIT_TEST_CHECK(totalNamedPaths == 1);
+	success&= UNIT_TEST_CHECK(containsPath(changes.added, scriptPath) || containsPath(changes.modified, scriptPath));
 
 	// Pumping further should find nothing more to report for the same burst
 	for (int i= 0; i < 5 && success; ++i)
 	{
 		std::this_thread::sleep_for(std::chrono::milliseconds(50));
 		DirectoryWatcher::ChangeSet extraChanges;
-		success&= !watcher.poll(0.05f, extraChanges);
+		success&= UNIT_TEST_CHECK(!watcher.poll(0.05f, extraChanges));
 	}
-
-	assert(success);
 
 	UNIT_TEST_COMPLETE()
 }

@@ -2,7 +2,6 @@
 #include "MikanLightTypes.h"
 #include "unit_test.h"
 
-#include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -65,10 +64,9 @@ bool dmx_rle_test_typical_universe_compresses()
 	MikanUniverseDMXData universeData;
 	const size_t encodedSize= mikanRLEEncodeDMXUniverseBuffer(source.size(), source.data(), &universeData);
 
-	success&= (universeData.buffer_format == MikanDMXBufferFormat::DMXRLEEncoded);
-	success&= (encodedSize < source.size());
-	success&= roundTripMatches(source);
-	assert(success);
+	success&= UNIT_TEST_CHECK(universeData.buffer_format == MikanDMXBufferFormat::DMXRLEEncoded);
+	success&= UNIT_TEST_CHECK(encodedSize < source.size());
+	success&= UNIT_TEST_CHECK(roundTripMatches(source));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -85,10 +83,9 @@ bool dmx_rle_test_long_run_splits()
 	mikanRLEEncodeDMXUniverseBuffer(source.size(), source.data(), &universeData);
 
 	// 512 = 255 + 255 + 2 -> three [count, value] pairs -> 6 encoded bytes.
-	success&= (universeData.buffer_format == MikanDMXBufferFormat::DMXRLEEncoded);
-	success&= (universeData.buffer_data.size() == 6);
-	success&= roundTripMatches(source);
-	assert(success);
+	success&= UNIT_TEST_CHECK(universeData.buffer_format == MikanDMXBufferFormat::DMXRLEEncoded);
+	success&= UNIT_TEST_CHECK(universeData.buffer_data.size() == 6);
+	success&= UNIT_TEST_CHECK(roundTripMatches(source));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -106,10 +103,9 @@ bool dmx_rle_test_incompressible_falls_back_to_raw()
 	MikanUniverseDMXData universeData;
 	const size_t encodedSize= mikanRLEEncodeDMXUniverseBuffer(source.size(), source.data(), &universeData);
 
-	success&= (universeData.buffer_format == MikanDMXBufferFormat::DMXUncompressed);
-	success&= (encodedSize == source.size());
-	success&= roundTripMatches(source);
-	assert(success);
+	success&= UNIT_TEST_CHECK(universeData.buffer_format == MikanDMXBufferFormat::DMXUncompressed);
+	success&= UNIT_TEST_CHECK(encodedSize == source.size());
+	success&= UNIT_TEST_CHECK(roundTripMatches(source));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -127,10 +123,9 @@ bool dmx_rle_test_decode_honors_raw_format()
 	uint8_t decoded[8]= {0};
 	const size_t decodedSize= mikanRLEDecodeDMXUniverseBuffer(&universeData, sizeof(decoded), decoded);
 
-	success&= (decodedSize == 5);
+	success&= UNIT_TEST_CHECK(decodedSize == 5);
 	for (size_t i= 0; i < 5; ++i)
-		success&= (decoded[i] == rawBytes[i]);
-	assert(success);
+		success&= UNIT_TEST_CHECK(decoded[i] == rawBytes[i]);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -148,10 +143,9 @@ bool dmx_rle_test_decode_clamps_to_max_size()
 	uint8_t decoded[10]= {0};
 	const size_t decodedSize= mikanRLEDecodeDMXUniverseBuffer(&universeData, sizeof(decoded), decoded);
 
-	success&= (decodedSize == sizeof(decoded));
+	success&= UNIT_TEST_CHECK(decodedSize == sizeof(decoded));
 	for (size_t i= 0; i < sizeof(decoded); ++i)
-		success&= (decoded[i] == 42);
-	assert(success);
+		success&= UNIT_TEST_CHECK(decoded[i] == 42);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -164,13 +158,12 @@ bool dmx_rle_test_empty_input()
 	MikanUniverseDMXData universeData;
 	const size_t encodedSize= mikanRLEEncodeDMXUniverseBuffer(0, nullptr, &universeData);
 
-	success&= (encodedSize == 0);
-	success&= (universeData.buffer_data.size() == 0);
+	success&= UNIT_TEST_CHECK(encodedSize == 0);
+	success&= UNIT_TEST_CHECK(universeData.buffer_data.size() == 0);
 
 	uint8_t decoded[4]= {0};
 	const size_t decodedSize= mikanRLEDecodeDMXUniverseBuffer(&universeData, sizeof(decoded), decoded);
-	success&= (decodedSize == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(decodedSize == 0);
 
 	UNIT_TEST_COMPLETE()
 }

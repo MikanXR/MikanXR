@@ -6,7 +6,6 @@
 #include "MikanVariantTypes.h"
 #include "MulticastDelegate.h"
 
-#include <assert.h>
 #include <memory>
 #include <set>
 #include <stdio.h>
@@ -66,18 +65,15 @@ bool dmx_preset_test_json_round_trip()
 	DMXPresetDefinition restored;
 	restored.readFromJSON(source.writeToJSON());
 
-	success= (restored.getGroupId() == 1257);
-	assert(success);
-	success&= (restored.getFixtureValues() == makeTestValues());
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.getGroupId() == 1257);
+	success&= UNIT_TEST_CHECK(restored.getFixtureValues() == makeTestValues());
 
 	// A definition with no fixtures reads back empty
 	DMXPresetDefinition bare;
 	DMXPresetDefinition bareRestored;
 	bareRestored.setAllFixtureValues(makeTestValues());
 	bareRestored.readFromJSON(bare.writeToJSON());
-	success&= bareRestored.getFixtureValues().empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(bareRestored.getFixtureValues().empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -90,40 +86,41 @@ bool dmx_preset_test_property_round_trip()
 	source->getDMXPresetDefinition()->setAllFixtureValues(makeTestValues());
 
 	MikanVariant text;
-	success= source->getPropertyValue(DMXPresetDefinition::k_presetDataPropertyId, text);
-	assert(success);
-	success&= (text.value_type == MikanVariantType::STRING);
-	assert(success);
-	success&= (std::string(text.getUtf8Value()).find('\n') == std::string::npos);
-	assert(success);
+	success&= UNIT_TEST_CHECK(source->getPropertyValue(DMXPresetDefinition::k_presetDataPropertyId, text));
+	success&= UNIT_TEST_CHECK(text.value_type == MikanVariantType::STRING);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(std::string(text.getUtf8Value()).find('\n') == std::string::npos);
 
 	DMXPresetComponentPtr target= makePresetComponent();
-	success&= target->setPropertyValue(DMXPresetDefinition::k_presetDataPropertyId, text);
-	assert(success);
-	success&= (target->getDMXPresetDefinition()->getFixtureValues() == makeTestValues());
-	assert(success);
+	success&= UNIT_TEST_CHECK(target->setPropertyValue(DMXPresetDefinition::k_presetDataPropertyId, text));
+	success&= UNIT_TEST_CHECK(target->getDMXPresetDefinition()->getFixtureValues() == makeTestValues());
 
 	// The flat client views line up: ids in map order, one count per id, bytes concatenated
 	MikanVariant fixtureIds, channelCounts, channelData;
-	success&= target->getPropertyValue(DMXPresetComponent::k_fixtureIdsPropertyId, fixtureIds)
-			  && target->getPropertyValue(DMXPresetComponent::k_channelCountsPropertyId, channelCounts)
-			  && target->getPropertyValue(DMXPresetComponent::k_channelDataPropertyId, channelData);
-	assert(success);
-	success&= (fixtureIds.getIntArrayValue().size() == 2 && fixtureIds.getIntArrayValue()[0] == 1091);
-	assert(success);
-	success&= (channelCounts.getIntArrayValue()[0] == 12 && channelCounts.getIntArrayValue()[1] == 3);
-	assert(success);
-	success&= (channelData.getUByteArrayValue().size() == 15 && channelData.getUByteArrayValue()[12] == 255);
-	assert(success);
+	success&= UNIT_TEST_CHECK(target->getPropertyValue(DMXPresetComponent::k_fixtureIdsPropertyId, fixtureIds)
+							  && target->getPropertyValue(DMXPresetComponent::k_channelCountsPropertyId, channelCounts)
+							  && target->getPropertyValue(DMXPresetComponent::k_channelDataPropertyId, channelData));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(fixtureIds.getIntArrayValue().size() == 2 && fixtureIds.getIntArrayValue()[0] == 1091);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(channelCounts.getIntArrayValue()[0] == 12 && channelCounts.getIntArrayValue()[1] == 3);
+	success&=
+		UNIT_TEST_CHECK(channelData.getUByteArrayValue().size() == 15 && channelData.getUByteArrayValue()[12] == 255);
 
 	// Malformed text and a non-string value are refused without touching the table
-	success&= !target->setPropertyValue(DMXPresetDefinition::k_presetDataPropertyId,
-										MikanVariant(std::string("{\"fixtures\":[]}_guard")));
-	assert(success);
-	success&= !target->setPropertyValue(DMXPresetDefinition::k_presetDataPropertyId, MikanVariant(3));
-	assert(success);
-	success&= (target->getDMXPresetDefinition()->getFixtureValues() == makeTestValues());
-	assert(success);
+	success&= UNIT_TEST_CHECK(!target->setPropertyValue(DMXPresetDefinition::k_presetDataPropertyId,
+														MikanVariant(std::string("{\"fixtures\":[]}_guard"))));
+	success&= UNIT_TEST_CHECK(!target->setPropertyValue(DMXPresetDefinition::k_presetDataPropertyId, MikanVariant(3)));
+	success&= UNIT_TEST_CHECK(target->getDMXPresetDefinition()->getFixtureValues() == makeTestValues());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -141,30 +138,25 @@ bool dmx_preset_test_channel_range_writes()
 	// A write past the end grows the slice with zeros
 	definition->setFixtureChannelRange(1223, 3, {7, 8, 9});
 	std::vector<uint8_t> values;
-	success= definition->getFixtureValues(1223, values) && values == std::vector<uint8_t>{0, 0, 0, 7, 8, 9};
-	assert(success);
-	success&= (listener.notificationCount == 1);
-	assert(success);
-	success&= (listener.changedProperties == std::set<std::string>{DMXPresetDefinition::k_presetDataPropertyId});
-	assert(success);
+	success&= UNIT_TEST_CHECK(definition->getFixtureValues(1223, values)
+							  && (values == std::vector<uint8_t>{0, 0, 0, 7, 8, 9}));
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
+	success&= UNIT_TEST_CHECK(listener.changedProperties
+							  == std::set<std::string>{DMXPresetDefinition::k_presetDataPropertyId});
 
 	// The same bytes again are a no-op
 	definition->setFixtureChannelRange(1223, 3, {7, 8, 9});
-	success&= (listener.notificationCount == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
 
 	// A write inside the slice keeps its length
 	definition->setFixtureChannelRange(1223, 0, {255});
-	success&= definition->getFixtureValues(1223, values) && values == std::vector<uint8_t>{255, 0, 0, 7, 8, 9};
-	assert(success);
-	success&= (listener.notificationCount == 2);
-	assert(success);
+	success&= UNIT_TEST_CHECK(definition->getFixtureValues(1223, values)
+							  && (values == std::vector<uint8_t>{255, 0, 0, 7, 8, 9}));
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 2);
 
 	// Removing an absent fixture does not notify; removing a present one does
-	success&= !definition->removeFixtureValues(42);
-	assert(success);
-	success&= definition->removeFixtureValues(1223) && (listener.notificationCount == 3);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!definition->removeFixtureValues(42));
+	success&= UNIT_TEST_CHECK(definition->removeFixtureValues(1223) && (listener.notificationCount == 3));
 
 	definition->OnPropertyChanged-= MakeDelegate(&listener, &DMXPresetChangeListener::onPropertyChanged);
 

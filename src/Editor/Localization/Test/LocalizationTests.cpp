@@ -9,7 +9,6 @@
 #include "unit_test.h"
 
 #include <algorithm>
-#include <cassert>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -50,7 +49,6 @@ bool localization_test_tables_load_clean()
 	}
 
 	manager.shutdown();
-	assert(success);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -102,7 +100,6 @@ bool localization_test_window_titles_are_unique_ids()
 	}
 
 	manager.shutdown();
-	assert(success);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -121,12 +118,11 @@ bool localization_test_unknown_key_passes_through()
 	}
 
 	const char* bogusKey= "bogus.key";
-	success&= (manager.fetchText(bogusKey) == bogusKey);
-	success&= (manager.fetchLabel(bogusKey) == bogusKey);
-	success&= (manager.fetchWindowTitle(bogusKey) == bogusKey);
+	success&= UNIT_TEST_CHECK(manager.fetchText(bogusKey) == bogusKey);
+	success&= UNIT_TEST_CHECK(manager.fetchLabel(bogusKey) == bogusKey);
+	success&= UNIT_TEST_CHECK(manager.fetchWindowTitle(bogusKey) == bogusKey);
 
 	manager.shutdown();
-	assert(success);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -181,7 +177,6 @@ bool localization_test_glyph_coverage()
 	fprintf(stdout, "      %zu string(s) glyph-checked\n", checkedStringCount);
 
 	manager.shutdown();
-	assert(success);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -218,8 +213,6 @@ bool localization_test_glyph_ranges_file_is_current()
 			success= false;
 		}
 	}
-
-	assert(success);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -300,7 +293,6 @@ bool localization_test_descriptor_labels_have_keys()
 	}
 
 	manager.shutdown();
-	assert(success);
 
 	UNIT_TEST_COMPLETE()
 }

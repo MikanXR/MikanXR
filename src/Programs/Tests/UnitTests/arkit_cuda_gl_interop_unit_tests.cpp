@@ -16,7 +16,6 @@
 #include <windows.h>
 #endif
 
-#include <assert.h>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -199,12 +198,10 @@ static bool arkit_cuda_gl_interop_test_writeback_visible_via_gl_readback()
 	}
 
 	CUcontext context= nullptr;
-	success= (cuCtxCreate(&context, nullptr, 0, device) == CUDA_SUCCESS);
-	assert(success);
+	success&= UNIT_TEST_CHECK(cuCtxCreate(&context, nullptr, 0, device) == CUDA_SUCCESS);
 
 	CudaGLColorTexture colorTexture;
-	success= success && colorTexture.init(64, 48);
-	assert(success);
+	success= success && UNIT_TEST_CHECK(colorTexture.init(64, 48));
 
 	const int lumaW= colorTexture.getWidth();
 	const int lumaH= colorTexture.getHeight();
@@ -223,16 +220,13 @@ static bool arkit_cuda_gl_interop_test_writeback_visible_via_gl_readback()
 	std::vector<uint8_t> uvPlane(static_cast<size_t>(uvStrideBytes) * chromaH, uvValue);
 
 	CUdeviceptr d_yPlane= 0, d_uvPlane= 0;
-	success= success && (cuMemAlloc(&d_yPlane, yPlane.size()) == CUDA_SUCCESS);
-	success= success && (cuMemAlloc(&d_uvPlane, uvPlane.size()) == CUDA_SUCCESS);
-	assert(success);
+	success= success && UNIT_TEST_CHECK(cuMemAlloc(&d_yPlane, yPlane.size()) == CUDA_SUCCESS);
+	success= success && UNIT_TEST_CHECK(cuMemAlloc(&d_uvPlane, uvPlane.size()) == CUDA_SUCCESS);
 
-	success= success && (cuMemcpyHtoD(d_yPlane, yPlane.data(), yPlane.size()) == CUDA_SUCCESS);
-	success= success && (cuMemcpyHtoD(d_uvPlane, uvPlane.data(), uvPlane.size()) == CUDA_SUCCESS);
-	assert(success);
+	success= success && UNIT_TEST_CHECK(cuMemcpyHtoD(d_yPlane, yPlane.data(), yPlane.size()) == CUDA_SUCCESS);
+	success= success && UNIT_TEST_CHECK(cuMemcpyHtoD(d_uvPlane, uvPlane.data(), uvPlane.size()) == CUDA_SUCCESS);
 
-	success= success && colorTexture.copyFromDevice(d_yPlane, yStrideBytes, d_uvPlane, uvStrideBytes);
-	assert(success);
+	success= success && UNIT_TEST_CHECK(colorTexture.copyFromDevice(d_yPlane, yStrideBytes, d_uvPlane, uvStrideBytes));
 
 	std::vector<uint8_t> lumaReadback(static_cast<size_t>(lumaW) * lumaH, 0);
 	if (success)
@@ -240,8 +234,7 @@ static bool arkit_cuda_gl_interop_test_writeback_visible_via_gl_readback()
 		glBindTexture(GL_TEXTURE_2D, colorTexture.getLumaTexture()->getGlTextureId());
 		glGetTexImage(GL_TEXTURE_2D, 0, GL_RED, GL_UNSIGNED_BYTE, lumaReadback.data());
 		glBindTexture(GL_TEXTURE_2D, 0);
-		success= success && (glGetError() == GL_NO_ERROR);
-		assert(success);
+		success&= UNIT_TEST_CHECK(glGetError() == GL_NO_ERROR);
 	}
 
 	std::vector<uint8_t> chromaReadback(static_cast<size_t>(chromaW) * chromaH * 2, 0);
@@ -250,21 +243,18 @@ static bool arkit_cuda_gl_interop_test_writeback_visible_via_gl_readback()
 		glBindTexture(GL_TEXTURE_2D, colorTexture.getChromaTexture()->getGlTextureId());
 		glGetTexImage(GL_TEXTURE_2D, 0, GL_RG, GL_UNSIGNED_BYTE, chromaReadback.data());
 		glBindTexture(GL_TEXTURE_2D, 0);
-		success= success && (glGetError() == GL_NO_ERROR);
-		assert(success);
+		success&= UNIT_TEST_CHECK(glGetError() == GL_NO_ERROR);
 	}
 
 	bool lumaMatches= true;
 	for (size_t i= 0; i < lumaReadback.size() && lumaMatches; ++i)
 		lumaMatches= (lumaReadback[i] == yValue);
-	success= success && lumaMatches;
-	assert(success);
+	success&= UNIT_TEST_CHECK(lumaMatches);
 
 	bool chromaMatches= true;
 	for (size_t i= 0; i < chromaReadback.size() && chromaMatches; ++i)
 		chromaMatches= (chromaReadback[i] == uvValue);
-	success= success && chromaMatches;
-	assert(success);
+	success&= UNIT_TEST_CHECK(chromaMatches);
 
 	if (d_yPlane != 0)
 		cuMemFree(d_yPlane);

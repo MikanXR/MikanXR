@@ -1,5 +1,4 @@
 //-- includes -----
-#include <assert.h>
 #include <stdio.h>
 #include <string>
 
@@ -43,13 +42,13 @@ bool mikan_api_test_type_registry_build()
 
 	// After building, core Mikan types must be registered
 	Serialization::StructTypeHandle requestStruct= Serialization::TypeRegistry::getStructByName("MikanRequest");
-	assert(requestStruct != nullptr);
+	success&= UNIT_TEST_CHECK(requestStruct != nullptr);
 
 	Serialization::StructTypeHandle responseStruct= Serialization::TypeRegistry::getStructByName("MikanResponse");
-	assert(responseStruct != nullptr);
+	success&= UNIT_TEST_CHECK(responseStruct != nullptr);
 
 	Serialization::StructTypeHandle eventStruct= Serialization::TypeRegistry::getStructByName("MikanEvent");
-	assert(eventStruct != nullptr);
+	success&= UNIT_TEST_CHECK(eventStruct != nullptr);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -63,15 +62,23 @@ bool mikan_api_test_type_registry_lookup()
 	// Concrete request type must also be found
 	Serialization::StructTypeHandle cmdStruct=
 		Serialization::TypeRegistry::getStructByName("MikanRemoteControlCommand");
-	assert(cmdStruct != nullptr);
+	success&= UNIT_TEST_CHECK(cmdStruct != nullptr);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	// The returned struct's name must match what we queried
-	assert(std::string(cmdStruct->getName()) == "MikanRemoteControlCommand");
+	success&= UNIT_TEST_CHECK(std::string(cmdStruct->getName()) == "MikanRemoteControlCommand");
 
 	// The returned struct must be usable for dynamic instantiation
 	auto instance= cmdStruct->makeSharedInstance<MikanRequest>();
-	assert(instance != nullptr);
-	assert(std::string(instance->requestTypeName.getUtf8Value()) == "MikanRemoteControlCommand");
+	success&= UNIT_TEST_CHECK(instance != nullptr);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(std::string(instance->requestTypeName.getUtf8Value()) == "MikanRemoteControlCommand");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -83,7 +90,7 @@ bool mikan_api_test_type_registry_unknown_returns_null()
 	Serialization::TypeRegistry::build();
 
 	Serialization::StructTypeHandle unknownStruct= Serialization::TypeRegistry::getStructByName("ThisTypeDoesNotExist");
-	assert(unknownStruct == nullptr);
+	success&= UNIT_TEST_CHECK(unknownStruct == nullptr);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -96,17 +103,17 @@ bool mikan_api_test_type_name_set_on_construct()
 
 	// Base types set their own name
 	MikanRequest request;
-	assert(std::string(request.requestTypeName.getUtf8Value()) == "MikanRequest");
+	success&= UNIT_TEST_CHECK(std::string(request.requestTypeName.getUtf8Value()) == "MikanRequest");
 
 	MikanResponse response;
-	assert(std::string(response.responseTypeName.getUtf8Value()) == "MikanResponse");
+	success&= UNIT_TEST_CHECK(std::string(response.responseTypeName.getUtf8Value()) == "MikanResponse");
 
 	MikanEvent event;
-	assert(std::string(event.eventTypeName.getUtf8Value()) == "MikanEvent");
+	success&= UNIT_TEST_CHECK(std::string(event.eventTypeName.getUtf8Value()) == "MikanEvent");
 
 	// Derived types set the derived type name, not the base name
 	MikanRemoteControlCommand cmd;
-	assert(std::string(cmd.requestTypeName.getUtf8Value()) == "MikanRemoteControlCommand");
+	success&= UNIT_TEST_CHECK(std::string(cmd.requestTypeName.getUtf8Value()) == "MikanRemoteControlCommand");
 
 	UNIT_TEST_COMPLETE()
 }

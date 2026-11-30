@@ -1,5 +1,4 @@
 //-- includes -----
-#include <assert.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -120,8 +119,7 @@ bool sh_lighting_test_basis_orthonormal()
 		{
 			const double expected= (i == j) ? 1.0 : 0.0;
 			const double actual= dot[i][j] * norm;
-			success= fabs(actual - expected) < 1e-3;
-			assert(success);
+			success&= UNIT_TEST_CHECK(fabs(actual - expected) < 1e-3);
 		}
 	}
 
@@ -148,13 +146,11 @@ bool sh_lighting_test_round_trip()
 	SHLightingEnvironment solved;
 	// bandRidge = 0: this data really does come from an order-2 environment, so
 	// the l=2 band carries signal here and must not be penalized.
-	success= solver.solve(solved, 0.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(solver.solve(solved, 0.f));
 
 	const float error= maxCoefficientError(truth, solved);
 	printf("      max coefficient error = %.3e\n", error);
-	success&= error < 1e-3f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(error < 1e-3f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -177,13 +173,11 @@ bool sh_lighting_test_round_trip_hemisphere()
 	}
 
 	SHLightingEnvironment solved;
-	success= solver.solve(solved, 0.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(solver.solve(solved, 0.f));
 
 	const float error= maxCoefficientError(truth, solved);
 	printf("      max coefficient error = %.3e\n", error);
-	success&= error < 1e-2f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(error < 1e-2f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -221,10 +215,8 @@ bool sh_lighting_test_band_ridge_shrinks_l2()
 	}
 
 	SHLightingEnvironment unpenalized, penalized;
-	success= solver.solve(unpenalized, 0.f);
-	assert(success);
-	success&= solver.solve(penalized, 0.1f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(solver.solve(unpenalized, 0.f));
+	success&= UNIT_TEST_CHECK(solver.solve(penalized, 0.1f));
 
 	auto bandEnergy= [](const SHLightingEnvironment& env, int first, int last)
 	{
@@ -241,14 +233,12 @@ bool sh_lighting_test_band_ridge_shrinks_l2()
 		   unpenalized.computeNegativeSolidAngleFraction() * 100.f,
 		   penalized.computeNegativeSolidAngleFraction() * 100.f);
 
-	success&= (l2Penalized < l2Unpenalized);
-	assert(success);
+	success&= UNIT_TEST_CHECK(l2Penalized < l2Unpenalized);
 
 	// The l=0 (ambient) term is what dominates the look and must survive the
 	// penalty essentially intact.
 	const float ambientDelta= fabsf(bandEnergy(penalized, 0, 0) - bandEnergy(unpenalized, 0, 0));
-	success&= (ambientDelta < 0.25f * bandEnergy(unpenalized, 0, 0));
-	assert(success);
+	success&= UNIT_TEST_CHECK(ambientDelta < 0.25f * bandEnergy(unpenalized, 0, 0));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -273,8 +263,7 @@ bool sh_lighting_test_ringing_is_inherent()
 	}
 
 	SHLightingEnvironment env;
-	success= solver.solve(env, 0.1f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(solver.solve(env, 0.1f));
 
 	const float negative= env.computeNegativeSolidAngleFraction();
 	printf("      clamped cosine leaves %.1f%% of the sphere negative (expected, not a bug)\n", negative * 100.f);
@@ -284,8 +273,7 @@ bool sh_lighting_test_ringing_is_inherent()
 	const glm::vec3 recovered= env.getDominantDirection();
 	const float angleDegrees= acosf(fminf(1.f, fmaxf(-1.f, glm::dot(recovered, lightDir)))) * 57.29578f;
 	printf("      dominant direction within %.2f degrees of truth\n", angleDegrees);
-	success&= (angleDegrees < 5.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(angleDegrees < 5.f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -307,15 +295,12 @@ bool sh_lighting_test_directionality()
 	const float directionality= directional.getDirectionality();
 	printf("      ambient l1/l0 = %.3f, directional l1/l0 = %.3f\n", flatness, directionality);
 
-	success= flatness < 1e-6f;
-	assert(success);
-	success&= directionality > 1.f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(flatness < 1e-6f);
+	success&= UNIT_TEST_CHECK(directionality > 1.f);
 
 	// The +X lobe must be recovered as +X.
 	const glm::vec3 dir= directional.getDominantDirection();
-	success&= (dir.x > 0.99f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(dir.x > 0.99f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -342,12 +327,10 @@ bool sh_lighting_test_rotation()
 	printf("      dominant dir %.2f,%.2f,%.2f -> %.2f,%.2f,%.2f (expected %.2f,%.2f,%.2f)\n", before.x, before.y,
 		   before.z, after.x, after.y, after.z, expected.x, expected.y, expected.z);
 
-	success= glm::length(after - expected) < 0.05f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(glm::length(after - expected) < 0.05f);
 
 	// Ambient must be unchanged by rotation.
-	success&= fabsf(rotated.coefficients[0].r - env.coefficients[0].r) < 0.05f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(rotated.coefficients[0].r - env.coefficients[0].r) < 0.05f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -360,8 +343,7 @@ bool sh_lighting_test_degenerate_input()
 
 	// No samples at all.
 	SHLightingSolver empty;
-	success= !empty.solve(env);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!empty.solve(env));
 
 	// All samples share one normal: nowhere near enough to constrain 9
 	// coefficients. The regularized solve may still return a result, but it
@@ -375,16 +357,14 @@ bool sh_lighting_test_degenerate_input()
 		for (int i= 0; i < k_shCoefficientCount && success; ++i)
 		{
 			const glm::vec3& c= env.coefficients[i];
-			success= !isnan(c.r) && !isnan(c.g) && !isnan(c.b);
-			assert(success);
+			success&= UNIT_TEST_CHECK(!isnan(c.r) && !isnan(c.g) && !isnan(c.b));
 		}
 	}
 
 	// Zero-weight samples must be ignored rather than corrupt the accumulator.
 	SHLightingSolver weighted;
 	weighted.addSample(glm::vec3(0.f, 0.f, 1.f), glm::vec3(1.f), 0.f);
-	success&= (weighted.getSampleCount() == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(weighted.getSampleCount() == 0);
 
 	UNIT_TEST_COMPLETE()
 }

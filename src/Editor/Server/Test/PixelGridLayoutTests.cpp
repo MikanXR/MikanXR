@@ -3,7 +3,6 @@
 
 #include "Light/RGBPixelGridComponent.h"
 
-#include <assert.h>
 #include <memory>
 #include <math.h>
 #include <set>
@@ -60,37 +59,27 @@ bool pixel_grid_test_mapping_is_a_bijection()
 					const int wireIndex= definition->getPixelWireIndex(col, row);
 
 					// In range, unclaimed, and it maps back to the cell it came from
-					success&= (wireIndex >= 0 && wireIndex < columns * rows);
-					assert(success);
-					success&= seenWireIndices.insert(wireIndex).second;
-					assert(success);
+					success&= UNIT_TEST_CHECK(wireIndex >= 0 && wireIndex < columns * rows);
+					success&= UNIT_TEST_CHECK(seenWireIndices.insert(wireIndex).second);
 
 					int backCol= -1, backRow= -1;
-					success&= definition->getPixelGridPosition(wireIndex, backCol, backRow);
-					assert(success);
-					success&= (backCol == col && backRow == row);
-					assert(success);
+					success&= UNIT_TEST_CHECK(definition->getPixelGridPosition(wireIndex, backCol, backRow));
+					success&= UNIT_TEST_CHECK(backCol == col && backRow == row);
 				}
 			}
 
-			success&= ((int)seenWireIndices.size() == columns * rows);
-			assert(success);
+			success&= UNIT_TEST_CHECK((int)seenWireIndices.size() == columns * rows);
 		}
 	}
 
 	// Out of range in either axis is refused both ways
 	RGBPixelGridDefinitionPtr definition= makeGrid(columns, rows, eDMXPixelGridOrigin::upperLeft, false);
-	success&= (definition->getPixelWireIndex(-1, 0) == -1);
-	assert(success);
-	success&= (definition->getPixelWireIndex(columns, 0) == -1);
-	assert(success);
-	success&= (definition->getPixelWireIndex(0, rows) == -1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(definition->getPixelWireIndex(-1, 0) == -1);
+	success&= UNIT_TEST_CHECK(definition->getPixelWireIndex(columns, 0) == -1);
+	success&= UNIT_TEST_CHECK(definition->getPixelWireIndex(0, rows) == -1);
 	int outCol= 0, outRow= 0;
-	success&= !definition->getPixelGridPosition(-1, outCol, outRow);
-	assert(success);
-	success&= !definition->getPixelGridPosition(columns * rows, outCol, outRow);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!definition->getPixelGridPosition(-1, outCol, outRow));
+	success&= UNIT_TEST_CHECK(!definition->getPixelGridPosition(columns * rows, outCol, outRow));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -109,38 +98,28 @@ bool pixel_grid_test_origin_and_zigzag_order()
 	{
 		for (int col= 0; col < columns; ++col)
 		{
-			success&= (upperLeft->getPixelWireIndex(col, row) == row * columns + col);
-			assert(success);
+			success&= UNIT_TEST_CHECK(upperLeft->getPixelWireIndex(col, row) == row * columns + col);
 		}
 	}
 
 	// Each origin puts its own corner first
-	success&= (upperLeft->getPixelWireIndex(0, 0) == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(upperLeft->getPixelWireIndex(0, 0) == 0);
 	RGBPixelGridDefinitionPtr upperRight= makeGrid(columns, rows, eDMXPixelGridOrigin::upperRight, false);
-	success&= (upperRight->getPixelWireIndex(columns - 1, 0) == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(upperRight->getPixelWireIndex(columns - 1, 0) == 0);
 	RGBPixelGridDefinitionPtr lowerLeft= makeGrid(columns, rows, eDMXPixelGridOrigin::lowerLeft, false);
-	success&= (lowerLeft->getPixelWireIndex(0, rows - 1) == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(lowerLeft->getPixelWireIndex(0, rows - 1) == 0);
 	RGBPixelGridDefinitionPtr lowerRight= makeGrid(columns, rows, eDMXPixelGridOrigin::lowerRight, false);
-	success&= (lowerRight->getPixelWireIndex(columns - 1, rows - 1) == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(lowerRight->getPixelWireIndex(columns - 1, rows - 1) == 0);
 
 	// Zig-zag leaves the even scan rows alone and reverses the odd ones
 	RGBPixelGridDefinitionPtr zigZag= makeGrid(columns, rows, eDMXPixelGridOrigin::upperLeft, true);
-	success&= (zigZag->getPixelWireIndex(0, 0) == 0);
-	assert(success);
-	success&= (zigZag->getPixelWireIndex(columns - 1, 0) == columns - 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(zigZag->getPixelWireIndex(0, 0) == 0);
+	success&= UNIT_TEST_CHECK(zigZag->getPixelWireIndex(columns - 1, 0) == columns - 1);
 	// Row 1 runs backwards: its rightmost pixel is the first of that row
-	success&= (zigZag->getPixelWireIndex(columns - 1, 1) == columns);
-	assert(success);
-	success&= (zigZag->getPixelWireIndex(0, 1) == 2 * columns - 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(zigZag->getPixelWireIndex(columns - 1, 1) == columns);
+	success&= UNIT_TEST_CHECK(zigZag->getPixelWireIndex(0, 1) == 2 * columns - 1);
 	// Row 2 is even again
-	success&= (zigZag->getPixelWireIndex(0, 2) == 2 * columns);
-	assert(success);
+	success&= UNIT_TEST_CHECK(zigZag->getPixelWireIndex(0, 2) == 2 * columns);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -159,41 +138,30 @@ bool pixel_grid_test_local_geometry()
 	const glm::vec3 first= definition->getPixelLocalCenter(0, 0);
 	const glm::vec3 lastCol= definition->getPixelLocalCenter(columns - 1, 0);
 	const glm::vec3 lastRow= definition->getPixelLocalCenter(0, rows - 1);
-	success= (lastCol.x > first.x);
-	assert(success);
-	success&= (lastRow.y < first.y);
-	assert(success);
+	success&= UNIT_TEST_CHECK(lastCol.x > first.x);
+	success&= UNIT_TEST_CHECK(lastRow.y < first.y);
 
 	// The whole span is centered on the component origin
-	success&= fabsf(first.x + lastCol.x) < 1e-5f;
-	assert(success);
-	success&= fabsf(first.y + lastRow.y) < 1e-5f;
-	assert(success);
-	success&= fabsf(first.z) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(first.x + lastCol.x) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(first.y + lastRow.y) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(first.z) < 1e-5f);
 
 	// Separation is centre to centre, in metres
-	success&= fabsf((lastCol.x - first.x) - (float)(columns - 1) * 0.050f) < 1e-5f;
-	assert(success);
-	success&= fabsf((first.y - lastRow.y) - (float)(rows - 1) * 0.040f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf((lastCol.x - first.x) - (float)(columns - 1) * 0.050f) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf((first.y - lastRow.y) - (float)(rows - 1) * 0.040f) < 1e-5f);
 
 	// The half extents reach the outer pixels' far edges
 	const glm::vec3 halfExtents= definition->getGridLocalHalfExtents();
-	success&= fabsf(halfExtents.x - (lastCol.x + 0.010f)) < 1e-5f;
-	assert(success);
-	success&= fabsf(halfExtents.y - (first.y + 0.010f)) < 1e-5f;
-	assert(success);
-	success&= fabsf(halfExtents.z - 0.005f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(halfExtents.x - (lastCol.x + 0.010f)) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(halfExtents.y - (first.y + 0.010f)) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(halfExtents.z - 0.005f) < 1e-5f);
 
 	// A single pixel with no separation still has the pixel's own size
 	RGBPixelGridDefinitionPtr single= makeGrid(1, 1, eDMXPixelGridOrigin::upperLeft, false);
 	single->setPixelSizeMM(MikanVector3f(20.f, 20.f, 10.f));
 	single->setPixelSeparationMM(MikanVector2f(0.f, 0.f));
 	const glm::vec3 singleExtents= single->getGridLocalHalfExtents();
-	success&= fabsf(singleExtents.x - 0.010f) < 1e-5f && fabsf(singleExtents.y - 0.010f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(singleExtents.x - 0.010f) < 1e-5f && fabsf(singleExtents.y - 0.010f) < 1e-5f);
 
 	UNIT_TEST_COMPLETE()
 }

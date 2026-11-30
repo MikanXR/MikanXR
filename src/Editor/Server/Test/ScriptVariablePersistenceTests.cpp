@@ -7,7 +7,6 @@
 #include "Script/ScriptComponent.h"
 #include "ScriptVariableTable.h"
 
-#include <assert.h>
 #include <memory>
 #include <set>
 #include <stdio.h>
@@ -86,20 +85,17 @@ bool script_variable_test_table_json_round_trip()
 	UNIT_TEST_BEGIN("table round-trips every supported type through JSON")
 
 	const ScriptVariableTable source= makeTestTable();
-	success= (source.getAll().size() == 6);
-	assert(success);
+	success&= UNIT_TEST_CHECK(source.getAll().size() == 6);
 
 	ScriptVariableTable restored;
 	restored.readFromJSON(source.writeToJSON());
-	success&= tablesEqual(source, restored);
-	assert(success);
+	success&= UNIT_TEST_CHECK(tablesEqual(source, restored));
 
 	// The typed lookup must reject a type mismatch on a present name
 	MikanVariant value;
-	success&= restored.getOfType("num_rows", MikanVariantType::INT, value) && value.getIntValue() == -3;
-	assert(success);
-	success&= !restored.getOfType("num_rows", MikanVariantType::FLOAT, value);
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(restored.getOfType("num_rows", MikanVariantType::INT, value) && value.getIntValue() == -3);
+	success&= UNIT_TEST_CHECK(!restored.getOfType("num_rows", MikanVariantType::FLOAT, value));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -112,21 +108,16 @@ bool script_variable_test_json_string_round_trip()
 	const std::string text= source.toJsonString();
 
 	// One line, since the transaction log and the automation protocol carry it as one value
-	success= (text.find('\n') == std::string::npos);
-	assert(success);
+	success&= UNIT_TEST_CHECK(text.find('\n') == std::string::npos);
 
 	ScriptVariableTable restored;
-	success&= restored.fromJsonString(text);
-	assert(success);
-	success&= tablesEqual(source, restored);
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.fromJsonString(text));
+	success&= UNIT_TEST_CHECK(tablesEqual(source, restored));
 
 	// An empty table is still a valid object
 	ScriptVariableTable empty;
-	success&= (empty.toJsonString() == "{}");
-	assert(success);
-	success&= restored.fromJsonString("{}") && restored.empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(empty.toJsonString() == "{}");
+	success&= UNIT_TEST_CHECK(restored.fromJsonString("{}") && restored.empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -138,12 +129,9 @@ bool script_variable_test_malformed_entries()
 	ScriptVariableTable table= makeTestTable();
 
 	// The guard test perturbs a string by appending _guard; the table must stay intact
-	success= !table.fromJsonString("{}_guard");
-	assert(success);
-	success&= !table.fromJsonString("[1, 2, 3]");
-	assert(success);
-	success&= tablesEqual(table, makeTestTable());
-	assert(success);
+	success&= UNIT_TEST_CHECK(!table.fromJsonString("{}_guard"));
+	success&= UNIT_TEST_CHECK(!table.fromJsonString("[1, 2, 3]"));
+	success&= UNIT_TEST_CHECK(tablesEqual(table, makeTestTable()));
 
 	// An unknown type, a type/value mismatch, and a bare value are skipped, the
 	// rest of the entries survive
@@ -151,17 +139,14 @@ bool script_variable_test_malformed_entries()
 							 " \"unknown\": {\"type\": \"quat\", \"value\": 1},"
 							 " \"mismatch\": {\"type\": \"vec3\", \"value\": 4},"
 							 " \"bare\": 12}";
-	success&= table.fromJsonString(mixed);
-	assert(success);
-	success&= (table.getAll().size() == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.fromJsonString(mixed));
+	success&= UNIT_TEST_CHECK(table.getAll().size() == 1);
 	MikanVariant value;
-	success&= table.get("good", value) && value.value_type == MikanVariantType::INT && value.getIntValue() == 7;
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.get("good", value) && value.value_type == MikanVariantType::INT
+							  && value.getIntValue() == 7);
 
 	// Unsupported types never enter the table
-	success&= !table.set("bad", MikanVariant(MikanQuatf{1.f, 0.f, 0.f, 0.f}));
-	assert(success);
+	success&= UNIT_TEST_CHECK(!table.set("bad", MikanVariant(MikanQuatf{1.f, 0.f, 0.f, 0.f})));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -177,18 +162,15 @@ bool script_variable_test_definition_round_trip()
 	ScriptDefinition restored;
 	restored.readFromJSON(source.writeToJSON());
 
-	success= (restored.getScriptPath() == source.getScriptPath());
-	assert(success);
-	success&= tablesEqual(restored.getScriptVariables(), makeTestTable());
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.getScriptPath() == source.getScriptPath());
+	success&= UNIT_TEST_CHECK(tablesEqual(restored.getScriptVariables(), makeTestTable()));
 
 	// A definition with no variables writes no key and reads back empty
 	ScriptDefinition bare;
 	ScriptDefinition bareRestored;
 	bareRestored.setScriptVariables(makeTestTable());
 	bareRestored.readFromJSON(bare.writeToJSON());
-	success&= bareRestored.getScriptVariables().empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(bareRestored.getScriptVariables().empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -201,25 +183,19 @@ bool script_variable_test_component_property_round_trip()
 	source->getScriptDefinition()->setScriptVariables(makeTestTable());
 
 	MikanVariant text;
-	success= source->getPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, text);
-	assert(success);
-	success&= (text.value_type == MikanVariantType::STRING);
-	assert(success);
+	success&= UNIT_TEST_CHECK(source->getPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, text));
+	success&= UNIT_TEST_CHECK(text.value_type == MikanVariantType::STRING);
 
 	ScriptComponentPtr target= makeScriptComponent();
-	success&= target->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, text);
-	assert(success);
-	success&= tablesEqual(target->getScriptDefinition()->getScriptVariables(), makeTestTable());
-	assert(success);
+	success&= UNIT_TEST_CHECK(target->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, text));
+	success&= UNIT_TEST_CHECK(tablesEqual(target->getScriptDefinition()->getScriptVariables(), makeTestTable()));
 
 	// Malformed text and a non-string value are both refused
+	success&= UNIT_TEST_CHECK(!target->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId,
+														MikanVariant(std::string("{}_guard"))));
 	success&=
-		!target->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, MikanVariant(std::string("{}_guard")));
-	assert(success);
-	success&= !target->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, MikanVariant(3));
-	assert(success);
-	success&= tablesEqual(target->getScriptDefinition()->getScriptVariables(), makeTestTable());
-	assert(success);
+		UNIT_TEST_CHECK(!target->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, MikanVariant(3)));
+	success&= UNIT_TEST_CHECK(tablesEqual(target->getScriptDefinition()->getScriptVariables(), makeTestTable()));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -235,41 +211,31 @@ bool script_variable_test_notifications()
 	definition->OnPropertyChanged+= MakeDelegate(&listener, &ScriptVariableChangeListener::onPropertyChanged);
 
 	// A single variable write
-	success= component->setScriptVariable("num_rows", MikanVariant(4));
-	assert(success);
-	success&= (listener.notificationCount == 1);
-	assert(success);
-	success&= (listener.changedProperties == std::set<std::string>{ScriptDefinition::k_scriptVariablesPropertyId});
-	assert(success);
+	success&= UNIT_TEST_CHECK(component->setScriptVariable("num_rows", MikanVariant(4)));
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
+	success&= UNIT_TEST_CHECK(listener.changedProperties
+							  == std::set<std::string>{ScriptDefinition::k_scriptVariablesPropertyId});
 
 	// The same value again is a no-op
-	success&= component->setScriptVariable("num_rows", MikanVariant(4));
-	assert(success);
-	success&= (listener.notificationCount == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(component->setScriptVariable("num_rows", MikanVariant(4)));
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
 
 	// An unsupported type is refused before reaching the definition
-	success&= !component->setScriptVariable("bad", MikanVariant(MikanQuatf{1.f, 0.f, 0.f, 0.f}));
-	assert(success);
-	success&= (listener.notificationCount == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!component->setScriptVariable("bad", MikanVariant(MikanQuatf{1.f, 0.f, 0.f, 0.f})));
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
 
 	// The whole-table property write notifies once
 	MikanVariant text(std::string("{\"cone_angle\": {\"type\": \"float\", \"value\": 12.5}}"));
-	success&= component->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, text);
-	assert(success);
-	success&= (listener.notificationCount == 2);
-	assert(success);
-	success&= (listener.changedProperties == std::set<std::string>{ScriptDefinition::k_scriptVariablesPropertyId});
-	assert(success);
+	success&= UNIT_TEST_CHECK(component->setPropertyValue(ScriptDefinition::k_scriptVariablesPropertyId, text));
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 2);
+	success&= UNIT_TEST_CHECK(listener.changedProperties
+							  == std::set<std::string>{ScriptDefinition::k_scriptVariablesPropertyId});
 
 	// The store interface adopts a default only when nothing of that type is stored
 	MikanVariant stored;
-	success&= !definition->getScriptVariableOfType("cone_angle", MikanVariantType::INT, stored);
-	assert(success);
-	success&= definition->getScriptVariableOfType("cone_angle", MikanVariantType::FLOAT, stored)
-			  && stored.getFloatValue() == 12.5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!definition->getScriptVariableOfType("cone_angle", MikanVariantType::INT, stored));
+	success&= UNIT_TEST_CHECK(definition->getScriptVariableOfType("cone_angle", MikanVariantType::FLOAT, stored)
+							  && stored.getFloatValue() == 12.5f);
 
 	definition->OnPropertyChanged-= MakeDelegate(&listener, &ScriptVariableChangeListener::onPropertyChanged);
 
@@ -281,40 +247,30 @@ bool script_variable_test_component_references()
 	UNIT_TEST_BEGIN("component references keep their class through writes and JSON")
 
 	ScriptVariableTable table;
-	success= table.setComponentReference("parent_stage", "StageComponent", 1008);
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.setComponentReference("parent_stage", "StageComponent", 1008));
 
 	// The class is exact: another class or a plain lookup does not match
 	MikanComponentID id= INVALID_MIKAN_ID;
-	success&= table.getComponentId("parent_stage", "StageComponent", id) && id == 1008;
-	assert(success);
-	success&= !table.getComponentId("parent_stage", "SceneComponent", id);
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.getComponentId("parent_stage", "StageComponent", id) && id == 1008);
+	success&= UNIT_TEST_CHECK(!table.getComponentId("parent_stage", "SceneComponent", id));
 	MikanVariant plain;
-	success&= !table.getOfType("parent_stage", MikanVariantType::INT, plain);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!table.getOfType("parent_stage", MikanVariantType::INT, plain));
 
 	// An id write through the plain path keeps the class
-	success&= table.set("parent_stage", MikanVariant(1049));
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.set("parent_stage", MikanVariant(1049)));
 	ScriptVariable entry;
-	success&= table.getEntry("parent_stage", entry) && entry.componentClass == "StageComponent"
-			  && entry.value.getIntValue() == 1049;
-	assert(success);
-	success&= !table.set("parent_stage", MikanVariant(1049));
-	assert(success);
-	success&= !table.setComponentReference("parent_stage", "StageComponent", 1049);
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.getEntry("parent_stage", entry) && entry.componentClass == "StageComponent"
+							  && entry.value.getIntValue() == 1049);
+	success&= UNIT_TEST_CHECK(!table.set("parent_stage", MikanVariant(1049)));
+	success&= UNIT_TEST_CHECK(!table.setComponentReference("parent_stage", "StageComponent", 1049));
 
 	// JSON carries the class; an entry without one is skipped
 	const std::string text= table.toJsonString();
-	success&= (text.find("\"class\":\"StageComponent\"") != std::string::npos);
-	assert(success);
+	success&= UNIT_TEST_CHECK(text.find("\"class\":\"StageComponent\"") != std::string::npos);
 	ScriptVariableTable restored;
-	success&= restored.fromJsonString(text) && tablesEqual(table, restored);
-	assert(success);
-	success&= restored.fromJsonString("{\"bad\": {\"type\": \"component\", \"value\": 3}}") && restored.empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.fromJsonString(text) && tablesEqual(table, restored));
+	success&= UNIT_TEST_CHECK(restored.fromJsonString("{\"bad\": {\"type\": \"component\", \"value\": 3}}")
+							  && restored.empty());
 
 	// The definition store adopts none only when nothing of that class is stored
 	ScriptComponentPtr component= makeScriptComponent();
@@ -323,17 +279,14 @@ bool script_variable_test_component_references()
 	definition->OnPropertyChanged+= MakeDelegate(&listener, &ScriptVariableChangeListener::onPropertyChanged);
 
 	definition->setScriptComponentVariable("parent_stage", "StageComponent", INVALID_MIKAN_ID);
-	success&= (listener.notificationCount == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
 	definition->setScriptComponentVariable("parent_stage", "StageComponent", INVALID_MIKAN_ID);
-	success&= (listener.notificationCount == 1);
-	assert(success);
-	success&= definition->getScriptComponentVariable("parent_stage", "StageComponent", id) && id == INVALID_MIKAN_ID;
-	assert(success);
-	success&= !definition->getScriptComponentVariable("parent_stage", "CameraComponent", id);
-	assert(success);
-	success&= (listener.changedProperties == std::set<std::string>{ScriptDefinition::k_scriptVariablesPropertyId});
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
+	success&= UNIT_TEST_CHECK(definition->getScriptComponentVariable("parent_stage", "StageComponent", id)
+							  && id == INVALID_MIKAN_ID);
+	success&= UNIT_TEST_CHECK(!definition->getScriptComponentVariable("parent_stage", "CameraComponent", id));
+	success&= UNIT_TEST_CHECK(listener.changedProperties
+							  == std::set<std::string>{ScriptDefinition::k_scriptVariablesPropertyId});
 
 	definition->OnPropertyChanged-= MakeDelegate(&listener, &ScriptVariableChangeListener::onPropertyChanged);
 

@@ -77,8 +77,7 @@ bool video_recording_test_movie_writer_round_trips()
 	printf("      writer backends: %s\n", backends.c_str());
 
 	MovieWriter writer;
-	success&= writer.open(fixture.root / "take", k_movieWidth, k_movieHeight, k_movieFps);
-	assert(success);
+	success&= UNIT_TEST_CHECK(writer.open(fixture.root / "take", k_movieWidth, k_movieHeight, k_movieFps));
 	if (success)
 	{
 		printf("      chose %s -> %s\n", writer.getBackendName().c_str(), writer.getPath().filename().string().c_str());
@@ -86,31 +85,22 @@ bool video_recording_test_movie_writer_round_trips()
 		for (int frameIndex= 0; frameIndex < k_movieFrameCount; ++frameIndex)
 		{
 			const cv::Mat frame(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(frameIndex));
-			success&= writer.write(frame);
+			success&= UNIT_TEST_CHECK(writer.write(frame));
 		}
-		assert(success);
 
 		// A frame of the wrong size is refused rather than corrupting the stream
-		success&= !writer.write(cv::Mat(8, 8, CV_8UC3, cv::Scalar(0, 0, 0)));
-		assert(success);
-		success&= (writer.getFrameCount() == k_movieFrameCount);
-		assert(success);
+		success&= UNIT_TEST_CHECK(!writer.write(cv::Mat(8, 8, CV_8UC3, cv::Scalar(0, 0, 0))));
+		success&= UNIT_TEST_CHECK(writer.getFrameCount() == k_movieFrameCount);
 
 		const std::filesystem::path moviePath= writer.getPath();
-		success&= writer.close();
-		assert(success);
-		success&= !writer.isOpen();
-		assert(success);
+		success&= UNIT_TEST_CHECK(writer.close());
+		success&= UNIT_TEST_CHECK(!writer.isOpen());
 
 		MovieDecoder decoder;
-		success&= decoder.open(moviePath);
-		assert(success);
-		success&= (decoder.getWidth() == k_movieWidth && decoder.getHeight() == k_movieHeight);
-		assert(success);
-		success&= (std::abs(decoder.getFps() - k_movieFps) < 0.5);
-		assert(success);
-		success&= (decoder.getFrameCount() == k_movieFrameCount);
-		assert(success);
+		success&= UNIT_TEST_CHECK(decoder.open(moviePath));
+		success&= UNIT_TEST_CHECK(decoder.getWidth() == k_movieWidth && decoder.getHeight() == k_movieHeight);
+		success&= UNIT_TEST_CHECK(std::abs(decoder.getFps() - k_movieFps) < 0.5);
+		success&= UNIT_TEST_CHECK(decoder.getFrameCount() == k_movieFrameCount);
 
 		// Every frame comes back in order, at its constant-rate presentation time
 		cv::Mat frame;
@@ -120,18 +110,16 @@ bool video_recording_test_movie_writer_round_trips()
 		while (decoder.readNext(frame, ptsUs))
 		{
 			const int64_t expectedPtsUs= static_cast<int64_t>(std::llround(readCount * 1000000.0 / k_movieFps));
-			success&= (std::abs(ptsUs - expectedPtsUs) <= 1000);
+			success&= UNIT_TEST_CHECK(std::abs(ptsUs - expectedPtsUs) <= 1000);
 			if (centrePixelMatches(frame, movieFrameColor(readCount), 40))
 				++matchedCount;
 			++readCount;
 		}
-		success&= (readCount == k_movieFrameCount);
-		assert(success);
+		success&= UNIT_TEST_CHECK(readCount == k_movieFrameCount);
 		// Lossy codecs blur the first frames of a group, so most rather than all must match
-		success&= (matchedCount >= k_movieFrameCount - 4);
+		success&= UNIT_TEST_CHECK(matchedCount >= k_movieFrameCount - 4);
 		if (matchedCount < k_movieFrameCount - 4)
 			printf("      only %d of %d frames matched their colour\n", matchedCount, k_movieFrameCount);
-		assert(success);
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -145,7 +133,7 @@ bool video_recording_test_pose_track_writer_round_trips()
 	const std::filesystem::path trackPath= fixture.root / "take.pose.json";
 
 	PoseTrackWriter writer("session-abc", 1920, 1440);
-	success&= (writer.getFrameCount() == 0);
+	success&= UNIT_TEST_CHECK(writer.getFrameCount() == 0);
 
 	// Camera-to-world with a translation and a 90 degree yaw, so the transpose is visible
 	const glm::mat4 pose= glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(1.f, 2.f, 3.f)), glm::radians(90.f),
@@ -153,43 +141,33 @@ bool video_recording_test_pose_track_writer_round_trips()
 	writer.append(0, 5000000, pose, 1450.0, 1451.0, 960.0, 720.0);
 	writer.append(41666, 5041666, pose, 1450.0, 1451.0, 960.0, 720.0);
 	writer.append(83333, 5083333, glm::mat4(1.f), 1450.0, 1451.0, 960.0, 720.0);
-	success&= (writer.getFrameCount() == 3);
-	assert(success);
-	success&= writer.writeToFile(trackPath);
-	assert(success);
-	success&= std::filesystem::exists(trackPath) && !std::filesystem::exists(trackPath.string() + ".tmp");
-	assert(success);
+	success&= UNIT_TEST_CHECK(writer.getFrameCount() == 3);
+	success&= UNIT_TEST_CHECK(writer.writeToFile(trackPath));
+	success&=
+		UNIT_TEST_CHECK(std::filesystem::exists(trackPath) && !std::filesystem::exists(trackPath.string() + ".tmp"));
 
 	PoseTrack track;
-	success&= track.loadFromFile(trackPath);
-	assert(success);
-	success&= track.isLoaded() && track.getFrameCount() == 3;
-	assert(success);
-	success&= (track.getSessionId() == "session-abc");
-	success&= (track.getImageWidth() == 1920 && track.getImageHeight() == 1440);
-	success&= (track.getMedianFramePeriodUs() == 41666 || track.getMedianFramePeriodUs() == 41667);
-	assert(success);
+	success&= UNIT_TEST_CHECK(track.loadFromFile(trackPath));
+	success&= UNIT_TEST_CHECK(track.isLoaded() && track.getFrameCount() == 3);
+	success&= UNIT_TEST_CHECK(track.getSessionId() == "session-abc");
+	success&= UNIT_TEST_CHECK(track.getImageWidth() == 1920 && track.getImageHeight() == 1440);
+	success&= UNIT_TEST_CHECK(track.getMedianFramePeriodUs() == 41666 || track.getMedianFramePeriodUs() == 41667);
 
 	if (success)
 	{
 		const PoseTrackFrame& frame= track.getFrame(1);
-		success&= (frame.timeUs == 41666 && frame.captureTimestampUs == 5041666);
-		assert(success);
+		success&= UNIT_TEST_CHECK(frame.timeUs == 41666 && frame.captureTimestampUs == 5041666);
 		// The matrix survives the row-major write and the column-major read
 		for (int column= 0; column < 4; ++column)
 		{
 			for (int row= 0; row < 4; ++row)
 			{
-				success&= (std::abs(frame.cameraToWorld[column][row] - pose[column][row]) < 1e-4f);
+				success&= UNIT_TEST_CHECK(std::abs(frame.cameraToWorld[column][row] - pose[column][row]) < 1e-4f);
 			}
 		}
-		assert(success);
-		success&= (frame.cameraToWorld[3] == glm::vec4(1.f, 2.f, 3.f, 1.f));
-		assert(success);
-		success&= (frame.fx == 1450.0 && frame.fy == 1451.0 && frame.cx == 960.0 && frame.cy == 720.0);
-		assert(success);
-		success&= (track.getFrame(2).cameraToWorld == glm::mat4(1.f));
-		assert(success);
+		success&= UNIT_TEST_CHECK(frame.cameraToWorld[3] == glm::vec4(1.f, 2.f, 3.f, 1.f));
+		success&= UNIT_TEST_CHECK(frame.fx == 1450.0 && frame.fy == 1451.0 && frame.cx == 960.0 && frame.cy == 720.0);
+		success&= UNIT_TEST_CHECK(track.getFrame(2).cameraToWorld == glm::mat4(1.f));
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -208,19 +186,16 @@ bool video_recording_test_take_names()
 	localTime.tm_sec= 7;
 
 	const std::string takeName= TakeNaming::makeTakeName(localTime);
-	success&= (takeName == "take_20260915_193007");
-	assert(success);
-	success&= (TakeNaming::makeMarkerName(takeName) == "take_20260915_193007_marker");
-	assert(success);
-	success&= TakeNaming::isMarkerName("take_20260915_193007_marker");
-	success&= !TakeNaming::isMarkerName(takeName);
-	success&= !TakeNaming::isMarkerName("_marker");
-	assert(success);
+	success&= UNIT_TEST_CHECK(takeName == "take_20260915_193007");
+	success&= UNIT_TEST_CHECK(TakeNaming::makeMarkerName(takeName) == "take_20260915_193007_marker");
+	success&= UNIT_TEST_CHECK(TakeNaming::isMarkerName("take_20260915_193007_marker"));
+	success&= UNIT_TEST_CHECK(!TakeNaming::isMarkerName(takeName));
+	success&= UNIT_TEST_CHECK(!TakeNaming::isMarkerName("_marker"));
 
 	// The live name has the same shape: prefix plus 15 characters of timestamp
 	const std::string nowName= TakeNaming::makeTakeNameNow();
-	success&= (nowName.size() == takeName.size() && nowName.rfind("take_", 0) == 0 && nowName[13] == '_');
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(nowName.size() == takeName.size() && nowName.rfind("take_", 0) == 0 && nowName[13] == '_');
 
 	UNIT_TEST_COMPLETE()
 }

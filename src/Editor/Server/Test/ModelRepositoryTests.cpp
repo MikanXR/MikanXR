@@ -4,7 +4,6 @@
 #include "ModelCatalog.h"
 #include "ModelRepository.h"
 
-#include <assert.h>
 #include <filesystem>
 #include <fstream>
 #include <stdlib.h>
@@ -118,26 +117,22 @@ static bool model_repository_test_catalog_is_complete()
 {
 	UNIT_TEST_BEGIN("every catalog entry names files, a license and exactly one source")
 
-	success= !ModelCatalog::getEntries().empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(!ModelCatalog::getEntries().empty());
 
 	for (const ModelCatalogEntry& entry : ModelCatalog::getEntries())
 	{
-		success= success && !entry.name.empty();
-		success= success && !entry.requiredFiles.empty();
-		success= success && !entry.licenseName.empty();
+		success&= UNIT_TEST_CHECK(!entry.name.empty());
+		success&= UNIT_TEST_CHECK(!entry.requiredFiles.empty());
+		success&= UNIT_TEST_CHECK(!entry.licenseName.empty());
 		// Exactly one source kind, or the download task has nothing to follow.
-		success= success && (entry.hasManifest() != !entry.directFiles.empty());
-		assert(success);
+		success&= UNIT_TEST_CHECK(entry.hasManifest() != !entry.directFiles.empty());
 
 		// The lookup helpers have to agree with the table.
-		success= success && ModelCatalog::findEntryByName(entry.name) == &entry;
-		success= success && ModelCatalog::findEntry(entry.id) == &entry;
-		assert(success);
+		success&= UNIT_TEST_CHECK(ModelCatalog::findEntryByName(entry.name) == &entry);
+		success&= UNIT_TEST_CHECK(ModelCatalog::findEntry(entry.id) == &entry);
 	}
 
-	success= success && ModelCatalog::findEntryByName("no-such-model") == nullptr;
-	assert(success);
+	success&= UNIT_TEST_CHECK(ModelCatalog::findEntryByName("no-such-model") == nullptr);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -155,23 +150,19 @@ static bool model_repository_test_working_directory_wins()
 	ScopedWorkingDirectory cwd(workingDir);
 
 	// Nothing installed anywhere yet.
-	success= !ModelRepository::isModelInstalled(eModelId::moge2);
-	assert(success);
-	success= success && ModelRepository::findInstalledDirectory(eModelId::moge2).empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(!ModelRepository::isModelInstalled(eModelId::moge2));
+	success&= UNIT_TEST_CHECK(ModelRepository::findInstalledDirectory(eModelId::moge2).empty());
 
 	// A downloaded copy is found.
 	const std::filesystem::path userModelDir= ModelRepository::getDownloadDirectory(eModelId::moge2);
 	installFakeModel(eModelId::moge2, userModelDir);
-	success= success && ModelRepository::isModelInstalled(eModelId::moge2);
-	success= success && ModelRepository::findInstalledDirectory(eModelId::moge2) == userModelDir;
-	assert(success);
+	success&= UNIT_TEST_CHECK(ModelRepository::isModelInstalled(eModelId::moge2));
+	success&= UNIT_TEST_CHECK(ModelRepository::findInstalledDirectory(eModelId::moge2) == userModelDir);
 
 	// A developer checkout's own copy takes precedence over it.
 	const std::filesystem::path workingModelDir= workingDir / "models" / "moge2";
 	installFakeModel(eModelId::moge2, workingModelDir);
-	success= success && ModelRepository::findInstalledDirectory(eModelId::moge2) == workingModelDir;
-	assert(success);
+	success&= UNIT_TEST_CHECK(ModelRepository::findInstalledDirectory(eModelId::moge2) == workingModelDir);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -194,19 +185,16 @@ static bool model_repository_test_incomplete_is_missing()
 	const std::filesystem::path modelDir= ModelRepository::getDownloadDirectory(eModelId::marigold);
 	installFakeModel(eModelId::marigold, modelDir, skipped);
 
-	success= !ModelRepository::isModelInstalled(eModelId::marigold);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!ModelRepository::isModelInstalled(eModelId::marigold));
 
 	const std::vector<std::string> missing= ModelRepository::getMissingFiles(eModelId::marigold, modelDir);
-	success= success && missing.size() == 1;
-	success= success && !missing.empty() && missing[0] == skipped;
-	assert(success);
+	success&= UNIT_TEST_CHECK(missing.size() == 1);
+	success&= UNIT_TEST_CHECK(!missing.empty() && missing[0] == skipped);
 
 	// Completing it flips both answers.
 	installFakeModel(eModelId::marigold, modelDir);
-	success= success && ModelRepository::isModelInstalled(eModelId::marigold);
-	success= success && ModelRepository::getMissingFiles(eModelId::marigold, modelDir).empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(ModelRepository::isModelInstalled(eModelId::marigold));
+	success&= UNIT_TEST_CHECK(ModelRepository::getMissingFiles(eModelId::marigold, modelDir).empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -228,20 +216,16 @@ static bool model_repository_test_override_is_taken_literally()
 	// override: an explicit path is a statement of intent, and silently using
 	// a different model than the one asked for is worse than failing.
 	installFakeModel(eModelId::moge2, workingDir / "models" / "moge2");
-	success= !ModelRepository::isModelInstalled(eModelId::moge2, overrideDir.string());
-	success= success && ModelRepository::resolveDirectory(eModelId::moge2, overrideDir.string()) == overrideDir;
-	assert(success);
+	success&= UNIT_TEST_CHECK(!ModelRepository::isModelInstalled(eModelId::moge2, overrideDir.string()));
+	success&= UNIT_TEST_CHECK(ModelRepository::resolveDirectory(eModelId::moge2, overrideDir.string()) == overrideDir);
 
 	installFakeModel(eModelId::moge2, overrideDir);
-	success= success && ModelRepository::isModelInstalled(eModelId::moge2, overrideDir.string());
-	assert(success);
+	success&= UNIT_TEST_CHECK(ModelRepository::isModelInstalled(eModelId::moge2, overrideDir.string()));
 
 	// With no override, an uninstalled model still resolves to somewhere, so
 	// a caller's error message can name a concrete path.
-	success= success
-			 && ModelRepository::resolveDirectory(eModelId::marigold)
-					== ModelRepository::getDownloadDirectory(eModelId::marigold);
-	assert(success);
+	success&= UNIT_TEST_CHECK(ModelRepository::resolveDirectory(eModelId::marigold)
+							  == ModelRepository::getDownloadDirectory(eModelId::marigold));
 
 	UNIT_TEST_COMPLETE()
 }

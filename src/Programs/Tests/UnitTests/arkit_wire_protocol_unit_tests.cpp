@@ -1,7 +1,6 @@
 //-- includes -----
 #include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
 #include <cstring>
 
 #include "ARKitWireProtocol.h"
@@ -28,27 +27,23 @@ static bool arkit_wire_protocol_test_pose_packet_roundtrip()
 
 	uint8_t buffer[ARKitPosePacket::kWireSize]= {};
 	size_t written= writeARKitPosePacket(buffer, sizeof(buffer), packet);
-	success= (written == ARKitPosePacket::kWireSize);
-	assert(success);
+	success&= UNIT_TEST_CHECK(written == ARKitPosePacket::kWireSize);
 
 	ARKitPosePacket roundTripped;
-	success= success && readARKitPosePacket(buffer, sizeof(buffer), roundTripped);
-	assert(success);
+	success&= UNIT_TEST_CHECK(readARKitPosePacket(buffer, sizeof(buffer), roundTripped));
 
-	success= success && roundTripped.frameSeq == packet.frameSeq;
-	success= success && roundTripped.captureTimestampUs == packet.captureTimestampUs;
+	success&= UNIT_TEST_CHECK(roundTripped.frameSeq == packet.frameSeq);
+	success&= UNIT_TEST_CHECK(roundTripped.captureTimestampUs == packet.captureTimestampUs);
 	for (int i= 0; success && i < 16; ++i)
 	{
-		success= (roundTripped.transform[i] == packet.transform[i]);
+		success&= UNIT_TEST_CHECK(roundTripped.transform[i] == packet.transform[i]);
 	}
-	assert(success);
-	success= success && roundTripped.fx == packet.fx;
-	success= success && roundTripped.fy == packet.fy;
-	success= success && roundTripped.cx == packet.cx;
-	success= success && roundTripped.cy == packet.cy;
-	success= success && roundTripped.imageWidth == packet.imageWidth;
-	success= success && roundTripped.imageHeight == packet.imageHeight;
-	assert(success);
+	success&= UNIT_TEST_CHECK(roundTripped.fx == packet.fx);
+	success&= UNIT_TEST_CHECK(roundTripped.fy == packet.fy);
+	success&= UNIT_TEST_CHECK(roundTripped.cx == packet.cx);
+	success&= UNIT_TEST_CHECK(roundTripped.cy == packet.cy);
+	success&= UNIT_TEST_CHECK(roundTripped.imageWidth == packet.imageWidth);
+	success&= UNIT_TEST_CHECK(roundTripped.imageHeight == packet.imageHeight);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -63,16 +58,13 @@ static bool arkit_wire_protocol_test_rtp_extension_payload_roundtrip()
 
 	uint8_t buffer[ARKitRTPExtensionPayload::kWireSize]= {};
 	size_t written= writeARKitRTPExtensionPayload(buffer, sizeof(buffer), payload);
-	success= (written == ARKitRTPExtensionPayload::kWireSize);
-	assert(success);
+	success&= UNIT_TEST_CHECK(written == ARKitRTPExtensionPayload::kWireSize);
 
 	ARKitRTPExtensionPayload roundTripped;
-	success= success && readARKitRTPExtensionPayload(buffer, sizeof(buffer), roundTripped);
-	assert(success);
+	success&= UNIT_TEST_CHECK(readARKitRTPExtensionPayload(buffer, sizeof(buffer), roundTripped));
 
-	success= success && roundTripped.frameSeq == payload.frameSeq;
-	success= success && roundTripped.captureTimestampUs == payload.captureTimestampUs;
-	assert(success);
+	success&= UNIT_TEST_CHECK(roundTripped.frameSeq == payload.frameSeq);
+	success&= UNIT_TEST_CHECK(roundTripped.captureTimestampUs == payload.captureTimestampUs);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -97,33 +89,28 @@ static bool arkit_wire_protocol_test_pose_in_rtp_payload_roundtrip()
 
 	uint8_t buffer[ARKitPoseInRTPPayload::kWireSize]= {};
 	size_t written= writeARKitPoseInRTPPayload(buffer, sizeof(buffer), payload);
-	success= (written == ARKitPoseInRTPPayload::kWireSize);
-	assert(success);
+	success&= UNIT_TEST_CHECK(written == ARKitPoseInRTPPayload::kWireSize);
 
 	ARKitPoseInRTPPayload roundTripped;
-	success= success && readARKitPoseInRTPPayload(buffer, sizeof(buffer), roundTripped);
-	assert(success);
+	success&= UNIT_TEST_CHECK(readARKitPoseInRTPPayload(buffer, sizeof(buffer), roundTripped));
 
-	success= success && roundTripped.frameSeq == payload.frameSeq;
-	success= success && roundTripped.captureTimestampUs == payload.captureTimestampUs;
+	success&= UNIT_TEST_CHECK(roundTripped.frameSeq == payload.frameSeq);
+	success&= UNIT_TEST_CHECK(roundTripped.captureTimestampUs == payload.captureTimestampUs);
 	for (int i= 0; success && i < 16; ++i)
 	{
-		success= (roundTripped.transform[i] == payload.transform[i]);
+		success&= UNIT_TEST_CHECK(roundTripped.transform[i] == payload.transform[i]);
 	}
-	assert(success);
-	success= success && roundTripped.fx == payload.fx;
-	success= success && roundTripped.fy == payload.fy;
-	success= success && roundTripped.cx == payload.cx;
-	success= success && roundTripped.cy == payload.cy;
-	success= success && roundTripped.imageWidth == payload.imageWidth;
-	success= success && roundTripped.imageHeight == payload.imageHeight;
-	assert(success);
+	success&= UNIT_TEST_CHECK(roundTripped.fx == payload.fx);
+	success&= UNIT_TEST_CHECK(roundTripped.fy == payload.fy);
+	success&= UNIT_TEST_CHECK(roundTripped.cx == payload.cx);
+	success&= UNIT_TEST_CHECK(roundTripped.cy == payload.cy);
+	success&= UNIT_TEST_CHECK(roundTripped.imageWidth == payload.imageWidth);
+	success&= UNIT_TEST_CHECK(roundTripped.imageHeight == payload.imageHeight);
 
 	// Undersized buffers must be rejected, not partially decoded.
-	success= (readARKitPoseInRTPPayload(buffer, ARKitPoseInRTPPayload::kWireSize - 1, roundTripped) == false);
-	assert(success);
-	success= (writeARKitPoseInRTPPayload(buffer, ARKitPoseInRTPPayload::kWireSize - 1, payload) == 0);
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(readARKitPoseInRTPPayload(buffer, ARKitPoseInRTPPayload::kWireSize - 1, roundTripped) == false);
+	success&= UNIT_TEST_CHECK(writeARKitPoseInRTPPayload(buffer, ARKitPoseInRTPPayload::kWireSize - 1, payload) == 0);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -164,14 +151,12 @@ static bool arkit_wire_protocol_test_swift_pose_in_rtp_crosscheck()
 	// clang-format on
 
 	ARKitPoseInRTPPayload decoded;
-	success= readARKitPoseInRTPPayload(kExpectedBytes, sizeof(kExpectedBytes), decoded);
-	assert(success);
+	success&= UNIT_TEST_CHECK(readARKitPoseInRTPPayload(kExpectedBytes, sizeof(kExpectedBytes), decoded));
 
 	// frameSeq=777, timestampUs=123456789 - the same fixture values the Swift
 	// test's `ARCaptureController`-shaped inputs use.
-	success= success && (decoded.frameSeq == 777);
-	success= success && (decoded.captureTimestampUs == 123456789ULL);
-	assert(success);
+	success&= UNIT_TEST_CHECK(decoded.frameSeq == 777);
+	success&= UNIT_TEST_CHECK(decoded.captureTimestampUs == 123456789ULL);
 
 	// Row-major camera-to-world translation of (10, 20, 30), identity rotation -
 	// chosen specifically so the row/col transpose is trivially eyeballable
@@ -180,17 +165,15 @@ static bool arkit_wire_protocol_test_swift_pose_in_rtp_crosscheck()
 	const float expectedTransform[16]= {1, 0, 0, 10, 0, 1, 0, 20, 0, 0, 1, 30, 0, 0, 0, 1};
 	for (int i= 0; success && i < 16; ++i)
 	{
-		success= (decoded.transform[i] == expectedTransform[i]);
+		success&= UNIT_TEST_CHECK(decoded.transform[i] == expectedTransform[i]);
 	}
-	assert(success);
 
-	success= success && decoded.fx == 1000.0f;
-	success= success && decoded.fy == 1000.0f;
-	success= success && decoded.cx == 640.0f;
-	success= success && decoded.cy == 360.0f;
-	success= success && decoded.imageWidth == 1280.0f;
-	success= success && decoded.imageHeight == 720.0f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(decoded.fx == 1000.0f);
+	success&= UNIT_TEST_CHECK(decoded.fy == 1000.0f);
+	success&= UNIT_TEST_CHECK(decoded.cx == 640.0f);
+	success&= UNIT_TEST_CHECK(decoded.cy == 360.0f);
+	success&= UNIT_TEST_CHECK(decoded.imageWidth == 1280.0f);
+	success&= UNIT_TEST_CHECK(decoded.imageHeight == 720.0f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -202,23 +185,19 @@ static bool arkit_wire_protocol_test_be_primitive_helpers()
 	uint8_t buffer[8]= {};
 
 	writeU16BE(buffer, 0xABCD);
-	success= (buffer[0] == 0xAB && buffer[1] == 0xCD);
-	success= success && (readU16BE(buffer) == 0xABCD);
-	assert(success);
+	success&= UNIT_TEST_CHECK(buffer[0] == 0xAB && buffer[1] == 0xCD);
+	success&= UNIT_TEST_CHECK(readU16BE(buffer) == 0xABCD);
 
 	writeU32BE(buffer, 0x11223344);
-	success= success && (buffer[0] == 0x11 && buffer[1] == 0x22 && buffer[2] == 0x33 && buffer[3] == 0x44);
-	success= success && (readU32BE(buffer) == 0x11223344);
-	assert(success);
+	success&= UNIT_TEST_CHECK(buffer[0] == 0x11 && buffer[1] == 0x22 && buffer[2] == 0x33 && buffer[3] == 0x44);
+	success&= UNIT_TEST_CHECK(readU32BE(buffer) == 0x11223344);
 
 	writeU64BE(buffer, 0x0102030405060708ULL);
-	success= success && (buffer[0] == 0x01 && buffer[7] == 0x08);
-	success= success && (readU64BE(buffer) == 0x0102030405060708ULL);
-	assert(success);
+	success&= UNIT_TEST_CHECK(buffer[0] == 0x01 && buffer[7] == 0x08);
+	success&= UNIT_TEST_CHECK(readU64BE(buffer) == 0x0102030405060708ULL);
 
 	writeF32BE(buffer, -12345.678f);
-	success= success && (readF32BE(buffer) == -12345.678f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(readF32BE(buffer) == -12345.678f);
 
 	UNIT_TEST_COMPLETE()
 }

@@ -2,7 +2,6 @@
 #include "ServiceAdvertiser.h"
 #include "unit_test.h"
 
-#include <cassert>
 #include <string>
 
 namespace
@@ -29,10 +28,8 @@ bool service_advertiser_test_txt_version()
 
 	bool bFound= false;
 	const std::string version= findTxtValue(ServiceAdvertiser::buildTxtRecord({27015}, 8080), "txtvers", bFound);
-	success&= bFound;
-	success&= (version == std::to_string(ServiceAdvertiser::k_txtVersion));
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(bFound);
+	success&= UNIT_TEST_CHECK(version == std::to_string(ServiceAdvertiser::k_txtVersion));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -44,11 +41,9 @@ bool service_advertiser_test_txt_ports_sorted()
 	bool bFound= false;
 	const std::string ports=
 		findTxtValue(ServiceAdvertiser::buildTxtRecord({27020, 27015, 27030, 27015}, 8080), "arkit", bFound);
-	success&= bFound;
+	success&= UNIT_TEST_CHECK(bFound);
 	// The phone takes the lowest, so the order is part of the contract
-	success&= (ports == "27015,27020,27030");
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(ports == "27015,27020,27030");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -59,10 +54,8 @@ bool service_advertiser_test_txt_no_ports()
 
 	bool bFound= false;
 	const std::string ports= findTxtValue(ServiceAdvertiser::buildTxtRecord({}, 8080), "arkit", bFound);
-	success&= bFound;
-	success&= ports.empty();
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(bFound);
+	success&= UNIT_TEST_CHECK(ports.empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -73,10 +66,8 @@ bool service_advertiser_test_txt_websocket_port()
 
 	bool bFound= false;
 	const std::string port= findTxtValue(ServiceAdvertiser::buildTxtRecord({}, 8080), "ws", bFound);
-	success&= bFound;
-	success&= (port == "8080");
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(bFound);
+	success&= UNIT_TEST_CHECK(port == "8080");
 
 	UNIT_TEST_COMPLETE()
 }
@@ -85,9 +76,7 @@ bool service_advertiser_test_instance_label()
 {
 	UNIT_TEST_BEGIN("the instance label names the computer")
 
-	success&= (ServiceAdvertiser::buildInstanceLabel("DESKTOP-1") == "MikanXR (DESKTOP-1)");
-
-	assert(success);
+	success&= UNIT_TEST_CHECK(ServiceAdvertiser::buildInstanceLabel("DESKTOP-1") == "MikanXR (DESKTOP-1)");
 
 	UNIT_TEST_COMPLETE()
 }
