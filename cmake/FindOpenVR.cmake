@@ -80,11 +80,13 @@ find_path(OPENVR_INCLUDE_DIR
   steam
   public/steam)
 
+# The root directory is a hint, which is searched before the default locations.
+# Those include the install prefix, where an earlier install has left a copy of
+# the library that a later configure would otherwise pick up as its source.
 FIND_LIBRARY(OPENVR_LIBRARY_TEMP
   NAMES openvr_api
-  HINTS
+  HINTS ${OPENVR_ROOT_DIR}
   PATH_SUFFIXES ${_libpath}
-  PATHS ${OPENVR_ROOT_DIR}
 )
 
 IF (OPENVR_LIBRARY_TEMP)
