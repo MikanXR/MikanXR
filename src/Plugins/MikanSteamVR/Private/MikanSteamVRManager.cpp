@@ -10,6 +10,9 @@
 
 #include "openvr.h"
 
+#include <algorithm>
+#include <cstring>
+
 #define MAX_POSE_HISTORY_FRAMES 60
 
 struct DeviceSetPoseSample

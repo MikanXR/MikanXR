@@ -13,6 +13,7 @@
 
 #include "assert.h"
 #include <chrono>
+#include <cstring>
 #include <thread>
 
 #define GST_CAPS_DEBUGGING 0
