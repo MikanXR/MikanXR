@@ -90,7 +90,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 
 - **Shared textures.** `MikanSharedTexture` is Spout over D3D11 and D3D12. Linux compiles a backend file whose factories return nothing, and the editor's Spout users compile against a stand-in library header. Phase 5 replaces both. With client and editor on different GPUs the transport falls to memory copies, which the spike measured at 7 to 14 ms per 1080p stream, so that arrangement is a degraded case.
 
-- **USB video.** `MikanWMFVideo` is Media Foundation and is not built on Linux. Phase 4 adds `MikanV4L2Video`.
+- **USB video.** In. `MikanV4L2Video` is the Linux backend, where `MikanWMFVideo` is Media Foundation and is not built.
 
 - **GPU inference.** `OnnxSession` selects DirectML on Windows and runs on the CPU provider elsewhere. Phase 7 adds CUDA.
 

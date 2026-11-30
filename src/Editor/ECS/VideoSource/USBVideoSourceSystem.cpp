@@ -17,7 +17,12 @@
 #include <objbase.h>
 #endif //_WIN32
 
+// The USB camera backend is one plugin per platform, behind the same module contract
+#if defined(__linux__)
+#define USB_VIDEO_DEVICE_MODULE_NAME "MikanV4L2Video"
+#else
 #define USB_VIDEO_DEVICE_MODULE_NAME "MikanWMFVideo"
+#endif
 
 // -- USBVideoSourceSystemDefinition -----
 USBVideoSourceSystemDefinition::USBVideoSourceSystemDefinition(const std::string& configName,
