@@ -13,11 +13,15 @@ struct MovieWriterBackend
 	const char* extension;
 };
 
-// Most likely H.264 in an mp4 first. The ffmpeg DLL lists libopenh264 ahead of its
-// Media Foundation encoder, so its avc1 route fails without an OpenH264 DLL beside
-// the executable and falls through to MPEG-4 part 2.
+// Most likely H.264 in an mp4 first. On Windows the ffmpeg DLL lists libopenh264
+// ahead of its Media Foundation encoder, so its avc1 route fails without an OpenH264
+// DLL beside the executable and falls through to MPEG-4 part 2, which is why Media
+// Foundation is asked directly before it. Elsewhere there is no Media Foundation,
+// and ffmpeg's avc1 route is the first one.
 const MovieWriterBackend k_backends[]= {
+#ifdef _WIN32
 	{"msmf-h264", cv::CAP_MSMF, cv::VideoWriter::fourcc('H', '2', '6', '4'), ".mp4"},
+#endif
 	{"ffmpeg-avc1", cv::CAP_FFMPEG, cv::VideoWriter::fourcc('a', 'v', 'c', '1'), ".mp4"},
 	{"ffmpeg-mp4v", cv::CAP_FFMPEG, cv::VideoWriter::fourcc('m', 'p', '4', 'v'), ".mp4"},
 	{"ffmpeg-mjpg", cv::CAP_FFMPEG, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'), ".avi"},
