@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class FunctionDescriptorResponse : MikanResponse
 	{
-		public List<MikanFunctionDescriptor> descriptor_list;
+		public List<MikanFunctionDescriptor> descriptor_list = new List<MikanFunctionDescriptor>();
 
 		public FunctionDescriptorResponse()
 		{
@@ -47,8 +47,8 @@ namespace MikanXR
 
 	public class GetFunctionListRequest : MikanRequest
 	{
-		public string systemFilter;
-		public string componentFilter;
+		public string systemFilter = "";
+		public string componentFilter = "";
 
 		public GetFunctionListRequest()
 		{
@@ -94,9 +94,9 @@ namespace MikanXR
 
 	public class InvokeComponentFunctionRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public int componentId;
-		public string functionName;
+		public string ownerSystem = "";
+		public int componentId = -1;
+		public string functionName = "";
 
 		public InvokeComponentFunctionRequest()
 		{
@@ -146,8 +146,8 @@ namespace MikanXR
 
 	public class InvokeSystemFunctionRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public string functionName;
+		public string ownerSystem = "";
+		public string functionName = "";
 
 		public InvokeSystemFunctionRequest()
 		{

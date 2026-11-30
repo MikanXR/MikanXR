@@ -49,7 +49,7 @@ namespace MikanXR
 		public uint height;
 		public uint aux_width;
 		public uint aux_height;
-		public MikanClientGraphicsApi graphicsAPI;
+		public MikanClientGraphicsApi graphicsAPI = MikanClientGraphicsApi.UNKNOWN;
 
 		public override void WriteFields(JObject json)
 		{

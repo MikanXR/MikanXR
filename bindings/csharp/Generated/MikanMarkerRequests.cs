@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class ArucoMarkerImageResponse : MikanResponse
 	{
-		public string imageData;
+		public string imageData = "";
 
 		public ArucoMarkerImageResponse()
 		{
@@ -48,7 +48,7 @@ namespace MikanXR
 	public class GetArucoMarkerImageRequest : MikanRequest
 	{
 		public int markerId;
-		public int imageSize;
+		public int imageSize = 200;
 
 		public GetArucoMarkerImageRequest()
 		{

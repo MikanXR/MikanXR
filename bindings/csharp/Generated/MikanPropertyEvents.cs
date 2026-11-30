@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class MikanPropertyUpdateEvent : MikanEvent
 	{
-		public MikanPropertyValue propertyValue;
+		public MikanPropertyValue propertyValue = new MikanPropertyValue();
 
 		public MikanPropertyUpdateEvent()
 		{

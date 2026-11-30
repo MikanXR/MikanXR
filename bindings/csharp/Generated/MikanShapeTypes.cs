@@ -68,8 +68,8 @@ namespace MikanXR
 		public const string k_componentClassName = "ModelShapeComponent";
 		public const string k_ownerSystemName = "ModelShapeSystem";
 
-		public string model_path;
-		public string geometry_url;
+		public string model_path = "";
+		public string geometry_url = "";
 
 		public override string RuntimeClassName => "MikanModelShapeComponentValues";
 
@@ -176,7 +176,7 @@ namespace MikanXR
 
 	public class MikanShapeComponentValues : MikanTransformComponentValues
 	{
-		public string shape_graph_path;
+		public string shape_graph_path = "";
 
 		public override string RuntimeClassName => "MikanShapeComponentValues";
 

@@ -7,15 +7,15 @@ namespace MikanXR
 {
 	public class MikanCameraNewFrameEvent : MikanEvent
 	{
-		public int camera_id;
-		public MikanVector3f camera_forward;
-		public MikanVector3f camera_up;
-		public MikanVector3f camera_position;
-		public MikanVector2i pixel_size;
-		public MikanVector2i aux_pixel_size;
-		public MikanVector2d focal_length;
-		public MikanVector2d principal_point;
-		public MikanVector2d z_bounds;
+		public int camera_id = -1;
+		public MikanVector3f camera_forward = new MikanVector3f();
+		public MikanVector3f camera_up = new MikanVector3f();
+		public MikanVector3f camera_position = new MikanVector3f();
+		public MikanVector2i pixel_size = new MikanVector2i();
+		public MikanVector2i aux_pixel_size = new MikanVector2i();
+		public MikanVector2d focal_length = new MikanVector2d();
+		public MikanVector2d principal_point = new MikanVector2d();
+		public MikanVector2d z_bounds = new MikanVector2d();
 		public long frame;
 
 		public MikanCameraNewFrameEvent()
@@ -92,15 +92,15 @@ namespace MikanXR
 
 	public class MikanCameraNewPropertiesEvent : MikanEvent
 	{
-		public int camera_id;
-		public MikanVector3f camera_forward;
-		public MikanVector3f camera_up;
-		public MikanVector3f camera_position;
-		public MikanVector2i pixel_size;
-		public MikanVector2i aux_pixel_size;
-		public MikanVector2d focal_length;
-		public MikanVector2d principal_point;
-		public MikanVector2d z_bounds;
+		public int camera_id = -1;
+		public MikanVector3f camera_forward = new MikanVector3f();
+		public MikanVector3f camera_up = new MikanVector3f();
+		public MikanVector3f camera_position = new MikanVector3f();
+		public MikanVector2i pixel_size = new MikanVector2i();
+		public MikanVector2i aux_pixel_size = new MikanVector2i();
+		public MikanVector2d focal_length = new MikanVector2d();
+		public MikanVector2d principal_point = new MikanVector2d();
+		public MikanVector2d z_bounds = new MikanVector2d();
 
 		public MikanCameraNewPropertiesEvent()
 		{

@@ -15,8 +15,8 @@ namespace MikanXR
 		public bool render_box_stencils;
 		public bool render_model_stencils;
 		public float camera_speed;
-		public string selected_language;
-		public List<string> available_language_list;
+		public string selected_language = "";
+		public List<string> available_language_list = new List<string>();
 
 		public override string RuntimeClassName => "MikanEditorSystemValues";
 

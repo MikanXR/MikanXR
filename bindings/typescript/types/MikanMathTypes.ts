@@ -3,15 +3,15 @@
 import type { SerializationField } from './SerializationTypes.js';
 
 export class MikanMatrix3d {
-  x0: number = 0;
+  x0: number = 1;
   x1: number = 0;
   x2: number = 0;
   y0: number = 0;
-  y1: number = 0;
+  y1: number = 1;
   y2: number = 0;
   z0: number = 0;
   z1: number = 0;
-  z2: number = 0;
+  z2: number = 1;
 
   static __serializationMetadata: SerializationField[] = [
     { name: 'x0', type: 'double' },
@@ -27,22 +27,22 @@ export class MikanMatrix3d {
 }
 
 export class MikanMatrix4d {
-  x0: number = 0;
+  x0: number = 1;
   x1: number = 0;
   x2: number = 0;
   x3: number = 0;
   y0: number = 0;
-  y1: number = 0;
+  y1: number = 1;
   y2: number = 0;
   y3: number = 0;
   z0: number = 0;
   z1: number = 0;
-  z2: number = 0;
+  z2: number = 1;
   z3: number = 0;
   w0: number = 0;
   w1: number = 0;
   w2: number = 0;
-  w3: number = 0;
+  w3: number = 1;
 
   static __serializationMetadata: SerializationField[] = [
     { name: 'x0', type: 'double' },
@@ -65,22 +65,22 @@ export class MikanMatrix4d {
 }
 
 export class MikanMatrix4f {
-  x0: number = 0;
+  x0: number = 1;
   x1: number = 0;
   x2: number = 0;
   x3: number = 0;
   y0: number = 0;
-  y1: number = 0;
+  y1: number = 1;
   y2: number = 0;
   y3: number = 0;
   z0: number = 0;
   z1: number = 0;
-  z2: number = 0;
+  z2: number = 1;
   z3: number = 0;
   w0: number = 0;
   w1: number = 0;
   w2: number = 0;
-  w3: number = 0;
+  w3: number = 1;
 
   static __serializationMetadata: SerializationField[] = [
     { name: 'x0', type: 'float' },
@@ -103,17 +103,17 @@ export class MikanMatrix4f {
 }
 
 export class MikanMatrix4x3d {
-  x0: number = 0;
+  x0: number = 1;
   x1: number = 0;
   x2: number = 0;
   x3: number = 0;
   y0: number = 0;
-  y1: number = 0;
+  y1: number = 1;
   y2: number = 0;
   y3: number = 0;
   z0: number = 0;
   z1: number = 0;
-  z2: number = 0;
+  z2: number = 1;
   z3: number = 0;
 
   static __serializationMetadata: SerializationField[] = [
@@ -133,7 +133,7 @@ export class MikanMatrix4x3d {
 }
 
 export class MikanQuatd {
-  w: number = 0;
+  w: number = 1;
   x: number = 0;
   y: number = 0;
   z: number = 0;
@@ -147,7 +147,7 @@ export class MikanQuatd {
 }
 
 export class MikanQuatf {
-  w: number = 0;
+  w: number = 1;
   x: number = 0;
   y: number = 0;
   z: number = 0;

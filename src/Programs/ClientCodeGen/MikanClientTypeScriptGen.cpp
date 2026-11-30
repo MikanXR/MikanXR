@@ -23,6 +23,7 @@ public:
 	{
 		std::string moduleFileName= module->name + ".ts";
 		std::filesystem::path modulePath= m_context.outputPath / moduleFileName;
+		bool success= true;
 
 		try
 		{
@@ -31,7 +32,7 @@ public:
 			moduleFile << "// This file is auto generated. DO NOT EDIT." << std::endl;
 			moduleFile << std::endl;
 
-			emitTypeScriptModuleEntities(moduleFile, module);
+			success= emitTypeScriptModuleEntities(moduleFile, module);
 
 			moduleFile.close();
 		}
@@ -41,7 +42,7 @@ public:
 			return false;
 		}
 
-		return true;
+		return success;
 	}
 
 	// SerializationTypes.ts carries the field descriptor every generated interface refers to,
@@ -242,8 +243,10 @@ public:
 		return true;
 	}
 
-	void emitTypeScriptModuleEntities(std::ofstream& moduleFile, ClientModulePtr const& module)
+	bool emitTypeScriptModuleEntities(std::ofstream& moduleFile, ClientModulePtr const& module)
 	{
+		bool success= true;
+
 		// The request, response and event bases are the runtime's own, so they are not emitted
 		std::vector<rfk::Struct const*> emittedStructs;
 		for (rfk::Struct const* structRef : module->serializableStructs)
@@ -313,10 +316,12 @@ public:
 
 			for (rfk::Struct const* structRef : sortedStructs)
 			{
-				emitTypeScriptInterface(moduleFile, *structRef);
+				success&= emitTypeScriptInterface(moduleFile, *structRef);
 				moduleFile << std::endl;
 			}
 		}
+
+		return success;
 	}
 
 	void collectTypeScriptImports(ClientModulePtr const& module, std::set<std::string>& imports)
@@ -675,19 +680,7 @@ public:
 		else if (kind == rfk::EEntityKind::Enum)
 		{
 			rfk::Enum const* enumType= rfk::enumCast(archetype);
-			rfk::Archetype const& underlyingArchetype= enumType->getUnderlyingArchetype();
-
-			int64_t enumIntValue= 0;
-			if (underlyingArchetype.getMemorySize() == sizeof(int64_t))
-				enumIntValue= *reinterpret_cast<int64_t const*>(fieldPtr);
-			else if (underlyingArchetype.getMemorySize() == sizeof(int32_t))
-				enumIntValue= (int64_t)*reinterpret_cast<int32_t const*>(fieldPtr);
-			else if (underlyingArchetype.getMemorySize() == sizeof(int16_t))
-				enumIntValue= (int64_t)*reinterpret_cast<int16_t const*>(fieldPtr);
-			else if (underlyingArchetype.getMemorySize() == sizeof(int8_t))
-				enumIntValue= (int64_t)*reinterpret_cast<int8_t const*>(fieldPtr);
-
-			rfk::EnumValue const* enumValue= enumType->getEnumValue(enumIntValue);
+			rfk::EnumValue const* enumValue= readEnumFieldValue(*enumType, fieldPtr);
 			if (enumValue != nullptr)
 			{
 				auto const* property= enumValue->getProperty<Serialization::EnumStringValue>();
@@ -700,12 +693,34 @@ public:
 			std::string const* strPtr= reinterpret_cast<std::string const*>(fieldPtr);
 			return "'" + *strPtr + "'";
 		}
+		else if (rfk::Struct const* nestedType= getValueStructType(type))
+		{
+			// A struct field starts as its own type's default. Only the fields this instance
+			// holds differently are spelled out on top of that.
+			std::vector<rfk::Field const*> differingFields= getFieldsDifferingFromDefault(*nestedType, fieldPtr);
+			if (!differingFields.empty())
+			{
+				std::string overrides;
+				for (rfk::Field const* nestedField : differingFields)
+				{
+					if (!overrides.empty())
+					{
+						overrides+= ", ";
+					}
+					overrides+= std::string(nestedField->getName()) + ": "
+								+ getTypeScriptDefaultValueFromInstance(nestedField->getType(),
+																		nestedField->getConstPtrUnsafe(fieldPtr));
+				}
+
+				return "Object.assign(new " + std::string(nestedType->getName()) + "(), { " + overrides + " })";
+			}
+		}
 
 		// Fall back to type-based defaults for structs, classes, arrays, maps, etc.
 		return getTypeScriptDefaultValue(type);
 	}
 
-	void emitTypeScriptInterface(std::ofstream& moduleFile, rfk::Struct const& structRef)
+	bool emitTypeScriptInterface(std::ofstream& moduleFile, rfk::Struct const& structRef)
 	{
 		// Get parent classes
 		using ParentList= std::vector<std::string>;
@@ -755,9 +770,14 @@ public:
 		// reads back, so it has to be the serializer's
 		const Serialization::FieldList sortedFields= Serialization::getStructFieldsInWireOrder(&structRef);
 
-		// Allocate a default-constructed instance to read actual field defaults from.
-		// Falls back to type-based defaults if no known base class is available.
+		// A default-constructed instance to read the field defaults from. A struct that cannot be
+		// built still gets type-based defaults, and fails the run so the loss is not silent.
 		AllocatedInstance instance= tryAllocateStructInstance(structRef);
+		if (!instance.isValid())
+		{
+			MIKAN_LOG_ERROR("MikanClientCodeGen")
+				<< "Struct " << className << " cannot be default constructed to read its field defaults";
+		}
 
 		// Emit fields with default initialization
 		for (rfk::Field const* field : sortedFields)
@@ -854,6 +874,8 @@ public:
 
 		moduleFile << "  ];" << std::endl;
 		moduleFile << "}" << std::endl;
+
+		return instance.isValid();
 	}
 
 	static std::string getTypeScriptDefaultValue(rfk::Type const& type)

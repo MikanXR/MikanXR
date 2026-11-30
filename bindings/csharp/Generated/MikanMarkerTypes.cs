@@ -54,7 +54,7 @@ namespace MikanXR
 		public const string k_componentClassName = "MarkerComponent";
 		public const string k_ownerSystemName = "MarkerObjectSystem";
 
-		public int aruco_id;
+		public int aruco_id = -1;
 		public float length_mm;
 
 		public override string RuntimeClassName => "MikanMarkerComponentValues";
@@ -98,13 +98,13 @@ namespace MikanXR
 	{
 		public const string k_systemName = "MarkerObjectSystem";
 
-		public List<int> aruco_id_list;
-		public MikanMarkerDictionaryType aruco_dictionary_type;
+		public List<int> aruco_id_list = new List<int>();
+		public MikanMarkerDictionaryType aruco_dictionary_type = MikanMarkerDictionaryType.INVALID;
 		public int charuco_rows;
 		public int charuco_cols;
 		public float charuco_square_length_mm;
 		public float charuco_marker_length_mm;
-		public MikanMarkerDictionaryType charuco_dictionary_type;
+		public MikanMarkerDictionaryType charuco_dictionary_type = MikanMarkerDictionaryType.INVALID;
 
 		public override string RuntimeClassName => "MikanMarkerSystemValues";
 

@@ -166,7 +166,7 @@ namespace MikanXR
 	public class MikanDMXData : MikanSerializableObject
 	{
 		public double server_time_seconds;
-		public List<MikanUniverseDMXData> universes;
+		public List<MikanUniverseDMXData> universes = new List<MikanUniverseDMXData>();
 
 		public override void WriteFields(JObject json)
 		{
@@ -205,13 +205,13 @@ namespace MikanXR
 
 	public class MikanDMXFixtureComponentValues : MikanTransformComponentValues
 	{
-		public int stage_id;
-		public ushort dmx_universe;
-		public ushort dmx_start_channel;
-		public ushort dmx_channel_count;
+		public int stage_id = -1;
+		public ushort dmx_universe = 1;
+		public ushort dmx_start_channel = 1;
+		public ushort dmx_channel_count = 3;
 		public bool is_disabled;
-		public float max_wattage;
-		public float lumens_per_watt;
+		public float max_wattage = 0.3f;
+		public float lumens_per_watt = 83f;
 
 		public override string RuntimeClassName => "MikanDMXFixtureComponentValues";
 
@@ -275,8 +275,8 @@ namespace MikanXR
 		public const string k_componentClassName = "DMXFixtureGroupComponent";
 		public const string k_ownerSystemName = "DMXFixtureGroupSystem";
 
-		public int stage_id;
-		public List<int> fixture_ids;
+		public int stage_id = -1;
+		public List<int> fixture_ids = new List<int>();
 
 		public override string RuntimeClassName => "MikanDMXFixtureGroupComponentValues";
 
@@ -327,9 +327,9 @@ namespace MikanXR
 	{
 		public const string k_systemName = "DMXObjectSystem";
 
-		public string network_interface_ip;
-		public byte dmx_priority;
-		public float transmit_rate_hz;
+		public string network_interface_ip = "";
+		public byte dmx_priority = 100;
+		public float transmit_rate_hz = 44f;
 
 		public override string RuntimeClassName => "MikanDMXObjectSystemValues";
 
@@ -377,10 +377,10 @@ namespace MikanXR
 		public const string k_componentClassName = "DMXPresetComponent";
 		public const string k_ownerSystemName = "DMXPresetSystem";
 
-		public int group_id;
-		public List<int> fixture_ids;
-		public List<int> channel_counts;
-		public List<byte> channel_data;
+		public int group_id = -1;
+		public List<int> fixture_ids = new List<int>();
+		public List<int> channel_counts = new List<int>();
+		public List<byte> channel_data = new List<byte>();
 
 		public override string RuntimeClassName => "MikanDMXPresetComponentValues";
 
@@ -440,26 +440,26 @@ namespace MikanXR
 		public const string k_componentClassName = "DMXSequenceComponent";
 		public const string k_ownerSystemName = "DMXSequenceSystem";
 
-		public int group_id;
-		public int script_component_id;
-		public float duration_seconds;
-		public bool loop;
+		public int group_id = -1;
+		public int script_component_id = -1;
+		public float duration_seconds = 10f;
+		public bool loop = true;
 		public int playback_state;
 		public float time_since_start;
 		public MikanDMXSequenceContentSource content_source;
-		public string content_path;
-		public string scroll_text;
-		public string font_path;
+		public string content_path = "";
+		public string scroll_text = "";
+		public string font_path = "";
 		public int text_pixel_height;
-		public MikanVector3f foreground_color;
-		public MikanVector3f background_color;
+		public MikanVector3f foreground_color = new MikanVector3f() { x = 1f, y = 1f, z = 1f };
+		public MikanVector3f background_color = new MikanVector3f();
 		public MikanDMXScrollDirection scroll_direction;
-		public float scroll_speed;
+		public float scroll_speed = 8f;
 		public int sprite_frame_width;
 		public int sprite_frame_height;
-		public float sprite_fps;
-		public float playback_speed_scale;
-		public float brightness;
+		public float sprite_fps = 10f;
+		public float playback_speed_scale = 1f;
+		public float brightness = 1f;
 
 		public override string RuntimeClassName => "MikanDMXSequenceComponentValues";
 
@@ -583,10 +583,10 @@ namespace MikanXR
 		public const string k_componentClassName = "LightEnvironmentComponent";
 		public const string k_ownerSystemName = "LightEnvironmentSystem";
 
-		public List<float> sh_coefficients;
-		public float exposure_scale;
+		public List<float> sh_coefficients = new List<float>();
+		public float exposure_scale = 1f;
 		public float directionality;
-		public MikanVector3f key_light_direction;
+		public MikanVector3f key_light_direction = new MikanVector3f();
 
 		public override string RuntimeClassName => "MikanLightEnvironmentComponentValues";
 
@@ -646,10 +646,10 @@ namespace MikanXR
 		public const string k_componentClassName = "RGBPixelGridComponent";
 		public const string k_ownerSystemName = "RGBPixelGridSystem";
 
-		public int grid_columns;
-		public int grid_rows;
-		public MikanVector3f pixel_size_mm;
-		public MikanVector2f pixel_separation_mm;
+		public int grid_columns = 8;
+		public int grid_rows = 8;
+		public MikanVector3f pixel_size_mm = new MikanVector3f() { x = 30f, y = 30f, z = 10f };
+		public MikanVector2f pixel_separation_mm = new MikanVector2f() { x = 40f, y = 40f };
 		public MikanPixelGridOrigin origin_pixel;
 		public bool zig_zag;
 
@@ -769,9 +769,9 @@ namespace MikanXR
 
 	public class MikanUniverseDMXData : MikanSerializableObject
 	{
-		public ushort dmx_universe_id;
+		public ushort dmx_universe_id = 1;
 		public MikanDMXBufferFormat buffer_format;
-		public List<byte> buffer_data;
+		public List<byte> buffer_data = new List<byte>();
 
 		public override void WriteFields(JObject json)
 		{

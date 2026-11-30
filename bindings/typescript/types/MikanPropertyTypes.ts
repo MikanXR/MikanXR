@@ -23,7 +23,7 @@ export class MikanPropertyDescriptor {
 export class MikanPropertyValue {
   ownerSystem: string = '';
   ownerComponentClass: string = '';
-  componentId: number = 0;
+  componentId: number = -1;
   fieldName: string = '';
   fieldValue: MikanVariant = new MikanVariant();
 

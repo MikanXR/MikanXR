@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class MikanLightDMXDataChangedEvent : MikanEvent
 	{
-		public MikanDMXData dmx_data;
+		public MikanDMXData dmx_data = new MikanDMXData();
 
 		public MikanLightDMXDataChangedEvent()
 		{

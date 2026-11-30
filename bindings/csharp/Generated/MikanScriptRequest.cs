@@ -7,9 +7,9 @@ namespace MikanXR
 {
 	public class InvokeScriptTrigger : MikanRequest
 	{
-		public string script_name;
-		public string trigger_name;
-		public Dictionary<string, string> trigger_args;
+		public string script_name = "";
+		public string trigger_name = "";
+		public Dictionary<string, string> trigger_args = new Dictionary<string, string>();
 
 		public InvokeScriptTrigger()
 		{
@@ -59,7 +59,7 @@ namespace MikanXR
 
 	public class SendScriptMessage : MikanRequest
 	{
-		public MikanScriptMessageInfo message;
+		public MikanScriptMessageInfo message = new MikanScriptMessageInfo();
 
 		public SendScriptMessage()
 		{

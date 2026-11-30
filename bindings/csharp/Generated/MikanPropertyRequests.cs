@@ -45,8 +45,8 @@ namespace MikanXR
 
 	public class ComponentGetValuesRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public int componentId;
+		public string ownerSystem = "";
+		public int componentId = -1;
 
 		public ComponentGetValuesRequest()
 		{
@@ -92,9 +92,9 @@ namespace MikanXR
 
 	public class ComponentGetValuesResponse : MikanResponse
 	{
-		public string ownerSystem;
-		public string componentClassName;
-		public PolymorphicObject valuesObject;
+		public string ownerSystem = "";
+		public string componentClassName = "";
+		public PolymorphicObject valuesObject = new PolymorphicObject();
 
 		public ComponentGetValuesResponse()
 		{
@@ -142,7 +142,7 @@ namespace MikanXR
 
 	public class ComponentListResponse : MikanResponse
 	{
-		public List<int> componentIdList;
+		public List<int> componentIdList = new List<int>();
 
 		public ComponentListResponse()
 		{
@@ -182,8 +182,8 @@ namespace MikanXR
 
 	public class GetComponentListRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public string componentClassName;
+		public string ownerSystem = "";
+		public string componentClassName = "";
 
 		public GetComponentListRequest()
 		{
@@ -229,9 +229,9 @@ namespace MikanXR
 
 	public class GetPropertyDescriptors : MikanRequest
 	{
-		public string systemFilter;
-		public string componentFilter;
-		public string propertyFilter;
+		public string systemFilter = "";
+		public string componentFilter = "";
+		public string propertyFilter = "";
 
 		public GetPropertyDescriptors()
 		{
@@ -281,7 +281,7 @@ namespace MikanXR
 
 	public class PropertyDescriptorResponse : MikanResponse
 	{
-		public List<MikanPropertyDescriptor> descriptor_list;
+		public List<MikanPropertyDescriptor> descriptor_list = new List<MikanPropertyDescriptor>();
 
 		public PropertyDescriptorResponse()
 		{
@@ -321,9 +321,9 @@ namespace MikanXR
 
 	public class PropertyGetValueRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public int componentId;
-		public string fieldName;
+		public string ownerSystem = "";
+		public int componentId = -1;
+		public string fieldName = "";
 
 		public PropertyGetValueRequest()
 		{
@@ -373,7 +373,7 @@ namespace MikanXR
 
 	public class PropertyGetValueResponse : MikanResponse
 	{
-		public MikanPropertyValue propertyValue;
+		public MikanPropertyValue propertyValue = new MikanPropertyValue();
 
 		public PropertyGetValueResponse()
 		{
@@ -413,10 +413,10 @@ namespace MikanXR
 
 	public class PropertySetValueRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public int componentId;
-		public string fieldName;
-		public MikanVariant fieldValue;
+		public string ownerSystem = "";
+		public int componentId = -1;
+		public string fieldName = "";
+		public MikanVariant fieldValue = new MikanVariant();
 
 		public PropertySetValueRequest()
 		{
@@ -479,9 +479,9 @@ namespace MikanXR
 
 	public class SetPropertyNotifyMode : MikanRequest
 	{
-		public string systemFilter;
-		public string componentFilter;
-		public string propertyFilter;
+		public string systemFilter = "";
+		public string componentFilter = "";
+		public string propertyFilter = "";
 		public MikanPropertyNotifyMode notifyMode;
 
 		public SetPropertyNotifyMode()
@@ -536,9 +536,9 @@ namespace MikanXR
 
 	public class SystemCreateObjectRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public string componentClassName;
-		public PolymorphicObject initParams;
+		public string ownerSystem = "";
+		public string componentClassName = "";
+		public PolymorphicObject initParams = new PolymorphicObject();
 
 		public SystemCreateObjectRequest()
 		{
@@ -588,9 +588,9 @@ namespace MikanXR
 
 	public class SystemDestroyObjectRequest : MikanRequest
 	{
-		public string ownerSystem;
-		public string componentClassName;
-		public int componentId;
+		public string ownerSystem = "";
+		public string componentClassName = "";
+		public int componentId = -1;
 
 		public SystemDestroyObjectRequest()
 		{
@@ -640,7 +640,7 @@ namespace MikanXR
 
 	public class SystemGetValuesRequest : MikanRequest
 	{
-		public string ownerSystem;
+		public string ownerSystem = "";
 
 		public SystemGetValuesRequest()
 		{
@@ -682,8 +682,8 @@ namespace MikanXR
 
 	public class SystemGetValuesResponse : MikanResponse
 	{
-		public string ownerSystem;
-		public PolymorphicObject valuesObject;
+		public string ownerSystem = "";
+		public PolymorphicObject valuesObject = new PolymorphicObject();
 
 		public SystemGetValuesResponse()
 		{

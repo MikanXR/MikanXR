@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class MikanAppStageInfo : MikanSerializableObject
 	{
-		public string app_state_name;
+		public string app_state_name = "";
 
 		public override void WriteFields(JObject json)
 		{

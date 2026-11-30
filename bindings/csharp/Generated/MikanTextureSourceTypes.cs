@@ -10,9 +10,9 @@ namespace MikanXR
 		public const string k_componentClassName = "CEFTextureSourceComponent";
 		public const string k_ownerSystemName = "CEFTextureSourceSystem";
 
-		public string url;
-		public int width;
-		public int height;
+		public string url = "";
+		public int width = 1280;
+		public int height = 720;
 
 		public override string RuntimeClassName => "MikanCEFTextureSourceValues";
 
@@ -60,7 +60,7 @@ namespace MikanXR
 		public const string k_componentClassName = "ClientTextureSourceComponent";
 		public const string k_ownerSystemName = "ClientTextureSourceSystem";
 
-		public string client_source;
+		public string client_source = "";
 
 		public override string RuntimeClassName => "MikanClientTextureSourceValues";
 
@@ -100,7 +100,7 @@ namespace MikanXR
 		public const string k_componentClassName = "SpoutTextureSourceComponent";
 		public const string k_ownerSystemName = "SpoutTextureSourceSystem";
 
-		public string spout_source;
+		public string spout_source = "";
 
 		public override string RuntimeClassName => "MikanSpoutTextureSourceValues";
 

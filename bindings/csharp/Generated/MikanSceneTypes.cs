@@ -10,9 +10,9 @@ namespace MikanXR
 		public const string k_componentClassName = "SceneComponent";
 		public const string k_ownerSystemName = "SceneObjectSystem";
 
-		public int camera_id;
-		public int light_environment_id;
-		public int lighting_preset_id;
+		public int camera_id = -1;
+		public int light_environment_id = -1;
+		public int lighting_preset_id = -1;
 		public bool force_render;
 
 		public override string RuntimeClassName => "MikanSceneComponentValues";
@@ -64,7 +64,7 @@ namespace MikanXR
 	{
 		public const string k_systemName = "SceneObjectSystem";
 
-		public int current_scene_id;
+		public int current_scene_id = -1;
 
 		public override string RuntimeClassName => "MikanSceneSystemValues";
 

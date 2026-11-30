@@ -7,10 +7,10 @@ namespace MikanXR
 {
 	public class MikanTransformComponentValues : MikanComponentValues
 	{
-		public int parent_transform_id;
-		public MikanVector3f relative_scale;
-		public MikanQuatf relative_quaternion;
-		public MikanVector3f relative_position;
+		public int parent_transform_id = -1;
+		public MikanVector3f relative_scale = new MikanVector3f();
+		public MikanQuatf relative_quaternion = new MikanQuatf();
+		public MikanVector3f relative_position = new MikanVector3f();
 
 		public override string RuntimeClassName => "MikanTransformComponentValues";
 

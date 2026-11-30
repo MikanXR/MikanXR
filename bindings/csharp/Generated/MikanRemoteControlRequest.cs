@@ -18,7 +18,7 @@ namespace MikanXR
 
 	public class MikanAppStageInfoResponse : MikanResponse
 	{
-		public MikanAppStageInfo app_stage_info;
+		public MikanAppStageInfo app_stage_info = new MikanAppStageInfo();
 
 		public MikanAppStageInfoResponse()
 		{
@@ -58,8 +58,8 @@ namespace MikanXR
 
 	public class MikanRemoteControlCommand : MikanRequest
 	{
-		public string command;
-		public List<string> parameters;
+		public string command = "";
+		public List<string> parameters = new List<string>();
 
 		public MikanRemoteControlCommand()
 		{
@@ -105,7 +105,7 @@ namespace MikanXR
 
 	public class MikanRemoteControlCommandResult : MikanResponse
 	{
-		public List<string> results;
+		public List<string> results = new List<string>();
 
 		public MikanRemoteControlCommandResult()
 		{
@@ -156,7 +156,7 @@ namespace MikanXR
 
 	public class PushAppStage : MikanRequest
 	{
-		public string app_state_name;
+		public string app_state_name = "";
 
 		public PushAppStage()
 		{

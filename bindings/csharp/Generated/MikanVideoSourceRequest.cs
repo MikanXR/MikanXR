@@ -7,7 +7,7 @@ namespace MikanXR
 {
 	public class GetVideoSourceAlignment : MikanRequest
 	{
-		public int video_source_id;
+		public int video_source_id = -1;
 
 		public GetVideoSourceAlignment()
 		{
@@ -49,7 +49,7 @@ namespace MikanXR
 
 	public class GetVideoSourceIntrinsics : MikanRequest
 	{
-		public int video_source_id;
+		public int video_source_id = -1;
 
 		public GetVideoSourceIntrinsics()
 		{
@@ -91,7 +91,7 @@ namespace MikanXR
 
 	public class GetVideoSourceMode : MikanRequest
 	{
-		public int video_source_id;
+		public int video_source_id = -1;
 
 		public GetVideoSourceMode()
 		{
@@ -133,7 +133,7 @@ namespace MikanXR
 
 	public class MikanVideoSourceAlignmentResponse : MikanResponse
 	{
-		public int video_source_id;
+		public int video_source_id = -1;
 		public bool is_aligned;
 		public bool marker_visible;
 		public bool is_watching;
@@ -188,7 +188,7 @@ namespace MikanXR
 
 	public class MikanVideoSourceIntrinsicsResponse : MikanResponse
 	{
-		public MikanVideoSourceIntrinsics intrinsics;
+		public MikanVideoSourceIntrinsics intrinsics = new MikanVideoSourceIntrinsics();
 
 		public MikanVideoSourceIntrinsicsResponse()
 		{
@@ -229,9 +229,9 @@ namespace MikanXR
 	public class MikanVideoSourceModeResponse : MikanResponse
 	{
 		public MikanVideoSourceType video_source_type;
-		public string video_source_api;
-		public string device_path;
-		public string video_mode_name;
+		public string video_source_api = "";
+		public string device_path = "";
+		public string video_mode_name = "";
 		public int resolution_x;
 		public int resolution_y;
 		public float frame_rate;
@@ -298,8 +298,8 @@ namespace MikanXR
 
 	public class SetUSBVideoSourceDevice : MikanRequest
 	{
-		public int video_source_id;
-		public string device_path;
+		public int video_source_id = -1;
+		public string device_path = "";
 
 		public SetUSBVideoSourceDevice()
 		{
@@ -345,8 +345,8 @@ namespace MikanXR
 
 	public class SetUSBVideoSourceFormat : MikanRequest
 	{
-		public int video_source_id;
-		public string format;
+		public int video_source_id = -1;
+		public string format = "";
 
 		public SetUSBVideoSourceFormat()
 		{
@@ -392,8 +392,8 @@ namespace MikanXR
 
 	public class SetUSBVideoSourceFrameRate : MikanRequest
 	{
-		public int video_source_id;
-		public string frame_rate;
+		public int video_source_id = -1;
+		public string frame_rate = "";
 
 		public SetUSBVideoSourceFrameRate()
 		{
@@ -439,8 +439,8 @@ namespace MikanXR
 
 	public class SetUSBVideoSourceResolution : MikanRequest
 	{
-		public int video_source_id;
-		public string resolution;
+		public int video_source_id = -1;
+		public string resolution = "";
 
 		public SetUSBVideoSourceResolution()
 		{
@@ -486,7 +486,7 @@ namespace MikanXR
 
 	public class SetVideoSourceAlignmentWatch : MikanRequest
 	{
-		public int video_source_id;
+		public int video_source_id = -1;
 		public bool watch;
 
 		public SetVideoSourceAlignmentWatch()
