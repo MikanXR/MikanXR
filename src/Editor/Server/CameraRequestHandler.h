@@ -53,6 +53,10 @@ public:
 	virtual bool startup(class MainWindow* mainWindow) override;
 	virtual void shutdown() override {}
 
+	/// Reads each published frame that was waiting for its buffers and has them now. Called
+	/// once per tick, after the tick's requests.
+	void readPendingRenderTargets();
+
 	void publishCameraNewFrameEvent(const struct MikanCameraNewFrameEvent& newFrameEvent);
 	void publishCameraNewPropertiesEvent(const struct MikanCameraNewPropertiesEvent& propertiesEvent);
 	void publishCompositorStartedEvent(MikanCompositorID compositorId, MikanCameraID cameraId);

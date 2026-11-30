@@ -228,6 +228,11 @@ void MikanServer::update()
 {
 	EASY_FUNCTION();
 
+	// A transport that delivers a frame's buffers after its publish request finishes that
+	// frame here. Before the tick's requests, since the next frame's publish replaces a
+	// frame still waiting, and both can be due in one tick.
+	m_cameraRequestHandler->readPendingRenderTargets();
+
 	// Process incoming function calls from clients
 	{
 		EASY_BLOCK("processRemoteFunctionCalls");

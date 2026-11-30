@@ -228,6 +228,29 @@ void CameraRequestHandler::freeRenderTargetTexturesHandler(const ClientRequest& 
 	}
 }
 
+void CameraRequestHandler::readPendingRenderTargets()
+{
+	if (!OnClientRenderTargetUpdated)
+		return;
+
+	for (const auto& connection : m_owner->getConnectedClientStateMap())
+	{
+		const MikanClientConnectionStatePtr& clientState= connection.second;
+		RenderTargetClientState* renderTargetState= clientState->getRenderTargetClientState();
+		if (renderTargetState == nullptr)
+			continue;
+
+		for (const auto& accessorEntry : renderTargetState->getRenderTargetAccessorMap())
+		{
+			int64_t frameIndex= 0;
+			if (accessorEntry.second->readPendingRenderTargetTextures(frameIndex))
+			{
+				OnClientRenderTargetUpdated(clientState->getClientId(), accessorEntry.first, frameIndex);
+			}
+		}
+	}
+}
+
 void CameraRequestHandler::frameRenderedHandler(const ClientRequest& request, ClientResponse& response)
 {
 	PublishCameraRenderTargetTextures frameRenderedRequest= {};

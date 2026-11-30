@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <stdint.h>
 #include <memory>
 #include <string>
@@ -25,7 +26,13 @@ public:
 	inline IMkTexturePtr getDepthTexture() const { return m_depthTexture; }
 	inline IMkTexturePtr getShadowTexture() const { return m_shadowTexture; }
 	inline int64_t getLastFrameRenderedIndex() const { return m_lastFrameRenderedIndex; }
+	/// Reads the client's buffers for a published frame into the textures set above. False
+	/// when the read failed, and also when the transport delivers a frame's buffers after
+	/// its publish and they have not all arrived, in which case the frame is held pending.
 	bool readRenderTargetTextures(const int64_t newFrameIndex);
+	/// Reads the pending frame once its buffers have all arrived, giving its frame index.
+	/// A frame still incomplete past its deadline is dropped.
+	bool readPendingRenderTargetTextures(int64_t& outFrameIndex);
 
 	MikanClientGraphicsApi getClientGraphicsAPI() const { return m_descriptor.graphicsAPI; }
 	inline const std::string& getColorSenderName() const { return m_colorSenderName; }
@@ -34,6 +41,8 @@ public:
 	inline const MikanRenderTargetDescriptor& getRenderTargetDescriptor() const { return m_descriptor; }
 
 private:
+	void logDroppedFrame();
+
 	std::string m_senderPrefix;
 	MikanCameraID m_cameraId;
 	MikanRenderTargetDescriptor m_descriptor;
@@ -45,5 +54,11 @@ private:
 	IMkTexturePtr m_depthTexture;
 	IMkTexturePtr m_shadowTexture;
 	struct RenderTargetReaderImpl* m_readerImpl;
+
+	// The published frame whose buffers have not all arrived yet
+	bool m_bHasPendingFrame= false;
+	int64_t m_pendingFrameIndex= 0;
+	std::chrono::steady_clock::time_point m_pendingFrameTime;
+	int m_droppedFrameCount= 0;
 };
 using SharedTextureReadAccessorPtr= std::shared_ptr<SharedTextureReadAccessor>;
