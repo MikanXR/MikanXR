@@ -38,11 +38,13 @@ static void setOpencvLoggingLevel(LogSeverityLevel logLevel)
 
 bool OpenCVManager::startup()
 {
+	// Nothing here runs on OpenCL, so a machine without a device for it loses nothing
 	if (!parseOpenCLBuildInfo())
 	{
-		MIKAN_LOG_ERROR("OpenCVManager::init") << "Unable to initialize OpenCL";
-		return false;
+		MIKAN_LOG_WARNING("OpenCVManager::init") << "No OpenCL device found";
 	}
+
+	setOpencvLoggingLevel(LogSeverityLevel::warning);
 
 	parseOpenCVBuildInfo();
 
@@ -91,8 +93,6 @@ bool OpenCVManager::parseOpenCLBuildInfo()
 		MIKAN_LOG_INFO("OpenCL") << "Has Kernel Compiler: " << (device.compilerAvailable() ? "YES" : "NO");
 		MIKAN_LOG_INFO("OpenCL") << "Has Kernel Linker: " << (device.linkerAvailable() ? "YES" : "NO");
 
-		// Set the log level in OpenCV
-		setOpencvLoggingLevel(LogSeverityLevel::warning);
 		return true;
 	}
 

@@ -302,11 +302,8 @@ jobs:
           fi
           ./MikanCmd -runTests
 
-      # The editor refuses to start without an OpenCL device, and a
-      # hosted runner has no driver that provides one, so the smoke
-      # test brings a CPU implementation along with its display.
       - name: Install the virtual display
-        run: sudo apt-get -o Acquire::Retries=5 install -y xvfb libgl1-mesa-dri libegl-mesa0 pocl-opencl-icd gdb
+        run: sudo apt-get -o Acquire::Retries=5 install -y xvfb libgl1-mesa-dri libegl-mesa0 gdb
 
       # The installed editor has to reach its main menu on Mesa's
       # software renderer, answer the automation channel, render a
