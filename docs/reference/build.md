@@ -239,7 +239,7 @@ The `build` job keeps that exact name because `main`'s branch protection require
 
 - CEF's `cmake/cef_variables.cmake` sets `CMAKE_CXX_FLAGS`, `CMAKE_CXX_FLAGS_DEBUG` and `CMAKE_CXX_FLAGS_RELEASE` to empty under Ninja, in whichever directory calls `find_package(CEF)`, because CEF's own targets take their flags from `CEF_COMPILER_FLAGS`. `src/Editor/CMakeLists.txt` saves the three before the call and restores them after, or `MikanEditor`, `Mikan` and `MikanCmd` would compile without `/O2`, `/DNDEBUG`, `/EHsc` and `/W4` in CI and release builds. `thirdparty/CMakeLists.txt` leaves them cleared for `libcef_dll_wrapper`. A new directory that calls `find_package(CEF)` and defines Mikan targets needs the same restore.
 
-- Test sources compile with `NDEBUG` undefined, since the tests check with `assert()`. `unit_test_suite_cpp` takes `/UNDEBUG` as a target option. The editor's `*/Test/*.cpp` sources take it as a source property in `src/Editor/CMakeLists.txt`, which also keeps them out of the unity build. `UNIT_TEST_BEGIN` carries a `static_assert` on it, so a new editor `Test` folder left out of that list fails to compile in Release.
+- The editor's `*/Test/*.cpp` sources stay out of the unity build through `SKIP_UNITY_BUILD_INCLUSION` on the `MIKAN_EDITOR_TEST_SRC` list in `src/Editor/CMakeLists.txt`. Their anonymous namespace helpers repeat names from one test file to the next and would collide in a shared translation unit. A new editor `Test` folder joins that list.
 
 - C# is only supported by Visual Studio generators. `bindings/csharp` and `src/Programs/Tests/MikanClientTestCSharp` are skipped under Ninja (`if(CMAKE_GENERATOR MATCHES "Visual Studio")` in `bindings/CMakeLists.txt` and `src/Programs/Tests/CMakeLists.txt`), so CI never builds them.
 

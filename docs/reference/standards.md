@@ -102,6 +102,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 - Client-facing properties must stay consistent across the values struct, descriptor, and `getPropertyValue` implementation; the schema-guard test in `MikanCmd -runTests` enforces this (see [wire-protocol.md](./wire-protocol.md)).
 
+- A test checks with `success&= UNIT_TEST_CHECK(expr);`, never `assert()`, which stops the whole run and compiles out under `NDEBUG`. A later check accumulates with `&=` and never assigns over an earlier result. Where the code after a check dereferences, indexes or waits on what the check established, the test returns early through `UNIT_TEST_COMPLETE()`.
+
 - User-facing UI text carries no string literals. Every displayed string goes through `LocText.h` against a key in `resources/localization/en.json`. Keys are flat `section.key`: the section names the UI unit that owns the string (`mainMenu`, `projectSettings`, `monoLensCalibration`, `nodeEditor`, `windows`), the key is lowerCamel, and a key whose text carries printf specifiers ends in `Fmt`. Pick the helper by what the string is used for.
 
 	- `locText` for display text, tooltips, and format strings

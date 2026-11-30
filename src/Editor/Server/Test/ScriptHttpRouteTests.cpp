@@ -3,7 +3,6 @@
 
 #include "ScriptHttpRouteTable.h"
 
-#include <assert.h>
 #include <stdio.h>
 #include <string>
 
@@ -47,21 +46,14 @@ bool script_http_route_test_valid_route_names()
 {
 	UNIT_TEST_BEGIN("isValidRoute accepts a plain segmented path and rejects malformed ones")
 
-	success= ScriptHttpRouteTable::isValidRoute("gift_sub");
-	assert(success);
-	success&= ScriptHttpRouteTable::isValidRoute("compositor/desk_camera");
-	assert(success);
+	success&= UNIT_TEST_CHECK(ScriptHttpRouteTable::isValidRoute("gift_sub"));
+	success&= UNIT_TEST_CHECK(ScriptHttpRouteTable::isValidRoute("compositor/desk_camera"));
 
-	success&= !ScriptHttpRouteTable::isValidRoute("");
-	assert(success);
-	success&= !ScriptHttpRouteTable::isValidRoute("/x");
-	assert(success);
-	success&= !ScriptHttpRouteTable::isValidRoute("x/");
-	assert(success);
-	success&= !ScriptHttpRouteTable::isValidRoute("a b");
-	assert(success);
-	success&= !ScriptHttpRouteTable::isValidRoute("a//b");
-	assert(success);
+	success&= UNIT_TEST_CHECK(!ScriptHttpRouteTable::isValidRoute(""));
+	success&= UNIT_TEST_CHECK(!ScriptHttpRouteTable::isValidRoute("/x"));
+	success&= UNIT_TEST_CHECK(!ScriptHttpRouteTable::isValidRoute("x/"));
+	success&= UNIT_TEST_CHECK(!ScriptHttpRouteTable::isValidRoute("a b"));
+	success&= UNIT_TEST_CHECK(!ScriptHttpRouteTable::isValidRoute("a//b"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -71,48 +63,32 @@ bool script_http_route_test_add_set_remove()
 	UNIT_TEST_BEGIN("add/set/remove keep the table free of duplicate and out-of-range routes")
 
 	ScriptHttpRouteTable table;
-	success= table.addRoute(ScriptHttpRoute{"a", 1, "A"});
-	assert(success);
-	success&= table.addRoute(ScriptHttpRoute{"b", 2, "B"});
-	assert(success);
-	success&= table.addRoute(ScriptHttpRoute{"c", 3, "C"});
-	assert(success);
-	success&= (table.getRouteCount() == 3);
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.addRoute(ScriptHttpRoute{"a", 1, "A"}));
+	success&= UNIT_TEST_CHECK(table.addRoute(ScriptHttpRoute{"b", 2, "B"}));
+	success&= UNIT_TEST_CHECK(table.addRoute(ScriptHttpRoute{"c", 3, "C"}));
+	success&= UNIT_TEST_CHECK(table.getRouteCount() == 3);
 
 	// A duplicate route name is refused
-	success&= !table.addRoute(ScriptHttpRoute{"a", 4, "A2"});
-	assert(success);
-	success&= (table.getRouteCount() == 3);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!table.addRoute(ScriptHttpRoute{"a", 4, "A2"}));
+	success&= UNIT_TEST_CHECK(table.getRouteCount() == 3);
 
 	// Renaming index 0 to an existing route collides
-	success&= !table.setRoute(0, ScriptHttpRoute{"b", 1, "A"});
-	assert(success);
+	success&= UNIT_TEST_CHECK(!table.setRoute(0, ScriptHttpRoute{"b", 1, "A"}));
 
 	// Renaming index 0 to a fresh route succeeds
-	success&= table.setRoute(0, ScriptHttpRoute{"a2", 1, "A"});
-	assert(success);
-	success&= (table.findRouteIndex("a2") == 0);
-	assert(success);
-	success&= (table.findRouteIndex("a") == -1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.setRoute(0, ScriptHttpRoute{"a2", 1, "A"}));
+	success&= UNIT_TEST_CHECK(table.findRouteIndex("a2") == 0);
+	success&= UNIT_TEST_CHECK(table.findRouteIndex("a") == -1);
 
 	// Remove the middle entry
-	success&= table.removeRoute(1);
-	assert(success);
-	success&= (table.getRouteCount() == 2);
-	assert(success);
-	success&= (table.findRouteIndex("b") == -1);
-	assert(success);
-	success&= (table.findRouteIndex("c") == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.removeRoute(1));
+	success&= UNIT_TEST_CHECK(table.getRouteCount() == 2);
+	success&= UNIT_TEST_CHECK(table.findRouteIndex("b") == -1);
+	success&= UNIT_TEST_CHECK(table.findRouteIndex("c") == 1);
 
 	// Out-of-range operations are refused
-	success&= !table.removeRoute(5);
-	assert(success);
-	success&= !table.setRoute(5, ScriptHttpRoute{"d", 5, "D"});
-	assert(success);
+	success&= UNIT_TEST_CHECK(!table.removeRoute(5));
+	success&= UNIT_TEST_CHECK(!table.setRoute(5, ScriptHttpRoute{"d", 5, "D"}));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -122,13 +98,11 @@ bool script_http_route_test_json_round_trip()
 	UNIT_TEST_BEGIN("table round-trips through writeToJSON / readFromJSON")
 
 	const ScriptHttpRouteTable source= makeRouteTestTable();
-	success= (source.getRouteCount() == 2);
-	assert(success);
+	success&= UNIT_TEST_CHECK(source.getRouteCount() == 2);
 
 	ScriptHttpRouteTable restored;
 	restored.readFromJSON(source.writeToJSON());
-	success&= tablesEqual(source, restored);
-	assert(success);
+	success&= UNIT_TEST_CHECK(tablesEqual(source, restored));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -141,21 +115,16 @@ bool script_http_route_test_json_string_round_trip()
 	const std::string text= source.toJsonString();
 
 	// One line, since the transaction log and the automation protocol carry it as one value
-	success= (text.find('\n') == std::string::npos);
-	assert(success);
+	success&= UNIT_TEST_CHECK(text.find('\n') == std::string::npos);
 
 	ScriptHttpRouteTable restored;
-	success&= restored.fromJsonString(text);
-	assert(success);
-	success&= tablesEqual(source, restored);
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.fromJsonString(text));
+	success&= UNIT_TEST_CHECK(tablesEqual(source, restored));
 
 	// An empty table is still a valid array
 	ScriptHttpRouteTable empty;
-	success&= (empty.toJsonString() == "[]");
-	assert(success);
-	success&= restored.fromJsonString("[]") && restored.empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(empty.toJsonString() == "[]");
+	success&= UNIT_TEST_CHECK(restored.fromJsonString("[]") && restored.empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -167,10 +136,8 @@ bool script_http_route_test_malformed_entries()
 	ScriptHttpRouteTable table= makeRouteTestTable();
 
 	// A parse failure is refused and the table stays untouched
-	success= !table.fromJsonString("not json");
-	assert(success);
-	success&= tablesEqual(table, makeRouteTestTable());
-	assert(success);
+	success&= UNIT_TEST_CHECK(!table.fromJsonString("not json"));
+	success&= UNIT_TEST_CHECK(tablesEqual(table, makeRouteTestTable()));
 
 	// A non-object element, an entry missing route, an entry with an invalid
 	// route, and a duplicate route are skipped, the good entry survives
@@ -179,12 +146,13 @@ bool script_http_route_test_malformed_entries()
 							 " {\"script_component_id\": 8, \"function\": \"Missing\"},"
 							 " {\"route\": \"/bad\", \"script_component_id\": 9, \"function\": \"Bad\"},"
 							 " {\"route\": \"good\", \"script_component_id\": 10, \"function\": \"Dup\"}]";
-	success&= table.fromJsonString(mixed);
-	assert(success);
-	success&= (table.getRouteCount() == 1);
-	assert(success);
-	success&= (table.getRoutes()[0] == ScriptHttpRoute{"good", 7, "Good"});
-	assert(success);
+	success&= UNIT_TEST_CHECK(table.fromJsonString(mixed));
+	success&= UNIT_TEST_CHECK(table.getRouteCount() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK((table.getRoutes()[0] == ScriptHttpRoute{"good", 7, "Good"}));
 
 	UNIT_TEST_COMPLETE()
 }

@@ -1,7 +1,6 @@
 //-- includes -----
 #include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
 
 #include "CrashHandler.h"
 #include "unit_test.h"
@@ -62,20 +61,16 @@ bool crash_handler_test_install_creates_report_directory()
 	settings.appVersion= "0.0.0.0";
 
 #if defined WIN32 || defined _WIN32
-	success= CrashHandler::install(settings);
-	assert(success);
+	success&= UNIT_TEST_CHECK(CrashHandler::install(settings));
 
-	success&= std::filesystem::is_directory(settings.reportDirectory);
-	assert(success);
+	success&= UNIT_TEST_CHECK(std::filesystem::is_directory(settings.reportDirectory));
 
 	// A second install is a no-op rather than a second set of hooks
-	success&= CrashHandler::install(settings);
-	assert(success);
+	success&= UNIT_TEST_CHECK(CrashHandler::install(settings));
 
 	CrashHandler::uninstall();
 #else
-	success= !CrashHandler::install(settings);
-	assert(success);
+	success&= UNIT_TEST_CHECK(!CrashHandler::install(settings));
 #endif
 
 	UNIT_TEST_COMPLETE()
@@ -88,23 +83,19 @@ bool crash_handler_test_pending_report_round_trip()
 	ScopedReportDirectory scratch;
 
 	// No marker, no report
-	success= CrashHandler::findPendingReport(scratch.m_path).empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(CrashHandler::findPendingReport(scratch.m_path).empty());
 
 	// The marker names a report whose dump exists
 	scratch.writeFile("pending_report.txt", "UnitTest_0.0.0.0_2026-09-13_12-00-00\r\n");
 	scratch.writeFile("UnitTest_0.0.0.0_2026-09-13_12-00-00.dmp", "not really a dump");
 
 	const std::filesystem::path expected= scratch.m_path / "UnitTest_0.0.0.0_2026-09-13_12-00-00.dmp";
-	success&= CrashHandler::findPendingReport(scratch.m_path) == expected;
-	assert(success);
+	success&= UNIT_TEST_CHECK(CrashHandler::findPendingReport(scratch.m_path) == expected);
 
 	// Clearing removes the marker and only the marker
 	CrashHandler::clearPendingReport(scratch.m_path);
-	success&= CrashHandler::findPendingReport(scratch.m_path).empty();
-	assert(success);
-	success&= std::filesystem::exists(expected);
-	assert(success);
+	success&= UNIT_TEST_CHECK(CrashHandler::findPendingReport(scratch.m_path).empty());
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(expected));
 
 	// Clearing again is harmless
 	CrashHandler::clearPendingReport(scratch.m_path);
@@ -120,8 +111,7 @@ bool crash_handler_test_pending_report_without_dump()
 
 	// A marker whose dump is gone names nothing
 	scratch.writeFile("pending_report.txt", "UnitTest_0.0.0.0_2026-09-13_12-00-00");
-	success= CrashHandler::findPendingReport(scratch.m_path).empty();
-	assert(success);
+	success&= UNIT_TEST_CHECK(CrashHandler::findPendingReport(scratch.m_path).empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -130,11 +120,10 @@ bool crash_handler_test_unknown_crash_kind()
 {
 	UNIT_TEST_BEGIN("unknown crash kind is refused")
 
-	success= !CrashHandler::triggerTestCrash("bogus");
-	assert(success);
+	success&= UNIT_TEST_CHECK(!CrashHandler::triggerTestCrash("bogus"));
 
-	success&= CrashHandler::getTestCrashKinds() != nullptr && CrashHandler::getTestCrashKinds()[0] != '\0';
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(CrashHandler::getTestCrashKinds() != nullptr && CrashHandler::getTestCrashKinds()[0] != '\0');
 
 	UNIT_TEST_COMPLETE()
 }

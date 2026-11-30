@@ -11,7 +11,6 @@
 #include "glm/gtc/matrix_transform.hpp"
 #include "glm/gtc/quaternion.hpp"
 
-#include <assert.h>
 #include <math.h>
 
 // ---- Helpers ----
@@ -71,10 +70,8 @@ bool tracker_pose_calibrator_test_identity()
 	CameraPuckToApertureResults results;
 	computeCameraPuckToApertureXform(cameraPuckXform_VRSpace, matPuckXform_VRSpace, apertureToPatternXform,
 									 matPuckOffsetMM, results);
-	assert(success);
 
-	success= dmat4_is_nearly_equal(results.cameraPuckToApertureXform, glm::dmat4(1.0));
-	assert(success);
+	success&= UNIT_TEST_CHECK(dmat4_is_nearly_equal(results.cameraPuckToApertureXform, glm::dmat4(1.0)));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -94,11 +91,9 @@ bool tracker_pose_calibrator_test_known_translation()
 	CameraPuckToApertureResults results;
 	computeCameraPuckToApertureXform(cameraPuckXform_VRSpace, matPuckXform_VRSpace, apertureToPatternXform,
 									 matPuckOffsetMM, results);
-	assert(success);
 
 	const glm::dmat4 expected= glm::translate(glm::dmat4(1.0), glm::dvec3(-1.0, 0.0, 0.0));
-	success= dmat4_is_nearly_equal(results.cameraPuckToApertureXform, expected);
-	assert(success);
+	success&= UNIT_TEST_CHECK(dmat4_is_nearly_equal(results.cameraPuckToApertureXform, expected));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -123,11 +118,9 @@ bool tracker_pose_calibrator_test_puck_offset()
 	CameraPuckToApertureResults results;
 	computeCameraPuckToApertureXform(cameraPuckXform_VRSpace, matPuckXform_VRSpace, apertureToPatternXform,
 									 matPuckOffsetMM, results);
-	assert(success);
 
 	const glm::dmat4 expected= glm::translate(glm::dmat4(1.0), glm::dvec3(0.1, 0.0, 0.0));
-	success= dmat4_is_nearly_equal(results.cameraPuckToApertureXform, expected);
-	assert(success);
+	success&= UNIT_TEST_CHECK(dmat4_is_nearly_equal(results.cameraPuckToApertureXform, expected));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -163,27 +156,23 @@ bool tracker_pose_calibrator_integration_test_identity()
 												 new TestCalibrationPatternFinder(1920, 1080, apertureToPatternXform),
 												 make_default_mono_intrinsics(), 1);
 
-	success= calibrator.computeCalibrationSample();
-	assert(success);
-	assert(calibrator.hasValidCameraPuckToApertureXform());
+	success&= UNIT_TEST_CHECK(calibrator.computeCalibrationSample());
+	success&= UNIT_TEST_CHECK(calibrator.hasValidCameraPuckToApertureXform());
 
 	calibrator.recordCalibrationSample();
-	assert(calibrator.hasFinishedSampling());
+	success&= UNIT_TEST_CHECK(calibrator.hasFinishedSampling());
 
 	MikanQuatd outRotation;
 	MikanVector3d outTranslation;
-	success= calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation);
-	assert(success);
+	success&= UNIT_TEST_CHECK(calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation));
 
 	// Identity rotation: (w=1, x=0, y=0, z=0)
-	success= fabs(outRotation.w - 1.0) < k_test_epsilon && fabs(outRotation.x) < k_test_epsilon
-			 && fabs(outRotation.y) < k_test_epsilon && fabs(outRotation.z) < k_test_epsilon;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabs(outRotation.w - 1.0) < k_test_epsilon && fabs(outRotation.x) < k_test_epsilon
+							  && fabs(outRotation.y) < k_test_epsilon && fabs(outRotation.z) < k_test_epsilon);
 
 	// Zero translation
-	success= fabs(outTranslation.x) < k_test_epsilon && fabs(outTranslation.y) < k_test_epsilon
-			 && fabs(outTranslation.z) < k_test_epsilon;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabs(outTranslation.x) < k_test_epsilon && fabs(outTranslation.y) < k_test_epsilon
+							  && fabs(outTranslation.z) < k_test_epsilon);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -203,20 +192,17 @@ bool tracker_pose_calibrator_integration_test_known_translation()
 												 new TestCalibrationPatternFinder(1920, 1080, apertureToPatternXform),
 												 make_default_mono_intrinsics(), 1);
 
-	success= calibrator.computeCalibrationSample();
-	assert(success);
+	success&= UNIT_TEST_CHECK(calibrator.computeCalibrationSample());
 
 	calibrator.recordCalibrationSample();
-	assert(calibrator.hasFinishedSampling());
+	success&= UNIT_TEST_CHECK(calibrator.hasFinishedSampling());
 
 	MikanQuatd outRotation;
 	MikanVector3d outTranslation;
-	success= calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation);
-	assert(success);
+	success&= UNIT_TEST_CHECK(calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation));
 
-	success= fabs(outTranslation.x - (-1.0)) < k_test_epsilon && fabs(outTranslation.y) < k_test_epsilon
-			 && fabs(outTranslation.z) < k_test_epsilon;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabs(outTranslation.x - (-1.0)) < k_test_epsilon
+							  && fabs(outTranslation.y) < k_test_epsilon && fabs(outTranslation.z) < k_test_epsilon);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -234,20 +220,17 @@ bool tracker_pose_calibrator_integration_test_puck_offset()
 												 new TestCalibrationPatternFinder(1920, 1080, apertureToPatternXform),
 												 make_default_mono_intrinsics(), 1);
 
-	success= calibrator.computeCalibrationSample();
-	assert(success);
+	success&= UNIT_TEST_CHECK(calibrator.computeCalibrationSample());
 
 	calibrator.recordCalibrationSample();
-	assert(calibrator.hasFinishedSampling());
+	success&= UNIT_TEST_CHECK(calibrator.hasFinishedSampling());
 
 	MikanQuatd outRotation;
 	MikanVector3d outTranslation;
-	success= calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation);
-	assert(success);
+	success&= UNIT_TEST_CHECK(calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation));
 
-	success= fabs(outTranslation.x - 0.1) < k_test_epsilon && fabs(outTranslation.y) < k_test_epsilon
-			 && fabs(outTranslation.z) < k_test_epsilon;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabs(outTranslation.x - 0.1) < k_test_epsilon && fabs(outTranslation.y) < k_test_epsilon
+							  && fabs(outTranslation.z) < k_test_epsilon);
 
 	UNIT_TEST_COMPLETE()
 }

@@ -775,9 +775,8 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SharedTexture
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutLogRelay.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
-# The editor tests check with assert(), so their sources compile with NDEBUG undefined in
-# every configuration. A source with its own compile options also leaves the unity build.
-# UNIT_TEST_BEGIN fails the compile of a test source that is missing from this list.
+# The editor tests stay out of the unity build: their anonymous namespace helpers repeat
+# names from one test file to the next and would collide in a shared translation unit.
 set(MIKAN_EDITOR_TEST_SRC
     ${MIKAN_ASSET_TEST_SRC}
     ${MIKAN_CALIBRATION_TEST_SRC}
@@ -788,11 +787,7 @@ set(MIKAN_EDITOR_TEST_SRC
     ${MIKAN_SERVER_TEST_SRC}
     ${MIKAN_PROJECT_TEST_SRC})
 list(FILTER MIKAN_EDITOR_TEST_SRC INCLUDE REGEX "\\.cpp$")
-if(MSVC)
-  set_source_files_properties(${MIKAN_EDITOR_TEST_SRC} PROPERTIES COMPILE_OPTIONS "/UNDEBUG")
-else()
-  set_source_files_properties(${MIKAN_EDITOR_TEST_SRC} PROPERTIES COMPILE_OPTIONS "-UNDEBUG")
-endif()
+set_source_files_properties(${MIKAN_EDITOR_TEST_SRC} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 # All editor code is compiled once into a shared OBJECT library that both the
 # GUI executable (Mikan) and the command-line tool (MikanCmd) link.

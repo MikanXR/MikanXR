@@ -1,7 +1,6 @@
 //-- includes -----
 #include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
 
 #include "MikanRemoteControlRequests.h"
 
@@ -89,95 +88,133 @@ void build_serialization_test_struct(SerializationTestStruct& outStruct)
 	outStruct.string_point_map= stringPointMap;
 }
 
-void verify_serialization_test_struct(const SerializationTestStruct& actual, const SerializationTestStruct& expected)
+bool verify_serialization_test_struct(const SerializationTestStruct& actual, const SerializationTestStruct& expected)
 {
-	assert(actual.bool_field == expected.bool_field);
-	assert(actual.byte_field == expected.byte_field);
-	assert(actual.ubyte_field == expected.ubyte_field);
-	assert(actual.short_field == expected.short_field);
-	assert(actual.ushort_field == expected.ushort_field);
-	assert(actual.int_field == expected.int_field);
-	assert(actual.uint_field == expected.uint_field);
-	assert(actual.long_field == expected.long_field);
-	assert(is_nearly_equal(actual.float_field, expected.float_field, k_real_epsilon));
-	assert(is_double_nearly_equal(actual.double_field, expected.double_field, k_real64_epsilon));
-	assert(actual.string_field == expected.string_field);
-	assert(actual.enum_field == expected.enum_field);
-	assert(is_nearly_equal(actual.point2d_field.x_field, expected.point2d_field.x_field, k_real_epsilon));
-	assert(is_nearly_equal(actual.point2d_field.y_field, expected.point2d_field.y_field, k_real_epsilon));
+	bool success= true;
+
+	success&= UNIT_TEST_CHECK(actual.bool_field == expected.bool_field);
+	success&= UNIT_TEST_CHECK(actual.byte_field == expected.byte_field);
+	success&= UNIT_TEST_CHECK(actual.ubyte_field == expected.ubyte_field);
+	success&= UNIT_TEST_CHECK(actual.short_field == expected.short_field);
+	success&= UNIT_TEST_CHECK(actual.ushort_field == expected.ushort_field);
+	success&= UNIT_TEST_CHECK(actual.int_field == expected.int_field);
+	success&= UNIT_TEST_CHECK(actual.uint_field == expected.uint_field);
+	success&= UNIT_TEST_CHECK(actual.long_field == expected.long_field);
+	success&= UNIT_TEST_CHECK(is_nearly_equal(actual.float_field, expected.float_field, k_real_epsilon));
+	success&= UNIT_TEST_CHECK(is_double_nearly_equal(actual.double_field, expected.double_field, k_real64_epsilon));
+	success&= UNIT_TEST_CHECK(actual.string_field == expected.string_field);
+	success&= UNIT_TEST_CHECK(actual.enum_field == expected.enum_field);
+	success&=
+		UNIT_TEST_CHECK(is_nearly_equal(actual.point2d_field.x_field, expected.point2d_field.x_field, k_real_epsilon));
+	success&=
+		UNIT_TEST_CHECK(is_nearly_equal(actual.point2d_field.y_field, expected.point2d_field.y_field, k_real_epsilon));
 
 	auto* expected_point3d= expected.point_ptr_field.getTypedPointer<SerializationPoint3dStruct>();
 	auto* actual_point3d= actual.point_ptr_field.getTypedPointer<SerializationPoint3dStruct>();
-	assert(expected_point3d);
-	assert(actual_point3d);
-	assert(is_nearly_equal(expected_point3d->x_field, actual_point3d->x_field, k_real_epsilon));
-	assert(is_nearly_equal(expected_point3d->y_field, actual_point3d->y_field, k_real_epsilon));
-	assert(is_nearly_equal(expected_point3d->z_field, actual_point3d->z_field, k_real_epsilon));
+	success&= UNIT_TEST_CHECK(expected_point3d);
+	success&= UNIT_TEST_CHECK(actual_point3d);
+	if (expected_point3d == nullptr || actual_point3d == nullptr)
+	{
+		return false;
+	}
+	success&= UNIT_TEST_CHECK(is_nearly_equal(expected_point3d->x_field, actual_point3d->x_field, k_real_epsilon));
+	success&= UNIT_TEST_CHECK(is_nearly_equal(expected_point3d->y_field, actual_point3d->y_field, k_real_epsilon));
+	success&= UNIT_TEST_CHECK(is_nearly_equal(expected_point3d->z_field, actual_point3d->z_field, k_real_epsilon));
 
-	assert(expected.null_ptr_field.getRawPtr() == nullptr);
-	assert(expected.null_ptr_field.getRuntimeClassName()[0] == '\0');
-	assert(actual.null_ptr_field.getRawPtr() == nullptr);
-	assert(actual.null_ptr_field.getRuntimeClassName()[0] == '\0');
+	success&= UNIT_TEST_CHECK(expected.null_ptr_field.getRawPtr() == nullptr);
+	success&= UNIT_TEST_CHECK(expected.null_ptr_field.getRuntimeClassName()[0] == '\0');
+	success&= UNIT_TEST_CHECK(actual.null_ptr_field.getRawPtr() == nullptr);
+	success&= UNIT_TEST_CHECK(actual.null_ptr_field.getRuntimeClassName()[0] == '\0');
 
-	assert(actual.bool_array.size() == expected.bool_array.size());
+	success&= UNIT_TEST_CHECK(actual.bool_array.size() == expected.bool_array.size());
+	if (actual.bool_array.size() != expected.bool_array.size())
+	{
+		return false;
+	}
 	for (size_t i= 0; i < actual.bool_array.size(); ++i)
 	{
-		assert(actual.bool_array[i] == expected.bool_array[i]);
+		success&= UNIT_TEST_CHECK(actual.bool_array[i] == expected.bool_array[i]);
 	}
 
-	assert(actual.int_array.size() == expected.int_array.size());
+	success&= UNIT_TEST_CHECK(actual.int_array.size() == expected.int_array.size());
+	if (actual.int_array.size() != expected.int_array.size())
+	{
+		return false;
+	}
 	for (size_t i= 0; i < actual.int_array.size(); ++i)
 	{
-		assert(actual.int_array[i] == expected.int_array[i]);
+		success&= UNIT_TEST_CHECK(actual.int_array[i] == expected.int_array[i]);
 	}
 
-	assert(actual.float_array.size() == expected.float_array.size());
+	success&= UNIT_TEST_CHECK(actual.float_array.size() == expected.float_array.size());
+	if (actual.float_array.size() != expected.float_array.size())
+	{
+		return false;
+	}
 	for (size_t i= 0; i < actual.float_array.size(); ++i)
 	{
-		assert(is_nearly_equal(actual.float_array[i], expected.float_array[i], k_real_epsilon));
+		success&= UNIT_TEST_CHECK(is_nearly_equal(actual.float_array[i], expected.float_array[i], k_real_epsilon));
 	}
 
-	assert(actual.string_array.size() == expected.string_array.size());
+	success&= UNIT_TEST_CHECK(actual.string_array.size() == expected.string_array.size());
+	if (actual.string_array.size() != expected.string_array.size())
+	{
+		return false;
+	}
 	for (size_t i= 0; i < actual.string_array.size(); ++i)
 	{
-		assert(actual.string_array[i] == expected.string_array[i]);
+		success&= UNIT_TEST_CHECK(actual.string_array[i] == expected.string_array[i]);
 	}
 
-	assert(actual.point2d_array.size() == expected.point2d_array.size());
-	for (size_t i= 0; i < 2; ++i)
+	success&= UNIT_TEST_CHECK(actual.point2d_array.size() == expected.point2d_array.size());
+	if (actual.point2d_array.size() != expected.point2d_array.size())
+	{
+		return false;
+	}
+	for (size_t i= 0; i < actual.point2d_array.size(); ++i)
 	{
 		const auto& actualPoint= actual.point2d_array[i];
 		const auto& expectedPoint= expected.point2d_array[i];
 
-		assert(is_nearly_equal(actualPoint.x_field, expectedPoint.x_field, k_real_epsilon));
-		assert(is_nearly_equal(actualPoint.y_field, expectedPoint.y_field, k_real_epsilon));
+		success&= UNIT_TEST_CHECK(is_nearly_equal(actualPoint.x_field, expectedPoint.x_field, k_real_epsilon));
+		success&= UNIT_TEST_CHECK(is_nearly_equal(actualPoint.y_field, expectedPoint.y_field, k_real_epsilon));
 	}
 
-	assert(actual.int_point_map.size() == expected.int_point_map.size());
+	success&= UNIT_TEST_CHECK(actual.int_point_map.size() == expected.int_point_map.size());
 	for (const auto& entry : actual.int_point_map)
 	{
 		const int key= entry.key;
 		const auto& actualPoint= entry.value;
 		const auto* expectedValuePtr= expected.int_point_map.findValue(key);
-		assert(expectedValuePtr != nullptr);
+		success&= UNIT_TEST_CHECK(expectedValuePtr != nullptr);
+		if (expectedValuePtr == nullptr)
+		{
+			continue;
+		}
 		const auto& expectedPoint= *expectedValuePtr;
 
-		assert(is_nearly_equal(actualPoint.x_field, expectedPoint.x_field, k_real_epsilon));
-		assert(is_nearly_equal(actualPoint.y_field, expectedPoint.y_field, k_real_epsilon));
+		success&= UNIT_TEST_CHECK(is_nearly_equal(actualPoint.x_field, expectedPoint.x_field, k_real_epsilon));
+		success&= UNIT_TEST_CHECK(is_nearly_equal(actualPoint.y_field, expectedPoint.y_field, k_real_epsilon));
 	}
 
-	assert(actual.string_point_map.size() == expected.string_point_map.size());
+	success&= UNIT_TEST_CHECK(actual.string_point_map.size() == expected.string_point_map.size());
 	for (const auto& entry : actual.string_point_map)
 	{
 		const auto& key= entry.key;
 		const auto& actualPoint= entry.value;
 		const auto* expectedValuePtr= expected.string_point_map.findValue(key);
-		assert(expectedValuePtr != nullptr);
+		success&= UNIT_TEST_CHECK(expectedValuePtr != nullptr);
+		if (expectedValuePtr == nullptr)
+		{
+			continue;
+		}
 		const auto& expectedPoint= *expectedValuePtr;
 
-		assert(is_nearly_equal(actualPoint.x_field, expectedPoint.x_field, k_real_epsilon));
-		assert(is_nearly_equal(actualPoint.y_field, expectedPoint.y_field, k_real_epsilon));
+		success&= UNIT_TEST_CHECK(is_nearly_equal(actualPoint.x_field, expectedPoint.x_field, k_real_epsilon));
+		success&= UNIT_TEST_CHECK(is_nearly_equal(actualPoint.y_field, expectedPoint.y_field, k_real_epsilon));
 	}
+
+	return success;
 }
 
 bool serialization_utility_test_reflection_from_json()
@@ -189,13 +226,13 @@ bool serialization_utility_test_reflection_from_json()
 	std::string jsonString;
 	std::string serializeError;
 	bool bCanSerialize= Serialization::serializeToJsonString(expected, jsonString, serializeError);
-	assert(bCanSerialize);
+	success&= UNIT_TEST_CHECK(bCanSerialize);
 
 	SerializationTestStruct actual= {};
 	std::string deserializeError;
 	bool bCanDeserialize= Serialization::deserializeFromJsonString(jsonString, actual, deserializeError);
 
-	verify_serialization_test_struct(actual, expected);
+	success&= verify_serialization_test_struct(actual, expected);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -211,23 +248,27 @@ bool serialization_utility_test_remote_control()
 	std::string jsonString;
 	std::string serializeError;
 	bool bCanSerialize= Serialization::serializeToJsonString(expected, jsonString, serializeError);
-	assert(bCanSerialize);
+	success&= UNIT_TEST_CHECK(bCanSerialize);
 
 	MikanRemoteControlCommand actual= {};
 	std::string deserializeError;
 	bool bCanDeserialize= Serialization::deserializeFromJsonString(jsonString, actual, deserializeError);
-	assert(bCanDeserialize);
-	assert(deserializeError.empty());
+	success&= UNIT_TEST_CHECK(bCanDeserialize);
+	success&= UNIT_TEST_CHECK(deserializeError.empty());
 
-	assert(actual.command == expected.command);
+	success&= UNIT_TEST_CHECK(actual.command == expected.command);
 
-	assert(actual.parameters.size() == expected.parameters.size());
+	success&= UNIT_TEST_CHECK(actual.parameters.size() == expected.parameters.size());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 	for (int i= 0; i < expected.parameters.size(); ++i)
 	{
 		const Serialization::String& actualValue= actual.parameters[i];
 		const Serialization::String& expectedValue= expected.parameters[i];
 
-		assert(actualValue == expectedValue);
+		success&= UNIT_TEST_CHECK(actualValue == expectedValue);
 	}
 	UNIT_TEST_COMPLETE()
 }

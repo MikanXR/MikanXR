@@ -18,7 +18,6 @@
 #include "glm/ext/matrix_transform.hpp"
 #include "glm/geometric.hpp"
 
-#include <assert.h>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -228,7 +227,7 @@ bool capture_marker_alignment_test_take_aligns_itself_for_its_session()
 	PoseTrackWriter markerTrack(k_sessionId, k_imageWidth, k_imageHeight);
 	markerTrack.append(0, 1000, shotCameraToWorld, k_focalLength, k_focalLength, 0.5 * k_imageWidth,
 					   0.5 * k_imageHeight);
-	success= markerTrack.writeToFile(workingDir / "marker.pose.json");
+	success&= UNIT_TEST_CHECK(markerTrack.writeToFile(workingDir / "marker.pose.json"));
 
 	// The movie is never decoded here, only the capture's members read
 	writeBytes(workingDir / "movie.mp4", "movie bytes");
@@ -236,7 +235,7 @@ bool capture_marker_alignment_test_take_aligns_itself_for_its_session()
 	for (int frame= 0; frame < 3; ++frame)
 		movieTrack.append(frame * 33333, 2000 + frame * 33333, shotCameraToWorld, k_focalLength, k_focalLength,
 						  0.5 * k_imageWidth, 0.5 * k_imageHeight);
-	success&= movieTrack.writeToFile(workingDir / "movie.pose.json");
+	success&= UNIT_TEST_CHECK(movieTrack.writeToFile(workingDir / "movie.pose.json"));
 
 	CapturePackRequest request;
 	request.kind= eCaptureKind::trackcamera;
@@ -245,8 +244,11 @@ bool capture_marker_alignment_test_take_aligns_itself_for_its_session()
 	request.sessionId= k_sessionId;
 	request.poseSpace= eCapturePoseSpace::arkit_world;
 	std::string error;
-	success&= CapturePacker::pack(request, error);
-	assert(success);
+	success&= UNIT_TEST_CHECK(CapturePacker::pack(request, error));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
 
 	// The source carries an offset solved for another take's session
 	auto definition= std::make_shared<FileVideoSourceDefinition>();

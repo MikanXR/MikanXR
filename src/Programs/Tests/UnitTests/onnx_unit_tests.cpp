@@ -1,5 +1,4 @@
 //-- includes -----
-#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -43,14 +42,11 @@ bool onnx_test_missing_model_fails_cleanly()
 
 	// A model path that cannot exist must fail without throwing out of create()
 	// and must leave the session in a well defined invalid state.
-	success= !session.create("this_model_does_not_exist.onnx", "directml");
-	assert(success);
+	success&= UNIT_TEST_CHECK(!session.create("this_model_does_not_exist.onnx", "directml"));
 
-	success&= !session.isValid();
-	assert(success);
+	success&= UNIT_TEST_CHECK(!session.isValid());
 
-	success&= (strcmp(session.activeEp(), "none") == 0);
-	assert(success);
+	success&= UNIT_TEST_CHECK(strcmp(session.activeEp(), "none") == 0);
 
 	UNIT_TEST_COMPLETE()
 }

@@ -3,7 +3,6 @@
 
 #include "Light/LightEnvironmentComponent.h"
 
-#include <assert.h>
 #include <memory>
 #include <set>
 #include <math.h>
@@ -61,27 +60,22 @@ bool light_environment_test_json_round_trip()
 	LightEnvironmentDefinition restored;
 	restored.readFromJSON(serialized);
 
-	success= (restored.getSHCoefficients().size() == source.getSHCoefficients().size());
-	assert(success);
+	success&= UNIT_TEST_CHECK(restored.getSHCoefficients().size() == source.getSHCoefficients().size());
 
 	if (success)
 	{
 		for (size_t i= 0; i < source.getSHCoefficients().size() && success; ++i)
 		{
-			success= fabsf(restored.getSHCoefficients()[i] - source.getSHCoefficients()[i]) < 1e-5f;
-			assert(success);
+			success&= UNIT_TEST_CHECK(fabsf(restored.getSHCoefficients()[i] - source.getSHCoefficients()[i]) < 1e-5f);
 		}
 	}
 
-	success&= fabsf(restored.getExposureScale() - 2.5f) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getExposureScale() - 2.5f) < 1e-5f);
 
 	// Directionality and key direction are derived, so they must survive too -
 	// a client that only reads those would otherwise silently see zeros.
-	success&= fabsf(restored.getDirectionality() - source.getDirectionality()) < 1e-5f;
-	assert(success);
-	success&= fabsf(restored.getKeyLightDirection().x - source.getKeyLightDirection().x) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getDirectionality() - source.getDirectionality()) < 1e-5f);
+	success&= UNIT_TEST_CHECK(fabsf(restored.getKeyLightDirection().x - source.getKeyLightDirection().x) < 1e-5f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -94,34 +88,35 @@ bool light_environment_test_coefficient_list_is_normalized()
 
 	// A fresh definition must already be the right length.
 	LightEnvironmentDefinition fresh;
-	success= (fresh.getSHCoefficients().size() == expectedCount);
-	assert(success);
+	success&= UNIT_TEST_CHECK(fresh.getSHCoefficients().size() == expectedCount);
 
 	// Too short: the tail must be zero filled rather than left missing.
 	LightEnvironmentDefinition tooShort;
 	tooShort.setSHCoefficients({1.f, 2.f, 3.f});
-	success&= (tooShort.getSHCoefficients().size() == expectedCount);
-	assert(success);
-	success&= (tooShort.getSHCoefficients()[0] == 1.f);
-	assert(success);
-	success&= (tooShort.getSHCoefficients()[expectedCount - 1] == 0.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(tooShort.getSHCoefficients().size() == expectedCount);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(tooShort.getSHCoefficients()[0] == 1.f);
+	success&= UNIT_TEST_CHECK(tooShort.getSHCoefficients()[expectedCount - 1] == 0.f);
 
 	// Too long: the excess must be dropped, not overflow the buffer.
 	LightEnvironmentDefinition tooLong;
 	tooLong.setSHCoefficients(std::vector<float>(expectedCount + 17, 4.f));
-	success&= (tooLong.getSHCoefficients().size() == expectedCount);
-	assert(success);
+	success&= UNIT_TEST_CHECK(tooLong.getSHCoefficients().size() == expectedCount);
 
 	// A config with no coefficient key at all must still yield 27 entries.
 	configuru::Config empty= configuru::Config::object();
 	LightEnvironmentDefinition fromEmpty;
 	fromEmpty.setSHCoefficients(std::vector<float>(expectedCount, 9.f));
 	fromEmpty.readFromJSON(empty);
-	success&= (fromEmpty.getSHCoefficients().size() == expectedCount);
-	assert(success);
-	success&= (fromEmpty.getSHCoefficients()[0] == 0.f);
-	assert(success);
+	success&= UNIT_TEST_CHECK(fromEmpty.getSHCoefficients().size() == expectedCount);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(fromEmpty.getSHCoefficients()[0] == 0.f);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -138,13 +133,11 @@ bool light_environment_test_environment_conversion()
 	const SHLightingEnvironment restored= definition.getLightingEnvironment();
 	for (int i= 0; i < k_shCoefficientCount && success; ++i)
 	{
-		success= glm::length(restored.coefficients[i] - truth.coefficients[i]) < 1e-5f;
-		assert(success);
+		success&= UNIT_TEST_CHECK(glm::length(restored.coefficients[i] - truth.coefficients[i]) < 1e-5f);
 	}
 
 	// Derived values must match what the math type reports directly.
-	success&= fabsf(definition.getDirectionality() - truth.getDirectionality()) < 1e-5f;
-	assert(success);
+	success&= UNIT_TEST_CHECK(fabsf(definition.getDirectionality() - truth.getDirectionality()) < 1e-5f);
 
 	printf("      directionality = %.4f\n", definition.getDirectionality());
 
@@ -174,17 +167,16 @@ bool light_environment_test_apply_notifies_listeners()
 	// a single capture.
 	printf("      notifications=%d properties=%d\n", listener.notificationCount,
 		   (int)listener.changedProperties.size());
-	success= (listener.notificationCount == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(listener.notificationCount == 1);
 
 	// ...and it must name every field it actually changed, or a client that
 	// only watches one of them silently misses the update.
-	success&= (listener.changedProperties.count(LightEnvironmentDefinition::k_shCoefficientsPropertyId) == 1);
-	assert(success);
-	success&= (listener.changedProperties.count(LightEnvironmentDefinition::k_directionalityPropertyId) == 1);
-	assert(success);
-	success&= (listener.changedProperties.count(LightEnvironmentDefinition::k_keyLightDirectionPropertyId) == 1);
-	assert(success);
+	success&=
+		UNIT_TEST_CHECK(listener.changedProperties.count(LightEnvironmentDefinition::k_shCoefficientsPropertyId) == 1);
+	success&=
+		UNIT_TEST_CHECK(listener.changedProperties.count(LightEnvironmentDefinition::k_directionalityPropertyId) == 1);
+	success&= UNIT_TEST_CHECK(
+		listener.changedProperties.count(LightEnvironmentDefinition::k_keyLightDirectionPropertyId) == 1);
 
 	// The individual setters must notify too - the remote setPropertyValue path
 	// goes through them rather than through setLightingEnvironment.
@@ -193,10 +185,9 @@ bool light_environment_test_apply_notifies_listeners()
 	exposureDefinition->OnPropertyChanged+= MakeDelegate(&exposureListener, &PropertyChangeListener::onPropertyChanged);
 	exposureDefinition->setExposureScale(3.f);
 
-	success&= (exposureListener.notificationCount == 1);
-	assert(success);
-	success&= (exposureListener.changedProperties.count(LightEnvironmentDefinition::k_exposureScalePropertyId) == 1);
-	assert(success);
+	success&= UNIT_TEST_CHECK(exposureListener.notificationCount == 1);
+	success&= UNIT_TEST_CHECK(
+		exposureListener.changedProperties.count(LightEnvironmentDefinition::k_exposureScalePropertyId) == 1);
 
 	UNIT_TEST_COMPLETE()
 }

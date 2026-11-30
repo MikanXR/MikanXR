@@ -1,6 +1,29 @@
 /* Performance measurement structures and functions */
 #pragma once
 
+#include <stdio.h>
+
+//-- functions ----
+// Prints a failed check's expression with its file and line, and returns the condition
+inline bool unitTestCheck(bool bCondition, const char* expression, const char* filePath, int line)
+{
+	if (!bCondition)
+	{
+		const char* fileName= filePath;
+		for (const char* cursor= filePath; *cursor != '\0'; ++cursor)
+		{
+			if (*cursor == '/' || *cursor == '\\')
+			{
+				fileName= cursor + 1;
+			}
+		}
+
+		fprintf(stdout, "      failed: %s (%s:%d)\n", expression, fileName, line);
+	}
+
+	return bCondition;
+}
+
 //-- macros ----
 #define UNIT_TEST_SUITE_BEGIN()                                                                                        \
 	bool success= true;                                                                                                \
@@ -41,17 +64,12 @@
 	fprintf(stdout, "  %s module - %s\n", __module_name, success ? "PASSED" : "FAILED");                               \
 	return success;
 
-// The tests check with assert(), which NDEBUG compiles out, so a test source must build without it
-#ifdef NDEBUG
-#define UNIT_TEST_ASSERTS_ARE_LIVE 0
-#else
-#define UNIT_TEST_ASSERTS_ARE_LIVE 1
-#endif
-
 #define UNIT_TEST_BEGIN(name)                                                                                          \
-	static_assert(UNIT_TEST_ASSERTS_ARE_LIVE, "Test sources check with assert() and must compile without NDEBUG");     \
 	const char* __test_name= name;                                                                                     \
 	bool success= true;
+
+// A check that reports where it failed: success&= UNIT_TEST_CHECK(expr);
+#define UNIT_TEST_CHECK(expr) unitTestCheck(static_cast<bool>(expr), #expr, __FILE__, __LINE__)
 
 #define UNIT_TEST_COMPLETE()                                                                                           \
 	fprintf(stdout, "    %s - %s\n", __test_name, success ? "PASSED" : "FAILED");                                      \
