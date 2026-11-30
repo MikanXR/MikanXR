@@ -24,6 +24,9 @@ EASY_PROFILER_VERSION="2.1.0"
 ONNXRUNTIME_VERSION="1.20.1"
 # The same CEF build InitialSetup_x64.bat fetches for Windows
 CEF_VERSION="145.0.27+g4ddda2e+chromium-145.0.7632.117"
+# The same DirectX Shader Compiler release InitialSetup_x64.bat fetches for Windows
+DXC_RELEASE_TAG="v1.9.2607"
+DXC_RELEASE_DATE="2026_07_29"
 
 # The packages the build links against or needs to run its tools. Kept in step with the
 # Linux job in .github/workflows/build-and-test.yml.
@@ -34,6 +37,7 @@ APT_PACKAGES=(
 	libgl-dev libegl-dev
 	libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
 	libhpdf-dev liblua5.4-dev libavahi-client-dev
+	libpipewire-0.3-dev libgbm-dev libdrm-dev
 	libcurl4-openssl-dev libssl-dev
 	libclang-18-dev
 	libgtk-3-dev libnss3-dev libasound2-dev
@@ -143,6 +147,19 @@ if [[ ! -d cef ]]; then
 	# libcef.so ships with its symbol tables, well over a gigabyte per configuration. Nothing
 	# here debugs into Chromium, and CEF publishes its symbols as a separate download.
 	strip --strip-unneeded cef/*/Release/libcef.so cef/*/Debug/libcef.so
+fi
+
+# DirectX Shader Compiler, the same release InitialSetup_x64.bat fetches for Windows. The
+# Vulkan path of MikanClientTestCPP compiles its HLSL to SPIR-V with it.
+if [[ ! -d dxc ]]; then
+	download "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${DXC_RELEASE_TAG}/linux_dxc_${DXC_RELEASE_DATE}.x86_x64.tar.gz" dxc.tar.gz
+	mkdir -p dxc
+	# The archive is a whole LLVM build tree, well over a gigabyte unpacked. The compiler and
+	# the two libraries it loads are all the build runs.
+	tar -xzf dxc.tar.gz -C dxc --strip-components=1 --wildcards \
+		'*/bin/dxc' '*/lib/libdxcompiler.so*' '*/lib/libdxil.so*' '*/LICEN*'
+	rm dxc.tar.gz
+	strip --strip-unneeded dxc/bin/dxc dxc/lib/*.so
 fi
 
 echo "Done. Dependencies are in ${DEPS_DIR}"

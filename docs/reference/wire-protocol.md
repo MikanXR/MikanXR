@@ -251,6 +251,48 @@ A Vulkan client takes the same path with one more step, since a Spout sender is 
 
 ---
 
+On Linux the transport is PipeWire, behind the same accessor and the same C API. Each buffer type is one video node named as its Spout sender is, and nothing else about the contract changes: the formats, the packed depth, and the publish request are the same.
+
+- **The frame index travels with the pixels.** A PipeWire stream is a queue of buffers where a Spout sender is one texture holding the latest write, so a buffer has to say which frame it is. `MikanRenderTargetAPI::publishRenderTargetTextures` calls `Mikan_PublishCameraRenderTargetTextures` before it sends the request, which reaches `ISharedTextureWriteAccessor::publishFrame`. The writer stamps the buffers written since the last publish with the frame index, in the `seq` field of each buffer's header metadata, and sends them. The Spout writers do nothing there. A client that never publishes sends nothing.
+
+- **A buffer follows its publish.** Publishing does not wait for the GPU. The copy into a buffer leaves a fence, the PipeWire loop watches the fence's descriptor, and the buffer is sent when the fence signals. So the publish request can reach the editor before its buffers do, where on Windows the copy has landed first.
+
+- **Row order.** A buffer's first row is the top of the picture. The OpenGL writer turns the client's texture over in its copy, as Spout's `SendTexture` does.
+
+- **Byte order.** An 8-bit buffer travels in the byte order its type names: `RGBA32` as `SPA_VIDEO_FORMAT_RGBA` (`DRM_FORMAT_ABGR8888`) and `BGRA32` as `SPA_VIDEO_FORMAT_BGRA` (`DRM_FORMAT_ARGB8888`). `RGBA16F` travels as `SPA_VIDEO_FORMAT_RGBA_F16`, and packed depth as RGBA. So a Vulkan writer that copies a client's image as stored sends the bytes the client rendered.
+
+- **Zero copy needs an EGL context.** `PipeWireOpenGLTextureWriter` allocates its pool with GBM on the render node the client's EGL display names, renders into each buffer through an `EGLImage`, and sends DMA-BUFs. It offers the modifiers its context can render into, the receiver narrows the list, and the writer takes the first one an allocation succeeds with. A context made through GLX has no route to a DMA-BUF, and its frames are read back into memory buffers. A memory format is always offered last, which is also what a receiver on another GPU negotiates.
+
+- **A buffer's layout is known when it is added.** The sender fills each buffer's chunk (offset, stride, size) when PipeWire asks for the buffer, not only when a frame is sent. A consumer may import a DMA-BUF at that point, ahead of the first frame, and obs-pwvideo does. With an empty chunk it fails the import, drops the modifier, and works its way down to memory buffers.
+
+- **Nothing is sent until a receiver links.** The format and the pool are negotiated at link time, so a write before then returns false. A node is sized by the texture it is handed, and a client that resizes its render target gets a new node of the same name.
+
+- **The pool is small and comes back slowly.** A node's pool is four buffers. A receiver hands one buffer back to the sender per graph cycle, and a cycle runs only when a buffer is sent, so buffers returned in a burst would otherwise leave the pool short for good. The sender runs a cycle that carries no buffer whenever it has fewer than two free.
+
+The editor reads these nodes through `ISharedTextureReceiver` (`SharedTextureReceiver.h`, `PipeWireTextureReceiver.cpp`), which the shared texture library exports beside the writers. `SharedTextureReadAccessor` tries it first and falls to Spout where the library has no receiver, which is Windows.
+
+- **Links.** A receiver watches the PipeWire registry and links its own input port to the output port of the node with the sender's name, whenever that node appears. It does not autoconnect, since a session manager links an unmatched video receiver to the default video source.
+
+- **Arrival.** Buffers are taken on PipeWire's realtime thread and handed to the main thread through a lock-free queue. A receiver holds at most three unread buffers and returns older ones to the sender.
+
+- **Matching.** A frame is read only when every buffer type the client allocated holds a buffer stamped with the published frame index. The copy into the ring's texture is a blit from the imported DMA-BUF, or an upload from a memory buffer.
+
+- **A publish ahead of its buffers waits.** `readRenderTargetTextures` returns false and holds the frame pending. `CameraRequestHandler::readPendingRenderTargets`, called at the start of each `MikanServer::update`, reads it once the buffers are in and fires `OnClientRenderTargetUpdated` then. A pending frame is dropped when the next publish arrives or after 100 ms, and what did arrive for it is let go, so color and depth never come from different frames.
+
+The editor's own output goes out through the same OpenGL writer, with two differences it states in its `SharedTextureDescriptor`. `bListedAsSource` gives the node the media role `Production`, where a client's nodes carry `Game`. Every sender is a plain video output stream (`Stream/Output/Video`), and the role is what obs-pwvideo goes by when it offers streams to pick from, so OBS lists the editor's output and not a client's render targets. `bTopRowFirst` says the composited frame is already stored top row first, so the writer does not turn it over. The output publishes each frame it writes with a running count as the frame index, since nothing pairs its frames.
+
+`PipeWireVulkanTextureWriter` is the Vulkan writer there, taking the same `MikanVulkanDeviceInterface` and `MikanVulkanTexture` as on Windows.
+
+- **Pool.** Each pool buffer is a `VkImage` created on the client's device with `VK_EXT_image_drm_format_modifier`, restricted to the negotiated modifier, and exported through `VK_KHR_external_memory_fd` as a DMA-BUF. The modifiers offered are the single-plane ones the format can be copied, blitted, and drawn into.
+
+- **Transfer.** The verb follows the Windows writer's rule: color and depth cross by `vkCmdCopyImage` where the texel sizes agree, and shadow by `vkCmdBlitImage`. A write is one command buffer submitted on the client's queue, with the source barrier waiting on every stage so it lands after the client's own work.
+
+- **Fence.** With `VK_KHR_external_fence_fd` the transfer's fence is exported as a descriptor the PipeWire loop watches, as the OpenGL writer's is. Without it publishing waits on the fence, up to 100 ms.
+
+- **Float depth.** `VulkanDepthPacker` packs an `R32_SFLOAT` depth image by a draw, with the encoding the OpenGL and Direct3D packers use. Its shaders are `Private/PipeWire/Shaders/depth_pack.vert` and `.frag`, checked in beside the SPIR-V compiled from them. `getPackDepthTextureResourcePtr` returns nothing, since the packed depth lives in whichever pool buffer the frame went to.
+
+- **Memory path.** A device created without the DMA-BUF extensions, or a receiver on another GPU, gets memory buffers. The frame is converted in a scratch image, read into a host-visible buffer, and copied into the memory buffer when the fence signals.
+
 ## Model geometry over HTTP
 
 Model stencil and model shape geometry is served by `ModelGeometryRequestHandler` on the HTTP message server rather than over the websocket. A model runs to megabytes, and a websocket response that size stalls the connection it shares with every other request and event.
@@ -315,6 +357,6 @@ The shared texture contract, for a client that writes Spout senders itself inste
 - Color and shadow are `RGBA32` or `BGRA32` senders (or `RGBA16F` where the Spout library allows it). An 8-bit color buffer is sRGB encoded, as 8-bit color is, and the editor decodes it when it composites; a half float color buffer is linear. A shadow buffer is a linear multiplier at either depth and is never decoded, so a client writes it, and a packed depth buffer, without an sRGB conversion. Depth from a managed client is `PACK_DEPTH_RGBA`: the client packs `zNorm = min((eyeDepth - zNear) / (zFar - zNear), 0.999999)` into an RGBA8 texture as `frac(float4(1, 255, 65025, 16581375) * zNorm)` with the `yzww * 1/255` carry subtracted, the encoding the native packer and the editor's `DepthMaskNode` both use, so a client surface and a stencil at one distance compare equal in the depth mask. The float depth types are the native packer's inputs and have no meaning for a sender written by the client.
 - `PublishCameraRenderTargetTextures` with the frame index is what pairs the senders' contents with a video frame. The Spout frame counter plays no part in it, so a client publishes only once the GPU copy into its senders has landed.
 
-Native clients build against the client SDK in `dist/ClientSDK/Win64` ([build.md](./build.md)), whose headers are an explicit list in `cmake/ClientSdk.cmake`: all of `MikanClientAPI/Public`, the four `MikanClientCore/Public` headers, and the six `MikanSerialization/Public` headers the API headers include. That list is the supported native surface, and a new client-facing header reaches clients only once it is added there. The `ClientSdkConsumer` build catches the case where an SDK header includes a repo header the list lacks, but not a new header nothing in the SDK includes yet.
+Native clients build against the client SDK in `dist/ClientSDK/Win64`, or `dist/ClientSDK/Linux64` on Linux ([build.md](./build.md)), whose headers are an explicit list in `cmake/ClientSdk.cmake`: all of `MikanClientAPI/Public`, the four `MikanClientCore/Public` headers, and the six `MikanSerialization/Public` headers the API headers include. That list is the supported native surface, and a new client-facing header reaches clients only once it is added there. The `ClientSdkConsumer` build catches the case where an SDK header includes a repo header the list lacks, but not a new header nothing in the SDK includes yet.
 
 A C++ consumer stamps `requestTypeName` in the request struct's inline constructor. With `ENABLE_MIKANAPI_REFLECTION` the name comes from the Refureku archetype, and without it (the Unreal plugin and any other consumer that ships only the public headers) `MikanAPITypes.h` stringifies the class name instead, which is the same string. The inline constructor is what runs in an optimized consumer build, so the header must produce the name in both configurations or the server answers `UnknownFunction` and the future times out.

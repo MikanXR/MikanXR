@@ -23,6 +23,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   )
 endif()
 
+# The PipeWire transport's format table, which the shared texture library keeps private
+if(MIKAN_PIPEWIRE_FOUND)
+  list(APPEND UNIT_TEST_SRC
+    ${MIKAN_LIBRARIES_DIR}/MikanSharedTexture/Private/PipeWire/PipeWireFormat.h
+    ${MIKAN_LIBRARIES_DIR}/MikanSharedTexture/Private/PipeWire/PipeWireFormat.cpp
+  )
+endif()
+
 # NOTE: ARKitRTPHeaderExtension.h/.cpp (ticket C3) is deliberately NOT pulled in
 # here directly. It registers named GObject/GstMeta types
 # (G_DEFINE_TYPE, gst_meta_api_type_register) - GLib's type registry is process-
@@ -120,6 +128,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_V4L2_VIDEO_AVAILABLE)
   target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private)
   target_link_libraries(unit_test_suite_cpp JPEG::JPEG)
+endif()
+if(MIKAN_PIPEWIRE_FOUND)
+  target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_PIPEWIRE_TRANSPORT_AVAILABLE)
+  target_include_directories(unit_test_suite_cpp PRIVATE
+    ${MIKAN_LIBRARIES_DIR}/MikanSharedTexture/Public
+    ${MIKAN_LIBRARIES_DIR}/MikanSharedTexture/Private)
+  # Headers only: the format table names SPA and DRM constants and calls neither library
+  target_include_directories(unit_test_suite_cpp SYSTEM PRIVATE ${PIPEWIRE_INCLUDE_DIRS} ${LIBDRM_INCLUDE_DIRS})
 endif()
 SET_TARGET_PROPERTIES(unit_test_suite_cpp PROPERTIES FOLDER Test)
 

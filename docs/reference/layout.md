@@ -109,6 +109,7 @@ File video sources are not a plugin: they decode in-process through OpenCV's ffm
 
 - `ClientCodeGen`: the `MikanClientCodeGen` executable; walks Refureku reflection metadata and emits C#/TypeScript bindings
 - `Tests/UnitTests`: `unit_test_suite_cpp` C++ unit test executable
+- `Tests/SharedTextureTest`: `MikanSharedTextureTest`, a headless sender and receiver on the shared texture library for checking the PipeWire transport (Linux)
 - `Tests/MikanClientTestCPP`: C++ client API test app (`DirectX/`, `OpenGL/`, and `Vulkan/` render backends, the last with its HLSL under `Vulkan/Shaders/`)
 - `Tests/MikanClientTestCSharp`: C# client test app (Visual Studio generator only)
 - `Tests/ClientSdkConsumer`: standalone project that builds against the installed client SDK, outside the main build

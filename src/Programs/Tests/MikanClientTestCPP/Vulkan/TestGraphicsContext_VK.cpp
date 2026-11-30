@@ -23,10 +23,19 @@
 namespace
 {
 const char* k_validationLayerName= "VK_LAYER_KHRONOS_validation";
+#if defined(_WIN32)
 // The external memory extension's name macro lives in vulkan_win32.h, which the harness leaves to
 // SDL's surface handling, so the name is spelled out
 const char* k_externalMemoryWin32ExtensionName= "VK_KHR_external_memory_win32";
 const char* k_deviceExtensions[]= {VK_KHR_SWAPCHAIN_EXTENSION_NAME, k_externalMemoryWin32ExtensionName};
+#else
+// What the PipeWire transport needs of a client's device to share its images without a copy:
+// DMA-BUF export with an explicit modifier, and a fence it can watch from another thread
+const char* k_deviceExtensions[]= {VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+								   VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+								   VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
+								   VK_KHR_EXTERNAL_FENCE_FD_EXTENSION_NAME};
+#endif
 
 // Validation is opt-in through MIKAN_VULKAN_VALIDATION, off when unset or "0"
 bool isVulkanValidationRequested()
@@ -254,8 +263,13 @@ bool TestGraphicsContext_VK::createSurfaceAndDevice()
 			if ((queueFamilies[familyIndex].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0 || !bPresentSupported)
 				continue;
 
-			const int score= properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU     ? 3
-							 : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2
+			// MIKAN_VULKAN_INTEGRATED asks for the integrated GPU on a machine with both, which
+			// puts the client on another GPU than an editor on the discrete one
+			const bool bPreferIntegrated= std::getenv("MIKAN_VULKAN_INTEGRATED") != nullptr;
+			const int discreteScore= bPreferIntegrated ? 2 : 3;
+			const int integratedScore= bPreferIntegrated ? 3 : 2;
+			const int score= properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU     ? discreteScore
+							 : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? integratedScore
 																							   : 1;
 			if (score > bestScore)
 			{
@@ -271,7 +285,7 @@ bool TestGraphicsContext_VK::createSurfaceAndDevice()
 	if (m_physicalDevice == VK_NULL_HANDLE)
 	{
 		MIKAN_LOG_ERROR("createSurfaceAndDevice")
-			<< "No Vulkan 1.3 device with a graphics+present queue and " << k_externalMemoryWin32ExtensionName;
+			<< "No Vulkan 1.3 device with a graphics+present queue and the extensions shared textures need";
 		return false;
 	}
 

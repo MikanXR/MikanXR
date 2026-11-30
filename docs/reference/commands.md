@@ -148,6 +148,26 @@ MikanClientTestCPP.exe -vk
 
 `MikanClientTestCPP.exe -probe <sender> <png>` reads any Spout sender by name through the editor's receiver path and writes it as a PNG, then exits without a window or a client connection: how a drive sees what another client (a game engine) is publishing, independent of any compositor graph. A client's color sender is named `<clientName>_camera<cameraId>_color`.
 
+On Linux the harness is `build/bin/MikanClientTestCPP`, built where PipeWire is found and run from `build/bin`. `-gl` makes its context through EGL, which is what sends DMA-BUFs, and `-glx` makes it through SDL, which on X11 is GLX and sends memory buffers. `-vk` picks the discrete GPU, or the integrated one with `MIKAN_VULKAN_INTEGRATED` set, which puts the client on another GPU than an editor on the discrete one. `-dx` and `-probe` are Windows only, and `-dump` writes the client's own target and not the senders.
+
+`MikanSharedTextureTest` is a headless sender and receiver on the shared texture library, also Linux only. The sender publishes a test pattern that carries the frame index in its pixels, and the receiver asks for each frame by index, as the editor does, and checks pixels, row order, and index together. Each makes its context on a render node, or through GLX with `-glx`:
+
+```
+build/bin/MikanSharedTextureTest -recv -node /dev/dri/renderD129 -name Probe
+build/bin/MikanSharedTextureTest -node /dev/dri/renderD129 -name Probe
+```
+
+The receiver exits 0 when every frame it received verified. An independent consumer has to be linked by hand, since a session manager does not link one stream to another on its own, and the same goes for the editor's output node (`MikanXR_color` by default):
+
+```
+gst-launch-1.0 pipewiresrc autoconnect=false client-name=ProbeRecv num-buffers=20 ! video/x-raw,format=RGBA ! filesink location=probe.raw
+pw-link Probe_color:output_1 ProbeRecv:input_1
+```
+
+The receiver also reads a sender that is not this program: `-any` takes frames whatever their index, and `-dump <file>` writes the last one as raw RGBA, first row first. `-recv -any -name MikanXR -dump out.raw` reads the editor's output node that way.
+
+The sender prints the mean time its write and publish calls took per frame. `-streams 3` adds the depth and shadow nodes, `-f rgba16f` sends half float, and `-load <n>` puts GPU work ahead of each write.
+
 ---
 
 ## ML models and headless capture
@@ -304,7 +324,7 @@ cmake --build build --target PACKAGE_CLIENT_SDK --config Release   # zip dist\Cl
 cmake --build build --target CREATE_INSTALLER                      # build dist\Mikan_<version>_Win64_Setup.exe (requires Inno Setup 6)
 ```
 
-The client SDK installs with `INSTALL`, or alone, which is the quick loop while iterating on the client API. The consumer build then checks the installed tree is complete:
+The client SDK installs with `INSTALL`, or alone, which is the quick loop while iterating on the client API. On Linux the same targets write `dist/ClientSDK/Linux64` and a `.tar.gz`, and the consumer is worth running as well as building, since running it loads every SDK library. The consumer build then checks the installed tree is complete:
 
 ```
 cmake --build build --target INSTALL_CLIENT_SDK --config Release   # build and install dist\ClientSDK\Win64 only

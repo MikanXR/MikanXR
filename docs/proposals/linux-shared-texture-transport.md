@@ -1,6 +1,6 @@
 # Proposal: PipeWire as the shared texture transport on Linux
 
-The transport is decided, and a standalone spike has measured it on one machine. Nothing is built into the editor yet. This document records what was found about replacing Spout2 on Linux, the options that follow, the decision taken, and what the spike measured. The Findings section is research from project READMEs, wikis, forum threads, and this repo's code. The section on the spike is what was run. The port this serves is planned in [linux-port.md](./linux-port.md).
+The transport is decided, and a standalone spike has measured it on one machine. It is built into `MikanSharedTexture` with OpenGL and Vulkan writers and a receiver the editor reads through. This document records what was found about replacing Spout2 on Linux, the options that follow, the decision taken, and what the spike measured. The Findings section is research from project READMEs, wikis, forum threads, and this repo's code. The section on the spike is what was run. The port this serves is planned in [linux-port.md](./linux-port.md).
 
 ## Goal
 
@@ -207,12 +207,17 @@ One cross-GPU stream costs 7 to 14 ms of copies across both ends. Three 1080p st
 
 ### Open after the spike
 
-- [ ] OBS was not tested. obs-pwvideo has needed OBS 31.1 or later since its first commit, for OBS's explicit sync API, and Ubuntu 24.04 packages OBS 30.0.2. Phase 5 checks the editor's real output against a newer OBS.
-- [ ] What the matcher does with a frame one stream never delivers: drop it, or composite it after a timeout with the stream's previous buffer.
-- [ ] Synchronization. The OpenGL sender passed with `glFlush` in place of `glFinish` before queueing, but its frames are four clears, which proves nothing about a heavy frame. A production writer needs a fence or explicit sync, and `glFinish` alone cost 6.4 ms per frame on Intel.
 - [ ] NVIDIA accepts Intel's linear buffer as an external texture without error. The content was not verified, since an external texture cannot be read back through a framebuffer, and desktop GL 4.1 core has no external sampler to use it with.
 - [ ] A newer SDL2 was not tried against the window failure. Windows pins 2.30.10.
 - [ ] Everything here is one machine. A single-GPU NVIDIA desktop, an AMD GPU, and a Wayland session are unmeasured.
+
+### Settled after the spike
+
+- **A frame one stream never delivers is dropped.** After a deadline the matcher discards it, so color and depth never come from different frames.
+
+- **Synchronization is a fence the PipeWire loop watches.** The writer exports a native fence behind its copy and sends the buffer when the fence's descriptor signals. Waiting on the fence in the client's thread cost 6.8 ms per 1080p frame on the Intel GPU and 0.13 ms on NVIDIA. Watching it costs the client 0.03 ms on both.
+
+- **OBS shows the editor's output.** Checked with OBS 32.2.0 from the OBS project's PPA and obs-pwvideo 0.2.4 built against it, on the NVIDIA GPU, with DMA-BUF buffers. obs-pwvideo lists plain video streams by their media role and imports each buffer as it is added, both of which the sender had to match.
 
 ## Deferred: Proton clients
 

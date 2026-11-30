@@ -14,6 +14,17 @@
 #     symbols/              PDBs for the Mikan DLLs in bin/
 #     version.txt
 #
+#   dist/ClientSDK/Linux64/
+#     include/              the same headers
+#     lib/                  libMikanClientAPI.so and its runtime dependency closure, each
+#                           looking beside itself for the others
+#     bindings/csharp/src/  the C# binding sources
+#     version.txt
+#
+# A shared library is what a client links and what it loads, so the Linux tree has one
+# folder where the Windows tree has two. Libraries the distro provides (PipeWire, GBM, EGL)
+# are not in it.
+#
 # INSTALL installs the SDK along with everything else. INSTALL_CLIENT_SDK builds and installs
 # the SDK alone:
 #
@@ -29,7 +40,7 @@
 # the lists below in step with the client API: a header a client needs that is missing from
 # MIKAN_CLIENT_SDK_HEADERS fails the ClientSdkConsumer build.
 
-IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 	set(MIKAN_CLIENT_SDK_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/ClientSDK/${ARCH_LABEL}")
 
 	# The native client surface. All of MikanClientAPI/Public, plus the headers of the two
@@ -112,12 +123,19 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 		MikanSharedTexture
 		MikanUtility)
 
-	# Prebuilt DLLs in that closure. MikanSharedTexture.dll also imports D3DCOMPILER_47.dll,
-	# which Windows ships in System32, so it is left out.
-	set(MIKAN_CLIENT_SDK_RUNTIME_FILES
-		"${RFK_SHARED_LIBRARIES}"
-		"${GLEW_SHARED_LIBRARIES}"
-		"${SPOUT2_SHARED_LIBRARIES}")
+	if(WIN32)
+		# Prebuilt DLLs in that closure. MikanSharedTexture.dll also imports D3DCOMPILER_47.dll,
+		# which Windows ships in System32, so it is left out.
+		set(MIKAN_CLIENT_SDK_RUNTIME_FILES
+			"${RFK_SHARED_LIBRARIES}"
+			"${GLEW_SHARED_LIBRARIES}"
+			"${SPOUT2_SHARED_LIBRARIES}")
+	else()
+		# The OpenGL loader is a library of this build there, where Windows has a prebuilt one
+		list(APPEND MIKAN_CLIENT_SDK_RUNTIME_TARGETS glad)
+		set(MIKAN_CLIENT_SDK_RUNTIME_FILES
+			"${RFK_SHARED_LIBRARIES}")
+	endif()
 
 	# The managed assembly's references, copied beside it in its output folder by the build
 	set(MIKAN_CLIENT_SDK_CSHARP_REFERENCES
@@ -137,27 +155,40 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 		DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/include"
 		COMPONENT ClientSDK)
 
-	# Each target installs a second time here, beside its app tree RUNTIME rule. install(FILES)
-	# keeps the DLL, import library, and PDB rules in one form.
-	foreach(target IN LISTS MIKAN_CLIENT_SDK_LINKED_TARGETS)
-		install(FILES $<TARGET_LINKER_FILE:${target}>
-			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/lib"
-			COMPONENT ClientSDK)
-	endforeach()
+	if(WIN32)
+		# Each target installs a second time here, beside its app tree RUNTIME rule. install(FILES)
+		# keeps the DLL, import library, and PDB rules in one form.
+		foreach(target IN LISTS MIKAN_CLIENT_SDK_LINKED_TARGETS)
+			install(FILES $<TARGET_LINKER_FILE:${target}>
+				DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/lib"
+				COMPONENT ClientSDK)
+		endforeach()
 
-	foreach(target IN LISTS MIKAN_CLIENT_SDK_LINKED_TARGETS MIKAN_CLIENT_SDK_RUNTIME_TARGETS)
-		install(FILES $<TARGET_FILE:${target}>
+		foreach(target IN LISTS MIKAN_CLIENT_SDK_LINKED_TARGETS MIKAN_CLIENT_SDK_RUNTIME_TARGETS)
+			install(FILES $<TARGET_FILE:${target}>
+				DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bin"
+				COMPONENT ClientSDK)
+			install(FILES $<TARGET_PDB_FILE:${target}>
+				DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/symbols"
+				COMPONENT ClientSDK
+				OPTIONAL)
+		endforeach()
+
+		install(FILES ${MIKAN_CLIENT_SDK_RUNTIME_FILES}
 			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bin"
 			COMPONENT ClientSDK)
-		install(FILES $<TARGET_PDB_FILE:${target}>
-			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/symbols"
-			COMPONENT ClientSDK
-			OPTIONAL)
-	endforeach()
+	else()
+		# Installed as targets, not as files, so each library gets the install run path that
+		# has it look beside itself. A copy of the build tree's file would keep the build
+		# tree's absolute paths.
+		install(TARGETS ${MIKAN_CLIENT_SDK_LINKED_TARGETS} ${MIKAN_CLIENT_SDK_RUNTIME_TARGETS}
+			LIBRARY DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/lib"
+			COMPONENT ClientSDK)
 
-	install(FILES ${MIKAN_CLIENT_SDK_RUNTIME_FILES}
-		DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bin"
-		COMPONENT ClientSDK)
+		install(FILES ${MIKAN_CLIENT_SDK_RUNTIME_FILES}
+			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/lib"
+			COMPONENT ClientSDK)
+	endif()
 
 	file(WRITE "${CMAKE_BINARY_DIR}/ClientSDK/version.txt" "${MIKAN_PROJECT_NAME}")
 	install(FILES "${CMAKE_BINARY_DIR}/ClientSDK/version.txt"
@@ -222,10 +253,18 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 	# Zips whatever the last SDK install wrote, from inside the tree so include/, lib/, and
 	# bin/ sit at the root of the archive. Like PACKAGE_APP, it builds and installs nothing.
 	file(MAKE_DIRECTORY "${MIKAN_CLIENT_SDK_INSTALL_PATH}")
-	add_custom_target(PACKAGE_CLIENT_SDK
-		COMMAND ${CMAKE_COMMAND} -E tar cf
+	if(WIN32)
+		set(_sdk_package_command ${CMAKE_COMMAND} -E tar cf
 			"${MIKAN_ROOT_INSTALL_PATH}/Mikan_${MIKAN_VERSION_STRING}_${ARCH_LABEL}_ClientSDK.zip"
-			--format=zip -- .
+			--format=zip -- .)
+	else()
+		# A tarball there, which keeps the libraries' permissions
+		set(_sdk_package_command ${CMAKE_COMMAND} -E tar czf
+			"${MIKAN_ROOT_INSTALL_PATH}/Mikan_${MIKAN_VERSION_STRING}_${ARCH_LABEL}_ClientSDK.tar.gz"
+			-- .)
+	endif()
+	add_custom_target(PACKAGE_CLIENT_SDK
+		COMMAND ${_sdk_package_command}
 		WORKING_DIRECTORY "${MIKAN_CLIENT_SDK_INSTALL_PATH}"
 		COMMENT "Packaging the installed client SDK")
 	set_target_properties(PACKAGE_CLIENT_SDK PROPERTIES FOLDER "Packaging")

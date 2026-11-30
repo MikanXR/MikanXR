@@ -4,7 +4,8 @@
 # SDK exactly as a client would, with that tree's include/ and lib/ and nothing from the
 # MikanXR source tree. Each installed header compiles in a translation unit of its own, and the
 # executable links every SDK import library, so a header or import library missing from the
-# SDK fails this build. The executable has no reason to run.
+# SDK fails this build. Running the executable loads every SDK library, so on a platform where
+# the libraries find each other by run path it also proves the tree stands alone.
 #
 #   cmake --build build --target INSTALL_CLIENT_SDK --config Release
 #   cmake -S src/Programs/Tests/ClientSdkConsumer -B build/ClientSdkConsumer
@@ -17,7 +18,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 get_filename_component(_repo_root "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
-set(MIKAN_CLIENT_SDK_DIR "${_repo_root}/dist/ClientSDK/Win64"
+if(WIN32)
+	set(_sdk_arch_label "Win64")
+else()
+	set(_sdk_arch_label "Linux64")
+endif()
+set(MIKAN_CLIENT_SDK_DIR "${_repo_root}/dist/ClientSDK/${_sdk_arch_label}"
 	CACHE PATH "The installed client SDK tree to build against")
 # MikanCoreVulkanTypes.h includes the Vulkan API headers, which a client supplies itself
 set(MIKAN_CLIENT_SDK_VULKAN_INCLUDE_DIR "${_repo_root}/thirdparty/Vulkan-Headers/include"
@@ -30,10 +36,16 @@ endif()
 set(_sdk_libraries MikanClientAPI MikanClientCore MikanSerialization)
 foreach(library IN LISTS _sdk_libraries)
 	add_library(mikan::${library} SHARED IMPORTED)
-	set_target_properties(mikan::${library} PROPERTIES
-		IMPORTED_LOCATION "${MIKAN_CLIENT_SDK_DIR}/bin/${library}.dll"
-		IMPORTED_IMPLIB "${MIKAN_CLIENT_SDK_DIR}/lib/${library}.lib"
-		INTERFACE_INCLUDE_DIRECTORIES "${MIKAN_CLIENT_SDK_DIR}/include")
+	if(WIN32)
+		set_target_properties(mikan::${library} PROPERTIES
+			IMPORTED_LOCATION "${MIKAN_CLIENT_SDK_DIR}/bin/${library}.dll"
+			IMPORTED_IMPLIB "${MIKAN_CLIENT_SDK_DIR}/lib/${library}.lib"
+			INTERFACE_INCLUDE_DIRECTORIES "${MIKAN_CLIENT_SDK_DIR}/include")
+	else()
+		set_target_properties(mikan::${library} PROPERTIES
+			IMPORTED_LOCATION "${MIKAN_CLIENT_SDK_DIR}/lib/lib${library}.so"
+			INTERFACE_INCLUDE_DIRECTORIES "${MIKAN_CLIENT_SDK_DIR}/include")
+	endif()
 endforeach()
 
 # One translation unit per installed header, so each is proven to stand on its own

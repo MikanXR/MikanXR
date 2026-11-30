@@ -75,6 +75,15 @@ struct SharedTextureDescriptor
 	uint32_t aux_width= 0;
 	uint32_t aux_height= 0;
 	SharedClientGraphicsApi graphicsAPI= SharedClientGraphicsApi::UNKNOWN;
+	// Whether the sender is one other applications should offer a person to pick, where the
+	// transport draws that line. A client's render target is not: only the editor reads it.
+	// A Spout sender is always listed.
+	bool bListedAsSource= false;
+	// Whether the OpenGL textures handed to the write calls already hold the picture's top
+	// row first. An OpenGL texture normally holds the bottom row first, and a writer whose
+	// transport is top row first turns it over. The PipeWire writer reads this. The Spout
+	// writer does not, and always turns the texture over.
+	bool bTopRowFirst= false;
 };
 
 // The Vulkan client's device, mirroring MikanVulkanDeviceInterface without the Vulkan headers:
@@ -112,6 +121,9 @@ public:
 	virtual bool writeColorFrameTexture(void* ApiTexturePtr)= 0;
 	virtual bool writeDepthFrameTexture(void* ApiTexturePtr, float zNear, float zFar)= 0;
 	virtual bool writeShadowFrameTexture(void* ApiTexturePtr)= 0;
+	// Marks the buffers written since the last call as one frame, rendered for the given
+	// video frame index. Called before the publish request for that frame is sent.
+	virtual void publishFrame(int64_t frameIndex)= 0;
 	virtual void* getPackDepthTextureResourcePtr() const= 0;
 	virtual bool getIsInitialized() const= 0;
 	virtual const SharedTextureDescriptor* getRenderTargetDescriptor() const= 0;

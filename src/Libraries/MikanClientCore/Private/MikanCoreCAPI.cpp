@@ -125,6 +125,18 @@ MikanCoreResult Mikan_WriteCameraShadowRenderTargetTexture(MikanContext context,
 	return mikanClient->writeCameraShadowRenderTargetTexture(camera_id, shadow_texture);
 }
 
+MikanCoreResult Mikan_PublishCameraRenderTargetTextures(MikanContext context, MikanCameraID camera_id,
+														int64_t frame_index)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+	if (!mikanClient->getIsConnected())
+		return MikanCoreResult_NotConnected;
+
+	return mikanClient->publishCameraRenderTargetTextures(camera_id, frame_index);
+}
+
 void* Mikan_GetCameraPackDepthTextureResourcePtr(MikanContext context, MikanCameraID camera_id)
 {
 	auto* mikanClient= reinterpret_cast<MikanClient*>(context);

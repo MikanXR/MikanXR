@@ -64,4 +64,5 @@ private:
 	ISharedTextureWriteAccessorPtr m_writeAccessor;
 	int m_senderWidth= 0;
 	int m_senderHeight= 0;
+	int64_t m_publishedFrameCount= 0;
 };

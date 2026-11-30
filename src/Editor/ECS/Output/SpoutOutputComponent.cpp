@@ -1,5 +1,6 @@
 #include "SpoutOutputComponent.h"
 #include "IMkTexture.h"
+#include "Logger.h"
 #include "MikanOutputTypes.h"
 #include "MikanVariantTypes.h"
 #include "ProjectConfigConstants.h"
@@ -111,7 +112,12 @@ void SpoutOutputComponent::writeFrame(const OutputFrame& frame)
 			return;
 	}
 
-	m_writeAccessor->writeColorFrameTexture(compositedTexture->getPlatformTexture());
+	// A transport that queues frames sends this one when it is published. The index only
+	// has to tell one frame from the next, since nothing pairs an output's frames.
+	if (m_writeAccessor->writeColorFrameTexture(compositedTexture->getPlatformTexture()))
+	{
+		m_writeAccessor->publishFrame(m_publishedFrameCount++);
+	}
 }
 
 bool SpoutOutputComponent::openSender(int width, int height)
@@ -126,8 +132,24 @@ bool SpoutOutputComponent::openSender(int width, int height)
 	sharedTextureDescriptor.width= width;
 	sharedTextureDescriptor.height= height;
 	sharedTextureDescriptor.graphicsAPI= SharedClientGraphicsApi::OpenGL;
+	// The output is for other applications to pick up
+	sharedTextureDescriptor.bListedAsSource= true;
+	// The composited frame is stored with the picture's top row first
+	sharedTextureDescriptor.bTopRowFirst= true;
 
 	m_writeAccessor= createSharedTextureWriteAccessor(spoutOutputName, INVALID_MIKAN_ID);
+	m_writeAccessor->setLogCallback(
+		[](SharedTextureLogLevel level, const std::string& message)
+		{
+			if (level == SharedTextureLogLevel::error)
+			{
+				MIKAN_LOG_ERROR("SpoutOutputComponent") << message;
+			}
+			else
+			{
+				MIKAN_LOG_INFO("SpoutOutputComponent") << message;
+			}
+		});
 	if (!m_writeAccessor->initialize(&sharedTextureDescriptor, true, nullptr))
 	{
 		closeOutput();

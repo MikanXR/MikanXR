@@ -447,6 +447,25 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endif()
 endif()
 
+# PipeWire, the shared texture transport where Spout is not, with GBM to allocate the buffers
+# an OpenGL writer sends and libdrm for the format names. Without them the shared texture
+# library is built with no transport.
+set(MIKAN_PIPEWIRE_FOUND OFF)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig QUIET)
+  if (PKG_CONFIG_FOUND)
+    pkg_check_modules(PIPEWIRE IMPORTED_TARGET libpipewire-0.3)
+    pkg_check_modules(GBM IMPORTED_TARGET gbm)
+    pkg_check_modules(LIBDRM IMPORTED_TARGET libdrm)
+    if (PIPEWIRE_FOUND AND GBM_FOUND AND LIBDRM_FOUND)
+      set(MIKAN_PIPEWIRE_FOUND ON)
+    endif()
+  endif()
+  if (NOT MIKAN_PIPEWIRE_FOUND)
+    MESSAGE(STATUS "PipeWire, GBM, or libdrm not found - clients will have no shared texture transport")
+  endif()
+endif()
+
 # Nlohmann JSON
 set (NLOHMANN_JSON_INCLUDE_DIR ${ROOT_DIR}/thirdparty/nlohmann_json/include)
 

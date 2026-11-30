@@ -8,7 +8,10 @@
 #include <stdint.h>
 
 /** \brief What a Vulkan client hands Mikan_SetGraphicsDeviceInterface(MikanClientGraphicsApi_Vulkan, &iface).
- The device must be created with VK_KHR_external_memory_win32 enabled (Vulkan 1.1 core covers the rest).
+ On Windows the device must be created with VK_KHR_external_memory_win32 enabled (Vulkan 1.1 core
+ covers the rest). On Linux, a device created with VK_KHR_external_memory_fd, VK_EXT_external_memory_dma_buf,
+ and VK_EXT_image_drm_format_modifier shares its images with no copy, and one also created with
+ VK_KHR_external_fence_fd is never waited on. A device without them still works, through memory buffers.
  The pointer stays valid for the life of the client connection.
  */
 struct MikanVulkanDeviceInterface

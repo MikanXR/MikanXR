@@ -142,6 +142,21 @@ The variable wins over the editor setting. When it is set, `SpoutLogRelay` logs 
 
 ---
 
+## PipeWire shared textures
+
+On Linux a shared texture is a PipeWire video node, and PipeWire's own tools show what the transport is doing:
+
+- `pw-dump` lists every node with its properties, so a sender that never appears failed before connecting
+- `pw-link -o` and `pw-link -i` list output and input ports, and `pw-link <output> <input>` links a sender to a receiver by hand
+- `pw-top` shows which nodes are running and their rates
+
+A writer and a receiver each log one line per node when the link is made, naming the size and either the DMA-BUF modifier or "memory buffers". Memory buffers between a sender and a receiver on the same GPU mean the sender's context was not made through EGL, or its display does not name a render node. `MikanSharedTextureTest` ([commands.md](./commands.md)) is a sender with known content to test a receiver against.
+
+Two things to know when the consumer is OBS with obs-pwvideo:
+
+- With WirePlumber 0.4, which Ubuntu 24.04 ships, a source whose target node is missing gets linked to the default video source, which on a laptop is the webcam. It happens when OBS starts before the editor, and when the editor restarts while OBS runs. `pw-link -l` shows the link, and `pw-link -d <output> <input>` removes it. Restarting OBS with the editor already running links it to the right node.
+- OBS's websocket `GetSourceScreenshot` returns an empty image for a PipeWire Video Source that is drawing correctly in the preview, so a drive cannot check OBS's picture that way.
+
 ## DMX output not reaching a controller
 
 `MikanDMX` sends E1.31 multicast (`239.255.<hi>.<lo>` per universe, port 5568) from the interface named by the DMX system's `network_interface_ip`. At the default `0.0.0.0` Windows picks the egress by the lowest-metric route for `224.0.0.0/4`, which on a multi-homed machine (a second Ethernet port, a VPN adapter) is often not the controller's network, and nothing errors: the packets simply leave elsewhere. `route print -4` shows the candidate interfaces and metrics. Set the interface to the address on the controller's subnet; `UdpMulticastSocket::open` sets `IP_MULTICAST_IF` from it, since a bind alone does not choose the multicast egress on Windows. A quick way to separate network from editor faults is a scratch Python sender that builds one E1.31 packet and sends it with `IP_MULTICAST_IF` forced to each candidate interface while watching the fixture. Note that an ESPixelStick in multicast mode binds its socket to the group address and ignores unicast to its own IP, and in unicast mode the reverse, so a unicast test only means something when the controller is configured for it.

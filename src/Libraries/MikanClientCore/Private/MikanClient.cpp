@@ -511,6 +511,18 @@ MikanCoreResult MikanClient::writeCameraShadowRenderTargetTexture(MikanCameraID 
 	return MikanCoreResult_RequestFailed;
 }
 
+MikanCoreResult MikanClient::publishCameraRenderTargetTextures(MikanCameraID cameraId, int64_t frameIndex)
+{
+	ISharedTextureWriteAccessorPtr renderTargetWriter= getSharedTextureWriteAccessor(cameraId);
+	if (renderTargetWriter)
+	{
+		renderTargetWriter->publishFrame(frameIndex);
+		return MikanCoreResult_Success;
+	}
+
+	return MikanCoreResult_RequestFailed;
+}
+
 void* MikanClient::getCameraPackDepthTextureResourcePtr(MikanCameraID cameraId) const
 {
 	ISharedTextureWriteAccessorPtr renderTargetWriter= getSharedTextureWriteAccessor(cameraId);

@@ -3,6 +3,9 @@
 #include "MikanCoreExport.h"
 #include "MikanCoreTypes.h"
 
+#include <stddef.h>
+#include <stdint.h>
+
 typedef void* MikanContext;
 
 /** \brief Initializes the MikanXR Client API.
@@ -53,6 +56,13 @@ Mikan_WriteCameraDepthRenderTargetTexture(MikanContext context, MikanCameraID ca
 
 MIKAN_CORE_CAPI(MikanCoreResult)
 Mikan_WriteCameraShadowRenderTargetTexture(MikanContext context, MikanCameraID camera_id, void* shadow_texture);
+
+/** \brief Marks the buffers written for a camera since the last call as one frame.
+ Called after the frame's write calls and before its PublishCameraRenderTargetTextures request is sent,
+ with the frame index that request carries.
+ */
+MIKAN_CORE_CAPI(MikanCoreResult)
+Mikan_PublishCameraRenderTargetTextures(MikanContext context, MikanCameraID camera_id, int64_t frame_index);
 
 MIKAN_CORE_CAPI(void*)
 Mikan_GetCameraPackDepthTextureResourcePtr(MikanContext context, MikanCameraID camera_id);

@@ -159,6 +159,10 @@ MikanResponseFuture MikanRenderTargetAPI::publishRenderTargetTextures(MikanReque
 {
 	auto& publishRequest= static_cast<PublishCameraRenderTargetTextures&>(request);
 
+	// The frame's buffers leave with its index before the server is told to read them
+	MikanContext context= m_requestManager->getContext();
+	Mikan_PublishCameraRenderTargetTextures(context, publishRequest.camera_id, publishRequest.frame_index);
+
 	return m_requestManager->sendRequest(publishRequest);
 }
 

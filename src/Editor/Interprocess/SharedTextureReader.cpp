@@ -1,4 +1,5 @@
 #include "SharedTextureReader.h"
+#include "SharedTextureReceiver.h"
 #include "SharedTextureUtility.h"
 #include "IMkTexture.h"
 #include "Logger.h"
@@ -220,13 +221,183 @@ private:
 	SPOUTLIBRARY* m_spoutShadowFrame;
 };
 
+// The wire's buffer types as the shared texture library names them. A shadow buffer mirrors
+// the color types, so its receiver is asked for by the matching color type.
+static SharedColorBufferType toSharedColorBufferType(MikanColorBufferType colorBufferType)
+{
+	switch (colorBufferType)
+	{
+	case MikanColorBuffer_RGBA32:
+		return SharedColorBufferType::RGBA32;
+	case MikanColorBuffer_BGRA32:
+		return SharedColorBufferType::BGRA32;
+	case MikanColorBuffer_RGBA16F:
+		return SharedColorBufferType::RGBA16F;
+	default:
+		return SharedColorBufferType::NOCOLOR;
+	}
+}
+
+static SharedColorBufferType toSharedShadowAsColorBufferType(MikanShadowBufferType shadowBufferType)
+{
+	switch (shadowBufferType)
+	{
+	case MikanShadowBuffer_RGBA32:
+		return SharedColorBufferType::RGBA32;
+	case MikanShadowBuffer_BGRA32:
+		return SharedColorBufferType::BGRA32;
+	case MikanShadowBuffer_RGBA16F:
+		return SharedColorBufferType::RGBA16F;
+	default:
+		return SharedColorBufferType::NOCOLOR;
+	}
+}
+
+// Reads a client's buffers through the shared texture library's receivers, on a platform
+// whose transport queues frames stamped with their frame index. A frame is read only when
+// every buffer the client allocated has arrived for it, so its color, depth, and shadow
+// never come from different frames.
+class ReceiverTextureReader
+{
+public:
+	ReceiverTextureReader(SharedTextureReadAccessor* parentAccessor)
+		: m_parentAccessor(parentAccessor)
+	{
+	}
+
+	bool init(const MikanRenderTargetDescriptor* descriptor)
+	{
+		const SharedTextureLogCallback logCallback= [](SharedTextureLogLevel level, const std::string& message)
+		{
+			if (level == SharedTextureLogLevel::error)
+			{
+				MIKAN_LOG_ERROR("ReceiverTextureReader") << message;
+			}
+			else
+			{
+				MIKAN_LOG_INFO("ReceiverTextureReader") << message;
+			}
+		};
+
+		m_colorReceiver=
+			createSharedTextureReceiver(m_parentAccessor->getColorSenderName(),
+										toSharedColorBufferType(descriptor->color_buffer_type), logCallback);
+		if (m_colorReceiver == nullptr)
+			return false;
+
+		if (descriptor->depth_buffer_type != MikanDepthBuffer_NODEPTH)
+		{
+			// Depth is packed into 8-bit RGBA whatever type the client rendered it as
+			m_depthReceiver= createSharedTextureReceiver(m_parentAccessor->getDepthSenderName(),
+														 SharedColorBufferType::RGBA32, logCallback);
+			if (m_depthReceiver == nullptr)
+				return false;
+		}
+
+		if (descriptor->shadow_buffer_type != MikanShadowBuffer_NOSHADOW)
+		{
+			m_shadowReceiver= createSharedTextureReceiver(
+				m_parentAccessor->getShadowSenderName(),
+				toSharedShadowAsColorBufferType(descriptor->shadow_buffer_type), logCallback);
+			if (m_shadowReceiver == nullptr)
+				return false;
+		}
+
+		return true;
+	}
+
+	// Whether every buffer of the frame has arrived
+	bool hasFrame(int64_t frameIndex) const
+	{
+		return m_colorReceiver->hasFrame(frameIndex)
+			   && (m_depthReceiver == nullptr || m_depthReceiver->hasFrame(frameIndex))
+			   && (m_shadowReceiver == nullptr || m_shadowReceiver->hasFrame(frameIndex));
+	}
+
+	void discardFrame(int64_t frameIndex)
+	{
+		m_colorReceiver->discardFrame(frameIndex);
+		if (m_depthReceiver != nullptr)
+			m_depthReceiver->discardFrame(frameIndex);
+		if (m_shadowReceiver != nullptr)
+			m_shadowReceiver->discardFrame(frameIndex);
+	}
+
+	bool readRenderTargetTexture(int64_t frameIndex)
+	{
+		const MikanRenderTargetDescriptor& descriptor= m_parentAccessor->getRenderTargetDescriptor();
+		bool bSuccess= false;
+
+		IMkTexturePtr colorTexture= m_parentAccessor->getColorTexture();
+		if (colorTexture != nullptr)
+		{
+			EASY_BLOCK("receive color texture");
+
+			bSuccess= receiveTexture(m_colorReceiver, frameIndex, colorTexture,
+									 getReceiveColorTextureFormat(descriptor.color_buffer_type));
+		}
+
+		IMkTexturePtr depthTexture= m_parentAccessor->getDepthTexture();
+		if (depthTexture != nullptr && m_depthReceiver != nullptr)
+		{
+			EASY_BLOCK("receive depth texture");
+
+			bSuccess&= receiveTexture(m_depthReceiver, frameIndex, depthTexture, GL_RGBA);
+		}
+
+		IMkTexturePtr shadowTexture= m_parentAccessor->getShadowTexture();
+		if (shadowTexture != nullptr && m_shadowReceiver != nullptr)
+		{
+			EASY_BLOCK("receive shadow texture");
+
+			bSuccess&= receiveTexture(m_shadowReceiver, frameIndex, shadowTexture,
+									  getReceiveShadowTextureFormat(descriptor.shadow_buffer_type));
+		}
+
+		return bSuccess;
+	}
+
+private:
+	bool receiveTexture(const ISharedTextureReceiverPtr& receiver, int64_t frameIndex, IMkTexturePtr texture,
+						GLint textureFormat)
+	{
+		uint32_t frameWidth= 0;
+		uint32_t frameHeight= 0;
+		if (!receiver->getFrameSize(frameWidth, frameHeight))
+			return false;
+
+		// Every ring slot is rebuilt to the sender's size the first time it receives
+		if (texture->getTextureWidth() != frameWidth || texture->getTextureHeight() != frameHeight
+			|| texture->getGlTextureId() == 0)
+		{
+			texture->disposeTexture();
+			texture->setSize((uint16_t)frameWidth, (uint16_t)frameHeight);
+			texture->setTextureFormat(textureFormat);
+			texture->setBufferFormat(GL_RGBA);
+			texture->createTexture();
+		}
+
+		return receiver->receiveFrame(frameIndex, texture->getGlTextureId());
+	}
+
+	SharedTextureReadAccessor* m_parentAccessor;
+	ISharedTextureReceiverPtr m_colorReceiver;
+	ISharedTextureReceiverPtr m_depthReceiver;
+	ISharedTextureReceiverPtr m_shadowReceiver;
+};
+
 //-- SharedTextureReadAccessor -----
+// How long a published frame waits for the last of its buffers before it is dropped
+static const std::chrono::milliseconds k_pendingFrameDeadline(100);
+
 struct RenderTargetReaderImpl
 {
 	union
 	{
 		SpoutTextureReader* spoutTextureReader;
 	} readerApi;
+	// Set in place of the Spout reader where the shared texture library has receivers
+	ReceiverTextureReader* receiverTextureReader= nullptr;
 	MikanClientGraphicsApi graphicsAPI;
 };
 
@@ -304,7 +475,20 @@ bool SharedTextureReadAccessor::initialize(const MikanRenderTargetDescriptor* de
 		m_shadowSenderName= "";
 	}
 
-	// Allocate a reader implementation
+	// Allocate a reader implementation. The library's receivers are tried first: where they
+	// exist, there is no Spout to open the senders through.
+	if (isSpoutBackedGraphicsApi(descriptor->graphicsAPI))
+	{
+		ReceiverTextureReader* receiverTextureReader= new ReceiverTextureReader(this);
+		if (receiverTextureReader->init(descriptor))
+		{
+			m_readerImpl->receiverTextureReader= receiverTextureReader;
+			m_readerImpl->graphicsAPI= descriptor->graphicsAPI;
+			return true;
+		}
+		delete receiverTextureReader;
+	}
+
 	if (isSpoutBackedGraphicsApi(descriptor->graphicsAPI))
 	{
 		m_readerImpl->readerApi.spoutTextureReader= new SpoutTextureReader(this);
@@ -319,6 +503,10 @@ bool SharedTextureReadAccessor::initialize(const MikanRenderTargetDescriptor* de
 void SharedTextureReadAccessor::dispose()
 {
 	assert(m_readerImpl != nullptr);
+	delete m_readerImpl->receiverTextureReader;
+	m_readerImpl->receiverTextureReader= nullptr;
+	m_bHasPendingFrame= false;
+
 	if (isSpoutBackedGraphicsApi(m_readerImpl->graphicsAPI))
 	{
 		if (m_readerImpl->readerApi.spoutTextureReader != nullptr)
@@ -337,6 +525,29 @@ bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameI
 {
 	bool bSuccess= false;
 
+	if (ReceiverTextureReader* receiverTextureReader= m_readerImpl->receiverTextureReader)
+	{
+		// A newer publish replaces one whose buffers never all arrived
+		if (m_bHasPendingFrame && m_pendingFrameIndex != newFrameIndex)
+		{
+			receiverTextureReader->discardFrame(m_pendingFrameIndex);
+			logDroppedFrame();
+		}
+		m_bHasPendingFrame= false;
+
+		if (receiverTextureReader->hasFrame(newFrameIndex))
+		{
+			m_lastFrameRenderedIndex= newFrameIndex;
+			return receiverTextureReader->readRenderTargetTexture(newFrameIndex);
+		}
+
+		// The buffers follow the publish. The frame is read when the last one arrives.
+		m_bHasPendingFrame= true;
+		m_pendingFrameIndex= newFrameIndex;
+		m_pendingFrameTime= std::chrono::steady_clock::now();
+		return false;
+	}
+
 	if (isSpoutBackedGraphicsApi(m_readerImpl->graphicsAPI))
 	{
 		m_lastFrameRenderedIndex= newFrameIndex;
@@ -349,4 +560,42 @@ bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameI
 	}
 
 	return bSuccess;
+}
+
+bool SharedTextureReadAccessor::readPendingRenderTargetTextures(int64_t& outFrameIndex)
+{
+	ReceiverTextureReader* receiverTextureReader= m_readerImpl->receiverTextureReader;
+	if (!m_bHasPendingFrame || receiverTextureReader == nullptr)
+		return false;
+
+	if (receiverTextureReader->hasFrame(m_pendingFrameIndex))
+	{
+		m_bHasPendingFrame= false;
+		m_lastFrameRenderedIndex= m_pendingFrameIndex;
+		outFrameIndex= m_pendingFrameIndex;
+		return receiverTextureReader->readRenderTargetTexture(m_pendingFrameIndex);
+	}
+
+	if (std::chrono::steady_clock::now() - m_pendingFrameTime > k_pendingFrameDeadline)
+	{
+		// One buffer type never delivered this frame. What did arrive is let go, so a
+		// frame's color is never shown against another frame's depth.
+		receiverTextureReader->discardFrame(m_pendingFrameIndex);
+		m_bHasPendingFrame= false;
+
+		logDroppedFrame();
+	}
+
+	return false;
+}
+
+void SharedTextureReadAccessor::logDroppedFrame()
+{
+	++m_droppedFrameCount;
+	if (m_droppedFrameCount == 1 || (m_droppedFrameCount % 100) == 0)
+	{
+		MIKAN_LOG_WARNING("SharedTextureReadAccessor")
+			<< m_colorSenderName << " frame " << m_pendingFrameIndex << " dropped: its buffers did not all arrive ("
+			<< m_droppedFrameCount << " so far)";
+	}
 }

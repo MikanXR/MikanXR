@@ -14,7 +14,11 @@
 #include "TestCameraRenderTarget_GL.h"
 #include "Logger.h"
 
-#include <GL/glew.h>
+#include "MkGL.h"
+
+#if defined(__linux__)
+#include "TestEglWindowContext.h"
+#endif
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -34,14 +38,6 @@
 #else
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_events.h>
-#include <SDL2/SDL_syswm.h>
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-#include <SDL2/SDL_opengles2.h>
-#include <SDL2/SDL_opengles2_gl2.h>
-#else
-#include <SDL2/SDL_opengl.h>
-#include <SDL2/SDL_opengl_glext.h>
-#endif
 #endif
 
 #include <memory>
@@ -50,11 +46,12 @@
 class TestMkWindow : public IMkGraphicsContext
 {
 public:
-	TestMkWindow(int windowWidth, int windowHeight)
+	TestMkWindow(int windowWidth, int windowHeight, bool bUseGlx)
 		: m_sdlWindow(nullptr)
 		, m_glContext(nullptr)
 		, m_windowWidth(windowWidth)
 		, m_windowHeight(windowHeight)
+		, m_bUseGlx(bUseGlx)
 	{
 	}
 
@@ -88,12 +85,10 @@ public:
 	virtual bool renderBegin() override { return true; }
 	virtual bool renderEnd() override { return true; }
 
-	virtual bool startup() override
-	{
-		m_mkStateStack= std::make_shared<MkStateStack>(this);
-		m_shaderCache= createMkShaderCache(this);
-		m_textureCache= createMkTextureCache(this);
+	static void* resolveSdlSymbol(const char* symbolName) { return SDL_GL_GetProcAddress(symbolName); }
 
+	bool createSdlContext()
+	{
 		const char* glsl_version= nullptr;
 		// Decide GL+GLSL versions
 #if defined(__APPLE__)
@@ -138,14 +133,51 @@ public:
 			return false;
 		}
 
+		return true;
+	}
+
+#if defined(__linux__)
+	// Makes the window with SDL and the context with EGL on the window's X11 handle
+	bool createEglContext()
+	{
+		m_sdlWindow=
+			SDL_CreateWindow("Mikan Client Test", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, m_windowWidth,
+							 m_windowHeight, (SDL_WindowFlags)(SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI));
+		std::string error;
+		if (m_sdlWindow == nullptr || !m_eglContext.create(m_sdlWindow, error))
 		{
-			// Initialize GL Extension Wrangler (GLEW)
-			GLenum err;
-			glewExperimental= GL_TRUE; // Please expose OpenGL 3.x+ interfaces
-			err= glewInit();
-			if (err != GLEW_OK)
+			MIKAN_LOG_ERROR("startup") << "Unable to make an EGL context on the window: "
+									   << (m_sdlWindow != nullptr ? error : SDL_GetError());
+			return false;
+		}
+
+		m_glContext= m_eglContext.getContext();
+		m_bUseEgl= true;
+		return true;
+	}
+#endif
+
+	virtual bool startup() override
+	{
+		m_mkStateStack= std::make_shared<MkStateStack>(this);
+		m_shaderCache= createMkShaderCache(this);
+		m_textureCache= createMkTextureCache(this);
+
+#if defined(__linux__)
+		// A context SDL makes on X11 is a GLX one, which has no route to a DMA-BUF, so the
+		// context is made through EGL on SDL's window unless the GLX path is asked for
+		if (!(m_bUseGlx ? createSdlContext() : createEglContext()))
+			return false;
+#else
+		if (!createSdlContext())
+			return false;
+#endif
+
+		{
+			std::string loadError;
+			if (!mkLoadGL(m_bUseEgl ? TestEglWindowContext::resolveSymbol : resolveSdlSymbol, loadError))
 			{
-				MIKAN_LOG_ERROR("startup") << "Unable to initialize glew openGL backend";
+				MIKAN_LOG_ERROR("startup") << "Unable to load OpenGL: " << loadError;
 				return false;
 			}
 		}
@@ -185,7 +217,17 @@ public:
 	}
 
 	// Present rendered frame (called externally by the test main loop)
-	void present() { SDL_GL_SwapWindow(m_sdlWindow); }
+	void present()
+	{
+#if defined(__linux__)
+		if (m_bUseEgl)
+		{
+			m_eglContext.swapBuffers();
+			return;
+		}
+#endif
+		SDL_GL_SwapWindow(m_sdlWindow);
+	}
 
 	virtual void shutdown() override
 	{
@@ -195,6 +237,14 @@ public:
 
 		m_textureCache->shutdown();
 		m_shaderCache->shutdown();
+
+#if defined(__linux__)
+		if (m_bUseEgl)
+		{
+			m_eglContext.destroy();
+			m_glContext= nullptr;
+		}
+#endif
 
 		if (m_glContext != nullptr)
 		{
@@ -227,6 +277,13 @@ private:
 	void* m_glContext;
 	int m_windowWidth;
 	int m_windowHeight;
+
+	// Whether the context came from EGL in place of SDL
+	bool m_bUseGlx= false;
+	bool m_bUseEgl= false;
+#if defined(__linux__)
+	TestEglWindowContext m_eglContext;
+#endif
 };
 
 // -- TestGraphicsContext_GL Implementation -----
@@ -257,7 +314,7 @@ TestCameraRenderTargetPtr TestGraphicsContext_GL::allocateCameraRenderTarget(int
 bool TestGraphicsContext_GL::create(int windowWidth, int windowHeight)
 {
 	// Initialize the internal MkWindow
-	m_mkWindow= std::make_shared<TestMkWindow>(windowWidth, windowHeight);
+	m_mkWindow= std::make_shared<TestMkWindow>(windowWidth, windowHeight, m_bUseGlx);
 	if (!m_mkWindow->startup())
 	{
 		MIKAN_LOG_ERROR("startup") << "Failed to initialize TestMkWindow";
