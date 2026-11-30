@@ -16,3 +16,8 @@ if(WIN32)
   MESSAGE(STATUS "Stepping into MikanWMFVideo")
   add_subdirectory(MikanWMFVideo)
 endif()
+# V4L2 is the Linux USB camera backend, loaded there in MikanWMFVideo's place.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  MESSAGE(STATUS "Stepping into MikanV4L2Video")
+  add_subdirectory(MikanV4L2Video)
+endif()

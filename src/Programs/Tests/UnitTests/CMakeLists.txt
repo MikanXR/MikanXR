@@ -11,6 +11,18 @@ list(APPEND UNIT_TEST_SRC
   ${MIKAN_EDITOR_DIR}/ECS/VideoSource/ARKitVideoDeviceManagerLoader.cpp
 )
 
+# The parts of the V4L2 plugin that need no camera are compiled into this executable,
+# since the plugin exports only its two module entry points.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(JPEG REQUIRED)
+  list(APPEND UNIT_TEST_SRC
+    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2DeviceInfo.h
+    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2DeviceInfo.cpp
+    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2JpegDecoder.h
+    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2JpegDecoder.cpp
+  )
+endif()
+
 # NOTE: ARKitRTPHeaderExtension.h/.cpp (ticket C3) is deliberately NOT pulled in
 # here directly. It registers named GObject/GstMeta types
 # (G_DEFINE_TYPE, gst_meta_api_type_register) - GLib's type registry is process-
@@ -103,6 +115,11 @@ target_compile_definitions(unit_test_suite_cpp PRIVATE ENABLE_MIKANAPI_REFLECTIO
 target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_REPO_ROOT_DIR="${ROOT_DIR}")
 if(MIKAN_WITH_ARKIT_VIDEO)
   target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_ARKIT_CUDA_GL_INTEROP_AVAILABLE)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_V4L2_VIDEO_AVAILABLE)
+  target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private)
+  target_link_libraries(unit_test_suite_cpp JPEG::JPEG)
 endif()
 SET_TARGET_PROPERTIES(unit_test_suite_cpp PROPERTIES FOLDER Test)
 

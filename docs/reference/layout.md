@@ -96,7 +96,8 @@ Each is a target of the same name, shared unless noted:
 
 Optional backends, each built as a separate `SHARED` DLL and copied next to the executables post-build:
 
-- `MikanWMFVideo`: USB webcam video source via Windows Media Foundation
+- `MikanWMFVideo`: USB webcam video source via Windows Media Foundation (Windows only)
+- `MikanV4L2Video`: USB webcam video source via V4L2 (Linux only)
 - `MikanGStreamerVideo`: GStreamer-based network video source (built only when GStreamer is enabled, see `MIKAN_WITH_GSTREAMER`)
 - `MikanSteamVR`: SteamVR/OpenVR tracking device integration
 
