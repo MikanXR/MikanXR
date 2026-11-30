@@ -239,10 +239,13 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-
 
+      # GStreamer is ON rather than left to detection, so a runner that
+      # loses the packages fails here and does not quietly stop building
+      # the GStreamer plugin.
       - name: Generate project files
         run: >
           ./tools/GenerateProjectFiles_Linux.sh
-          -DMIKAN_WITH_GSTREAMER=OFF
+          -DMIKAN_WITH_GSTREAMER=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 

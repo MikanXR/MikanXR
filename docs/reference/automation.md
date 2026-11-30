@@ -44,7 +44,7 @@ Stage transitions land on the frame after the command that requested them, so a 
 
 ### Stage commands (stage)
 
-`stage <command> [parameters...]` passes a command to the current app stage's `IRemoteControllable::handleRemoteControlCommand`, the same channel the websocket `MikanRemoteControlCommand` request uses. The stage's result strings become the reply lines. The calibration stages answer commands such as `get_state` and `begin`; a stage that does not recognize the command answers an error naming the stage.
+`stage <command> [parameters...]` passes a command to the current app stage's `IRemoteControllable::handleRemoteControlCommand`, the same channel the websocket `MikanRemoteControlCommand` request uses. The stage's result strings become the reply lines. A command sent before the current stage has been entered, in the first frames after startup, replies with an error. The calibration stages answer commands such as `get_state` and `begin`; a stage that does not recognize the command answers an error naming the stage.
 
 `AlignCameraByOriginMarker` answers four, which is enough to drive a whole alignment headlessly:
 

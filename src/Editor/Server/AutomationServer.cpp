@@ -763,6 +763,15 @@ bool AutomationServer::handleStageCommand(const std::vector<std::string>& args, 
 		return false;
 	}
 
+	// A stage reads the window's managers when it is entered. A command that
+	// arrives in the frames before that, right after startup, would run its
+	// handler against members that are still null.
+	if (!currentAppStage->getHasEntered())
+	{
+		outError= "the current app stage has not been entered yet";
+		return false;
+	}
+
 	const std::string& command= args[0];
 	const std::vector<std::string> parameters(args.begin() + 1, args.end());
 
