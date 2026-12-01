@@ -10,6 +10,7 @@
 #include "SceneLightingEstimator.h"
 #include "TypeRegistry.h"
 #include "Version.h"
+#include "HandEyeCalibrationTests.h"
 #include "TrackerPoseCalibratorTests.h"
 #include "ARKitDebugProtocolTests.h"
 #include "AutomationProtocolTests.h"
@@ -102,6 +103,7 @@ bool run_all_editor_unit_tests()
 {
 	bool success= true;
 	success&= run_tracker_pose_calibrator_unit_tests();
+	success&= run_hand_eye_calibration_unit_tests();
 	success&= run_arkit_debug_protocol_tests();
 	success&= run_automation_protocol_tests();
 	success&= run_automation_variant_text_tests();

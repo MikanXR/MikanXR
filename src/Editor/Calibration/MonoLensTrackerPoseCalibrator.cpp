@@ -202,7 +202,7 @@ bool MonoLensTrackerPoseCalibrator::computeCalibrationSample()
 	return true;
 }
 
-bool MonoLensTrackerPoseCalibrator::hasValidCameraPuckToApertureXform() const
+bool MonoLensTrackerPoseCalibrator::hasValidCalibrationSample() const
 {
 	return m_calibrationState->cameraPuckToApertureResults.bIsValid;
 }
@@ -240,7 +240,7 @@ void MonoLensTrackerPoseCalibrator::recordCalibrationSample()
 	glm::dvec3 glm_translationOffset= results.cameraPuckToApertureXform[3];
 	glm::dquat glm_rotationOffset= glm::quat_cast(results.cameraPuckToApertureXform);
 
-	// Need to store this as OpenCV types for averaging operation in computeAverageCameraPuckToApertureOffset
+	// Need to store this as OpenCV types for averaging operation in computeCameraPuckToApertureOffset
 	cv::Vec3d cv_translationOffset= glm_dvec3_to_cv_vec3d(glm_translationOffset);
 	cv::Quatd cv_rotationOffset= glm_dquat_to_cv_quatd(glm_rotationOffset);
 
@@ -249,8 +249,8 @@ void MonoLensTrackerPoseCalibrator::recordCalibrationSample()
 	m_calibrationState->capturedSampleCount++;
 }
 
-bool MonoLensTrackerPoseCalibrator::computeAverageCameraPuckToApertureOffset(MikanQuatd& outRotationOffset,
-																			 MikanVector3d& outTranslationOffset)
+bool MonoLensTrackerPoseCalibrator::computeCameraPuckToApertureOffset(MikanQuatd& outRotationOffset,
+																	  MikanVector3d& outTranslationOffset)
 {
 	cv::Vec3d cv_cameraOffsetPosition;
 	cv::Quatd cv_cameraOffsetQuat;

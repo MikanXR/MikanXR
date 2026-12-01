@@ -26,9 +26,33 @@ Two further consumers of a calibrated frame share this directory but not this do
 
 ## Camera-to-tracker alignment (aperture offset)
 
-`AppStage_AlignmentCalibration` drives `MonoLensTrackerPoseCalibrator`. Setup: the camera rig carries a VR tracking puck (`TrackingMountComponent`), and a second "mat" puck sits at a known millimeter offset from a printed ChArUco board. Each sample reads both puck poses through `VRDevicePoseView`s, solves the camera-to-board transform optically via `computeOpenCVCameraRelativePatternTransform()` (`cv::solvePnP`), and calls `computeCameraPuckToApertureXform()` (`CameraMath.h`) to solve for the fixed tracker-puck-to-lens ("aperture") transform. Samples are averaged (`computeAverageCameraPuckToApertureOffset`, quaternion/vector averaging with `cv::Quatd`); the result is written to `CameraDefinition::setAperturePoseOffset()` and persists with the camera component. `CameraComponent::updateAperturePoseFromTrackingMount()` composes this offset onto the live puck pose every tick thereafter. Offline math tests exist in `Calibration/Test/TrackerPoseCalibratorTests.cpp` (run by the unit test suite).
+`AppStage_AlignmentCalibration` solves the fixed transform from the camera rig's VR tracking puck (`TrackingMountComponent`) to the lens ("aperture"), by one of two methods behind `ITrackerPoseCalibrator`. The VR volume picks the method: with a ChArUco mat mount assigned the stage runs the two-puck solve, and with none it runs the single-puck solve. Either way the result is written to `CameraDefinition::setAperturePoseOffset()` and persists with the camera component, and `CameraComponent::updateAperturePoseFromTrackingMount()` composes it onto the live puck pose every tick thereafter.
 
----
+Both methods rest on one relation between four transforms. For a view of the board, `cameraPuckXform_VRSpace * cameraPuckToApertureXform * apertureToPatternXform = patternXform_VRSpace`. The puck pose is tracked, the pattern's pose in aperture space comes from `computeOpenCVCameraRelativePatternTransform()` (`cv::solvePnP`), and the offset is the unknown. The methods differ in how they learn where the board is.
+
+### Two-puck solve
+
+`MonoLensTrackerPoseCalibrator`: a second "mat" puck sits at a known millimeter offset from the printed board, which places the board in VR space. Each sample reads both puck poses through `VRDevicePoseView`s and calls `computeCameraPuckToApertureXform()` (`CameraMath.h`), which gives the offset in closed form from that one view. Twelve samples are averaged (`computeCameraPuckToApertureOffset`, quaternion/vector averaging with `cv::Quatd`). The rig does not need to move, so this is the method for a camera that cannot rotate. Its accuracy is bounded by the hand-measured mat offset and by the second tracker.
+
+### Single-puck solve
+
+`MonoLensHandEyeCalibrator`: the board stays still at a pose nobody measures, and the rig is moved through varied poses. The board's pose in VR space becomes a second unknown, solved together with the offset by `computeHandEyeCameraPuckToApertureXform()` (`src/Editor/Math/HandEyeMath.h`):
+
+- `cv::calibrateHandEye` (Park) gives the offset in closed form from the relative motions between views. The relation holds for any consistent labeling of the camera's axes, so the aperture space poses go in as the finder returns them, with no axis conversion.
+
+- The board pose is seeded as the average of what each view implies under that offset.
+
+- `cv::LMSolver` then refines both transforms together, twelve parameters, minimizing the pixel distance between every detected corner and its projection under the predicted pose. The projection is a pinhole through the undistorted camera matrix, checked against `cv::projectPoints` by the tests.
+
+- A view whose error exceeds three times the median, and at least one pixel, is dropped and the fit runs once more. This is what catches a board bumped during capture.
+
+The offset is only solvable when the rig has rotated about at least two non-parallel axes. Pure translation leaves the offset's translation unsolvable, and rotation about one axis leaves the translation along that axis unsolvable. `computeHandEyeRotationCoverageDegrees()` measures this as the root mean square rotation between views about their second strongest axis, and the solve is refused below 15 degrees. A pan head with a wide pan and no tilt scores zero.
+
+Capture is automatic. A view is recorded when the board is found, the puck has rested within 2 mm and 0.2 degrees for half a second, and its orientation differs from every recorded view by at least 10 degrees. Capture ends at 15 views once the coverage passes, and continues past 15 until it does. Recording only at rest is what makes the views insensitive to the delay between video and tracking. The panel shows the view count, the coverage, and what the capture is waiting on, and after the solve the reprojection error, with a warning above 0.4 percent of the frame width.
+
+Against synthetic views with tracker noise of 1 mm and 0.1 degrees and a third of a pixel on each corner, 15 views recover the offset within 2 mm and 0.15 degrees.
+
+Offline tests for both methods run in the editor unit tests: `Calibration/Test/TrackerPoseCalibratorTests.cpp` and `Calibration/Test/HandEyeCalibrationTests.cpp`.
 
 ## Marker-based camera and stage alignment
 

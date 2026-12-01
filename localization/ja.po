@@ -288,6 +288,73 @@ msgid "Error: Failed to start video stream."
 msgstr "エラー: ビデオストリームの開始に失敗しました。"
 
 #. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedInsufficientRotation"
+msgid "Alignment failed: the captured angles do not turn the camera about two different axes."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedNoSolution"
+msgid "Alignment failed: no solution fit the captures."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedTooFewSamples"
+msgid "Alignment failed: too many captures were rejected. Check that the board did not move."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintCaptured"
+msgid "Captured. Move the camera to a new angle."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintHoldStill"
+msgid "Hold the camera still."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintMoveToNewAngle"
+msgid "Move the camera to a new angle, keeping the board in view."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintPatternNotVisible"
+msgid "The calibration board is not visible."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintRotateAboutAnotherAxis"
+msgid "Tilt or roll the camera. The angles captured so far all turn about one axis."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyePoorFitWarning"
+msgid "The fit is poor. Check that the board did not move and that the lens calibration is current, then restart."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyePositionBoard"
+msgid "Place the calibration board where it will not move, visible in the camera view. The camera is moved between captures, not the board."
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.handEyeReprojectionErrorFmt"
+msgid "Reprojection error: %.2f px"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeRotationCoverage"
+msgid "Rotation coverage"
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.handEyeSamplesFmt"
+msgid "Samples: %d of %d"
+msgstr ""
+
+#. Section: alignmentCalibration
 #, fuzzy
 msgctxt "alignmentCalibration.invalidIntrinsicsMsg"
 msgid "Camera does not have valid aperture intrinsics. Please calibrate the camera's intrinsics before using it for alignment."

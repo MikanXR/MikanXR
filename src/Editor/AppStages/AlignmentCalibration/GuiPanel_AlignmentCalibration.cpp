@@ -37,6 +37,66 @@ void GuiPanel_AlignmentCalibration::updateChessboardStabilityTimer(float deltaTi
 	}
 }
 
+void GuiPanel_AlignmentCalibration::setHandEyeCaptureStatus(int sampleCount, int desiredSampleCount,
+															float rotationCoverageFraction, eHandEyeCaptureHint hint)
+{
+	m_handEyeSampleCount= sampleCount;
+	m_handEyeDesiredSampleCount= desiredSampleCount;
+	m_handEyeRotationCoverageFraction= rotationCoverageFraction;
+	m_handEyeHint= hint;
+}
+
+void GuiPanel_AlignmentCalibration::setHandEyeSolveQuality(float rmsErrorPixels, bool bIsPoorFit)
+{
+	m_bHasHandEyeSolveQuality= true;
+	m_handEyeRmsErrorPixels= rmsErrorPixels;
+	m_bHandEyePoorFit= bIsPoorFit;
+}
+
+void GuiPanel_AlignmentCalibration::setHandEyeSolveFailure(eHandEyeSolveStatus status)
+{
+	m_handEyeSolveFailure= status;
+}
+
+void GuiPanel_AlignmentCalibration::clearHandEyeSolveResults()
+{
+	m_bHasHandEyeSolveQuality= false;
+	m_handEyeSolveFailure= eHandEyeSolveStatus::success;
+}
+
+static const char* getHandEyeHintText(eHandEyeCaptureHint hint)
+{
+	switch (hint)
+	{
+	case eHandEyeCaptureHint::holdStill:
+		return locText("alignmentCalibration.handEyeHintHoldStill");
+	case eHandEyeCaptureHint::moveToNewAngle:
+		return locText("alignmentCalibration.handEyeHintMoveToNewAngle");
+	case eHandEyeCaptureHint::rotateAboutAnotherAxis:
+		return locText("alignmentCalibration.handEyeHintRotateAboutAnotherAxis");
+	case eHandEyeCaptureHint::captured:
+		return locText("alignmentCalibration.handEyeHintCaptured");
+	case eHandEyeCaptureHint::patternNotVisible:
+		break;
+	}
+	return locText("alignmentCalibration.handEyeHintPatternNotVisible");
+}
+
+static const char* getHandEyeSolveFailureText(eHandEyeSolveStatus status)
+{
+	switch (status)
+	{
+	case eHandEyeSolveStatus::tooFewSamples:
+		return locText("alignmentCalibration.handEyeFailedTooFewSamples");
+	case eHandEyeSolveStatus::insufficientRotation:
+		return locText("alignmentCalibration.handEyeFailedInsufficientRotation");
+	case eHandEyeSolveStatus::solveFailed:
+	case eHandEyeSolveStatus::success:
+		break;
+	}
+	return locText("alignmentCalibration.handEyeFailedNoSolution");
+}
+
 void GuiPanel_AlignmentCalibration::onGui()
 {
 	switch (m_menuState)
@@ -55,7 +115,13 @@ void GuiPanel_AlignmentCalibration::onGui()
 
 	case eAlignmentCalibrationMenuState::verifySetup:
 	{
-		ImGui::TextWrapped("%s", locText("alignmentCalibration.positionChessboard"));
+		ImGui::TextWrapped("%s", locText(m_bHandEyeMode ? "alignmentCalibration.handEyePositionBoard"
+														: "alignmentCalibration.positionChessboard"));
+		if (m_handEyeSolveFailure != eHandEyeSolveStatus::success)
+		{
+			ImGui::Spacing();
+			ImGui::TextWrapped("%s", getHandEyeSolveFailureText(m_handEyeSolveFailure));
+		}
 		ImGui::Spacing();
 		ImGui::Text(locText("alignmentCalibration.chessboardDetectedFmt"), m_isCurrentChessboardValid
 																			   ? locText("alignmentCalibration.yes")
@@ -84,9 +150,22 @@ void GuiPanel_AlignmentCalibration::onGui()
 
 	case eAlignmentCalibrationMenuState::capture:
 	{
-		ImGui::TextUnformatted(locText("alignmentCalibration.capturingSamples"));
-		ImGui::Spacing();
-		ImGui::ProgressBar(m_calibrationPercent / 100.f);
+		if (m_bHandEyeMode)
+		{
+			ImGui::Text(locText("alignmentCalibration.handEyeSamplesFmt"), m_handEyeSampleCount,
+						m_handEyeDesiredSampleCount);
+			ImGui::ProgressBar(m_calibrationPercent / 100.f);
+			ImGui::TextUnformatted(locText("alignmentCalibration.handEyeRotationCoverage"));
+			ImGui::ProgressBar(m_handEyeRotationCoverageFraction);
+			ImGui::Spacing();
+			ImGui::TextWrapped("%s", getHandEyeHintText(m_handEyeHint));
+		}
+		else
+		{
+			ImGui::TextUnformatted(locText("alignmentCalibration.capturingSamples"));
+			ImGui::Spacing();
+			ImGui::ProgressBar(m_calibrationPercent / 100.f);
+		}
 		ImGui::Spacing();
 		if (ImGui::Button(locLabel("common.cancel")))
 		{
@@ -99,6 +178,12 @@ void GuiPanel_AlignmentCalibration::onGui()
 	case eAlignmentCalibrationMenuState::testCalibration:
 	{
 		ImGui::TextUnformatted(locText("alignmentCalibration.calibratedSuccessfully"));
+		if (m_bHasHandEyeSolveQuality)
+		{
+			ImGui::Text(locText("alignmentCalibration.handEyeReprojectionErrorFmt"), m_handEyeRmsErrorPixels);
+			if (m_bHandEyePoorFit)
+				ImGui::TextWrapped("%s", locText("alignmentCalibration.handEyePoorFitWarning"));
+		}
 		ImGui::Spacing();
 		if (ImGui::Button(locLabel("alignmentCalibration.restart")))
 		{

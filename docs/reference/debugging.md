@@ -26,6 +26,7 @@ Two suites, both required by CI (see [build.md](./build.md)):
 **`build\bin\MikanCmd.exe -runTests`** runs the headless editor tests. `CmdApp::exec` (`src/Editor/AppCore/CmdApp.cpp`) builds the Refureku type registry, then `runTests()` runs `run_all_editor_unit_tests()`:
 
 - `run_tracker_pose_calibrator_unit_tests`: `src/Editor/Calibration/Test/TrackerPoseCalibratorTests.cpp`
+- `run_hand_eye_calibration_unit_tests`: `src/Editor/Calibration/Test/HandEyeCalibrationTests.cpp`
 - `run_client_api_property_schema_tests`: `src/Editor/Server/Test/ClientApiPropertySchemaTests.cpp` (the schema guard that keeps client-API values structs, property descriptors, and `getPropertyValue` consistent; see [wire-protocol.md](./wire-protocol.md))
 - `run_depth_mesh_generator_unit_tests`: `src/Editor/Calibration/Test/DepthMeshGeneratorTests.cpp` (the depth shift solver including its negative-z pole case, discontinuity culling, and OBJ winding; see [depth-proxy-mesh.md](./depth-proxy-mesh.md))
 - `run_dmx_universe_rle_tests`: `src/Editor/Server/Test/DMXUniverseRLETests.cpp`

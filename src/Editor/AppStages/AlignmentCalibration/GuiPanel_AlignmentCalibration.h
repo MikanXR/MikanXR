@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Constants_AlignmentCalibration.h"
+#include "HandEyeMath.h"
+#include "MonoLensHandEyeCalibrator.h"
 #include "Shared/GuiPanel.h"
 
 #include <functional>
@@ -24,6 +26,14 @@ public:
 
 	void setCalibrationFraction(float fraction) { m_calibrationPercent= fraction * 100.f; }
 
+	// A single-puck alignment has its own instructions, capture readout, and fit quality
+	void setHandEyeMode(bool bHandEyeMode) { m_bHandEyeMode= bHandEyeMode; }
+	void setHandEyeCaptureStatus(int sampleCount, int desiredSampleCount, float rotationCoverageFraction,
+								 eHandEyeCaptureHint hint);
+	void setHandEyeSolveQuality(float rmsErrorPixels, bool bIsPoorFit);
+	void setHandEyeSolveFailure(eHandEyeSolveStatus status);
+	void clearHandEyeSolveResults();
+
 	bool getCurrentChessboardValid() const { return m_isCurrentChessboardValid; }
 	void setCurrentChessboardValid(bool valid);
 
@@ -46,4 +56,15 @@ private:
 	bool m_isCurrentChessboardValid= false;
 	bool m_isCurrentChessboardStable= false;
 	float m_chessboardStabilityTimer= 0.f;
+
+	bool m_bHandEyeMode= false;
+	int m_handEyeSampleCount= 0;
+	int m_handEyeDesiredSampleCount= 0;
+	float m_handEyeRotationCoverageFraction= 0.f;
+	eHandEyeCaptureHint m_handEyeHint= eHandEyeCaptureHint::patternNotVisible;
+	bool m_bHasHandEyeSolveQuality= false;
+	float m_handEyeRmsErrorPixels= 0.f;
+	bool m_bHandEyePoorFit= false;
+	// The reason the last solve failed, success while there is none to report
+	eHandEyeSolveStatus m_handEyeSolveFailure= eHandEyeSolveStatus::success;
 };

@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1318,
-		"translatedCount": 1318,
-		"reviewedCount": 1318
+		"stringCount": 1331,
+		"translatedCount": 1331,
+		"reviewedCount": 1331
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -59,6 +59,19 @@
 		"chessboardDetectedFmt": "Chessboard Detected: %s",
 		"chessboardStableFmt": "Chessboard Stable: %s",
 		"failedVideoStream": "Error: Failed to start video stream.",
+		"handEyeFailedInsufficientRotation": "Alignment failed: the captured angles do not turn the camera about two different axes.",
+		"handEyeFailedNoSolution": "Alignment failed: no solution fit the captures.",
+		"handEyeFailedTooFewSamples": "Alignment failed: too many captures were rejected. Check that the board did not move.",
+		"handEyeHintCaptured": "Captured. Move the camera to a new angle.",
+		"handEyeHintHoldStill": "Hold the camera still.",
+		"handEyeHintMoveToNewAngle": "Move the camera to a new angle, keeping the board in view.",
+		"handEyeHintPatternNotVisible": "The calibration board is not visible.",
+		"handEyeHintRotateAboutAnotherAxis": "Tilt or roll the camera. The angles captured so far all turn about one axis.",
+		"handEyePoorFitWarning": "The fit is poor. Check that the board did not move and that the lens calibration is current, then restart.",
+		"handEyePositionBoard": "Place the calibration board where it will not move, visible in the camera view. The camera is moved between captures, not the board.",
+		"handEyeReprojectionErrorFmt": "Reprojection error: %.2f px",
+		"handEyeRotationCoverage": "Rotation coverage",
+		"handEyeSamplesFmt": "Samples: %d of %d",
 		"invalidIntrinsicsMsg": "Camera does not have valid aperture intrinsics. Please calibrate the camera's intrinsics before using it for alignment.",
 		"no": "No",
 		"noCharucoMountMsg": "VRTracking volume missing ChArUco Mount. Please ensure the ChArUco tracking puck is on before aligning.",

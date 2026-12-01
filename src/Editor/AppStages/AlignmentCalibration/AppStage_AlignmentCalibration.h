@@ -39,6 +39,8 @@ public:
 
 protected:
 	void setupTrackerPoseCalibrator();
+	void updateHandEyeCaptureStatus();
+	void onHandEyeSolveFailed();
 	void updateXRViewTransform();
 	void renderVRDevices(IMkCameraConstPtr camera);
 	void renderVRStageViewDebug();
@@ -74,11 +76,14 @@ private:
 	CameraComponentPtr m_targetCameraComponent;
 	VideoSourceComponentPtr m_videoSourceComponent;
 
-	// Tracking pucks used for calibration
+	// Tracking pucks used for calibration. A volume with no ChArUco mat mount has
+	// no mat puck, and the alignment is then solved from the camera puck alone.
 	VRDevicePoseViewPtr m_cameraPuckPose_VRSystemSpace;
 	VRDevicePoseViewPtr m_matPuckPose_VRSystemSpace;
 
-	class MonoLensTrackerPoseCalibrator* m_trackerPoseCalibrator;
+	class ITrackerPoseCalibrator* m_trackerPoseCalibrator;
+	// The same calibrator when it is the single-puck one, null otherwise
+	class MonoLensHandEyeCalibrator* m_handEyeCalibrator= nullptr;
 	class VideoFrameDistortionView* m_monoDistortionView;
 
 	MkScenePtr m_scene;
