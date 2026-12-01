@@ -31,12 +31,14 @@ public:
 	void setHandEyeMode(bool bHandEyeMode) { m_bHandEyeMode= bHandEyeMode; }
 	void setHandEyeCaptureStatus(int sampleCount, int desiredSampleCount, float rotationCoverageFraction,
 								 eHandEyeCaptureHint hint);
+	void setHandEyeCornerCount(int detectedCornerCount, int boardCornerCount);
 	void setHandEyeSolveQuality(float rmsErrorPixels, bool bIsPoorFit);
 	void setHandEyeSolveFailure(eHandEyeSolveStatus status);
 	void clearHandEyeSolveResults();
 
 	// The recording a delay measurement makes, then what it measured
-	void setDelayRecordingStatus(float progressFraction, bool bPatternVisible);
+	void setDelayRecordingStatus(float progressFraction, bool bPatternVisible, int detectedCornerCount,
+								 int boardCornerCount);
 	void setDelayMeasurement(const SignalDelayResults& results);
 	void clearDelayMeasurement() { m_bHasDelayMeasurement= false; }
 
@@ -71,6 +73,8 @@ private:
 	int m_handEyeDesiredSampleCount= 0;
 	float m_handEyeRotationCoverageFraction= 0.f;
 	eHandEyeCaptureHint m_handEyeHint= eHandEyeCaptureHint::patternNotVisible;
+	int m_handEyeDetectedCornerCount= 0;
+	int m_handEyeBoardCornerCount= 0;
 	bool m_bHasHandEyeSolveQuality= false;
 	float m_handEyeRmsErrorPixels= 0.f;
 	bool m_bHandEyePoorFit= false;
@@ -79,6 +83,8 @@ private:
 
 	float m_delayRecordingFraction= 0.f;
 	bool m_bDelayPatternVisible= false;
+	int m_delayDetectedCornerCount= 0;
+	int m_delayBoardCornerCount= 0;
 	bool m_bHasDelayMeasurement= false;
 	SignalDelayResults m_delayMeasurement;
 };

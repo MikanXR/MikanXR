@@ -29,6 +29,13 @@ struct OpenGLCalibrationGeometry
 };
 
 // -- interface -----
+// The geometry points that a pattern finder's point ids name, in the order of the ids.
+// False if an id names no point of the geometry.
+bool selectCalibrationGeometryPoints(const OpenCVCalibrationGeometry& geometry, const t_opencv_pointID_list& pointIDs,
+									 t_opencv_point3d_list& outPoints);
+bool selectCalibrationGeometryPoints(const OpenGLCalibrationGeometry& geometry, const t_opencv_pointID_list& pointIDs,
+									 t_opengl_point3d_list& outPoints);
+
 glm::mat4 computeGLMCameraViewMatrix(const glm::mat4& poseXform);
 bool computeOpenCVCameraExtrinsicMatrix(CameraComponentPtr cameraComponent, cv::Matx34f& out);
 

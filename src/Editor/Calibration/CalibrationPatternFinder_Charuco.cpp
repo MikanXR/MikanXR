@@ -1,13 +1,21 @@
 #include "CalibrationPatternFinder_Charuco.h"
 #include "CalibrationRenderHelpers.h"
+#include "CameraComponent.h"
 #include "CameraMath.h"
 #include "Colors.h"
+#include "IEditorWindow.h"
+#include "MarkerObjectSystem.h"
 #include "MathOpenCV.h"
 #include "MathUtility.h"
 #include "MathTypeConversion.h"
 #include "MikanTextRenderer.h"
+#include "ProjectManager.h"
+#include "StageComponent.h"
 #include "TextStyle.h"
 #include "VideoFrameDistortionView.h"
+
+#include <algorithm>
+#include <cmath>
 
 #include "opencv2/opencv.hpp"
 #include "opencv2/calib3d/calib3d.hpp"
@@ -32,18 +40,15 @@ public:
 	std::vector<int> markerVisibleIds;
 };
 
-//-- CalibrationPatternFinder_Charuco -----
-CalibrationPatternFinder_Charuco::CalibrationPatternFinder_Charuco(VideoFrameDistortionView* distortionView,
-																   int charucoRows, int charucoCols,
-																   float charucoSquareLengthMM,
-																   float charucoMarkerLengthMM,
-																   eCharucoDictionaryType charucoDictionaryType)
-	: CalibrationPatternFinder(distortionView)
-	, m_markerData(new CharucoBoardData())
+//-- helpers -----
+void buildCharucoBoardGeometry(int charucoRows, int charucoCols, float charucoSquareLengthMM,
+							   OpenCVCalibrationGeometry& outLensCalibrationGeometry,
+							   OpenCVCalibrationGeometry& outSolvePnPGeometry,
+							   OpenGLCalibrationGeometry& outOpenGLSolvePnPGeometry)
 {
-	m_opencvLensCalibrationGeometry.points.clear();
-	m_opencvSolvePnPGeometry.points.clear();
-	m_openglSolvePnPGeometry.points.clear();
+	outLensCalibrationGeometry.points.clear();
+	outSolvePnPGeometry.points.clear();
+	outOpenGLSolvePnPGeometry.points.clear();
 
 	const int cornerRows= charucoRows - 1;
 	const int cornerCols= charucoCols - 1;
@@ -65,11 +70,51 @@ CalibrationPatternFinder_Charuco::CalibrationPatternFinder_Charuco(VideoFrameDis
 								  -openCVSolvePnPPoint.y * k_millimeters_to_meters,
 								  -openCVSolvePnPPoint.z * k_millimeters_to_meters);
 
-			m_opencvLensCalibrationGeometry.points.push_back(openCVLensCalibrationPoint);
-			m_opencvSolvePnPGeometry.points.push_back(openCVSolvePnPPoint);
-			m_openglSolvePnPGeometry.points.push_back(openGLPoint);
+			outLensCalibrationGeometry.points.push_back(openCVLensCalibrationPoint);
+			outSolvePnPGeometry.points.push_back(openCVSolvePnPPoint);
+			outOpenGLSolvePnPGeometry.points.push_back(openGLPoint);
 		}
 	}
+}
+
+bool isCharucoCornerSetUsable(const t_opencv_pointID_list& cornerIDs, int cornerRows, int cornerCols,
+							  int minCornerCount)
+{
+	const int cornerCount= cornerRows * cornerCols;
+	const int foundCount= (int)cornerIDs.size();
+	if (foundCount == 0 || foundCount < minCornerCount)
+		return false;
+	if (foundCount >= cornerCount)
+		return true;
+
+	// Corner ids run along each row in turn
+	int minRow= cornerRows, maxRow= -1, minCol= cornerCols, maxCol= -1;
+	for (int cornerID : cornerIDs)
+	{
+		const int row= cornerID / cornerCols;
+		const int col= cornerID % cornerCols;
+
+		minRow= std::min(minRow, row);
+		maxRow= std::max(maxRow, row);
+		minCol= std::min(minCol, col);
+		maxCol= std::max(maxCol, col);
+	}
+
+	return 2 * (maxRow - minRow + 1) >= cornerRows && 2 * (maxCol - minCol + 1) >= cornerCols;
+}
+
+//-- CalibrationPatternFinder_Charuco -----
+CalibrationPatternFinder_Charuco::CalibrationPatternFinder_Charuco(VideoFrameDistortionView* distortionView,
+																   int charucoRows, int charucoCols,
+																   float charucoSquareLengthMM,
+																   float charucoMarkerLengthMM,
+																   eCharucoDictionaryType charucoDictionaryType)
+	: CalibrationPatternFinder(distortionView)
+	, m_markerData(new CharucoBoardData())
+{
+	buildCharucoBoardGeometry(charucoRows, charucoCols, charucoSquareLengthMM, m_opencvLensCalibrationGeometry,
+							  m_opencvSolvePnPGeometry, m_openglSolvePnPGeometry);
+	m_minCornerCount= (charucoRows - 1) * (charucoCols - 1);
 
 	ArucoDictionaryPtr dictionary= getArucoDictionary(charucoDictionaryType);
 	cv::aruco::CharucoBoard board(cv::Size(charucoCols, charucoRows), charucoSquareLengthMM * k_millimeters_to_meters,
@@ -83,11 +128,49 @@ CalibrationPatternFinder_Charuco::CalibrationPatternFinder_Charuco(VideoFrameDis
 
 CalibrationPatternFinder_Charuco::~CalibrationPatternFinder_Charuco() { delete m_markerData; }
 
+CalibrationPatternFinder_Charuco* CalibrationPatternFinder_Charuco::createFromMarkerSettings(
+	VideoFrameDistortionView* distortionView, const MarkerObjectSystemDefinition& markerSettings)
+{
+	return new CalibrationPatternFinder_Charuco(
+		distortionView, markerSettings.getCharucoRows(), markerSettings.getCharucoCols(),
+		markerSettings.getCharucoSquareLengthMM(), markerSettings.getCharucoMarkerLengthMM(),
+		markerSettings.getCharucoDictionaryType());
+}
+
+CalibrationPatternFinder_Charuco* CalibrationPatternFinder_Charuco::createForCamera(
+	CameraComponentConstPtr cameraComponent, VideoFrameDistortionView* distortionView)
+{
+	StageComponentConstPtr ownerStage= cameraComponent->getOwnerStageComponent();
+	assert(ownerStage != nullptr);
+	IEditorWindow* ownerWindow= ownerStage->getOwnerEditorWindow();
+	assert(ownerWindow != nullptr);
+	MarkerObjectSystemPtr markerSystem= ownerWindow->getProjectManager()->getSystemOfType<MarkerObjectSystem>();
+
+	return createFromMarkerSettings(distortionView, *markerSystem->getTypedDefinitionConst());
+}
+
+int CalibrationPatternFinder_Charuco::getCornerCount() const
+{
+	return (m_markerData->cols - 1) * (m_markerData->rows - 1);
+}
+
+int CalibrationPatternFinder_Charuco::getLastDetectedCornerCount() const
+{
+	return (int)m_markerData->charucoCorners.size();
+}
+
+void CalibrationPatternFinder_Charuco::setMinCornerCount(int minCornerCount)
+{
+	m_minCornerCount= std::clamp(minCornerCount, 1, getCornerCount());
+}
+
+void CalibrationPatternFinder_Charuco::acceptPartialBoards()
+{
+	setMinCornerCount((int)std::ceil(k_partialBoardMinCornerFraction * (float)getCornerCount()));
+}
+
 bool CalibrationPatternFinder_Charuco::findNewCalibrationPattern(const float minSeperationDist)
 {
-	const int cornerCount= (m_markerData->cols - 1) * (m_markerData->rows - 1);
-	const float newLocationErrorSum= (float)cornerCount * minSeperationDist;
-
 	// Clear out the previous images points
 	bool bImagePointsValid= false;
 	m_currentImagePoints.clear();
@@ -109,24 +192,31 @@ bool CalibrationPatternFinder_Charuco::findNewCalibrationPattern(const float min
 		// Remember the last valid captured points
 		m_currentImagePoints= m_markerData->charucoCorners;
 
-		// Append the new chessboard corner pixels into the image_points matrix
-		if (m_currentImagePoints.size() == cornerCount)
+		// Take the corners when there are enough of them, spread widely enough
+		if (isCharucoCornerSetUsable(m_markerData->charucoIds, m_markerData->rows - 1, m_markerData->cols - 1,
+									 m_minCornerCount))
 		{
 			// If there was a prior image point set,
 			// see if this new set is far enough away to be considered unique
 			if (m_lastValidImagePoints.size() > 0 && minSeperationDist > 0.f)
 			{
-				float error_sum= 0.f;
-
-				for (int corner_index= 0; corner_index < cornerCount; ++corner_index)
+				// Only a corner found in both sets can be compared
+				float errorSum= 0.f;
+				int sharedCornerCount= 0;
+				for (size_t cornerIndex= 0; cornerIndex < m_markerData->charucoIds.size(); ++cornerIndex)
 				{
-					float squared_error=
-						(float)(cv::norm(m_currentImagePoints[corner_index] - m_lastValidImagePoints[corner_index]));
+					const auto lastIt= std::find(m_lastValidImagePointIDs.begin(), m_lastValidImagePointIDs.end(),
+												 m_markerData->charucoIds[cornerIndex]);
+					if (lastIt == m_lastValidImagePointIDs.end())
+						continue;
 
-					error_sum+= squared_error;
+					const size_t lastIndex= (size_t)std::distance(m_lastValidImagePointIDs.begin(), lastIt);
+
+					errorSum+= (float)cv::norm(m_currentImagePoints[cornerIndex] - m_lastValidImagePoints[lastIndex]);
+					sharedCornerCount++;
 				}
 
-				bImagePointsValid= error_sum >= newLocationErrorSum;
+				bImagePointsValid= sharedCornerCount == 0 || errorSum >= (float)sharedCornerCount * minSeperationDist;
 			}
 			else
 			{
@@ -157,10 +247,18 @@ bool CalibrationPatternFinder_Charuco::fetchLastFoundCalibrationPattern(t_opencv
 		const int cornerCount= (int)m_currentImagePoints.size();
 
 		// Keep track of the corners of all of the chessboards we sample
-		outBoundingQuad[0]= m_currentImagePoints[0];
-		outBoundingQuad[1]= m_currentImagePoints[cornerCols - 1];
-		outBoundingQuad[2]= m_currentImagePoints[cornerCount - 1];
-		outBoundingQuad[3]= m_currentImagePoints[cornerCount - cornerCols];
+		if (cornerCount == getCornerCount())
+		{
+			outBoundingQuad[0]= m_currentImagePoints[0];
+			outBoundingQuad[1]= m_currentImagePoints[cornerCols - 1];
+			outBoundingQuad[2]= m_currentImagePoints[cornerCount - 1];
+			outBoundingQuad[3]= m_currentImagePoints[cornerCount - cornerCols];
+		}
+		else
+		{
+			// A board seen in part has no fixed corner points, so bound the points it does have
+			cv::minAreaRect(m_currentImagePoints).points(outBoundingQuad);
+		}
 
 		outImagePoints.clear();
 		for (const auto& imagePoint : m_currentImagePoints)
@@ -172,6 +270,7 @@ bool CalibrationPatternFinder_Charuco::fetchLastFoundCalibrationPattern(t_opencv
 
 		// Remember the last valid captured points
 		m_lastValidImagePoints= m_currentImagePoints;
+		m_lastValidImagePointIDs= m_markerData->charucoIds;
 
 		return true;
 	}
@@ -181,9 +280,23 @@ bool CalibrationPatternFinder_Charuco::fetchLastFoundCalibrationPattern(t_opencv
 
 void CalibrationPatternFinder_Charuco::renderCalibrationPattern2D() const
 {
-	CalibrationPatternFinder::renderCalibrationPattern2D();
-
 	IMkGraphicsContext* graphicsContext= getDistortionView()->getGraphicsContext();
+
+	// The base draw joins the corners in order, which only reads as a board when all of them
+	// are there. A board seen in part shows the corners it has as points.
+	if ((int)m_currentImagePoints.size() == getCornerCount())
+	{
+		CalibrationPatternFinder::renderCalibrationPattern2D();
+	}
+	else if (areCurrentImagePointsValid())
+	{
+		std::vector<glm::vec3> cornerPoints;
+		for (const cv::Point2f& imagePoint : m_currentImagePoints)
+			cornerPoints.push_back(glm::vec3(imagePoint.x, imagePoint.y, 0.f));
+
+		drawPointList2d(graphicsContext, getFrameWidth(), getFrameHeight(), cornerPoints.data(),
+						(int)cornerPoints.size(), Colors::Yellow, 4.f);
+	}
 
 	// Draw the marker corners, if any
 	TextStyle style= getDefaultTextStyle();
@@ -200,7 +313,7 @@ void CalibrationPatternFinder_Charuco::renderCalibrationPattern2D() const
 
 		const t_opencv_point2d_list& corners= m_markerData->markerCorners[quadIndex];
 
-		drawQuadList2d(graphicsContext, m_frameWidth, m_frameHeight,
+		drawQuadList2d(graphicsContext, getFrameWidth(), getFrameHeight(),
 					   (float*)corners.data(), // cv::point2f is just two floats
 					   (int)corners.size(), Colors::Yellow);
 
@@ -211,7 +324,7 @@ void CalibrationPatternFinder_Charuco::renderCalibrationPattern2D() const
 			cv::Point2f quadCenter;
 			opencv_point2f_compute_average(corners, quadCenter);
 
-			drawTextAtTrackerPosition(graphicsContext, style, m_frameWidth, m_frameHeight,
+			drawTextAtTrackerPosition(graphicsContext, style, getFrameWidth(), getFrameHeight(),
 									  glm::vec2(quadCenter.x, quadCenter.y), L"%d", markerId);
 		}
 	}

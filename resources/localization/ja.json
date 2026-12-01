@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1340,
+		"stringCount": 1341,
 		"translatedCount": 868,
 		"reviewedCount": 1
 	},
@@ -58,6 +58,7 @@
 		"capturingSamples": "キャリブレーションサンプルを取得中...",
 		"chessboardDetectedFmt": "チェスボード検出: %s",
 		"chessboardStableFmt": "チェスボード安定: %s",
+		"cornersFoundFmt": "Corners found: %d of %d",
 		"failedVideoStream": "エラー: ビデオストリームの開始に失敗しました。",
 		"handEyeFailedInsufficientRotation": "Alignment failed: the captured angles do not turn the camera about two different axes.",
 		"handEyeFailedNoSolution": "Alignment failed: no solution fit the captures.",

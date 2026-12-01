@@ -253,8 +253,7 @@ void AppStage_AlignmentCalibration::setupTrackerPoseCalibrator()
 	}
 
 	m_delayCalibrator= new TrackerDelayCalibrator(m_targetCameraComponent, m_cameraPuckPose_VRSystemSpace,
-												  m_monoDistortionView, m_trackerPoseCalibrator->getPatternFinder(),
-												  CameraDefinition::k_maxTrackingDelaySeconds);
+												  m_monoDistortionView, CameraDefinition::k_maxTrackingDelaySeconds);
 }
 
 void AppStage_AlignmentCalibration::updateHandEyeCaptureStatus()
@@ -264,6 +263,8 @@ void AppStage_AlignmentCalibration::updateHandEyeCaptureStatus()
 		m_calibrationPanel->setHandEyeCaptureStatus(
 			m_handEyeCalibrator->getCapturedSampleCount(), m_handEyeCalibrator->getDesiredSampleCount(),
 			m_handEyeCalibrator->getRotationCoverageFraction(), m_handEyeCalibrator->getCaptureHint());
+		m_calibrationPanel->setHandEyeCornerCount(m_handEyeCalibrator->getDetectedCornerCount(),
+												  m_handEyeCalibrator->getBoardCornerCount());
 	}
 }
 
@@ -285,7 +286,7 @@ void AppStage_AlignmentCalibration::exit()
 	m_mkXRView= nullptr;
 	m_mkStageView= nullptr;
 
-	// Free the calibrators. The delay calibrator borrows the other's pattern finder, so it goes first.
+	// Free the calibrators
 	if (m_delayCalibrator != nullptr)
 	{
 		delete m_delayCalibrator;
@@ -378,6 +379,7 @@ void AppStage_AlignmentCalibration::update(float deltaSeconds)
 
 		// See if we can compute a camera to puck transform this frame
 		m_calibrationPanel->setCurrentChessboardValid(m_trackerPoseCalibrator->hasValidCalibrationSample());
+		updateHandEyeCaptureStatus();
 
 		// Update the time that the chessboard has been stable for
 		m_calibrationPanel->updateChessboardStabilityTimer(deltaSeconds);
@@ -417,7 +419,7 @@ void AppStage_AlignmentCalibration::update(float deltaSeconds)
 					const float rmsErrorPixels=
 						(float)m_handEyeCalibrator->getSolveResults().rmsReprojectionErrorPixels;
 					const float maxErrorPixels=
-						MAX_HAND_EYE_ERROR_FRAME_FRACTION * m_handEyeCalibrator->getPatternFinder()->getFrameWidth();
+						MAX_HAND_EYE_ERROR_FRAME_FRACTION * (float)m_handEyeCalibrator->getFrameWidth();
 
 					m_calibrationPanel->setHandEyeSolveQuality(rmsErrorPixels, rmsErrorPixels > maxErrorPixels);
 				}
@@ -451,8 +453,9 @@ void AppStage_AlignmentCalibration::update(float deltaSeconds)
 		if (!m_delayCalibrator->hasFinishedRecording())
 		{
 			m_delayCalibrator->updateRecording();
-			m_calibrationPanel->setDelayRecordingStatus(m_delayCalibrator->getRecordingProgress(),
-														m_delayCalibrator->isPatternVisible());
+			m_calibrationPanel->setDelayRecordingStatus(
+				m_delayCalibrator->getRecordingProgress(), m_delayCalibrator->isPatternVisible(),
+				m_delayCalibrator->getDetectedCornerCount(), m_delayCalibrator->getBoardCornerCount());
 
 			if (m_delayCalibrator->hasFinishedRecording())
 			{
@@ -509,7 +512,13 @@ void AppStage_AlignmentCalibration::render(IMkViewportPtr targetViewport)
 			case eAlignmentCalibrationMenuState::measureDelay:
 			{
 				m_monoDistortionView->renderSelectedVideoBuffers();
-				m_delayCalibrator->getPatternFinder()->renderCalibrationPattern2D();
+
+				// The finder only looks at frames while the recording runs, so what it
+				// found is only worth drawing until then
+				if (!m_delayCalibrator->hasFinishedRecording())
+				{
+					m_delayCalibrator->getPatternFinder()->renderCalibrationPattern2D();
+				}
 			}
 			break;
 			case eAlignmentCalibrationMenuState::testCalibration:
@@ -707,7 +716,7 @@ bool AppStage_AlignmentCalibration::tryBeginMeasureDelay()
 	m_stateBeforeMeasureDelay= menuState;
 	m_delayCalibrator->resetRecording();
 	m_calibrationPanel->clearDelayMeasurement();
-	m_calibrationPanel->setDelayRecordingStatus(0.f, false);
+	m_calibrationPanel->setDelayRecordingStatus(0.f, false, 0, m_delayCalibrator->getBoardCornerCount());
 
 	// The recording is watched from the camera's own view
 	getFirstViewport()->setCurrentCamera(m_mkCalibrationView);
@@ -744,7 +753,7 @@ void AppStage_AlignmentCalibration::onDelayRetryEvent()
 {
 	m_delayCalibrator->resetRecording();
 	m_calibrationPanel->clearDelayMeasurement();
-	m_calibrationPanel->setDelayRecordingStatus(0.f, false);
+	m_calibrationPanel->setDelayRecordingStatus(0.f, false, 0, m_delayCalibrator->getBoardCornerCount());
 }
 
 void AppStage_AlignmentCalibration::onDelayCancelEvent() { endMeasureDelay(); }

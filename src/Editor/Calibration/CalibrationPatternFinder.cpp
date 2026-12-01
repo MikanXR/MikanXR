@@ -40,6 +40,16 @@ CalibrationPatternFinder::CalibrationPatternFinder(int frameWidth, int frameHeig
 
 CalibrationPatternFinder::~CalibrationPatternFinder() {}
 
+float CalibrationPatternFinder::getFrameWidth() const
+{
+	return (m_distortionView != nullptr) ? (float)m_distortionView->getFrameWidth() : m_frameWidth;
+}
+
+float CalibrationPatternFinder::getFrameHeight() const
+{
+	return (m_distortionView != nullptr) ? (float)m_distortionView->getFrameHeight() : m_frameHeight;
+}
+
 cv::Mat* CalibrationPatternFinder::getGrayscaleVideoFrameInput() const
 {
 	// By default use the undistorted grayscale image unless explicitly disabled
@@ -73,6 +83,13 @@ bool CalibrationPatternFinder::estimateNewCalibrationPatternPose(glm::dmat4& out
 		return false;
 	}
 
+	// A pattern seen in part reports only the points it found, so pair each with its own model point
+	t_opencv_point3d_list objectPointsMM;
+	if (!selectCalibrationGeometryPoints(m_opencvSolvePnPGeometry, imagePointIDs, objectPointsMM))
+	{
+		return false;
+	}
+
 	// Make a local copy of the mono camera intrinsics
 	MikanMonoIntrinsics monoIntrinsics= cameraIntrinsics.getMonoIntrinsics();
 
@@ -81,9 +98,8 @@ bool CalibrationPatternFinder::estimateNewCalibrationPatternPose(glm::dmat4& out
 	cv::Quatd cv_cameraToPatternRot;
 	cv::Vec3d cv_cameraToPatternVecMM; // Millimeters
 	double meanReprojectionError= 0.0;
-	if (!computeOpenCVCameraRelativePatternTransform(monoIntrinsics, imagePoints, m_opencvSolvePnPGeometry.points,
-													 cv_cameraToPatternRot, cv_cameraToPatternVecMM,
-													 &meanReprojectionError))
+	if (!computeOpenCVCameraRelativePatternTransform(monoIntrinsics, imagePoints, objectPointsMM, cv_cameraToPatternRot,
+													 cv_cameraToPatternVecMM, &meanReprojectionError))
 	{
 		return false;
 	}
@@ -102,7 +118,7 @@ void CalibrationPatternFinder::renderCalibrationPattern2D() const
 	{
 		IMkGraphicsContext* graphicsContext= m_distortionView->getGraphicsContext();
 
-		drawOpenCVChessBoard2D(graphicsContext, m_frameWidth, m_frameHeight,
+		drawOpenCVChessBoard2D(graphicsContext, getFrameWidth(), getFrameHeight(),
 							   (float*)m_currentImagePoints.data(), // cv::point2f is just two floats
 							   (int)m_currentImagePoints.size(), true);
 	}

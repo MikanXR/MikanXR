@@ -282,6 +282,12 @@ msgid "Chessboard Stable: %s"
 msgstr "チェスボード安定: %s"
 
 #. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.cornersFoundFmt"
+msgid "Corners found: %d of %d"
+msgstr ""
+
+#. Section: alignmentCalibration
 #, fuzzy
 msgctxt "alignmentCalibration.failedVideoStream"
 msgid "Error: Failed to start video stream."

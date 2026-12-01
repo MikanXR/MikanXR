@@ -26,6 +26,7 @@ Two suites, both required by CI (see [build.md](./build.md)):
 **`build\bin\MikanCmd.exe -runTests`** runs the headless editor tests. `CmdApp::exec` (`src/Editor/AppCore/CmdApp.cpp`) builds the Refureku type registry, then `runTests()` runs `run_all_editor_unit_tests()`:
 
 - `run_tracker_pose_calibrator_unit_tests`: `src/Editor/Calibration/Test/TrackerPoseCalibratorTests.cpp`
+- `run_charuco_partial_board_unit_tests`: `src/Editor/Calibration/Test/CharucoPartialBoardTests.cpp` (a partly hidden ChArUco board solved by corner id)
 - `run_hand_eye_calibration_unit_tests`: `src/Editor/Calibration/Test/HandEyeCalibrationTests.cpp`
 - `run_tracker_delay_unit_tests`: `src/Editor/Calibration/Test/TrackerDelayTests.cpp` (the video-to-tracker delay measurement)
 - `run_tracking_delay_tests`: `src/Editor/Project/Test/TrackingDelayTests.cpp` (the timed pose history, pose interpolation, and the camera's stored delay with its legacy conversion)

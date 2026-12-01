@@ -91,7 +91,7 @@ private:
 	class ITrackerPoseCalibrator* m_trackerPoseCalibrator;
 	// The same calibrator when it is the single-puck one, null otherwise
 	class MonoLensHandEyeCalibrator* m_handEyeCalibrator= nullptr;
-	// Measures the delay between the video and the camera puck, sharing the calibrator's pattern finder
+	// Measures the delay between the video and the camera puck
 	class TrackerDelayCalibrator* m_delayCalibrator= nullptr;
 	// The state a delay measurement returns to
 	eAlignmentCalibrationMenuState m_stateBeforeMeasureDelay= eAlignmentCalibrationMenuState::verifySetup;

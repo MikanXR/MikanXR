@@ -15,13 +15,11 @@ public:
 	// A stretch of video with the pattern out of view for longer than this is broken there
 	static constexpr double k_maxSampleGapSeconds= 0.15;
 
-	// The pattern finder belongs to the caller, and looks at the given view's frames
 	TrackerDelayCalibrator(CameraComponentPtr cameraComponent, VRDevicePoseViewPtr cameraPuckPoseView,
-						   class VideoFrameDistortionView* distortionView,
-						   class CalibrationPatternFinder* patternFinder, double maxDelaySeconds);
-	virtual ~TrackerDelayCalibrator()= default;
+						   class VideoFrameDistortionView* distortionView, double maxDelaySeconds);
+	virtual ~TrackerDelayCalibrator();
 
-	inline class CalibrationPatternFinder* getPatternFinder() const { return m_patternFinder; }
+	class CalibrationPatternFinder* getPatternFinder() const;
 
 	void resetRecording();
 	// Records the newest tracking sample and the newest video frame, once each
@@ -30,6 +28,9 @@ public:
 	float getRecordingProgress() const;
 	// Whether the pattern was found in the last video frame recorded
 	bool isPatternVisible() const { return m_bPatternVisible; }
+	// Corners of the board found in the last frame, and how many the board has
+	int getDetectedCornerCount() const;
+	int getBoardCornerCount() const;
 
 	bool computeDelay();
 	const SignalDelayResults& getResults() const { return m_results; }
@@ -52,7 +53,7 @@ private:
 	CameraComponentPtr m_cameraComponent;
 	VRDevicePoseViewPtr m_cameraPuckPose_VRSystemSpace;
 	class VideoFrameDistortionView* m_distortionView= nullptr;
-	class CalibrationPatternFinder* m_patternFinder= nullptr;
+	class CalibrationPatternFinder_Charuco* m_patternFinder= nullptr;
 
 	// Recording State
 	std::vector<TimedRotation> m_trackerRotations;

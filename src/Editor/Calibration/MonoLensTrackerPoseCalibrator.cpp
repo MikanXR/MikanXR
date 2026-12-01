@@ -93,17 +93,7 @@ MonoLensTrackerPoseCalibrator::MonoLensTrackerPoseCalibrator(CameraComponentPtr 
 	, m_matPuckPose_VRSystemSpace(matTrackingPuckPoseView)
 	, m_distortionView(distortionView)
 {
-	StageComponentConstPtr ownerStage= cameraComponent->getOwnerStageComponent();
-	assert(ownerStage != nullptr);
-	IEditorWindow* ownerWindow= ownerStage->getOwnerEditorWindow();
-	assert(ownerWindow != nullptr);
-	MarkerObjectSystemPtr markerSystem= ownerWindow->getProjectManager()->getSystemOfType<MarkerObjectSystem>();
-
-	auto markerConfig= markerSystem->getTypedDefinitionConst();
-	m_patternFinder= new CalibrationPatternFinder_Charuco(
-		distortionView, markerConfig->getCharucoRows(), markerConfig->getCharucoCols(),
-		markerConfig->getCharucoSquareLengthMM(), markerConfig->getCharucoMarkerLengthMM(),
-		markerConfig->getCharucoDictionaryType());
+	m_patternFinder= CalibrationPatternFinder_Charuco::createForCamera(cameraComponent, distortionView);
 
 	frameWidth= distortionView->getFrameWidth();
 	frameHeight= distortionView->getFrameHeight();

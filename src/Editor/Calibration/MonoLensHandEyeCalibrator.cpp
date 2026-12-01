@@ -129,17 +129,9 @@ MonoLensHandEyeCalibrator::MonoLensHandEyeCalibrator(CameraComponentPtr cameraCo
 	, m_cameraPuckPose_VRSystemSpace(cameraPuckPoseView)
 	, m_distortionView(distortionView)
 {
-	StageComponentConstPtr ownerStage= cameraComponent->getOwnerStageComponent();
-	assert(ownerStage != nullptr);
-	IEditorWindow* ownerWindow= ownerStage->getOwnerEditorWindow();
-	assert(ownerWindow != nullptr);
-	MarkerObjectSystemPtr markerSystem= ownerWindow->getProjectManager()->getSystemOfType<MarkerObjectSystem>();
-
-	auto markerConfig= markerSystem->getTypedDefinitionConst();
-	m_patternFinder= new CalibrationPatternFinder_Charuco(
-		distortionView, markerConfig->getCharucoRows(), markerConfig->getCharucoCols(),
-		markerConfig->getCharucoSquareLengthMM(), markerConfig->getCharucoMarkerLengthMM(),
-		markerConfig->getCharucoDictionaryType());
+	// Views from varied angles rarely show every corner of the board, so take what is found
+	m_patternFinder= CalibrationPatternFinder_Charuco::createForCamera(cameraComponent, distortionView);
+	m_patternFinder->acceptPartialBoards();
 
 	// Get the current camera intrinsics being used by the video source
 	MikanVideoSourceIntrinsics cameraIntrinsics;
@@ -181,12 +173,11 @@ bool MonoLensHandEyeCalibrator::fetchPatternView(HandEyeSample& outSample) const
 	if (!m_patternFinder->fetchLastFoundCalibrationPattern(outSample.imagePoints, imagePointIDs, boundingQuad))
 		return false;
 
-	// The finder only reports a pattern with every corner found, in the order of its geometry
+	// The finder reports the corners it found, which may not be all of them
 	OpenGLCalibrationGeometry patternGeometry;
 	m_patternFinder->getOpenGLSolvePnPGeometry(&patternGeometry);
-	outSample.patternPoints= patternGeometry.points;
 
-	return outSample.imagePoints.size() == outSample.patternPoints.size();
+	return selectCalibrationGeometryPoints(patternGeometry, imagePointIDs, outSample.patternPoints);
 }
 
 double MonoLensHandEyeCalibrator::fetchTimeSeconds() const
@@ -203,6 +194,21 @@ int MonoLensHandEyeCalibrator::getDesiredSampleCount() const { return m_calibrat
 float MonoLensHandEyeCalibrator::getRotationCoverageFraction() const
 {
 	return (float)std::min(m_calibrationState->rotationCoverageDegrees / k_handEyeMinRotationCoverageDegrees, 1.0);
+}
+
+int MonoLensHandEyeCalibrator::getFrameWidth() const
+{
+	return (int)m_calibrationState->inputCameraIntrinsics.pixel_width;
+}
+
+int MonoLensHandEyeCalibrator::getDetectedCornerCount() const
+{
+	return (m_patternFinder != nullptr) ? m_patternFinder->getLastDetectedCornerCount() : 0;
+}
+
+int MonoLensHandEyeCalibrator::getBoardCornerCount() const
+{
+	return (m_patternFinder != nullptr) ? m_patternFinder->getCornerCount() : 0;
 }
 
 eHandEyeCaptureHint MonoLensHandEyeCalibrator::getCaptureHint() const { return m_calibrationState->captureHint; }

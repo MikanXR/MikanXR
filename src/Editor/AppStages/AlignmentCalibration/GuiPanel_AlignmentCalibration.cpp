@@ -46,6 +46,12 @@ void GuiPanel_AlignmentCalibration::setHandEyeCaptureStatus(int sampleCount, int
 	m_handEyeHint= hint;
 }
 
+void GuiPanel_AlignmentCalibration::setHandEyeCornerCount(int detectedCornerCount, int boardCornerCount)
+{
+	m_handEyeDetectedCornerCount= detectedCornerCount;
+	m_handEyeBoardCornerCount= boardCornerCount;
+}
+
 void GuiPanel_AlignmentCalibration::setHandEyeSolveQuality(float rmsErrorPixels, bool bIsPoorFit)
 {
 	m_bHasHandEyeSolveQuality= true;
@@ -97,10 +103,13 @@ static const char* getHandEyeSolveFailureText(eHandEyeSolveStatus status)
 	return locText("alignmentCalibration.handEyeFailedNoSolution");
 }
 
-void GuiPanel_AlignmentCalibration::setDelayRecordingStatus(float progressFraction, bool bPatternVisible)
+void GuiPanel_AlignmentCalibration::setDelayRecordingStatus(float progressFraction, bool bPatternVisible,
+															int detectedCornerCount, int boardCornerCount)
 {
 	m_delayRecordingFraction= progressFraction;
 	m_bDelayPatternVisible= bPatternVisible;
+	m_delayDetectedCornerCount= detectedCornerCount;
+	m_delayBoardCornerCount= boardCornerCount;
 }
 
 void GuiPanel_AlignmentCalibration::setDelayMeasurement(const SignalDelayResults& results)
@@ -158,6 +167,11 @@ void GuiPanel_AlignmentCalibration::onGui()
 		ImGui::Text(locText("alignmentCalibration.chessboardStableFmt"), m_isCurrentChessboardStable
 																			 ? locText("alignmentCalibration.yes")
 																			 : locText("alignmentCalibration.no"));
+		if (m_bHandEyeMode)
+		{
+			ImGui::Text(locText("alignmentCalibration.cornersFoundFmt"), m_handEyeDetectedCornerCount,
+						m_handEyeBoardCornerCount);
+		}
 		ImGui::Spacing();
 		if (!m_isCurrentChessboardStable)
 			ImGui::BeginDisabled();
@@ -186,6 +200,8 @@ void GuiPanel_AlignmentCalibration::onGui()
 			ImGui::ProgressBar(m_calibrationPercent / 100.f);
 			ImGui::TextUnformatted(locText("alignmentCalibration.handEyeRotationCoverage"));
 			ImGui::ProgressBar(m_handEyeRotationCoverageFraction);
+			ImGui::Text(locText("alignmentCalibration.cornersFoundFmt"), m_handEyeDetectedCornerCount,
+						m_handEyeBoardCornerCount);
 			ImGui::Spacing();
 			ImGui::TextWrapped("%s", getHandEyeHintText(m_handEyeHint));
 		}
@@ -235,6 +251,8 @@ void GuiPanel_AlignmentCalibration::onGui()
 			ImGui::TextWrapped("%s", locText("alignmentCalibration.measureDelayPrompt"));
 			ImGui::Spacing();
 			ImGui::ProgressBar(m_delayRecordingFraction);
+			ImGui::Text(locText("alignmentCalibration.cornersFoundFmt"), m_delayDetectedCornerCount,
+						m_delayBoardCornerCount);
 			if (!m_bDelayPatternVisible)
 				ImGui::TextWrapped("%s", locText("alignmentCalibration.handEyeHintPatternNotVisible"));
 		}

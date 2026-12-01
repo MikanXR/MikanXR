@@ -18,7 +18,7 @@ public:
 								  class VideoFrameDistortionView* distortionView, int desiredSampleCount);
 	virtual ~MonoLensTrackerPoseCalibrator();
 
-	class CalibrationPatternFinder* getPatternFinder() const override { return m_patternFinder; }
+	inline class CalibrationPatternFinder* getPatternFinder() const { return m_patternFinder; }
 
 	bool getLastCameraPuckToApertureResults(CameraPuckToApertureResults& outResults) const;
 

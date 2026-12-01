@@ -36,13 +36,18 @@ public:
 							  class VideoFrameDistortionView* distortionView, int desiredSampleCount);
 	virtual ~MonoLensHandEyeCalibrator();
 
-	class CalibrationPatternFinder* getPatternFinder() const override { return m_patternFinder; }
+	class CalibrationPatternFinder_Charuco* getPatternFinder() const { return m_patternFinder; }
 
 	int getCapturedSampleCount() const;
 	int getDesiredSampleCount() const;
 	// Rotation coverage of the recorded samples as a fraction of what a solve needs, clamped to 1
 	float getRotationCoverageFraction() const;
 	eHandEyeCaptureHint getCaptureHint() const;
+	// The width in pixels of the frames the reprojection error is measured in
+	int getFrameWidth() const;
+	// Corners of the board found in the last frame, and how many the board has
+	int getDetectedCornerCount() const;
+	int getBoardCornerCount() const;
 	// The last solve, valid or not
 	const HandEyeSolveResults& getSolveResults() const;
 
@@ -80,5 +85,5 @@ private:
 	class VideoFrameDistortionView* m_distortionView= nullptr;
 
 	// Calibration pattern being used
-	class CalibrationPatternFinder* m_patternFinder= nullptr;
+	class CalibrationPatternFinder_Charuco* m_patternFinder= nullptr;
 };

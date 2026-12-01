@@ -10,6 +10,7 @@
 #include "SceneLightingEstimator.h"
 #include "TypeRegistry.h"
 #include "Version.h"
+#include "CharucoPartialBoardTests.h"
 #include "HandEyeCalibrationTests.h"
 #include "TrackerDelayTests.h"
 #include "TrackerPoseCalibratorTests.h"
@@ -105,6 +106,7 @@ bool run_all_editor_unit_tests()
 {
 	bool success= true;
 	success&= run_tracker_pose_calibrator_unit_tests();
+	success&= run_charuco_partial_board_unit_tests();
 	success&= run_hand_eye_calibration_unit_tests();
 	success&= run_tracker_delay_unit_tests();
 	success&= run_arkit_debug_protocol_tests();

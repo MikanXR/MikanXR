@@ -1,5 +1,5 @@
 #include "TrackerDelayCalibrator.h"
-#include "CalibrationPatternFinder.h"
+#include "CalibrationPatternFinder_Charuco.h"
 #include "CameraComponent.h"
 #include "MathTypeConversion.h"
 #include "VideoFrameDistortionView.h"
@@ -12,15 +12,18 @@
 
 TrackerDelayCalibrator::TrackerDelayCalibrator(CameraComponentPtr cameraComponent,
 											   VRDevicePoseViewPtr cameraPuckPoseView,
-											   VideoFrameDistortionView* distortionView,
-											   CalibrationPatternFinder* patternFinder, double maxDelaySeconds)
+											   VideoFrameDistortionView* distortionView, double maxDelaySeconds)
 	: m_maxDelaySeconds(maxDelaySeconds)
 	, m_cameraComponent(cameraComponent)
 	, m_cameraPuckPose_VRSystemSpace(cameraPuckPoseView)
 	, m_distortionView(distortionView)
-	, m_patternFinder(patternFinder)
 {
+	// A board swung through the frame rarely shows every corner, and its orientation is all that is read
+	m_patternFinder= CalibrationPatternFinder_Charuco::createForCamera(cameraComponent, distortionView);
+	m_patternFinder->acceptPartialBoards();
 }
+
+TrackerDelayCalibrator::~TrackerDelayCalibrator() { delete m_patternFinder; }
 
 TrackerDelayCalibrator::TrackerDelayCalibrator(double maxDelaySeconds)
 	: m_maxDelaySeconds(maxDelaySeconds)
@@ -54,6 +57,18 @@ bool TrackerDelayCalibrator::fetchVideoRotation(TimedRotation& outRotation, doub
 	outRotation.rotation= glm::quat_cast(glm::dmat3(apertureToPatternXform));
 
 	return true;
+}
+
+CalibrationPatternFinder* TrackerDelayCalibrator::getPatternFinder() const { return m_patternFinder; }
+
+int TrackerDelayCalibrator::getDetectedCornerCount() const
+{
+	return (m_patternFinder != nullptr) ? m_patternFinder->getLastDetectedCornerCount() : 0;
+}
+
+int TrackerDelayCalibrator::getBoardCornerCount() const
+{
+	return (m_patternFinder != nullptr) ? m_patternFinder->getCornerCount() : 0;
 }
 
 void TrackerDelayCalibrator::resetRecording()

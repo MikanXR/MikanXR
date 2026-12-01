@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1340,
-		"translatedCount": 1340,
-		"reviewedCount": 1340
+		"stringCount": 1341,
+		"translatedCount": 1341,
+		"reviewedCount": 1341
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -58,6 +58,7 @@
 		"capturingSamples": "Capturing calibration samples...",
 		"chessboardDetectedFmt": "Chessboard Detected: %s",
 		"chessboardStableFmt": "Chessboard Stable: %s",
+		"cornersFoundFmt": "Corners found: %d of %d",
 		"failedVideoStream": "Error: Failed to start video stream.",
 		"handEyeFailedInsufficientRotation": "Alignment failed: the captured angles do not turn the camera about two different axes.",
 		"handEyeFailedNoSolution": "Alignment failed: no solution fit the captures.",
