@@ -8,7 +8,7 @@
 #     include/              the headers named in MIKAN_CLIENT_SDK_HEADERS
 #     lib/                  import libraries for the DLLs those headers export from
 #     bin/                  MikanClientAPI.dll and its runtime dependency closure
-#     bindings/csharp/      MikanClientCSharp.dll and its references (Visual Studio builds only)
+#     bindings/csharp/      MikanClientCSharp.dll and its references (when a dotnet SDK is available)
 #     bindings/csharp/src/  the C# binding sources, for a host that compiles them itself (Unity)
 #     bindings/typescript/  the compiled @mikanxr/client package (when npm is available)
 #     symbols/              PDBs for the Mikan DLLs in bin/
@@ -18,6 +18,7 @@
 #     include/              the same headers
 #     lib/                  libMikanClientAPI.so and its runtime dependency closure, each
 #                           looking beside itself for the others
+#     bindings/csharp/      MikanClientCSharp.dll and its references (when a dotnet SDK is available)
 #     bindings/csharp/src/  the C# binding sources
 #     version.txt
 #
@@ -139,11 +140,7 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 
 	# The managed assembly's references, copied beside it in its output folder by the build
 	set(MIKAN_CLIENT_SDK_CSHARP_REFERENCES
-		Newtonsoft.Json.dll
-		System.Buffers.dll
-		System.Memory.dll
-		System.Numerics.Vectors.dll
-		System.Runtime.CompilerServices.Unsafe.dll)
+		Newtonsoft.Json.dll)
 
 	# Installing over an earlier SDK would keep files these lists have since dropped, so the
 	# native component starts from an empty tree. Install rules run in declaration order, and
@@ -208,21 +205,24 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 	endif()
 
 	# The binding sources ship whatever the generator, since a Unity host compiles them itself
-	# against its own Newtonsoft.Json rather than loading the .NET Framework assembly. The
+	# against its own Newtonsoft.Json rather than loading the built assembly. The
 	# hand-written runtime, the generated types, and the serializers; not the test project.
 	install(DIRECTORY "${ROOT_DIR}/bindings/csharp/"
 		DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bindings/csharp/src"
 		COMPONENT ClientSDK
 		FILES_MATCHING PATTERN "*.cs"
-		PATTERN "Tests" EXCLUDE)
+		PATTERN "Tests" EXCLUDE
+		PATTERN "bin" EXCLUDE
+		PATTERN "obj" EXCLUDE)
 
-	# Only defined under a Visual Studio generator
+	# Only defined where a dotnet SDK was found
 	if(TARGET MikanClientCSharp)
-		install(FILES $<TARGET_FILE:MikanClientCSharp>
+		mikan_dotnet_output_dir(_sdk_csharp_output_dir MikanClientCSharp)
+		install(FILES "${_sdk_csharp_output_dir}/MikanClientCSharp.dll"
 			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bindings/csharp"
 			COMPONENT ClientSDKCSharp)
 		foreach(reference IN LISTS MIKAN_CLIENT_SDK_CSHARP_REFERENCES)
-			install(FILES "$<TARGET_FILE_DIR:MikanClientCSharp>/${reference}"
+			install(FILES "${_sdk_csharp_output_dir}/${reference}"
 				DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bindings/csharp"
 				COMPONENT ClientSDKCSharp)
 		endforeach()

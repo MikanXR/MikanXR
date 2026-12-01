@@ -54,7 +54,7 @@ DXC_RELEASE_DATE="2026_07_29"
 # Linux job in .github/workflows/build-and-test.yml.
 APT_PACKAGES=(
 	build-essential cmake ninja-build ccache pkg-config git curl unzip
-	pipx python3-venv
+	pipx python3-venv dotnet-sdk-10.0
 	libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
 	libgl-dev libegl-dev
 	libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev

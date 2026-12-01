@@ -34,6 +34,7 @@ include(cmake/Branding.cmake)
 include(cmake/Installer.cmake)
 include(cmake/ClangFormat.cmake)
 include(cmake/Localization.cmake)
+include(cmake/DotNet.cmake)
 
 # Step into the subdirectories
 add_subdirectory(src)
