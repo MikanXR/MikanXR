@@ -54,6 +54,8 @@ public:
 		return std::static_pointer_cast<TrackingMountDefinition>(m_definition);
 	}
 	VRDeviceComponentPtr getVRDeviceComponent() const;
+	// Whether the mount's device is connected and tracked right now
+	bool isDeviceTracked() const;
 
 	VRDevicePoseViewPtr makePoseView(eVRDevicePoseSpace space) const;
 	void deleteTrackingMount();

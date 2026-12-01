@@ -23,6 +23,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   )
 endif()
 
+# The SteamVR plugin's settings file handling, reconnect schedule, and tracking origin math, which have no SteamVR in them
+list(APPEND UNIT_TEST_SRC
+  ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private/SteamVRSettingsProfile.h
+  ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private/SteamVRSettingsProfile.cpp
+  ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private/SteamVRReconnectSchedule.h
+  ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private/SteamVRTrackingOrigin.h
+  ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private/SteamVRTrackingOrigin.cpp
+)
+
 # The PipeWire transport's format table, which the shared texture library keeps private
 if(MIKAN_PIPEWIRE_FOUND)
   list(APPEND UNIT_TEST_SRC
@@ -129,6 +138,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private)
   target_link_libraries(unit_test_suite_cpp JPEG::JPEG)
 endif()
+target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private)
 if(MIKAN_PIPEWIRE_FOUND)
   target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_PIPEWIRE_TRANSPORT_AVAILABLE)
   target_include_directories(unit_test_suite_cpp PRIVATE

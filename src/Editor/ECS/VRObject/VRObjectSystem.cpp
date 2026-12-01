@@ -1,4 +1,8 @@
 #include "App.h"
+#include "AppSettingsConfig.h"
+#include "AppStage.h"
+#include "LocText.h"
+#include "ModalConfirm/ModalDialog_Confirm.h"
 #include "BoxColliderComponent.h"
 #include "IMkGraphicsContext.h"
 #include "IMkScene.h"
@@ -117,15 +121,16 @@ void VRObjectSystem::update(float deltaSeconds)
 		{
 			auto result= it->second.get();
 			const std::string runtimeName= k_trackingRuntimeStrings[(int)result.runtime];
-			if (result.manager)
+			if (result.manager && result.bAwaitingSetup)
+			{
+				// Stays "initializing" while the question is open
+				m_runtimesAwaitingSetup[result.runtime].result= result;
+			}
+			else if (result.manager)
 			{
 				m_trackingRuntimeStates[result.runtime]= eTrackingRuntimeState::ready;
 				m_trackingRuntimes[result.runtime]=
 					std::make_shared<VRTrackingRuntime>(this, result.runtime, result.module, result.manager);
-
-				// Create graphics resources for render models that were
-				// previously loaded on the async VR-Runtime init thread
-				result.manager->createGraphicsResources();
 
 				onActiveDeviceListChanged(result.manager.get());
 				MIKAN_LOG_INFO("VRObjectSystem::update") << "Tracking runtime ready for " << runtimeName;
@@ -143,10 +148,71 @@ void VRObjectSystem::update(float deltaSeconds)
 		}
 	}
 
+	for (auto& [runtime, awaitingSetup] : m_runtimesAwaitingSetup)
+	{
+		if (!awaitingSetup.bQuestionShown)
+		{
+			askForTrackingRuntimeSetup(runtime);
+		}
+	}
+
 	for (auto it= m_trackingRuntimes.begin(); it != m_trackingRuntimes.end(); it++)
 	{
 		it->second->update(deltaSeconds);
 	}
+}
+
+void VRObjectSystem::askForTrackingRuntimeSetup(eTrackingRuntime runtime)
+{
+	// The question needs an app stage to be shown over, which a project loaded at startup
+	// can be ahead of
+	AppStage* appStage= getOwnerProjectManager()->getOwnerWindow()->getCurrentAppStage();
+	if (appStage == nullptr)
+		return;
+
+	RuntimeAwaitingSetup& awaitingSetup= m_runtimesAwaitingSetup[runtime];
+	const VRRuntimeSetupRequest& request= awaitingSetup.result.setupRequest;
+	const std::string question=
+		locFormat("vrRuntimeSetup.questionFmt", request.settingsFilePath.c_str(), request.backupFilePath.c_str());
+
+	// The system can be gone before the answer comes, with its project
+	std::weak_ptr<MikanObjectSystem> weakSystem= weak_from_this();
+	const auto answer= [weakSystem, runtime](bool bAccepted)
+	{
+		if (auto system= std::static_pointer_cast<VRObjectSystem>(weakSystem.lock()))
+		{
+			system->answerTrackingRuntimeSetup(runtime, bAccepted);
+		}
+	};
+
+	awaitingSetup.bQuestionShown= ModalDialog_Confirm::confirmQuestion(
+		appStage, locText("vrRuntimeSetup.title"), question, [answer]() { answer(true); },
+		[answer]() { answer(false); });
+}
+
+void VRObjectSystem::answerTrackingRuntimeSetup(eTrackingRuntime runtime, bool bAccepted)
+{
+	const auto awaitingIt= m_runtimesAwaitingSetup.find(runtime);
+	if (awaitingIt == m_runtimesAwaitingSetup.end())
+		return;
+
+	TrackingRuntimeInitResult result= awaitingIt->second.result;
+	m_runtimesAwaitingSetup.erase(awaitingIt);
+
+	// Only a refusal is remembered. An agreement covers this one change, so a file the
+	// person has since put back by hand is asked about again and never changed unasked.
+	if (!bAccepted)
+	{
+		App::getInstance()->getAppSettings()->setTrackingRuntimeSetupMode(
+			AppSettingsConfig::eTrackingRuntimeSetupMode::leave);
+	}
+
+	IMkGraphicsContext* graphicsContext= getOwnerProjectManager()->getOwnerWindow()->getGraphicsContext().get();
+	auto promise= std::make_shared<std::promise<TrackingRuntimeInitResult>>();
+	m_pendingRuntimeFutures[runtime]= promise->get_future();
+	std::thread([promise, result, graphicsContext, bAccepted]() mutable
+				{ promise->set_value(startTrackingRuntimeOnThread(result, graphicsContext, bAccepted)); })
+		.detach();
 }
 
 void VRObjectSystem::dispose()
@@ -173,6 +239,14 @@ void VRObjectSystem::dispose()
 	}
 	m_pendingRuntimeFutures.clear();
 	m_trackingRuntimeStates.clear();
+
+	// Managers that were made and never started
+	for (auto& [runtime, awaitingSetup] : m_runtimesAwaitingSetup)
+	{
+		awaitingSetup.result.manager->shutdown();
+		getMikanModuleManager()->disposeModule(awaitingSetup.result.module);
+	}
+	m_runtimesAwaitingSetup.clear();
 
 	// Clean up all tracking modules
 	m_trackingRuntimes.clear();
@@ -241,11 +315,59 @@ void VRObjectSystem::launchDeferredRuntimeThreads()
 		m_trackingRuntimeStates[desiredRuntime]= eTrackingRuntimeState::initializing;
 		auto promise= std::make_shared<std::promise<TrackingRuntimeInitResult>>();
 		m_pendingRuntimeFutures[desiredRuntime]= promise->get_future();
-		std::thread([promise, desiredRuntime, moduleName, graphicsContext]() mutable
-					{ promise->set_value(initTrackingRuntimeOnThread(desiredRuntime, moduleName, graphicsContext)); })
+		// Read here, since the settings belong to the main thread. A person who said to leave
+		// the runtime's configuration alone is not asked again.
+		const bool bSetupRefused= App::getInstance()->getAppSettings()->getTrackingRuntimeSetupMode()
+								  == AppSettingsConfig::eTrackingRuntimeSetupMode::leave;
+		std::thread(
+			[promise, desiredRuntime, moduleName, graphicsContext, bSetupRefused]() mutable
+			{
+				TrackingRuntimeInitResult result=
+					initTrackingRuntimeOnThread(desiredRuntime, moduleName, graphicsContext);
+				if (result.bAwaitingSetup && bSetupRefused)
+				{
+					result= startTrackingRuntimeOnThread(result, graphicsContext, false);
+				}
+				promise->set_value(result);
+			})
 			.detach();
 	}
 	m_deferredRuntimeLaunches.clear();
+}
+
+bool VRObjectSystem::isTrackingRuntimeConnected(eTrackingRuntime runtime) const
+{
+	auto it= m_trackingRuntimes.find(runtime);
+	return it != m_trackingRuntimes.end() && it->second->getVRDeviceManager()->isConnected();
+}
+
+bool VRObjectSystem::isTrackingOriginSet(eTrackingRuntime runtime) const
+{
+	auto it= m_trackingRuntimes.find(runtime);
+	return it == m_trackingRuntimes.end() || it->second->getVRDeviceManager()->isTrackingOriginSet();
+}
+
+bool VRObjectSystem::setTrackingOrigin(eTrackingRuntime runtime, const glm::mat4& stageSpaceToVRSpace,
+									   const VRPlayArea& playArea_StageSpace, glm::mat4& outVRSpaceToStageSpace)
+{
+	auto it= m_trackingRuntimes.find(runtime);
+	if (it == m_trackingRuntimes.end())
+		return false;
+
+	VRDevicePose originInVRSpace;
+	const glm::quat originOrientation= glm::quat_cast(stageSpaceToVRSpace);
+	originInVRSpace.position= {stageSpaceToVRSpace[3][0], stageSpaceToVRSpace[3][1], stageSpaceToVRSpace[3][2]};
+	originInVRSpace.orientation= {originOrientation.w, originOrientation.x, originOrientation.y, originOrientation.z};
+
+	VRDevicePose newVRSpaceToStageSpace;
+	if (!it->second->getVRDeviceManager()->setTrackingOrigin(originInVRSpace, playArea_StageSpace,
+															 newVRSpaceToStageSpace))
+	{
+		return false;
+	}
+
+	outVRSpaceToStageSpace= VRDevicePose_to_GlmTransform(newVRSpaceToStageSpace).getMat4();
+	return true;
 }
 
 VRObjectSystem::eTrackingRuntimeState VRObjectSystem::getTrackingRuntimeState(eTrackingRuntime runtime) const
@@ -257,6 +379,43 @@ VRObjectSystem::eTrackingRuntimeState VRObjectSystem::getTrackingRuntimeState(eT
 VRObjectSystem::TrackingRuntimeInitResult VRObjectSystem::initTrackingRuntimeOnThread(
 	eTrackingRuntime runtime, const std::string& moduleName, IMkGraphicsContext* graphicsContext)
 {
+	TrackingRuntimeInitResult result;
+	result.runtime= runtime;
+
+	// Attempt to load the vr device module
+	result.module= getMikanModuleManager()->getModule<IVRDeviceModule>(moduleName);
+	if (result.module == nullptr)
+	{
+		MIKAN_LOG_ERROR("VRObjectSystem::initTrackingRuntimeOnThread") << "Failed to load module " << moduleName;
+		return result;
+	}
+	MIKAN_LOG_INFO("VRObjectSystem::initTrackingRuntimeOnThread") << "Loaded module " << moduleName;
+
+	// Attempt to create a vr device manager
+	result.manager= result.module->createTrackingRuntime();
+	if (result.manager == nullptr)
+	{
+		MIKAN_LOG_WARNING("VRObjectSystem::initTrackingRuntimeOnThread")
+			<< "Failed to allocate TrackingRuntime for " << moduleName;
+		getMikanModuleManager()->disposeModule(result.module);
+		result.module= nullptr;
+		return result;
+	}
+	MIKAN_LOG_INFO("VRObjectSystem::initTrackingRuntimeOnThread") << "Allocated TrackingRuntime for " << moduleName;
+
+	// A runtime whose own configuration has to change first waits for the person's answer
+	if (result.manager->getRuntimeSetupRequest(result.setupRequest))
+	{
+		result.bAwaitingSetup= true;
+		return result;
+	}
+
+	return startTrackingRuntimeOnThread(result, graphicsContext, false);
+}
+
+VRObjectSystem::TrackingRuntimeInitResult VRObjectSystem::startTrackingRuntimeOnThread(
+	TrackingRuntimeInitResult result, IMkGraphicsContext* graphicsContext, bool bApplySetup)
+{
 #ifdef _WIN32
 	// Initialize COM in MTA on this thread so that OpenVR/SteamVR initialization
 	// doesn't try to marshal COM calls to the main thread's COM apartment
@@ -264,59 +423,31 @@ VRObjectSystem::TrackingRuntimeInitResult VRObjectSystem::initTrackingRuntimeOnT
 	const bool bComInitialized= (comInitResult == S_OK);
 #endif // _WIN32
 
-	TrackingRuntimeInitResult result;
-	result.runtime= runtime;
+	const std::string runtimeName= k_trackingRuntimeStrings[(int)result.runtime];
+	result.bAwaitingSetup= false;
 
-	// Attempt to load the vr device module
-	result.module= getMikanModuleManager()->getModule<IVRDeviceModule>(moduleName);
-	if (result.module)
+	if (bApplySetup)
 	{
-		MIKAN_LOG_INFO("VRObjectSystem::initTrackingRuntimeOnThread") << "Loaded module " << moduleName;
-
-		// Attempt to create a vr device manager
-		result.manager= result.module->createTrackingRuntime();
-		if (result.manager)
+		// A setup that fails is not a reason to give up: startup then reports why it cannot track
+		std::string setupError;
+		if (!result.manager->applyRuntimeSetup(setupError))
 		{
-			MIKAN_LOG_INFO("VRObjectSystem::initTrackingRuntimeOnThread")
-				<< "Allocated TrackingRuntime for " << moduleName;
-
-			// Attempt to startup the vr device manager
-			if (result.manager->startup(graphicsContext))
-			{
-				MIKAN_LOG_INFO("VRObjectSystem::initTrackingRuntimeOnThread")
-					<< "Started VRDeviceManger for " << moduleName;
-
-#ifdef _WIN32
-				if (bComInitialized)
-					CoUninitialize();
-#endif // _WIN32
-				return result;
-			}
-			else
-			{
-				MIKAN_LOG_WARNING("VRObjectSystem::initTrackingRuntimeOnThread")
-					<< "Failed to startup VRDeviceManger for " << moduleName;
-			}
+			MIKAN_LOG_WARNING("VRObjectSystem::startTrackingRuntimeOnThread")
+				<< "Unable to set up " << runtimeName << ": " << setupError;
 		}
-		else
-		{
-			MIKAN_LOG_WARNING("VRObjectSystem::initTrackingRuntimeOnThread")
-				<< "Failed to allocate TrackingRuntime for " << moduleName;
-		}
+	}
+
+	if (result.manager->startup(graphicsContext))
+	{
+		MIKAN_LOG_INFO("VRObjectSystem::startTrackingRuntimeOnThread") << "Started VRDeviceManger for " << runtimeName;
 	}
 	else
 	{
-		MIKAN_LOG_ERROR("VRObjectSystem::initTrackingRuntimeOnThread") << "Failed to load module " << moduleName;
-	}
+		MIKAN_LOG_WARNING("VRObjectSystem::startTrackingRuntimeOnThread")
+			<< "Failed to startup VRDeviceManger for " << runtimeName;
 
-	// Clean up on failure
-	if (result.manager)
-	{
 		result.manager->shutdown();
 		result.manager= nullptr;
-	}
-	if (result.module)
-	{
 		getMikanModuleManager()->disposeModule(result.module);
 		result.module= nullptr;
 	}
@@ -454,12 +585,19 @@ void VRObjectSystem::onActiveDeviceListChanged(IVRDeviceManager* deviceManager)
 
 void VRObjectSystem::onDevicePropertyChanged(IVRDeviceManager* deviceManager, int deviceId)
 {
-	if (OnDevicePropertyChanged)
-	{
-		eTrackingRuntime runtimeType;
-		MikanVRDeviceID vrDeviceId;
+	eTrackingRuntime runtimeType;
+	MikanVRDeviceID vrDeviceId;
 
-		if (findMikanDeviceIdForDeviceIndex(deviceManager, deviceId, runtimeType, vrDeviceId))
+	if (findMikanDeviceIdForDeviceIndex(deviceManager, deviceId, runtimeType, vrDeviceId))
+	{
+		// A device's sockets and meshes can change with its properties, and its meshes
+		// arrive after the device does
+		if (VRDeviceComponentPtr vrDeviceComponent= getTypedComponentById(vrDeviceId))
+		{
+			vrDeviceComponent->refreshDeviceParts();
+		}
+
+		if (OnDevicePropertyChanged)
 		{
 			OnDevicePropertyChanged(runtimeType, vrDeviceId);
 		}

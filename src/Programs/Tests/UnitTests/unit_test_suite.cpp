@@ -31,6 +31,9 @@ int main(int argc, char* argv[])
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_arkit_video_source_system_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_v4l2_video_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_pipewire_format_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_steamvr_settings_profile_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_steamvr_reconnect_schedule_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_steamvr_tracking_origin_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_sh_lighting_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_onnx_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_wireframe_mesh_unit_tests);

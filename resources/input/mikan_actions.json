@@ -21,7 +21,7 @@
       "type": "vibration"
     },
     {
-      "name": "/actions/mikan/mikan/haptic_right",
+      "name": "/actions/mikan/out/haptic_right",
       "type": "vibration"
     }
   ],

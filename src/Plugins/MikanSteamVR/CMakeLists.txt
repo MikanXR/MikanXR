@@ -28,6 +28,7 @@ list(APPEND MIKAN_STEAMVR_INCL_DIRS
 	${MIKAN_LIBRARIES_DIR}/MikanRenderer/Public
 	${MIKAN_LIBRARIES_DIR}/MikanUtility/Public
 	${OPENVR_INCLUDE_DIR}
+	${NLOHMANN_JSON_INCLUDE_DIR}
 	${ROOT_DIR}/thirdparty/glm/
 )
 

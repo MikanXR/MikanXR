@@ -792,8 +792,8 @@ bool CameraComponent::getStageSpaceAperturePose(glm::mat4& outCameraPose) const
 	glm::mat4 trackingMountPose_StageSpace;
 	glm::mat4 trackingMountToApertureXform;
 	if (m_trackingMountPoseView_StageSpace
-		&& m_trackingMountPoseView_StageSpace->getPose(getSelfPtr<const CameraComponent>(),
-													   trackingMountPose_StageSpace)
+		&& m_trackingMountPoseView_StageSpace->getPoseOrLastTracked(getSelfPtr<const CameraComponent>(),
+																	trackingMountPose_StageSpace)
 		&& getApertureOffsetXform(trackingMountToApertureXform))
 	{
 		outCameraPose= glm_composite_xform(trackingMountToApertureXform, trackingMountPose_StageSpace);

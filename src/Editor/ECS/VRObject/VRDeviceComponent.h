@@ -74,6 +74,9 @@ public:
 	class IVRDevice* getVRDeviceInterface() const { return m_vrDeviceInterface; }
 
 	bool getDevicePose(const int vrFrameDelay, struct VRDevicePose& outPose) const;
+	// Rebuilds what is made from the device's sockets and meshes, which change with its
+	// properties and arrive after the device does
+	void refreshDeviceParts();
 
 	const std::vector<std::string>& getSocketNames() const { return m_socketNames; }
 	bool getSocketRelativePoseByName(const std::string& socketName, glm::mat4& outPose) const;

@@ -40,6 +40,8 @@ public:
 protected:
 	void setMenuState(eVRTrackingRecenterMenuState newState);
 	void setupMarkerPoseSampler();
+	// The play area a tracking runtime is given with the stage origin
+	struct VRPlayArea makeStagePlayArea() const;
 	void updateCameraPose();
 
 	// Calibration Model UI Events

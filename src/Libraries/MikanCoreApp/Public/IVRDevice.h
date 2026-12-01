@@ -48,6 +48,8 @@ public:
 	virtual size_t getDeviceIndex() const= 0;
 	virtual eVRDeviceType getDeviceType() const= 0;
 	virtual const char* getDevicePath() const= 0;
+	// False while the device is not tracked, leaving outPose untouched. A caller that keeps
+	// something placed by this pose holds its last one.
 	virtual bool getDevicePose(int vrFrameDelay, VRDevicePose& outPose) const= 0;
 	virtual const char* getSerialNumber() const= 0;
 	virtual const char* getTrackingSystem() const= 0;

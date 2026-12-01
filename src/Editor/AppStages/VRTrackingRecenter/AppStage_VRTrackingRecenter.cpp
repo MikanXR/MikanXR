@@ -27,8 +27,10 @@
 #include "MathUtility.h"
 #include "MathGLM.h"
 #include "ModalMessageBox/ModalDialog_MessageBox.h"
+#include "StageComponent.h"
 #include "TextStyle.h"
 #include "VideoFrameDistortionView.h"
+#include "VRDeviceMath.h"
 #include "VRObjectSystem.h"
 #include "VRTrackingVolumeSystem.h"
 #include "VideoSourceComponent.h"
@@ -184,6 +186,28 @@ void AppStage_VRTrackingRecenter::exit()
 	AppStage::exit();
 }
 
+VRPlayArea AppStage_VRTrackingRecenter::makeStagePlayArea() const
+{
+	VRPlayArea playArea;
+
+	// The footprint of the stage's bounds, where it has any to give
+	StageComponentConstPtr stage= m_cameraComponent->getOwnerStageComponent();
+	if (stage)
+	{
+		const MikanVector3f minMM= stage->getStageComponentDefinitionConst()->getStageBoundsMinMM();
+		const MikanVector3f maxMM= stage->getStageComponentDefinitionConst()->getStageBoundsMaxMM();
+		if (maxMM.x > minMM.x && maxMM.z > minMM.z)
+		{
+			playArea.minX= minMM.x * k_millimeters_to_meters;
+			playArea.maxX= maxMM.x * k_millimeters_to_meters;
+			playArea.minZ= minMM.z * k_millimeters_to_meters;
+			playArea.maxZ= maxMM.z * k_millimeters_to_meters;
+		}
+	}
+
+	return playArea;
+}
+
 void AppStage_VRTrackingRecenter::setupMarkerPoseSampler()
 {
 	// Create a sampler to do the actual marker pose recording
@@ -301,6 +325,17 @@ void AppStage_VRTrackingRecenter::update(float deltaSeconds)
 				glm::dmat4 stageSpaceToVRSpace= glm_composite_xform(avgApertureToMarker, avgAperturePose_VRSpace);
 				// Thus the conversion from VR tracking space to stage space is the inverse of that
 				glm::mat4 vrSpaceToStageSpace= glm::inverse(glm::mat4(stageSpaceToVRSpace));
+
+				// The tracking runtime takes the stage origin as its own where it keeps one,
+				// and the volume holds whatever the runtime could not. A runtime that keeps
+				// none leaves the whole transform with the volume.
+				glm::mat4 remainingVRSpaceToStageSpace;
+				if (m_cameraComponent->getObjectSystemOfType<VRObjectSystem>()->setTrackingOrigin(
+						m_targetTrackingVolume->getVRTrackingVolumeDefinition()->getTrackingRuntime(),
+						glm::mat4(stageSpaceToVRSpace), makeStagePlayArea(), remainingVRSpaceToStageSpace))
+				{
+					vrSpaceToStageSpace= remainingVRSpaceToStageSpace;
+				}
 
 				// Publish the new VR device pose offset to the target tracking volume
 				m_targetTrackingVolume->setVRSpaceToStageSpace(vrSpaceToStageSpace);

@@ -16,6 +16,13 @@ const std::string AppSettingsConfig::k_httpServerAllowRemotePropertyId= "httpSer
 const std::string AppSettingsConfig::k_automationServerEnabledPropertyId= "automationServerEnabled";
 const std::string AppSettingsConfig::k_automationServerPortPropertyId= "automationServerPort";
 const std::string AppSettingsConfig::k_spoutLogEnabledPropertyId= "spoutLogEnabled";
+const std::string AppSettingsConfig::k_trackingRuntimeSetupModePropertyId= "trackingRuntimeSetupMode";
+
+namespace
+{
+const std::string k_trackingRuntimeSetupModeStrings[(int)AppSettingsConfig::eTrackingRuntimeSetupMode::COUNT]= {
+	"ask", "leave"};
+} // namespace
 const std::string AppSettingsConfig::k_editBundledResourcesPropertyId= "editBundledResources";
 const std::string AppSettingsConfig::k_arkitDebugChannelEnabledPropertyId= "arkitDebugChannelEnabled";
 const std::string AppSettingsConfig::k_arkitDebugChannelPortPropertyId= "arkitDebugChannelPort";
@@ -37,6 +44,7 @@ configuru::Config AppSettingsConfig::writeToJSON()
 	pt[k_automationServerEnabledPropertyId]= m_bAutomationServerEnabled;
 	pt[k_automationServerPortPropertyId]= m_automationServerPort;
 	pt[k_spoutLogEnabledPropertyId]= m_bSpoutLogEnabled;
+	pt[k_trackingRuntimeSetupModePropertyId]= k_trackingRuntimeSetupModeStrings[(int)m_trackingRuntimeSetupMode];
 	pt[k_editBundledResourcesPropertyId]= m_bEditBundledResources;
 	pt[k_arkitDebugChannelEnabledPropertyId]= m_bARKitDebugChannelEnabled;
 	pt[k_arkitDebugChannelPortPropertyId]= m_arkitDebugChannelPort;
@@ -62,6 +70,16 @@ void AppSettingsConfig::readFromJSON(const configuru::Config& pt)
 	m_bAutomationServerEnabled= pt.get_or<bool>(k_automationServerEnabledPropertyId, m_bAutomationServerEnabled);
 	m_automationServerPort= pt.get_or<int>(k_automationServerPortPropertyId, m_automationServerPort);
 	m_bSpoutLogEnabled= pt.get_or<bool>(k_spoutLogEnabledPropertyId, m_bSpoutLogEnabled);
+	{
+		const std::string modeString= pt.get_or<std::string>(k_trackingRuntimeSetupModePropertyId, "");
+		for (int modeIndex= 0; modeIndex < (int)eTrackingRuntimeSetupMode::COUNT; ++modeIndex)
+		{
+			if (modeString == k_trackingRuntimeSetupModeStrings[modeIndex])
+			{
+				m_trackingRuntimeSetupMode= (eTrackingRuntimeSetupMode)modeIndex;
+			}
+		}
+	}
 	m_bEditBundledResources= pt.get_or<bool>(k_editBundledResourcesPropertyId, m_bEditBundledResources);
 	m_bARKitDebugChannelEnabled= pt.get_or<bool>(k_arkitDebugChannelEnabledPropertyId, m_bARKitDebugChannelEnabled);
 	m_arkitDebugChannelPort= pt.get_or<int>(k_arkitDebugChannelPortPropertyId, m_arkitDebugChannelPort);
@@ -139,6 +157,15 @@ void AppSettingsConfig::setAutomationServerPort(int port)
 	{
 		m_automationServerPort= port;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_automationServerPortPropertyId));
+	}
+}
+
+void AppSettingsConfig::setTrackingRuntimeSetupMode(eTrackingRuntimeSetupMode mode)
+{
+	if (m_trackingRuntimeSetupMode != mode)
+	{
+		m_trackingRuntimeSetupMode= mode;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_trackingRuntimeSetupModePropertyId));
 	}
 }
 

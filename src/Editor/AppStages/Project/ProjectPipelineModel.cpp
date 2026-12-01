@@ -42,16 +42,21 @@ PipelineStatus makeCount(const PipelineNode& node)
 
 PipelineStatus makeDisabled() { return makeStatus(ePipelineState::inactive, makeKeyText("pipeline.valueDisabled")); }
 
-// A mount is only as good as the device it names. Whether that device is
-// being tracked right now is not known, so a resolved device reads configured.
+// A mount is only as good as the device it names
 PipelineStatus computeMountStatus(const PipelineNode& node)
 {
-	if (!node.facts.bActive)
+	switch ((ePipelineMountVariant)node.facts.variant)
 	{
-		return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueNoDevice"),
-						  makeKeyText("pipeline.reasonDeviceNotConnected"));
+	case ePipelineMountVariant::tracking:
+		return makeStatus(ePipelineState::running, makeConfigured(node).value);
+	case ePipelineMountVariant::trackingLost:
+		return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueTrackingLost"),
+						  makeKeyText("pipeline.reasonDeviceNotTracked"));
+	case ePipelineMountVariant::noDevice:
+		break;
 	}
-	return makeConfigured(node);
+	return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueNoDevice"),
+					  makeKeyText("pipeline.reasonDeviceNotConnected"));
 }
 
 // A stencil or shape the compositor owns
@@ -93,6 +98,12 @@ PipelineStatus computePresentStatus(const PipelineNode& node)
 		case ePipelineRuntimeVariant::failed:
 			return makeStatus(ePipelineState::notConfigured, makeKeyText("pipeline.valueFailed"),
 							  makeKeyText("pipeline.reasonRuntimeFailed"));
+		case ePipelineRuntimeVariant::waiting:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueWaiting"),
+							  makeKeyText("pipeline.reasonRuntimeWaiting"));
+		case ePipelineRuntimeVariant::originNotSet:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueNotRecentered"),
+							  makeKeyText("pipeline.reasonRuntimeOriginNotSet"));
 		case ePipelineRuntimeVariant::uninitialized:
 			break;
 		}

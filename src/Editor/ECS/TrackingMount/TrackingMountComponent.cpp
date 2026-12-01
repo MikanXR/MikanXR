@@ -104,6 +104,15 @@ VRDeviceComponentPtr TrackingMountComponent::getVRDeviceComponent() const
 	return vrObjectSystem->getVRDeviceByPath(vrDevicePath);
 }
 
+bool TrackingMountComponent::isDeviceTracked() const
+{
+	VRDeviceComponentPtr vrDeviceComponent= getVRDeviceComponent();
+	const int vrFrameDelay= 0;
+	VRDevicePose vrDevicePose;
+
+	return vrDeviceComponent && vrDeviceComponent->getDevicePose(vrFrameDelay, vrDevicePose);
+}
+
 VRDevicePoseViewPtr TrackingMountComponent::makePoseView(eVRDevicePoseSpace space) const
 {
 	TrackingMountDefinitionConstPtr trackingMount= getTrackingMountDefinition();

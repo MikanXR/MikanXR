@@ -11,17 +11,24 @@ struct RenderModel_t;
 struct RenderModel_TextureMap_t;
 }; // namespace vr
 
+enum class eSteamVRRenderModelLoadState : int
+{
+	loading,
+	ready,
+	failed,
+};
+
 class SteamVRRenderModelResource
 {
 public:
 	SteamVRRenderModelResource(class IMkGraphicsContext* ownerContext);
 	virtual ~SteamVRRenderModelResource();
 
-	// Phase 1: Load raw SteamVR model/texture data (safe to call on background thread)
-	bool loadSteamVRResources();
-	// Phase 2: Create GL textures and meshes from loaded data (must call on main/GL thread)
-	bool createGraphicsResources();
-	bool hasGraphicsResources() const { return m_mkDiffuseTexture != nullptr; }
+	// Asks SteamVR once for whatever part of the model is still missing, and builds the
+	// meshes when the last part has arrived. Never waits, so a model takes several calls.
+	// Main thread only, since it creates graphics resources.
+	eSteamVRRenderModelLoadState updateLoad();
+	eSteamVRRenderModelLoadState getLoadState() const { return m_loadState; }
 
 	void disposeRenderResources();
 
@@ -32,6 +39,7 @@ public:
 	const IMkWireframeMeshPtr getWireframeMesh() const { return m_mkWireframeMesh; }
 
 protected:
+	bool createGraphicsResources();
 	void disposeSteamVRResources();
 
 	IMkTexturePtr createTextureResource(const struct vr::RenderModel_TextureMap_t* steamvrTexture);
@@ -44,6 +52,7 @@ protected:
 
 	IMkGraphicsContext* m_ownerContext= nullptr;
 	std::string m_renderModelName;
+	eSteamVRRenderModelLoadState m_loadState= eSteamVRRenderModelLoadState::loading;
 
 	vr::RenderModel_t* m_steamVRRenderModel= nullptr;
 	vr::RenderModel_TextureMap_t* m_steamVRTextureMap= nullptr;

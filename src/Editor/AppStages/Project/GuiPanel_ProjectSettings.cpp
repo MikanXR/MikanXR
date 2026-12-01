@@ -303,6 +303,30 @@ void GuiPanel_ProjectSettings::onGui()
 		}
 	}
 
+	// -- Tracking ----
+	if (MkGui::drawPropertySheetHeader(m_defaultGuiStyle, locText("projectSettings.sectionTracking")))
+	{
+		// Whether the editor may change SteamVR's settings file for tracking with no headset
+		auto appSettings= App::getInstance()->getAppSettings();
+		const char* setupModeLabels[]= {locText("projectSettings.trackingRuntimeSetupAsk"),
+										locText("projectSettings.trackingRuntimeSetupLeave")};
+		int setupModeIndex= (int)appSettings->getTrackingRuntimeSetupMode();
+		if (ImGui::Combo(locLabel("projectSettings.trackingRuntimeSetup"), &setupModeIndex, setupModeLabels,
+						 IM_ARRAYSIZE(setupModeLabels)))
+		{
+			addDeferredGuiEvent(
+				[appSettings, setupModeIndex]()
+				{
+					appSettings->setTrackingRuntimeSetupMode(
+						(AppSettingsConfig::eTrackingRuntimeSetupMode)setupModeIndex);
+				});
+		}
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("%s", locText("projectSettings.trackingRuntimeSetupTooltip"));
+		}
+	}
+
 	// -- Logging ----
 	if (MkGui::drawPropertySheetHeader(m_defaultGuiStyle, locText("projectSettings.sectionLogging")))
 	{

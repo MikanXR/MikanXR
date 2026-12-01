@@ -8,7 +8,6 @@
 #include "IMkGraphicsContext.h"
 #include "IMkVertexDefinition.h"
 #include "SteamVRRenderModelResource.h"
-#include "ThreadUtils.h"
 
 #include "glm/ext/vector_float4.hpp"
 #include "openvr.h"
@@ -56,46 +55,52 @@ void SteamVRRenderModelResource::disposeRenderResources()
 	disposeSteamVRResources();
 }
 
-bool SteamVRRenderModelResource::loadSteamVRResources()
+eSteamVRRenderModelLoadState SteamVRRenderModelResource::updateLoad()
 {
-	if (m_renderModelName.size() == 0)
+	if (m_loadState != eSteamVRRenderModelLoadState::loading)
 	{
-		return false;
+		return m_loadState;
 	}
 
-	while (m_steamVRRenderModel == nullptr)
+	vr::IVRRenderModels* renderModels= vr::VRRenderModels();
+	if (m_renderModelName.empty() || renderModels == nullptr)
 	{
-		vr::EVRRenderModelError result=
-			vr::VRRenderModels()->LoadRenderModel_Async(m_renderModelName.c_str(), &m_steamVRRenderModel);
+		m_loadState= eSteamVRRenderModelLoadState::failed;
+		return m_loadState;
+	}
 
+	if (m_steamVRRenderModel == nullptr)
+	{
+		const vr::EVRRenderModelError result=
+			renderModels->LoadRenderModel_Async(m_renderModelName.c_str(), &m_steamVRRenderModel);
 		if (result == vr::VRRenderModelError_Loading)
 		{
-			ThreadUtils::sleepMilliseconds(1);
-			continue;
+			return m_loadState;
 		}
-		else if (result != vr::VRRenderModelError_None)
+		if (result != vr::VRRenderModelError_None || m_steamVRRenderModel == nullptr)
 		{
-			return false;
+			m_loadState= eSteamVRRenderModelLoadState::failed;
+			return m_loadState;
 		}
 	}
 
-	while (m_steamVRTextureMap == nullptr)
+	if (m_steamVRTextureMap == nullptr)
 	{
-		vr::EVRRenderModelError result=
-			vr::VRRenderModels()->LoadTexture_Async(m_steamVRRenderModel->diffuseTextureId, &m_steamVRTextureMap);
-
+		const vr::EVRRenderModelError result=
+			renderModels->LoadTexture_Async(m_steamVRRenderModel->diffuseTextureId, &m_steamVRTextureMap);
 		if (result == vr::VRRenderModelError_Loading)
 		{
-			ThreadUtils::sleepMilliseconds(1);
-			continue;
+			return m_loadState;
 		}
-		else if (result != vr::VRRenderModelError_None)
+		if (result != vr::VRRenderModelError_None || m_steamVRTextureMap == nullptr)
 		{
-			return false;
+			m_loadState= eSteamVRRenderModelLoadState::failed;
+			return m_loadState;
 		}
 	}
 
-	return true;
+	m_loadState= createGraphicsResources() ? eSteamVRRenderModelLoadState::ready : eSteamVRRenderModelLoadState::failed;
+	return m_loadState;
 }
 
 void SteamVRRenderModelResource::disposeSteamVRResources()

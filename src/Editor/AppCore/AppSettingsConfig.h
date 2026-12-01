@@ -62,6 +62,19 @@ public:
 	inline int getAutomationServerPort() const { return m_automationServerPort; }
 	void setAutomationServerPort(int port);
 
+	// Whether the editor may change a tracking runtime's own configuration for tracking,
+	// such as SteamVR's settings file: ask each time it is needed, or leave it alone
+	enum class eTrackingRuntimeSetupMode : int
+	{
+		ask,
+		leave,
+
+		COUNT
+	};
+	static const std::string k_trackingRuntimeSetupModePropertyId;
+	inline eTrackingRuntimeSetupMode getTrackingRuntimeSetupMode() const { return m_trackingRuntimeSetupMode; }
+	void setTrackingRuntimeSetupMode(eTrackingRuntimeSetupMode mode);
+
 	static const std::string k_spoutLogEnabledPropertyId;
 	inline bool getSpoutLogEnabled() const { return m_bSpoutLogEnabled; }
 	void setSpoutLogEnabled(bool bEnabled);
@@ -100,6 +113,7 @@ protected:
 	bool m_bAutomationServerEnabled= false;
 	int m_automationServerPort= 21120; // loopback automation command channel
 	bool m_bSpoutLogEnabled= false;    // relays Spout's own logs into the editor log
+	eTrackingRuntimeSetupMode m_trackingRuntimeSetupMode= eTrackingRuntimeSetupMode::ask;
 	// Developer switch: the bundled resources are read-only assets behind every
 	// project until this is on, when the editors save into them in place
 	bool m_bEditBundledResources= false;

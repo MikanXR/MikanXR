@@ -3953,6 +3953,11 @@ msgid "The mount's tracking device is not connected"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.reasonDeviceNotTracked"
+msgid "The mount's tracking device is not tracked, so its last pose is held"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.reasonDmxNotRunning"
 msgid "The DMX sender failed to start"
 msgstr ""
@@ -4059,8 +4064,18 @@ msgid "SteamVR is not running"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.reasonRuntimeOriginNotSet"
+msgid "SteamVR has no room setup for these base stations, so the stage origin may have moved. Recenter the tracking volume"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.reasonRuntimeStarting"
 msgid "SteamVR is starting"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRuntimeWaiting"
+msgid "SteamVR is not running, and tracking resumes when it is started"
 msgstr ""
 
 #. Section: pipeline
@@ -4222,6 +4237,11 @@ msgid "not captured"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.valueNotRecentered"
+msgid "not recentered"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.valueNotRunning"
 msgid "not running"
 msgstr ""
@@ -4260,6 +4280,11 @@ msgstr ""
 #. Section: pipeline
 msgctxt "pipeline.valueStreaming"
 msgid "streaming"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.valueTrackingLost"
+msgid "tracking lost"
 msgstr ""
 
 #. Section: pipeline
@@ -5138,6 +5163,11 @@ msgid "Scripting"
 msgstr ""
 
 #. Section: projectSettings
+msgctxt "projectSettings.sectionTracking"
+msgid "Tracking"
+msgstr ""
+
+#. Section: projectSettings
 msgctxt "projectSettings.snapIncrement"
 msgid "Snap Increment (m)"
 msgstr ""
@@ -5172,6 +5202,30 @@ msgstr ""
 #. Section: projectSettings
 msgctxt "projectSettings.stencilDisplayWireframe"
 msgid "Wireframe"
+msgstr ""
+
+#. Section: projectSettings
+msgctxt "projectSettings.trackingRuntimeSetup"
+msgid "SteamVR Settings"
+msgstr ""
+
+#. Section: projectSettings
+msgctxt "projectSettings.trackingRuntimeSetupAsk"
+msgid "Ask before changing"
+msgstr ""
+
+#. Section: projectSettings
+msgctxt "projectSettings.trackingRuntimeSetupLeave"
+msgid "Leave as they are"
+msgstr ""
+
+#. Section: projectSettings
+msgctxt "projectSettings.trackingRuntimeSetupTooltip"
+msgid ""
+"Tracking with no headset needs four settings in SteamVR's settings file.\n"
+"Ask before changing: MikanXR asks when a project tracks and the settings are missing. It leaves a copy\n"
+"of your file beside it and does not put it back. SteamVR is restarted for the change.\n"
+"Leave as they are: MikanXR never changes the file."
 msgstr ""
 
 #. Section: projectSettings
@@ -6514,6 +6568,28 @@ msgstr ""
 #. Section: videoSourceSettings
 msgctxt "videoSourceSettings.trackCameraNeedsPose"
 msgid "Track Camera needs a camera on this source whose pose comes from a tracking mount or a frame-coupled source."
+msgstr ""
+
+#. Section: vrRuntimeSetup
+#, c-format
+msgctxt "vrRuntimeSetup.questionFmt"
+msgid ""
+"No headset was found. MikanXR sets SteamVR up for tracking with no headset by changing four settings in:\n"
+"%s\n"
+"\n"
+"A copy of the file as it is now is left at:\n"
+"%s\n"
+"\n"
+"MikanXR does not put it back, and recentering a tracking volume also replaces SteamVR's room setup.\n"
+"To return to your own setup, close SteamVR, copy that file back, and run SteamVR's room setup.\n"
+"\n"
+"SteamVR is restarted if it is running. Change the settings now?\n"
+"Answering No is remembered, and can be changed under Tracking in the settings."
+msgstr ""
+
+#. Section: vrRuntimeSetup
+msgctxt "vrRuntimeSetup.title"
+msgid "Set Up SteamVR For Tracking"
 msgstr ""
 
 #. Section: vrTrackingRecenter

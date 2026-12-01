@@ -85,15 +85,15 @@ PipelineSnapshot makeHealthySnapshot()
 	factsOf(snapshot, "volume.runtime").variant= (int)ePipelineRuntimeVariant::ready;
 	addTestNode(snapshot, "volume.origin", K::box, B::originMarker, S::volume, "volume", 110, "MARKER_110");
 	addTestNode(snapshot, "volume.mat", K::box, B::matMount, S::volume, "volume", 101, "MOUNT_101");
-	factsOf(snapshot, "volume.mat").bActive= true;
+	factsOf(snapshot, "volume.mat").variant= (int)ePipelineMountVariant::tracking;
 	addTestNode(snapshot, "volume.mounts", K::kindBox, B::trackingMounts, S::volume, "volume");
 	factsOf(snapshot, "volume.mounts").count= 2;
 	addTestNode(snapshot, "volume.mounts.500", K::member, B::trackingMount, S::volume, "volume.mounts", k_sharedMountId,
 				"MOUNT_500");
-	factsOf(snapshot, "volume.mounts.500").bActive= true;
+	factsOf(snapshot, "volume.mounts.500").variant= (int)ePipelineMountVariant::tracking;
 	addTestNode(snapshot, "volume.mounts.501", K::member, B::trackingMount, S::volume, "volume.mounts", 501,
 				"MOUNT_501");
-	factsOf(snapshot, "volume.mounts.501").bActive= true;
+	factsOf(snapshot, "volume.mounts.501").variant= (int)ePipelineMountVariant::tracking;
 
 	addTestNode(snapshot, "stage.dmx", K::box, B::dmx, S::stage, "stage");
 	factsOf(snapshot, "stage.dmx").bHasSignal= true;
@@ -117,7 +117,7 @@ PipelineSnapshot makeHealthySnapshot()
 	addTestNode(snapshot, "scene.preset", K::box, B::lightingPreset, S::scene, "scene", 302, "PRESET_302");
 
 	addTestNode(snapshot, "camera.mount", K::box, B::cameraMount, S::camera, "camera", k_sharedMountId, "MOUNT_500");
-	factsOf(snapshot, "camera.mount").bActive= true;
+	factsOf(snapshot, "camera.mount").variant= (int)ePipelineMountVariant::tracking;
 	addTestNode(snapshot, "camera.video", K::box, B::videoSource, S::camera, "camera", k_videoSourceId, "VID_410");
 	factsOf(snapshot, "camera.video").bRequired= true;
 	factsOf(snapshot, "camera.video").variant= (int)ePipelineVideoVariant::started;
@@ -376,6 +376,12 @@ bool project_pipeline_model_test_volume_and_runtime()
 	runtime.variant= (int)ePipelineRuntimeVariant::initializing;
 	success&= expectOwnStatus(snapshot, "volume.runtime", ePipelineState::degraded, "pipeline.valueStarting",
 							  "pipeline.reasonRuntimeStarting");
+	runtime.variant= (int)ePipelineRuntimeVariant::waiting;
+	success&= expectOwnStatus(snapshot, "volume.runtime", ePipelineState::degraded, "pipeline.valueWaiting",
+							  "pipeline.reasonRuntimeWaiting");
+	runtime.variant= (int)ePipelineRuntimeVariant::originNotSet;
+	success&= expectOwnStatus(snapshot, "volume.runtime", ePipelineState::degraded, "pipeline.valueNotRecentered",
+							  "pipeline.reasonRuntimeOriginNotSet");
 	runtime.variant= (int)ePipelineRuntimeVariant::failed;
 	success&= expectOwnStatus(snapshot, "volume.runtime", ePipelineState::notConfigured, "pipeline.valueFailed",
 							  "pipeline.reasonRuntimeFailed");
@@ -392,15 +398,19 @@ bool project_pipeline_model_test_volume_and_runtime()
 
 bool project_pipeline_model_test_mounts()
 {
-	UNIT_TEST_BEGIN("a mount with no device reads degraded")
+	UNIT_TEST_BEGIN("a mount with a lost or missing device reads degraded")
 
 	for (const char* mountId : {"volume.mat", "volume.mounts.501", "camera.mount"})
 	{
 		PipelineSnapshot snapshot= makeHealthySnapshot();
 		const PipelineStatus healthy= ownStatusOf(snapshot, mountId);
-		success&= healthy.state == ePipelineState::configured && !healthy.value.name.empty();
+		success&= healthy.state == ePipelineState::running && !healthy.value.name.empty();
 
-		factsOf(snapshot, mountId).bActive= false;
+		factsOf(snapshot, mountId).variant= (int)ePipelineMountVariant::trackingLost;
+		success&= expectOwnStatus(snapshot, mountId, ePipelineState::degraded, "pipeline.valueTrackingLost",
+								  "pipeline.reasonDeviceNotTracked");
+
+		factsOf(snapshot, mountId).variant= (int)ePipelineMountVariant::noDevice;
 		success&= expectOwnStatus(snapshot, mountId, ePipelineState::degraded, "pipeline.valueNoDevice",
 								  "pipeline.reasonDeviceNotConnected");
 	}
@@ -670,7 +680,7 @@ bool project_pipeline_model_test_roll_up()
 	{
 		// A degraded member turns its kind box and its stage degraded
 		PipelineSnapshot snapshot= makeHealthySnapshot();
-		factsOf(snapshot, "volume.mounts.501").bActive= false;
+		factsOf(snapshot, "volume.mounts.501").variant= (int)ePipelineMountVariant::noDevice;
 		const int memberIndex= indexOf(snapshot, "volume.mounts.501");
 
 		const PipelineStatus kindStatus= statusOf(snapshot, "volume.mounts");
@@ -713,7 +723,7 @@ bool project_pipeline_model_test_roll_up()
 	{
 		// The worst child wins: a missing video source over a degraded mount
 		PipelineSnapshot snapshot= makeHealthySnapshot();
-		factsOf(snapshot, "camera.mount").bActive= false;
+		factsOf(snapshot, "camera.mount").variant= (int)ePipelineMountVariant::noDevice;
 		factsOf(snapshot, "camera.video").variant= (int)ePipelineVideoVariant::failed;
 		const PipelineStatus cameraStatus= statusOf(snapshot, "camera");
 		success&= expectStatus(cameraStatus, ePipelineState::notConfigured, "", "pipeline.reasonVideoFailed",

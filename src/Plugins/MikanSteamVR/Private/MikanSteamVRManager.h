@@ -3,7 +3,9 @@
 #include "IVRDevice.h"
 #include "IVRDeviceManager.h"
 #include "MikanSteamVRDeviceFwd.h"
+#include "SteamVRReconnectSchedule.h"
 
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -24,8 +26,14 @@ public:
 	virtual void addListener(IVRDeviceManagerListener* eventListener) override;
 	virtual void removeListener(IVRDeviceManagerListener* eventListener) override;
 
+	virtual bool getRuntimeSetupRequest(VRRuntimeSetupRequest& outRequest) override;
+	virtual bool applyRuntimeSetup(std::string& outError) override;
+
 	virtual bool startup(class IMkGraphicsContext* graphicsContext) override;
-	virtual void createGraphicsResources() override;
+	virtual bool isConnected() const override;
+	virtual bool setTrackingOrigin(const VRDevicePose& originInTrackingSpace, const VRPlayArea& playAreaAroundOrigin,
+								   VRDevicePose& outNewTrackingSpaceToOrigin) override;
+	virtual bool isTrackingOriginSet() const override;
 	virtual void update(float deltaTime) override;
 	virtual void shutdown() override;
 
@@ -41,8 +49,20 @@ public:
 	const vr::TrackedDevicePose_t* getDevicePose(vr::TrackedDeviceIndex_t steamvrDeviceId, int vrFrameDelay) const;
 
 protected:
-	bool tryConnect();
+	enum class eConnectionState : int
+	{
+		disconnected,
+		// An attempt is running on its own thread, and the main thread leaves OpenVR alone
+		connecting,
+		connected,
+	};
+
+	void beginConnectAttempt(bool bMayStartRuntime);
+	void pollConnectAttempt();
+	void finishConnect();
 	void disconnect();
+	void pollRuntimeEvents();
+	void updateLoadingMeshes();
 	void addConnectedDeviceIdsOfClass(int deviceClassEnumValue);
 	void handleTrackedDeviceActivated(vr::TrackedDeviceIndex_t deviceIndex);
 	void handleTrackedDevicePropertyChanged(vr::TrackedDeviceIndex_t deviceIndex);
@@ -50,13 +70,13 @@ protected:
 	void updateDevicePoses();
 
 private:
-	static const float k_reconnectTimeoutDuration;
-	static const int k_maxReconnectAttempts;
-
 	class IMkGraphicsContext* m_ownerContext;
 	std::vector<IVRDeviceManagerListener*> m_listeners;
-	float m_reconnectTimeout;
-	int m_reconnectAttemptCount;
+	eConnectionState m_connectionState= eConnectionState::disconnected;
+	std::unique_ptr<struct SteamVRConnectAttempt> m_connectAttempt;
+	SteamVRReconnectSchedule m_reconnectSchedule;
+	// The last connection failure that was logged, so a runtime that stays away is reported once
+	int m_loggedInitError= 0;
 	std::unique_ptr<class DeviceSetPoseHistory> m_devicePoseHistory;
 	int64_t m_vrFrameCounter;
 	std::unique_ptr<class SteamVRResourceManager> m_resourceManager;
