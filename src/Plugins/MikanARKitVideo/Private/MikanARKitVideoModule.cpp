@@ -24,7 +24,7 @@ public:
 	{
 		MIKAN_LOG_INFO("MikanARKitVideoModule") << "Initializing MikanARKitVideoModule";
 
-#if defined(MIKAN_ARKIT_CUDA_TIER)
+#if defined(MIKAN_ARKIT_CUDA_TIER) && defined(_WIN32)
 		// Every video frame goes through CUDA-GL interop, and an older driver faults in
 		// the CUDA calls rather than failing them, so refuse to start before any are made
 		int driverVersion= 0;
@@ -45,6 +45,26 @@ public:
 					<< ".0 or newer. Update the NVIDIA driver to use ARKit video.";
 			}
 			return false;
+		}
+#elif defined(MIKAN_ARKIT_CUDA_TIER)
+		// The same check, and here the plugin starts either way: a device that finds the
+		// driver missing or too old opens on its software decode tier
+		int driverVersion= 0;
+		if (!isCudaDriverCompatible(driverVersion))
+		{
+			const int compiledVersion= getCompiledCudaVersion();
+			if (driverVersion == 0)
+			{
+				MIKAN_LOG_INFO("MikanARKitVideoModule")
+					<< "No NVIDIA driver found. ARKit video will decode in software.";
+			}
+			else
+			{
+				MIKAN_LOG_WARNING("MikanARKitVideoModule")
+					<< "The NVIDIA driver supports CUDA " << driverVersion / 1000 << "." << (driverVersion % 1000) / 10
+					<< ", and hardware decode needs CUDA " << compiledVersion / 1000
+					<< ".0 or newer. ARKit video will decode in software.";
+			}
 		}
 #endif
 

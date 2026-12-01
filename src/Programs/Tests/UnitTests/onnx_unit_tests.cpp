@@ -9,24 +9,25 @@
 bool run_onnx_unit_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("onnx")
-	UNIT_TEST_MODULE_CALL_TEST(onnx_test_directml_probe);
+	UNIT_TEST_MODULE_CALL_TEST(onnx_test_gpu_provider_probe);
 	UNIT_TEST_MODULE_CALL_TEST(onnx_test_missing_model_fails_cleanly);
 	UNIT_TEST_MODULE_END()
 }
 
 //-- private functions -----
 
-// Reports whether DirectML is usable on this machine. This is INFORMATIONAL and
+// Reports whether the GPU provider is usable on this machine. This is INFORMATIONAL and
 // never fails the suite: CI runners have no GPU, and OnnxSession falls back to
 // the CPU provider. It exists so a machine that is supposed to have GPU
 // inference says so out loud in the test log instead of silently running the
 // lighting estimator on CPU at a fraction of the speed.
-bool onnx_test_directml_probe()
+bool onnx_test_gpu_provider_probe()
 {
-	UNIT_TEST_BEGIN("directml availability probe")
+	UNIT_TEST_BEGIN("gpu provider availability probe")
 
-	const bool bIsDirectMLAvailable= OnnxSession::isDirectMLAvailable();
-	fprintf(stdout, "      DirectML execution provider: %s\n", bIsDirectMLAvailable ? "AVAILABLE" : "unavailable");
+	const bool bIsGpuProviderAvailable= OnnxSession::isGpuProviderAvailable();
+	fprintf(stdout, "      %s execution provider: %s\n", OnnxSession::getGpuProviderName(),
+			bIsGpuProviderAvailable ? "AVAILABLE" : "unavailable");
 
 	// The probe must complete and report something either way.
 	success= true;
@@ -42,7 +43,7 @@ bool onnx_test_missing_model_fails_cleanly()
 
 	// A model path that cannot exist must fail without throwing out of create()
 	// and must leave the session in a well defined invalid state.
-	success&= UNIT_TEST_CHECK(!session.create("this_model_does_not_exist.onnx", "directml"));
+	success&= UNIT_TEST_CHECK(!session.create("this_model_does_not_exist.onnx", "gpu"));
 
 	success&= UNIT_TEST_CHECK(!session.isValid());
 

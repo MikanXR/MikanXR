@@ -26,7 +26,7 @@ public:
 		/// Directory holding encoder.onnx and decoder.onnx
 		std::string modelDirectory;
 
-		/// Try DirectML first, falling back to CPU
+		/// Try the GPU provider first, falling back to CPU
 		bool preferGpu= true;
 	};
 
@@ -50,7 +50,7 @@ public:
 
 	bool getIsInitialized() const { return m_bIsInitialized; }
 
-	/// "DirectML" or "CPU" of the encoder session, which is the one that costs
+	/// "DirectML", "CUDA", or "CPU" of the encoder session, which is the one that costs
 	const char* getActiveExecutionProvider() const;
 
 	/// Encodes a CV_8UC3 BGR frame of any size. The frame's size is remembered

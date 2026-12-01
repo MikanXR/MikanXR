@@ -90,7 +90,7 @@ bool Sam2Segmenter::startup(const Config& config)
 		}
 	}
 
-	const std::string preferredEp= config.preferGpu ? "directml" : "cpu";
+	const std::string preferredEp= config.preferGpu ? "gpu" : "cpu";
 	if (!m_impl->encoder->create(encoderPath.string(), preferredEp))
 	{
 		MIKAN_LOG_ERROR("Sam2Segmenter::startup") << "Failed to load " << encoderPath.string();

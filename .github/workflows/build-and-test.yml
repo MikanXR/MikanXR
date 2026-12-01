@@ -172,8 +172,7 @@ jobs:
   # Linux build and test: Ubuntu 24.04 with its system GCC, the Linux
   # port's baseline. Builds the same two targets as the Windows job
   # and runs both test suites. GStreamer is left out as it is there,
-  # since no test depends on it. The crash reporter check stays on
-  # Windows, where the reporter is implemented.
+  # since no test depends on it.
   # -----------------------------------------------------------------
   build-linux:
     needs: changes
@@ -296,6 +295,12 @@ jobs:
           mv dist/Linux64 "${RUNNER_TEMP}/Mikan"
           cd "${RUNNER_TEMP}/Mikan"
           unresolved=$(for binary in Mikan MikanCmd lib*.so; do
+            # The CUDA provider needs NVIDIA's libraries, which this
+            # runner does not fetch. A session falls back to the CPU
+            # when the provider does not load.
+            if [ "${binary}" = "libonnxruntime_providers_cuda.so" ]; then
+              continue
+            fi
             ldd "${binary}" | grep -E "not found|${GITHUB_WORKSPACE}" | sed "s|^|${binary}: |" || true
           done)
           if [ -n "${unresolved}" ]; then
@@ -304,6 +309,40 @@ jobs:
             exit 1
           fi
           ./MikanCmd -runTests
+
+      # Crashes the installed MikanCmd on purpose and requires a report
+      # that reads back by name. The installed binaries are stripped, so
+      # a stack that names the crashing function proves the symbol files
+      # the install step wrote match them. The stack overflow kind has a
+      # path of its own, since the handler then runs on the alternate
+      # signal stack.
+      - name: Check crash reporter
+        run: |
+          check_crash() {
+            kind="$1"
+            expected_frame="$2"
+            report_dir="${RUNNER_TEMP}/crash_${kind}"
+            if "${RUNNER_TEMP}/Mikan/MikanCmd" "-crash=${kind}" "-crashReportDir=${report_dir}"; then
+              echo "MikanCmd -crash=${kind} exited cleanly"
+              exit 1
+            fi
+            dump=$(ls "${report_dir}"/*.dmp 2>/dev/null | head -n 1)
+            summary=$(ls "${report_dir}"/MikanCmd_*.txt 2>/dev/null | head -n 1)
+            if [ -z "${dump}" ] || [ -z "${summary}" ]; then
+              echo "The ${kind} crash left no report in ${report_dir}"
+              ls -la "${report_dir}" || true
+              exit 1
+            fi
+            cat "${summary}"
+            crashed_thread=$(tools/symbolize_minidump.sh "${dump}" | sed -n '/(crashed)/,/^$/p')
+            echo "${crashed_thread}" | head -n 20
+            if ! echo "${crashed_thread}" | grep -q "${expected_frame}"; then
+              echo "The ${kind} crash stack does not name ${expected_frame}"
+              exit 1
+            fi
+          }
+          check_crash access triggerTestCrash
+          check_crash stackoverflow overflowTheStack
 
       # The client SDK tree has to serve a client from wherever it is
       # unpacked. It is moved out of the workspace, a client is built

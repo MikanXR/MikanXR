@@ -382,37 +382,60 @@ if(MIKAN_GSTREAMER_ENABLED)
         endif()
       endforeach()
     endif()
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The driver API headers InitialSetup.sh fetches. No Toolkit is installed for them.
+    mikan_read_cuda_version("${ROOT_DIR}/deps/cuda-headers" cuda_headers_version)
+    if(cuda_headers_version AND cuda_headers_version GREATER_EQUAL 13000)
+      set(MIKAN_CUDA_TOOLKIT_ROOT "${ROOT_DIR}/deps/cuda-headers")
+      set(CUDA_TOOLKIT_VERSION ${cuda_headers_version})
+    endif()
   endif()
 
-  # MikanARKitVideo links the CUDA Driver API library (cuda.lib) directly for its CUDA-GL
-  # interop. From 13.0 it is a static loader that opens nvcuda.dll at runtime rather than an
-  # import library. A plain variable rather than find_library, whose cached hit would
+  # On Windows MikanARKitVideo links the CUDA Driver API library (cuda.lib) directly for its
+  # CUDA-GL interop. From 13.0 it is a static loader that opens nvcuda.dll at runtime rather
+  # than an import library. A plain variable rather than find_library, whose cached hit would
   # outlive a change of Toolkit.
+  # On Linux nothing is linked. The plugin opens the driver's libcuda.so.1 itself at run
+  # time, so it still loads on a machine with no NVIDIA driver, and so the build needs the
+  # headers alone, with GStreamer's CUDA library from the gst-plugins-bad development package.
   unset(CUDA_DRIVER_LIBRARY CACHE)
   set(CUDA_TOOLKIT_INCLUDE_DIR "")
   set(CUDA_DRIVER_LIBRARY "")
-  if(MIKAN_CUDA_TOOLKIT_ROOT AND EXISTS "${MIKAN_CUDA_TOOLKIT_ROOT}/lib/x64/cuda.lib")
+  set(MIKAN_CUDA_DRIVER_API_FOUND OFF)
+  if(WIN32)
+    if(MIKAN_CUDA_TOOLKIT_ROOT AND EXISTS "${MIKAN_CUDA_TOOLKIT_ROOT}/lib/x64/cuda.lib")
+      set(CUDA_TOOLKIT_INCLUDE_DIR "${MIKAN_CUDA_TOOLKIT_ROOT}/include")
+      set(CUDA_DRIVER_LIBRARY "${MIKAN_CUDA_TOOLKIT_ROOT}/lib/x64/cuda.lib")
+      set(MIKAN_CUDA_DRIVER_API_FOUND ON)
+    endif()
+  elseif(MIKAN_CUDA_TOOLKIT_ROOT AND GSTREAMER_CUDA_LIBRARY AND GSTREAMER_CUDA_INCLUDE_DIR)
     set(CUDA_TOOLKIT_INCLUDE_DIR "${MIKAN_CUDA_TOOLKIT_ROOT}/include")
-    set(CUDA_DRIVER_LIBRARY "${MIKAN_CUDA_TOOLKIT_ROOT}/lib/x64/cuda.lib")
+    set(CUDA_DRIVER_LIBRARY ${CMAKE_DL_LIBS})
+    set(MIKAN_CUDA_DRIVER_API_FOUND ON)
   endif()
 
-  # MikanARKitVideo has two decode tiers. Its hardware tier needs the CUDA Toolkit on top of
-  # GStreamer, and MIKAN_ARKIT_CUDA_ENABLED says whether that tier and the CUDA half of the
-  # unit test suite are built. The Toolkit is a separate system install, so a machine can
-  # have GStreamer and not have it.
+  # MikanARKitVideo has two decode tiers. Its hardware tier needs the CUDA driver API on top
+  # of GStreamer, and MIKAN_ARKIT_CUDA_ENABLED says whether that tier and the CUDA half of
+  # the unit test suite are built. The Toolkit is a separate system install on Windows, so
+  # a machine can have GStreamer and not have it.
   # On Windows the plugin is built only with its hardware tier, so without the Toolkit it
-  # drops out and the rest of a GStreamer build is unaffected. Elsewhere the Toolkit is
-  # not looked for yet, and the plugin is built with its software tier alone.
+  # drops out and the rest of a GStreamer build is unaffected. Elsewhere the plugin is built
+  # with its software tier alone when the headers or GStreamer's CUDA library are missing.
   set(MIKAN_ARKIT_CUDA_ENABLED OFF)
   set(MIKAN_WITH_ARKIT_VIDEO OFF)
-  if(CUDA_DRIVER_LIBRARY)
+  if(WIN32 AND MIKAN_CUDA_DRIVER_API_FOUND)
     set(MIKAN_ARKIT_CUDA_ENABLED ON)
     set(MIKAN_WITH_ARKIT_VIDEO ON)
     MESSAGE(STATUS "CUDA Toolkit ${CUDA_TOOLKIT_VERSION} found at ${MIKAN_CUDA_TOOLKIT_ROOT} - building MikanARKitVideo")
   elseif(NOT WIN32)
     if(GSTREAMER_RTP_LIBRARY AND GSTREAMER_APP_LIBRARY AND GSTREAMER_VIDEO_LIBRARY)
       set(MIKAN_WITH_ARKIT_VIDEO ON)
-      MESSAGE(STATUS "Building MikanARKitVideo with software decode only")
+      if(MIKAN_CUDA_DRIVER_API_FOUND)
+        set(MIKAN_ARKIT_CUDA_ENABLED ON)
+        MESSAGE(STATUS "Building MikanARKitVideo with hardware decode against the CUDA ${CUDA_TOOLKIT_VERSION} headers")
+      else()
+        MESSAGE(STATUS "Building MikanARKitVideo with software decode only (the CUDA headers or GStreamer's CUDA library were not found)")
+      endif()
     else()
       MESSAGE(STATUS "GStreamer's app, video, or rtp library was not found - skipping MikanARKitVideo")
     endif()
@@ -494,6 +517,19 @@ set (CGLTF_INCLUDE_DIR ${ROOT_DIR}/thirdparty/cgltf)
 # easy_profiler
 find_package(easy_profiler REQUIRED)
 
+# Breakpad (built from source by InitialSetup.sh). The crash handler writes its minidumps
+# through the client library, and the install step makes symbol files with dump_syms.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set (BREAKPAD_DIR ${ROOT_DIR}/deps/breakpad)
+  if (NOT EXISTS "${BREAKPAD_DIR}/lib/libbreakpad_client.a")
+    message(FATAL_ERROR "Breakpad was not found in ${BREAKPAD_DIR}. Run InitialSetup.sh.")
+  endif()
+  set (BREAKPAD_INCLUDE_DIRS ${BREAKPAD_DIR}/include/breakpad)
+  set (BREAKPAD_CLIENT_LIBRARY ${BREAKPAD_DIR}/lib/libbreakpad_client.a)
+  set (BREAKPAD_DUMP_SYMS ${BREAKPAD_DIR}/bin/dump_syms)
+  set (BREAKPAD_MINIDUMP_STACKWALK ${BREAKPAD_DIR}/bin/minidump_stackwalk)
+endif()
+
 # Spout2
 if (WIN32)
   set (SPOUT2_SDK_DIR ${ROOT_DIR}/deps/Spout2-2.007h/SPOUTSDK/SpoutLibrary/Binaries/x64)
@@ -504,8 +540,9 @@ if (WIN32)
   set (SPOUT2_SHARED_LIBRARIES ${SPOUT2_SDK_DIR}/SpoutLibrary.dll)
 endif()
 
-# ONNX Runtime w/ DirectML (from nuget packages, fetched by InitialSetup_x64.bat).
-# Used by the scene lighting estimator to run the Marigold models in-process.
+# ONNX Runtime, from NuGet packages: the DirectML package on Windows, fetched by
+# InitialSetup_x64.bat, and the GPU package on Linux, fetched by InitialSetup.sh.
+# MikanOnnx runs the depth, matte, and lighting models through it in-process.
 if (WIN32)
   set (ONNXRUNTIME_DIR ${ROOT_DIR}/deps/onnxruntime)
   set (ONNXRUNTIME_INCLUDE_DIRS ${ONNXRUNTIME_DIR}/build/native/include)
@@ -515,7 +552,7 @@ if (WIN32)
     ${ROOT_DIR}/deps/directml/bin/x64-win/DirectML.dll
   )
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  # The CPU package from the same NuGet feed, fetched by InitialSetup.sh
+  # The provider libraries are loaded by name at run time and are not linked
   set (ONNXRUNTIME_DIR ${ROOT_DIR}/deps/onnxruntime)
   set (ONNXRUNTIME_INCLUDE_DIRS ${ONNXRUNTIME_DIR}/build/native/include)
   set (ONNXRUNTIME_LIBRARIES ${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/libonnxruntime.so)

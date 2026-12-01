@@ -67,29 +67,42 @@ Third known gotcha, specific to the node editor: ImGui's `IM_ASSERT` is plain `a
 
 ## Crash reports
 
-`CrashHandler` (`src/Libraries/MikanCoreApp/Public/CrashHandler.h`) turns an unhandled crash in `Mikan.exe` or `MikanCmd.exe` into a report on disk instead of the Windows error dialog. Nothing is uploaded anywhere. Each report is a set of files sharing one base name, `<app>_<version>_<yyyy-mm-dd_hh-mm-ss>`:
+`CrashHandler` (`src/Libraries/MikanCoreApp/Public/CrashHandler.h`) turns an unhandled crash in `Mikan` or `MikanCmd` into a report on disk, on Windows in place of the error dialog and on Linux ahead of the process dying by its signal. Nothing is uploaded anywhere. Each report is a set of files sharing one base name, `<app>_<version>_<yyyy-mm-dd_hh-mm-ss>`:
 
-- `.dmp`: a minidump carrying the crashing thread's context, thread info, handle data, indirectly referenced memory, and the unloaded module list. Data segments are left out to keep the file within an issue attachment's size limit.
-- `.txt`: the exception code and its name, the faulting address, the module it falls in with the offset, and the crashing thread id
+- `.dmp`: a minidump. On Windows it carries the crashing thread's context, thread info, handle data, indirectly referenced memory, and the unloaded module list, with data segments left out to keep the file within an issue attachment's size limit. On Linux it is the one Breakpad writes, which carries every thread's stack and registers and the module list.
+- `.txt`: on Windows the exception code and its name, the faulting address, the module it falls in with the offset, and the crashing thread id. On Linux the signal and its name, the fault address, and the crashing thread id.
 - `.log`: a copy of the process log at the moment of the crash
 - `pending_report.txt`: a marker naming the newest report. The editor consumes it on the next launch: the main menu shows a notice with a button that opens the folder, then clears the marker.
 
-`Mikan.exe` writes to `Documents\MikanXR\CrashReports`. `MikanCmd.exe` writes to the same folder unless `-crashReportDir=<dir>` says otherwise.
+The editor writes to the `CrashReports` folder of the projects root, which is `Documents\MikanXR` on Windows and `~/MikanXR` on Linux. `MikanCmd` writes to the same folder unless `-crashReportDir=<dir>` says otherwise.
+
+### On Windows
 
 What is caught: SEH exceptions (access violations, stack overflows, uncaught C++ exceptions), `abort()` and `std::terminate`, pure virtual calls, and CRT invalid-parameter faults. The last three arrive as CRT callbacks rather than exceptions, so the handler synthesizes an exception record for them with codes `0xE0000001` (abort), `0xE0000002` (purecall), and `0xE0000003` (invalid parameter). Not caught: `__fastfail` paths such as `/GS` stack cookie failures, which no user-mode handler can see, and anything that happens while a debugger is attached, since the debugger takes the exception first.
 
 The dump is written by a thread created at install time, which is what lets a stack overflow on the crashing thread still produce one. The other half of that story is `SetThreadStackGuarantee` at install: after an overflow the OS needs stack of its own to dispatch the exception to the filter, and without a guaranteed slice that dispatch fails on some stack layouts and the process dies with no report (the CI runner hit exactly this while the dev machine did not). The guarantee is per thread and only the installing thread gets it, so an overflow on a worker thread is still best effort. Chromium replaces the process crash hooks during `CefInitialize`, so `App::startup` re-asserts them right after and logs a warning when they had been swapped. A CRT fault that shows up in a report as a breakpoint exception means that re-assert was lost.
 
-Symbolicating a dump needs the PDBs of the build that crashed. Release builds emit them (see [build.md](./build.md)) and each GitHub release carries `Mikan_<version>_Win64_symbols.zip`. Unpack it beside the dump and open the dump in WinDbg (`.sympath+ <folder>` then `!analyze -v`), in Visual Studio, or in a minidump viewer such as CrashCatch Analyze.
+Symbolicating a Windows dump needs the PDBs of the build that crashed. Release builds emit them (see [build.md](./build.md)) and each GitHub release carries `Mikan_<version>_Win64_symbols.zip`. Unpack it beside the dump and open the dump in WinDbg (`.sympath+ <folder>` then `!analyze -v`), in Visual Studio, or in a minidump viewer such as CrashCatch Analyze.
 
-To exercise a report path on purpose:
+### On Linux
+
+The handler is Breakpad's (`deps/breakpad`, built by `InitialSetup.sh`). It takes `SIGSEGV`, `SIGABRT`, `SIGBUS`, `SIGFPE`, `SIGILL`, and `SIGTRAP`, so `abort()`, `std::terminate`, an uncaught C++ exception, and a pure virtual call all arrive as `SIGABRT`. Breakpad writes the dump from a child process it forks inside the signal handler. The crashing thread then names the dump and writes the other three files, still inside the handler, which is why that code formats text and copies the log with fixed buffers and system calls alone. The process then dies by the original signal, so a shell sees exit status 139 for a segmentation fault and 134 for an abort.
+
+A stack overflow is caught on the thread that called `install` only. A handler for it has to run on an alternate signal stack, and Breakpad gives one to the thread that makes it. An overflow on a worker thread kills the process with no report.
+
+Chromium replaces the signal actions during `CefInitialize` on Linux as it replaces the hooks on Windows. `App::startup` re-asserts them right after by remaking the Breakpad handler, and logs the same warning. CEF's helper processes run no handler of ours.
+
+Symbolicating a Linux dump needs the symbol files of the build that crashed. `cmake --install build` writes one per binary under `dist/symbols/Linux64` and strips the installed binaries ([build.md](./build.md)). `tools/symbolize_minidump.sh <report.dmp> [symbols folder]` prints every thread's stack with function names and source lines, the crashed thread first. A frame from a binary whose symbol file is missing or from another build prints as a module and an offset. A dump from a binary run out of `build/bin` reads against the same symbol files, since the installed binary and the built one share a build id.
+
+### Crashing on purpose
 
 ```
 build\bin\MikanCmd.exe -crash=access -crashReportDir=build\crash
+build/bin/MikanCmd -crash=access -crashReportDir=build/crash
 python tools/automate.py "app crash access"
 ```
 
-Kinds: `access`, `abort`, `terminate`, `purecall`, `invalidparam`, `stackoverflow`. The process exits with the exception code, and the automation client reports the connection closed, since the reply never comes. CI runs the `MikanCmd` form and requires the `.dmp` and `.txt` to appear.
+Kinds: `access`, `abort`, `terminate`, `stackoverflow`, and on Windows `purecall` and `invalidparam`. On Windows the process exits with the exception code, and on Linux by the signal. The automation client reports the connection closed, since the reply never comes. CI runs the `MikanCmd` form on both platforms. The Windows job requires the `.dmp` and `.txt` to appear. The Linux job crashes the installed, stripped `MikanCmd` with `access` and `stackoverflow`, and requires the symbolized stack of the crashed thread to name the function that crashed.
 
 ### Heap corruption
 
@@ -101,6 +114,12 @@ reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution 
 ```
 
 Both need an elevated prompt, and the key applies to every `Mikan.exe` on the machine until `reg delete` removes it. The editor runs several times slower while it is set, which also shifts thread timing enough to turn a rare race into a reliable one.
+
+---
+
+## GStreamer lists the NVIDIA plugin with no elements
+
+On Linux a hardware decode that falls back with `no element "nvh264dec"` on a machine that has an NVIDIA GPU usually means a stale plugin registry. GStreamer caches what each plugin offers in `~/.cache/gstreamer-1.0/registry.x86_64.bin`, and a scan made before the NVIDIA driver was installed records `nvcodec` with no elements, which a later start does not rescan. `gst-inspect-1.0 nvcodec` then prints the plugin with `0 features` and a warning that `libcuda.so.1` was not found. Deleting the registry file makes the next start rebuild it.
 
 ---
 

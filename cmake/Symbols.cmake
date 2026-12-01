@@ -1,6 +1,10 @@
 # Symbols.cmake
 #
-# Release builds emit a PDB next to every EXE and DLL (the /Z7 and /DEBUG:FULL options in
+# Puts the debug symbols of a Release build in the install tree, apart from the application,
+# so a minidump from a shipped build can be symbolicated against the exact binaries that
+# produced it.
+#
+# Windows: Release builds emit a PDB next to every EXE and DLL (the /Z7 and /DEBUG:FULL options in
 # Environment.cmake). These rules put those PDBs in the install tree and package them, so a
 # minidump from a shipped build can be symbolicated against the exact binaries that produced it.
 #
@@ -9,6 +13,11 @@
 #
 # Both packaging targets are plain custom targets. They zip whatever the INSTALL target last
 # wrote and neither build nor install anything themselves, so INSTALL has to run first.
+#
+# Linux: Release builds carry their debug info inside each binary (the -g option in
+# Environment.cmake). The install step writes a Breakpad symbol file per binary under
+# dist/symbols/Linux64 and strips the installed copy. The binaries in the build tree keep
+# their debug info, for a debugger.
 
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 	set(MIKAN_SYMBOLS_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/symbols/${ARCH_LABEL}")
@@ -80,4 +89,36 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 		COMMENT "Packaging the installed debug symbols")
 
 	set_target_properties(PACKAGE_APP PACKAGE_SYMBOLS PROPERTIES FOLDER "Packaging")
+ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+	set(MIKAN_SYMBOLS_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/symbols/${ARCH_LABEL}")
+
+	# Recursively collect the targets defined under src/ and add a symbol rule for each one
+	# the linker produces. These rules are declared after every add_subdirectory, so they
+	# run after the rules that install the binaries they strip.
+	function(mikan_install_target_symbols directory)
+		get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+		foreach(target IN LISTS targets)
+			get_target_property(target_type ${target} TYPE)
+			if(NOT target_type STREQUAL "EXECUTABLE"
+					AND NOT target_type STREQUAL "SHARED_LIBRARY"
+					AND NOT target_type STREQUAL "MODULE_LIBRARY")
+				continue()
+			endif()
+
+			install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\"
+				\"-DDUMP_SYMS=${BREAKPAD_DUMP_SYMS}\"
+				\"-DBINARY=$<TARGET_FILE:${target}>\"
+				\"-DINSTALLED_BINARY=${MIKAN_ARCH_INSTALL_PATH}/$<TARGET_FILE_NAME:${target}>\"
+				\"-DSYMBOLS_DIR=${MIKAN_SYMBOLS_INSTALL_PATH}\"
+				-P \"${ROOT_DIR}/cmake/InstallBreakpadSymbols.cmake\"
+				COMMAND_ERROR_IS_FATAL ANY)")
+		endforeach()
+
+		get_property(subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+		foreach(subdirectory IN LISTS subdirectories)
+			mikan_install_target_symbols("${subdirectory}")
+		endforeach()
+	endfunction()
+
+	mikan_install_target_symbols("${ROOT_DIR}/src")
 ENDIF()

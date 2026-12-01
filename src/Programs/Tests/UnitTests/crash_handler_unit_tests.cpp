@@ -60,7 +60,7 @@ bool crash_handler_test_install_creates_report_directory()
 	settings.appName= "UnitTest";
 	settings.appVersion= "0.0.0.0";
 
-#if defined WIN32 || defined _WIN32
+#if defined WIN32 || defined _WIN32 || defined __linux__
 	success&= UNIT_TEST_CHECK(CrashHandler::install(settings));
 
 	success&= UNIT_TEST_CHECK(std::filesystem::is_directory(settings.reportDirectory));

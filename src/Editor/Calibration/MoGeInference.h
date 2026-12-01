@@ -32,7 +32,7 @@ public:
 		/// Fetched by tools/fetch_moge2_onnx.py.
 		std::string modelDirectory;
 
-		/// Try DirectML first, falling back to CPU. CPU works but is ~7x slower.
+		/// Try the GPU provider first, falling back to CPU. CPU works but is ~7x slower.
 		bool preferGpu= true;
 
 		/// Number of base ViT tokens. More is finer detail and slower inference.
@@ -58,11 +58,15 @@ public:
 	~MoGeInference();
 
 	bool startup(const Config& config);
+	/// Releases the model and the memory its provider holds for it
 	void shutdown();
+
+	/// Whether the model file startup() loads is in the directory
+	static bool isModelPresent(const std::string& modelDirectory);
 
 	bool getIsInitialized() const { return m_bIsInitialized; }
 
-	/// "DirectML" or "CPU". Worth surfacing: OnnxSession falls back to CPU
+	/// "DirectML", "CUDA", or "CPU". Worth surfacing: OnnxSession falls back to CPU
 	/// silently, and a ViT that quietly lands on CPU looks like a hang.
 	const char* getActiveExecutionProvider() const;
 

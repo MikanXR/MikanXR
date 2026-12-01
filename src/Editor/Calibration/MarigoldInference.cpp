@@ -13,6 +13,15 @@
 #include <fstream>
 #include <random>
 
+//-- constants -----
+namespace
+{
+const char* k_vaeEncoderFileName= "vae_encoder.onnx";
+const char* k_vaeDecoderFileName= "vae_decoder.onnx";
+const char* k_unetIidFileName= "unet_iid_lighting.onnx";
+const char* k_unetNormalsFileName= "unet_normals.onnx";
+} // namespace
+
 //-- private types -----
 struct MarigoldInference::Impl
 {
@@ -23,6 +32,10 @@ struct MarigoldInference::Impl
 	OnnxSession unetIid;
 	OnnxSession unetNormals;
 
+	// What getActiveExecutionProvider reports: the provider a session is expected to land
+	// on until the first one is loaded, and the one the last UNet landed on after
+	std::string activeEp= "none";
+
 	std::vector<float> emptyTextEmbedding;
 	std::vector<int64_t> emptyTextEmbeddingShape;
 
@@ -32,6 +45,21 @@ struct MarigoldInference::Impl
 	bool bClipSample= false;
 
 	// -- helpers --------------------------------------------------------
+	/// The sessions are loaded one at a time, each for its own step, so the pipeline needs
+	/// the memory of its largest model rather than of all of them together
+	bool loadSession(OnnxSession& session, const char* fileName)
+	{
+		const std::filesystem::path path= std::filesystem::path(config.modelDirectory) / fileName;
+		return session.create(path.string(), config.preferGpu ? "gpu" : "cpu");
+	}
+
+	/// Releases a session when its step ends, by whichever path
+	struct ScopedSession
+	{
+		OnnxSession& session;
+		~ScopedSession() { session.release(); }
+	};
+
 	static Ort::Value makeTensor(std::vector<float>& storage, const std::vector<int64_t>& shape)
 	{
 		return Ort::Value::CreateTensor<float>(OnnxSession::getCpuMemoryInfo(), storage.data(), storage.size(),
@@ -245,10 +273,7 @@ MarigoldInference::MarigoldInference()
 
 MarigoldInference::~MarigoldInference() { shutdown(); }
 
-const char* MarigoldInference::getActiveExecutionProvider() const
-{
-	return m_impl ? m_impl->unetIid.activeEp() : "none";
-}
+const char* MarigoldInference::getActiveExecutionProvider() const { return m_impl ? m_impl->activeEp.c_str() : "none"; }
 
 bool MarigoldInference::startup(const Config& config)
 {
@@ -256,35 +281,25 @@ bool MarigoldInference::startup(const Config& config)
 	m_impl->config= config;
 
 	const std::filesystem::path root(config.modelDirectory);
-	const std::string preferredEp= config.preferGpu ? "directml" : "cpu";
 
-	struct ModelToLoad
-	{
-		OnnxSession* session;
-		const char* fileName;
-	};
-	std::vector<ModelToLoad> models= {{&m_impl->vaeEncoder, "vae_encoder.onnx"},
-									  {&m_impl->vaeDecoder, "vae_decoder.onnx"},
-									  {&m_impl->unetIid, "unet_iid_lighting.onnx"}};
+	// The models themselves are loaded by run(), each for its own step
+	std::vector<const char*> modelFileNames= {k_vaeEncoderFileName, k_vaeDecoderFileName, k_unetIidFileName};
 	if (config.bEnableNormals)
-		models.push_back({&m_impl->unetNormals, "unet_normals.onnx"});
+		modelFileNames.push_back(k_unetNormalsFileName);
 
-	for (const ModelToLoad& model : models)
+	for (const char* modelFileName : modelFileNames)
 	{
-		const std::filesystem::path path= root / model.fileName;
+		const std::filesystem::path path= root / modelFileName;
 		if (!std::filesystem::exists(path))
 		{
 			MIKAN_LOG_ERROR("MarigoldInference::startup") << "Missing model file: " << path.string();
 			shutdown();
 			return false;
 		}
-
-		if (!model.session->create(path.string(), preferredEp))
-		{
-			shutdown();
-			return false;
-		}
 	}
+
+	m_impl->activeEp=
+		config.preferGpu && OnnxSession::isGpuProviderAvailable() ? OnnxSession::getGpuProviderName() : "CPU";
 
 	// Empty text embedding. Marigold tokenizes the empty prompt with
 	// padding="do_not_pad", so this is [1,2,1024], NOT the usual 77 tokens.
@@ -341,7 +356,7 @@ bool MarigoldInference::startup(const Config& config)
 	}
 
 	MIKAN_LOG_INFO("MarigoldInference::startup")
-		<< "Loaded Marigold models from " << config.modelDirectory << " (EP: " << m_impl->unetIid.activeEp() << ", "
+		<< "Found Marigold models in " << config.modelDirectory << " (expected EP: " << m_impl->activeEp << ", "
 		<< m_impl->timesteps.size() << " denoise steps)";
 
 	m_bIsInitialized= true;
@@ -353,6 +368,11 @@ void MarigoldInference::shutdown()
 	m_bIsInitialized= false;
 	if (m_impl)
 	{
+		m_impl->vaeEncoder.release();
+		m_impl->vaeDecoder.release();
+		m_impl->unetIid.release();
+		m_impl->unetNormals.release();
+		m_impl->activeEp= "none";
 		m_impl->emptyTextEmbedding.clear();
 		m_impl->alphasCumprod.clear();
 		m_impl->timesteps.clear();
@@ -402,10 +422,14 @@ bool MarigoldInference::run(const cv::Mat& bgrImage, Result& outResult, const St
 
 	std::vector<float> imageLatent;
 	int latentH= 0, latentW= 0;
-	if (!m_impl->encodeImage(preprocessed, imageLatent, latentH, latentW))
 	{
-		MIKAN_LOG_ERROR("MarigoldInference::run") << "VAE encode failed";
-		return false;
+		Impl::ScopedSession encoderScope{m_impl->vaeEncoder};
+		if (!m_impl->loadSession(m_impl->vaeEncoder, k_vaeEncoderFileName)
+			|| !m_impl->encodeImage(preprocessed, imageLatent, latentH, latentW))
+		{
+			MIKAN_LOG_ERROR("MarigoldInference::run") << "VAE encode failed";
+			return false;
+		}
 	}
 	if (!reportUnitComplete())
 		return false;
@@ -414,10 +438,26 @@ bool MarigoldInference::run(const cv::Mat& bgrImage, Result& outResult, const St
 
 	// -- intrinsics: albedo, shading, residual --
 	std::vector<float> iidLatent;
-	if (!m_impl->denoise(m_impl->unetIid, imageLatent, latentH, latentW, 3, m_impl->config.seed, iidLatent,
-						 reportUnitComplete))
 	{
-		MIKAN_LOG_ERROR("MarigoldInference::run") << "Intrinsics denoise failed";
+		Impl::ScopedSession unetScope{m_impl->unetIid};
+		const bool bUnetLoaded= m_impl->loadSession(m_impl->unetIid, k_unetIidFileName);
+		if (bUnetLoaded)
+			m_impl->activeEp= m_impl->unetIid.activeEp();
+
+		if (!bUnetLoaded
+			|| !m_impl->denoise(m_impl->unetIid, imageLatent, latentH, latentW, 3, m_impl->config.seed, iidLatent,
+								reportUnitComplete))
+		{
+			MIKAN_LOG_ERROR("MarigoldInference::run") << "Intrinsics denoise failed";
+			return false;
+		}
+	}
+
+	// The decoder serves every decode below, and is set aside while the normals UNet runs
+	Impl::ScopedSession decoderScope{m_impl->vaeDecoder};
+	if (!m_impl->loadSession(m_impl->vaeDecoder, k_vaeDecoderFileName))
+	{
+		MIKAN_LOG_ERROR("MarigoldInference::run") << "VAE decoder failed to load";
 		return false;
 	}
 
@@ -450,10 +490,20 @@ bool MarigoldInference::run(const cv::Mat& bgrImage, Result& outResult, const St
 	}
 
 	std::vector<float> normalsLatent;
-	if (!m_impl->denoise(m_impl->unetNormals, imageLatent, latentH, latentW, 1, m_impl->config.seed + 1, normalsLatent,
-						 reportUnitComplete))
+	m_impl->vaeDecoder.release();
 	{
-		MIKAN_LOG_ERROR("MarigoldInference::run") << "Normals denoise failed";
+		Impl::ScopedSession unetScope{m_impl->unetNormals};
+		if (!m_impl->loadSession(m_impl->unetNormals, k_unetNormalsFileName)
+			|| !m_impl->denoise(m_impl->unetNormals, imageLatent, latentH, latentW, 1, m_impl->config.seed + 1,
+								normalsLatent, reportUnitComplete))
+		{
+			MIKAN_LOG_ERROR("MarigoldInference::run") << "Normals denoise failed";
+			return false;
+		}
+	}
+	if (!m_impl->loadSession(m_impl->vaeDecoder, k_vaeDecoderFileName))
+	{
+		MIKAN_LOG_ERROR("MarigoldInference::run") << "VAE decoder failed to load";
 		return false;
 	}
 

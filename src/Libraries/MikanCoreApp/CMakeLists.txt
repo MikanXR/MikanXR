@@ -31,9 +31,12 @@ list(APPEND MIKAN_CORE_APP_REQ_LIBS
 	dylib
 )
 
-# The crash handler writes minidumps through dbghelp
+# The crash handler writes minidumps through dbghelp on Windows and Breakpad on Linux
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 	list(APPEND MIKAN_CORE_APP_REQ_LIBS dbghelp)
+ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+	list(APPEND MIKAN_CORE_APP_INCL_DIRS ${BREAKPAD_INCLUDE_DIRS})
+	list(APPEND MIKAN_CORE_APP_REQ_LIBS ${BREAKPAD_CLIENT_LIBRARY})
 ENDIF()
 
 add_library(MikanCoreApp SHARED ${MIKAN_CORE_APP_SRC})

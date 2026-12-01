@@ -71,6 +71,17 @@ if (MSVC)
   add_link_options($<$<CONFIG:Release>:/OPT:ICF>)
 endif()
 
+# Release keeps full debug info on Linux too, so a crash minidump symbolicates. The install
+# step turns it into symbol files and strips the installed binaries. Directory-scoped for
+# the reason given above.
+#
+# DWARF 4 rather than the compiler's default of 5: Breakpad's dump_syms does not read the
+# version 5 range lists, and drops every function the optimizer split into a hot and a
+# cold part, which leaves those frames of a stack without a source line.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_compile_options($<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C,CXX>>:-gdwarf-4>)
+endif()
+
 # Compile with compiler warnings turned on
 if(MSVC)
   if(CMAKE_CXX_FLAGS MATCHES "/W[0-4]")

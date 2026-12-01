@@ -98,6 +98,12 @@ def main():
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--bitrate", type=int, default=4000, help="kbit/s")
+    parser.add_argument(
+        "--pattern",
+        default="ball",
+        help="the videotestsrc pattern. smpte has its color bars at the top running white to blue from the left, "
+        "which shows a flipped or mirrored picture",
+    )
     parser.add_argument("--duration", type=float, default=0.0, help="seconds to send for, 0 for until interrupted")
     parser.add_argument("--legacy", action="store_true", help="send the 12 byte extension with no pose")
     parser.add_argument("--no-extension", action="store_true", help="send plain RTP, as a sender that is not the app would")
@@ -107,7 +113,7 @@ def main():
 
     # Constrained baseline 4:2:0 is what every software H.264 decoder accepts
     pipeline = Gst.parse_launch(
-        f"videotestsrc is-live=true pattern=ball ! "
+        f"videotestsrc is-live=true pattern={args.pattern} ! "
         f"video/x-raw,format=I420,width={args.width},height={args.height},framerate={args.fps}/1 ! "
         f"x264enc tune=zerolatency speed-preset=ultrafast key-int-max={args.fps} bitrate={args.bitrate} ! "
         f"video/x-h264,profile=constrained-baseline ! "

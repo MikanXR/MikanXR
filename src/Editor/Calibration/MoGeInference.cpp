@@ -142,6 +142,12 @@ float MoGeInference::solveDepthShift(const cv::Mat& pointsCam, const cv::Mat& va
 	return (float)shift;
 }
 
+//-- constants -----
+namespace
+{
+const char* k_mogeModelFileName= "model.onnx";
+} // namespace
+
 //-- private types -----
 struct MoGeInference::Impl
 {
@@ -203,14 +209,14 @@ bool MoGeInference::startup(const Config& config)
 	shutdown();
 	m_impl->config= config;
 
-	const std::filesystem::path modelPath= std::filesystem::path(config.modelDirectory) / "model.onnx";
+	const std::filesystem::path modelPath= std::filesystem::path(config.modelDirectory) / k_mogeModelFileName;
 	if (!std::filesystem::exists(modelPath))
 	{
 		MIKAN_LOG_ERROR("MoGeInference::startup") << "Missing model file: " << modelPath.string();
 		return false;
 	}
 
-	const std::string preferredEp= config.preferGpu ? "directml" : "cpu";
+	const std::string preferredEp= config.preferGpu ? "gpu" : "cpu";
 	if (!m_impl->session.create(modelPath.string(), preferredEp))
 		return false;
 
@@ -228,7 +234,18 @@ bool MoGeInference::startup(const Config& config)
 	return true;
 }
 
-void MoGeInference::shutdown() { m_bIsInitialized= false; }
+void MoGeInference::shutdown()
+{
+	m_bIsInitialized= false;
+	if (m_impl)
+		m_impl->session.release();
+}
+
+bool MoGeInference::isModelPresent(const std::string& modelDirectory)
+{
+	std::error_code errorCode;
+	return std::filesystem::exists(std::filesystem::path(modelDirectory) / k_mogeModelFileName, errorCode);
+}
 
 void MoGeInference::requestCancel()
 {

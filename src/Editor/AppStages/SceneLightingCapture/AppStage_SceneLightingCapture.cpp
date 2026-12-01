@@ -406,7 +406,7 @@ void AppStage_SceneLightingCapture::runEstimateRequest(const EstimateRequest& re
 		config.modelDirectory= modelDirectory.string();
 		config.mogeModelDirectory= mogeModelDirectory.string();
 
-		// startup() pulls in several gigabytes, so it runs outside the lock.
+		// startup() reads the model folders and probes the GPU provider, so it runs outside the lock.
 		auto newEstimator= std::make_unique<SceneLightingEstimator>();
 		if (!newEstimator->startup(config))
 		{
@@ -448,6 +448,8 @@ void AppStage_SceneLightingCapture::runEstimateRequest(const EstimateRequest& re
 			outOutput.failureReason= locText("sceneLightingCapture.estimationFailedSeeLog");
 		return;
 	}
+	// The models were loaded during the estimate, so this is now the provider they ran on
+	outOutput.executionProvider= estimator->getActiveExecutionProvider();
 
 	outOutput.bSucceeded= true;
 }

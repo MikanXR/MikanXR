@@ -2,13 +2,13 @@
 #include "CudaErrorHandling.h"
 #include "Logger.h"
 
-// GLEW must be included before any header that pulls in a system GL header
-// (cudaGL.h does, transitively) - see MikanARKitVideoDevice.cpp's equivalent note
-// for the windows.h/GL.h ordering issue this avoids. GLEW itself is already
+// The GL loader's header must be included before any header that pulls in a system GL
+// header (cudaGL.h does, transitively) - see MikanARKitVideoDevice.cpp's equivalent note
+// for the windows.h/GL.h ordering issue this avoids. The loader itself is already
 // initialized process-wide by the time any video-source update() tick runs (see
-// GlGraphicsContext::startup()), so this translation unit doesn't call
-// glewInit() - it only needs GLEW's type/macro definitions (GLuint, GL_TEXTURE_2D).
-#include <GL/glew.h>
+// GlGraphicsContext::startup()), so this translation unit doesn't load it - it only
+// needs its type/macro definitions (GLuint, GL_TEXTURE_2D).
+#include "MkGL.h"
 
 #include <cudaGL.h>
 

@@ -20,7 +20,12 @@
 #include <cstdint>
 #include <vector>
 
-#include <GL/glew.h>
+#include "MkGL.h"
+
+#if defined(__linux__)
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#endif
 
 #include <cuda.h>
 
@@ -31,10 +36,11 @@
 // Full end-to-end coverage for ticket D4/E3/"Phase 6"'s CudaGLColorTexture - the
 // one piece of this CUDA-GL interop pipeline that genuinely needs a live OpenGL
 // context, which this otherwise-headless console test executable doesn't
-// normally have. This file creates a minimal, hidden, off-screen WGL context
-// purely for this one test's own use (no SDL/MikanWindow dependency -
-// self-contained Win32+WGL, in the same spirit as MikanARKitVideoDevice.cpp's
-// own direct <windows.h> usage). Feeds constant-value Y/UV planes through
+// normally have. This file creates a minimal, hidden, off-screen context
+// purely for this one test's own use (no SDL/MikanWindow dependency): a
+// self-contained Win32+WGL one on Windows, in the same spirit as
+// MikanARKitVideoDevice.cpp's own direct <windows.h> usage, and on Linux a
+// surfaceless EGL one on whichever GPU has a CUDA device behind it. Feeds constant-value Y/UV planes through
 // CudaGLColorTexture::copyFromDevice() and confirms both planes are visible via
 // a glGetTexImage readback - the same round-trip
 // MikanARKitVideoDevice::updateColorTexture() performs live per frame. As of
@@ -46,6 +52,18 @@
 // possibility this repo has no other precedent for handling.
 namespace
 {
+#if defined(_WIN32)
+// The context the test runs on, hidden and off screen
+struct CudaGlInteropTestContext
+{
+	HWND window= nullptr;
+	HDC dc= nullptr;
+	HGLRC glrc= nullptr;
+
+	bool create();
+	void destroy();
+};
+
 bool cudaGlInteropTestCreateHiddenGLContext(HWND& outWindow, HDC& outDC, HGLRC& outGLRC)
 {
 	outWindow= nullptr;
@@ -106,8 +124,8 @@ bool cudaGlInteropTestCreateHiddenGLContext(HWND& outWindow, HDC& outDC, HGLRC& 
 	static bool glewInitialized= false;
 	if (!glewInitialized)
 	{
-		glewExperimental= GL_TRUE;
-		if (glewInit() != GLEW_OK)
+		std::string loadError;
+		if (!mkLoadGL(nullptr, loadError))
 		{
 			wglMakeCurrent(nullptr, nullptr);
 			wglDeleteContext(glrc);
@@ -134,6 +152,88 @@ void cudaGlInteropTestDestroyHiddenGLContext(HWND window, HDC dc, HGLRC glrc)
 	if (window != nullptr)
 		DestroyWindow(window);
 }
+
+bool CudaGlInteropTestContext::create() { return cudaGlInteropTestCreateHiddenGLContext(window, dc, glrc); }
+void CudaGlInteropTestContext::destroy() { cudaGlInteropTestDestroyHiddenGLContext(window, dc, glrc); }
+#elif defined(__linux__)
+void* cudaGlInteropTestResolveEglSymbol(const char* symbolName) { return (void*)eglGetProcAddress(symbolName); }
+
+// The context the test runs on: surfaceless, on the first EGL device whose OpenGL has a
+// CUDA device behind it. A hybrid laptop lists its integrated GPU as a device too, and a
+// context there cannot share textures with CUDA.
+struct CudaGlInteropTestContext
+{
+	EGLDisplay display= EGL_NO_DISPLAY;
+	EGLContext context= EGL_NO_CONTEXT;
+
+	bool create()
+	{
+		const auto queryDevices= (PFNEGLQUERYDEVICESEXTPROC)eglGetProcAddress("eglQueryDevicesEXT");
+		const auto getPlatformDisplay= (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
+		if (queryDevices == nullptr || getPlatformDisplay == nullptr)
+			return false;
+
+		EGLDeviceEXT devices[16];
+		EGLint deviceCount= 0;
+		if (!queryDevices(16, devices, &deviceCount))
+			return false;
+
+		for (EGLint deviceIndex= 0; deviceIndex < deviceCount; ++deviceIndex)
+		{
+			if (createOnDevice(getPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, devices[deviceIndex], nullptr)))
+			{
+				CUdevice cudaDevice;
+				if (findCudaDeviceForCurrentGLContext(cudaDevice))
+					return true;
+			}
+			destroy();
+		}
+
+		return false;
+	}
+
+	void destroy()
+	{
+		if (display == EGL_NO_DISPLAY)
+			return;
+
+		eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+		if (context != EGL_NO_CONTEXT)
+			eglDestroyContext(display, context);
+		eglTerminate(display);
+		display= EGL_NO_DISPLAY;
+		context= EGL_NO_CONTEXT;
+	}
+
+private:
+	bool createOnDevice(EGLDisplay deviceDisplay)
+	{
+		if (deviceDisplay == EGL_NO_DISPLAY || !eglInitialize(deviceDisplay, nullptr, nullptr))
+			return false;
+		display= deviceDisplay;
+
+		if (!eglBindAPI(EGL_OPENGL_API))
+			return false;
+
+		const EGLint configAttributes[]= {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+										  EGL_NONE};
+		EGLConfig config= nullptr;
+		EGLint configCount= 0;
+		if (!eglChooseConfig(display, configAttributes, &config, 1, &configCount) || configCount == 0)
+			return false;
+
+		const EGLint contextAttributes[]= {
+			EGL_CONTEXT_MAJOR_VERSION,           4,       EGL_CONTEXT_MINOR_VERSION, 1, EGL_CONTEXT_OPENGL_PROFILE_MASK,
+			EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE};
+		context= eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttributes);
+		if (context == EGL_NO_CONTEXT || !eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context))
+			return false;
+
+		std::string loadError;
+		return mkLoadGL(cudaGlInteropTestResolveEglSymbol, loadError);
+	}
+};
+#endif
 
 bool cudaGlInteropTestCudaAvailable()
 {
@@ -169,20 +269,21 @@ static bool arkit_cuda_gl_interop_test_writeback_visible_via_gl_readback()
 	UNIT_TEST_BEGIN(
 		"CudaGLColorTexture: a copyFromDevice() plane write is visible when the texture is read back through GL")
 
-	HWND window= nullptr;
-	HDC dc= nullptr;
-	HGLRC glrc= nullptr;
-	if (!cudaGlInteropTestCreateHiddenGLContext(window, dc, glrc))
+	// Before any context: on Linux, picking the context's GPU already asks CUDA about it
+	if (!cudaGlInteropTestCudaAvailable())
 	{
-		// Off-screen GL context creation isn't guaranteed to work in every
-		// environment this suite runs in (e.g. no display adapter) - not a
-		// failure of this test, nothing further to verify.
 		UNIT_TEST_COMPLETE()
 	}
 
-	if (!cudaGlInteropTestCudaAvailable())
+	CudaGlInteropTestContext glContext;
+	if (!glContext.create())
 	{
-		cudaGlInteropTestDestroyHiddenGLContext(window, dc, glrc);
+		// Off-screen GL context creation isn't guaranteed to work in every
+		// environment this suite runs in (e.g. no display adapter, or on Linux no
+		// GPU that both OpenGL and CUDA run on) - not a failure of this test,
+		// nothing further to verify.
+		fprintf(stdout, "      skipped - no OpenGL context on a GPU with a CUDA device\n");
+		glContext.destroy();
 		UNIT_TEST_COMPLETE()
 	}
 
@@ -193,7 +294,7 @@ static bool arkit_cuda_gl_interop_test_writeback_visible_via_gl_readback()
 	if (!findCudaDeviceForCurrentGLContext(device))
 	{
 		fprintf(stdout, "      skipped - OpenGL is running on a GPU with no CUDA device\n");
-		cudaGlInteropTestDestroyHiddenGLContext(window, dc, glrc);
+		glContext.destroy();
 		UNIT_TEST_COMPLETE()
 	}
 
@@ -263,7 +364,7 @@ static bool arkit_cuda_gl_interop_test_writeback_visible_via_gl_readback()
 	colorTexture.shutdown();
 	if (context != nullptr)
 		cuCtxDestroy(context);
-	cudaGlInteropTestDestroyHiddenGLContext(window, dc, glrc);
+	glContext.destroy();
 
 	UNIT_TEST_COMPLETE()
 }

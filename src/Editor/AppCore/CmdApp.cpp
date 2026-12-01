@@ -580,7 +580,6 @@ int CmdApp::estimateLighting() const
 		fprintf(stdout, "error: failed to initialize the estimator (see MikanCmd.log)\n");
 		return EXIT_FAILURE;
 	}
-	fprintf(stdout, "backend: %s\n", estimator.getActiveExecutionProvider());
 
 	// No tracked camera here, so the camera-space result is reported as-is.
 	// The FOV only affects MoGe-2's metric depth recovery, not the normals the
@@ -594,6 +593,8 @@ int CmdApp::estimateLighting() const
 		return EXIT_FAILURE;
 	}
 
+	// The models are loaded during the estimate, so the provider is known after it
+	fprintf(stdout, "backend: %s\n", estimator.getActiveExecutionProvider());
 	fprintf(stdout, "samples: %d used, %d rejected\n", result.sampleCount, result.rejectedPixelCount);
 	fprintf(stdout, "l1/l0  : %.4f%s\n", result.directionality,
 			result.directionality < 0.25f ? "  (near-ambient: key direction not meaningful)" : "");
