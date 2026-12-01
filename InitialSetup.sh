@@ -8,6 +8,9 @@
 #   ./InitialSetup.sh --apt --skip-deps
 #                                install the distro packages and leave deps/ alone, for a
 #                                machine that restores deps/ from a cache
+#   ./InitialSetup.sh --cuda     also fetch the NVIDIA libraries ONNX Runtime's CUDA provider
+#                                loads, about 1.8 GB of downloads. Without them inference runs
+#                                on the CPU.
 #   ./InitialSetup.sh --clean    remove build/ and deps/ first, as the Windows script does
 #
 # Each dependency is skipped when its folder already exists, so a rerun after a failed
@@ -22,6 +25,18 @@ JOBS="$(nproc)"
 OPENCV_VERSION="4.10.0"
 EASY_PROFILER_VERSION="2.1.0"
 ONNXRUNTIME_VERSION="1.20.1"
+# The CUDA and cuDNN releases the ONNX Runtime above was built against: CUDA 12 and cuDNN 9.
+# Each archive is named by its own component version within that CUDA release.
+CUDA_REDIST_URL="https://developer.download.nvidia.com/compute/cuda/redist"
+CUDNN_REDIST_URL="https://developer.download.nvidia.com/compute/cudnn/redist"
+CUDA_RUNTIME_ARCHIVES=(
+	"${CUDA_REDIST_URL}/cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-12.4.127-archive.tar.xz"
+	"${CUDA_REDIST_URL}/cuda_nvrtc/linux-x86_64/cuda_nvrtc-linux-x86_64-12.4.127-archive.tar.xz"
+	"${CUDA_REDIST_URL}/libcublas/linux-x86_64/libcublas-linux-x86_64-12.4.5.8-archive.tar.xz"
+	"${CUDA_REDIST_URL}/libcufft/linux-x86_64/libcufft-linux-x86_64-11.2.1.3-archive.tar.xz"
+	"${CUDA_REDIST_URL}/libcurand/linux-x86_64/libcurand-linux-x86_64-10.3.5.147-archive.tar.xz"
+	"${CUDNN_REDIST_URL}/cudnn/linux-x86_64/cudnn-linux-x86_64-9.5.1.17_cuda12-archive.tar.xz"
+)
 BREAKPAD_VERSION="v2026.07.24"
 # The linux-syscall-support commit that Breakpad release's DEPS file names
 BREAKPAD_LSS_COMMIT="29164a80da4d41134950d76d55199ea33fbb9613"
@@ -51,11 +66,13 @@ APT_PACKAGES=(
 )
 
 DO_APT=0
+DO_CUDA=0
 DO_CLEAN=0
 DO_DEPS=1
 for arg in "$@"; do
 	case "${arg}" in
 		--apt) DO_APT=1 ;;
+		--cuda) DO_CUDA=1 ;;
 		--clean) DO_CLEAN=1 ;;
 		--skip-deps) DO_DEPS=0 ;;
 		*)
@@ -160,14 +177,42 @@ if [[ ! -d breakpad ]]; then
 fi
 
 # ONNX Runtime, from the same NuGet feed the Windows script uses. A .nupkg is a zip
-# holding the headers and a native library per platform. This is the CPU package.
-if [[ ! -d onnxruntime ]]; then
-	download "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg" onnxruntime.nupkg
-	mkdir -p onnxruntime
-	unzip -q onnxruntime.nupkg 'build/native/include/*' 'runtimes/linux-x64/native/*' -d onnxruntime
+# holding the headers and a native library per platform. This is the GPU package, which
+# is the CPU package plus the CUDA provider library. A folder from before the provider
+# was fetched is replaced.
+ONNXRUNTIME_LIB_DIR="onnxruntime/runtimes/linux-x64/native"
+if [[ ! -f "${ONNXRUNTIME_LIB_DIR}/libonnxruntime_providers_cuda.so" ]]; then
+	rm -rf onnxruntime
+	download "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.gpu.linux.${ONNXRUNTIME_VERSION}.nupkg" onnxruntime.nupkg
+	mkdir -p onnxruntime/build/native
+	unzip -q onnxruntime.nupkg 'buildTransitive/native/include/*' 'runtimes/linux-x64/native/*' -d onnxruntime
 	rm onnxruntime.nupkg
+	# This package keeps its headers one folder over from where the Windows one does
+	mv onnxruntime/buildTransitive/native/include onnxruntime/build/native/include
+	rm -rf onnxruntime/buildTransitive
+	# The TensorRT provider is not used
+	rm "${ONNXRUNTIME_LIB_DIR}/libonnxruntime_providers_tensorrt.so"
 	# The package names the library by its bare name, and the loader asks for its soname
-	ln -s libonnxruntime.so onnxruntime/runtimes/linux-x64/native/libonnxruntime.so.1
+	ln -s libonnxruntime.so "${ONNXRUNTIME_LIB_DIR}/libonnxruntime.so.1"
+fi
+
+# The NVIDIA libraries the CUDA provider loads, from NVIDIA's redistributable archives,
+# beside the provider library, which is where the session looks for them. Only the
+# libraries are kept, under the names the loader asks for, with each archive's license.
+if [[ "${DO_CUDA}" -eq 1 && ! -f "${ONNXRUNTIME_LIB_DIR}/libcudnn.so.9" ]]; then
+	mkdir -p cuda-runtime-src onnxruntime/nvidia-licenses
+	for archive_url in "${CUDA_RUNTIME_ARCHIVES[@]}"; do
+		archive_name="$(basename "${archive_url}" .tar.xz)"
+		download "${archive_url}" cuda-runtime.tar.xz
+		tar -xJf cuda-runtime.tar.xz -C cuda-runtime-src --wildcards '*/lib/*.so*' '*/LICENSE'
+		rm cuda-runtime.tar.xz
+		cp "cuda-runtime-src/${archive_name}/LICENSE" "onnxruntime/nvidia-licenses/${archive_name}.txt"
+	done
+	# The unversioned names are for linking, which nothing here does
+	find cuda-runtime-src -name '*.so' -delete
+	find cuda-runtime-src -path '*/stubs/*' -delete
+	mv cuda-runtime-src/*/lib/*.so.* "${ONNXRUNTIME_LIB_DIR}/"
+	rm -rf cuda-runtime-src
 fi
 
 # CEF (Chromium Embedded Framework)

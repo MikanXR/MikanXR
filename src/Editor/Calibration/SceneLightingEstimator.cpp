@@ -24,19 +24,18 @@ bool SceneLightingEstimator::startup(const Config& config)
 	if (!m_inference.startup(inferenceConfig))
 		return false;
 
-	MoGeInference::Config geometryConfig;
-	geometryConfig.modelDirectory= config.mogeModelDirectory;
-	geometryConfig.preferGpu= config.preferGpu;
-
-	if (!m_geometryInference.startup(geometryConfig))
+	// The geometry model is loaded by estimate(), for its own step, once the shading models
+	// have been released
+	if (!MoGeInference::isModelPresent(config.mogeModelDirectory))
 	{
+		MIKAN_LOG_ERROR("SceneLightingEstimator::startup")
+			<< "Missing the MoGe-2 model in " << config.mogeModelDirectory;
 		m_inference.shutdown();
 		return false;
 	}
 
 	MIKAN_LOG_INFO("SceneLightingEstimator::startup")
-		<< "Ready (IID: " << m_inference.getActiveExecutionProvider()
-		<< ", geometry: " << m_geometryInference.getActiveExecutionProvider() << ")";
+		<< "Ready (expected provider: " << m_inference.getActiveExecutionProvider() << ")";
 
 	return true;
 }
@@ -89,8 +88,15 @@ bool SceneLightingEstimator::estimate(const cv::Mat& bgrImage, const glm::mat3& 
 
 	// -- surface normals: one opaque forward pass, so no sub-progress to report.
 	report(eSceneLightingEstimatePhase::estimatingGeometry, 0, 1);
+	MoGeInference::Config geometryConfig;
+	geometryConfig.modelDirectory= m_config.mogeModelDirectory;
+	geometryConfig.preferGpu= m_config.preferGpu;
+
 	MoGeInference::Result geometry;
-	if (!m_geometryInference.run(bgrImage, fovXDegrees, geometry))
+	const bool bGeometryEstimated=
+		m_geometryInference.startup(geometryConfig) && m_geometryInference.run(bgrImage, fovXDegrees, geometry);
+	m_geometryInference.shutdown();
+	if (!bGeometryEstimated)
 		return false;
 
 	if (bIsCancelled())

@@ -124,9 +124,10 @@ public:
 	/// Safe to call from another thread.
 	void requestCancel();
 
-	bool getIsInitialized() const { return m_inference.getIsInitialized() && m_geometryInference.getIsInitialized(); }
+	bool getIsInitialized() const { return m_inference.getIsInitialized(); }
 	/// The IID diffusion pipeline dominates the cost, so its execution provider
-	/// is the one worth warning about.
+	/// is the one worth warning about. It is the expected provider until an
+	/// estimate has run, since the models are loaded during the estimate.
 	const char* getActiveExecutionProvider() const { return m_inference.getActiveExecutionProvider(); }
 
 	/// bgrImage should already be undistorted (see VideoFrameDistortionView).

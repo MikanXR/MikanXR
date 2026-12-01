@@ -295,6 +295,12 @@ jobs:
           mv dist/Linux64 "${RUNNER_TEMP}/Mikan"
           cd "${RUNNER_TEMP}/Mikan"
           unresolved=$(for binary in Mikan MikanCmd lib*.so; do
+            # The CUDA provider needs NVIDIA's libraries, which this
+            # runner does not fetch. A session falls back to the CPU
+            # when the provider does not load.
+            if [ "${binary}" = "libonnxruntime_providers_cuda.so" ]; then
+              continue
+            fi
             ldd "${binary}" | grep -E "not found|${GITHUB_WORKSPACE}" | sed "s|^|${binary}: |" || true
           done)
           if [ -n "${unresolved}" ]; then

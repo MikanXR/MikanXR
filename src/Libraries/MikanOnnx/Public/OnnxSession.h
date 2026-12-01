@@ -26,16 +26,20 @@ public:
 	OnnxSession& operator=(const OnnxSession&)= delete;
 
 	// Loads the model at modelPath.
-	// preferredEp: "directml" tries the DirectML EP (device 0) first with the
-	// session options DML requires (mem pattern disabled, sequential
-	// execution); on ANY failure it logs and falls back to a plain CPU
-	// session. Anything else ("cpu", empty) goes straight to CPU.
+	// preferredEp: "gpu" tries the platform's GPU execution provider on device
+	// 0 first, which is DirectML on Windows and CUDA on Linux, with the session
+	// options that provider requires; on ANY failure it logs and falls back to
+	// a plain CPU session. Anything else ("cpu", empty) goes straight to CPU.
 	// Returns false if the model can't be loaded at all.
 	bool create(const std::string& modelPath, const std::string& preferredEp);
 
+	// Drops the model and the memory its provider holds for it, which on a GPU
+	// provider is the device memory. The session can be created again.
+	void release();
+
 	bool isValid() const { return m_session != nullptr; }
 
-	// "DirectML" or "CPU" (or "none" before create succeeds)
+	// "DirectML", "CUDA", or "CPU" (or "none" before create succeeds)
 	const char* activeEp() const { return m_activeEp.c_str(); }
 
 	size_t getInputCount() const { return m_inputNames.size(); }
@@ -75,12 +79,16 @@ public:
 	// CPU memory info for building input tensors over preallocated buffers
 	static const Ort::MemoryInfo& getCpuMemoryInfo();
 
-	// True if the DirectML execution provider can be attached to a session on
-	// this machine. Probes without loading a model, so it is cheap enough to
+	// True if the platform's GPU execution provider can be attached to a
+	// session on this machine. Probes without loading a model, so it is cheap enough to
 	// call from UI to report whether inference will be GPU or CPU backed.
 	// A false result is not fatal - create() falls back to CPU - but it means
 	// inference will be very slow.
-	static bool isDirectMLAvailable();
+	static bool isGpuProviderAvailable();
+
+	// The name activeEp() reports for the platform's GPU execution provider,
+	// or "none" where there is none
+	static const char* getGpuProviderName();
 
 private:
 	static Ort::Env& getSharedEnv();

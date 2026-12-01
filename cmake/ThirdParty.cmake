@@ -517,8 +517,9 @@ if (WIN32)
   set (SPOUT2_SHARED_LIBRARIES ${SPOUT2_SDK_DIR}/SpoutLibrary.dll)
 endif()
 
-# ONNX Runtime w/ DirectML (from nuget packages, fetched by InitialSetup_x64.bat).
-# Used by the scene lighting estimator to run the Marigold models in-process.
+# ONNX Runtime, from NuGet packages: the DirectML package on Windows, fetched by
+# InitialSetup_x64.bat, and the GPU package on Linux, fetched by InitialSetup.sh.
+# MikanOnnx runs the depth, matte, and lighting models through it in-process.
 if (WIN32)
   set (ONNXRUNTIME_DIR ${ROOT_DIR}/deps/onnxruntime)
   set (ONNXRUNTIME_INCLUDE_DIRS ${ONNXRUNTIME_DIR}/build/native/include)
@@ -528,7 +529,7 @@ if (WIN32)
     ${ROOT_DIR}/deps/directml/bin/x64-win/DirectML.dll
   )
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  # The CPU package from the same NuGet feed, fetched by InitialSetup.sh
+  # The provider libraries are loaded by name at run time and are not linked
   set (ONNXRUNTIME_DIR ${ROOT_DIR}/deps/onnxruntime)
   set (ONNXRUNTIME_INCLUDE_DIRS ${ONNXRUNTIME_DIR}/build/native/include)
   set (ONNXRUNTIME_LIBRARIES ${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/libonnxruntime.so)

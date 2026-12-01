@@ -41,7 +41,7 @@ public:
 		/// are trained for 768 and drift badly away from it.
 		int processingResolution= 768;
 
-		/// Try DirectML first, falling back to CPU. CPU works but is far slower.
+		/// Try the GPU provider first, falling back to CPU. CPU works but is far slower.
 		bool preferGpu= true;
 
 		/// Seed for the initial latent noise. Fixed by default so a capture is
@@ -70,13 +70,18 @@ public:
 	MarigoldInference();
 	~MarigoldInference();
 
+	/// Checks the model files are there and reads the scheduler. The models
+	/// themselves are loaded by run(), one at a time, each for its own step, so
+	/// the pipeline needs the memory of its largest model and not of all of them.
 	bool startup(const Config& config);
 	void shutdown();
 
 	bool getIsInitialized() const { return m_bIsInitialized; }
 
-	/// "DirectML" or "CPU". Worth surfacing: a silent CPU fallback turns a few
-	/// seconds of inference into minutes.
+	/// "DirectML", "CUDA", or "CPU". After startup() it is the provider a model
+	/// is expected to land on, and after a run() the one the UNet did land on.
+	/// Worth surfacing: a silent CPU fallback turns a few seconds of inference
+	/// into minutes.
 	const char* getActiveExecutionProvider() const;
 
 	/// Called as work units complete inside run(). Unlike a single ONNX Run,

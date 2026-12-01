@@ -1087,9 +1087,14 @@ ELSE() #Linux/Darwin
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
       FILES_MATCHING PATTERN "libopencv_*.so.*"
       PATTERN "cmake" EXCLUDE)
+  # ONNX Runtime with its CUDA provider, and the NVIDIA libraries that provider loads when
+  # InitialSetup.sh --cuda fetched them into the same folder, with their licenses
   install(DIRECTORY "${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/"
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
-      FILES_MATCHING PATTERN "libonnxruntime*.so*")
+      FILES_MATCHING PATTERN "*.so*")
+  install(DIRECTORY "${ONNXRUNTIME_DIR}/nvidia-licenses"
+      DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
+      OPTIONAL)
   # OpenCV's libraries are built with the absolute path of deps/ as their run path, which is
   # where each would otherwise look for the OpenCV modules it depends on
   install(CODE "
