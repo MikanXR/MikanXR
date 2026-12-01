@@ -15,6 +15,10 @@ public:
 	virtual IMkTriangulatedMeshConstPtr getTriangulatedMesh() const override;
 	virtual IMkWireframeMeshConstPtr getWireframeMesh() const override;
 
+	// Whether the render model the mesh draws has arrived from SteamVR
+	bool isLoading() const;
+	bool isLoaded() const;
+
 private:
 	MikanSteamVRDevice* m_ownerDevice= nullptr;
 	std::string m_componentName;

@@ -38,6 +38,9 @@ public:
 	inline class MikanSteamVRManager* getOwnerDeviceManager() { return m_ownerDeviceManager; }
 	inline class SteamVRDeviceProperties* getProperties() const { return m_deviceProperties; }
 	void updateProperties();
+	// Moves the meshes whose render models have arrived into the set the device shows.
+	// True when that set changed.
+	bool updateLoadingMeshes();
 
 protected:
 	void rebuildComponents();
@@ -47,5 +50,7 @@ private:
 	class MikanSteamVRManager* m_ownerDeviceManager;
 	class SteamVRDeviceProperties* m_deviceProperties;
 	std::map<std::string, MikanSteamVRDeviceSocketPtr> m_sockets;
+	// The meshes the device shows, which are the ones whose render models have loaded
 	std::map<std::string, MikanSteamVRDeviceMeshPtr> m_meshes;
+	std::map<std::string, MikanSteamVRDeviceMeshPtr> m_loadingMeshes;
 };

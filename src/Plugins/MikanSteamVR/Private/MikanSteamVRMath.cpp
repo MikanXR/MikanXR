@@ -34,3 +34,26 @@ VRDevicePose glm_mat4_to_VRDevicePose(const glm::mat4& in)
 
 	return pose;
 }
+
+void glm_mat4_to_vr_HmdMatrix34(const glm::mat4& in, vr::HmdMatrix34_t& out)
+{
+	for (int row= 0; row < 3; ++row)
+	{
+		for (int column= 0; column < 4; ++column)
+		{
+			out.m[row][column]= in[column][row];
+		}
+	}
+}
+
+glm::mat4 VRDevicePose_to_glm_mat4(const VRDevicePose& in)
+{
+	glm::mat4 out= glm::mat4_cast(glm::quat(in.orientation.w, in.orientation.x, in.orientation.y, in.orientation.z));
+	out[3]= glm::vec4(in.position.x, in.position.y, in.position.z, 1.f);
+	return out;
+}
+
+bool vr_TrackedDevicePose_isTracked(const vr::TrackedDevicePose_t& in)
+{
+	return in.bDeviceIsConnected && in.bPoseIsValid && in.eTrackingResult == vr::TrackingResult_Running_OK;
+}

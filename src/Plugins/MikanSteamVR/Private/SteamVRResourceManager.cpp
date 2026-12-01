@@ -30,26 +30,15 @@ SteamVRRenderModelResource* SteamVRResourceManager::fetchRenderModel(const std::
 
 	SteamVRRenderModelResource* resource= new SteamVRRenderModelResource(m_ownerContext);
 	resource->setRenderModelName(renderModelName);
+	m_renderModelCache[renderModelName]= resource;
 
-	// Phase 1 only: load raw SteamVR data (safe on background thread)
-	if (resource->loadSteamVRResources())
-	{
-		m_renderModelCache[renderModelName]= resource;
-		return resource;
-	}
-
-	delete resource;
-	return nullptr;
+	return resource;
 }
 
-void SteamVRResourceManager::createPendingGraphicsResources()
+void SteamVRResourceManager::updatePendingRenderModels()
 {
 	for (auto& kvpair : m_renderModelCache)
 	{
-		SteamVRRenderModelResource* resource= kvpair.second;
-		if (!resource->hasGraphicsResources())
-		{
-			resource->createGraphicsResources();
-		}
+		kvpair.second->updateLoad();
 	}
 }

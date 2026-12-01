@@ -48,6 +48,18 @@ bool MikanSteamVRDeviceMesh::getMeshState(VRDevicePose& outRelativePose, bool& o
 	return false;
 }
 
+bool MikanSteamVRDeviceMesh::isLoading() const
+{
+	return m_renderModelResource != nullptr
+		   && m_renderModelResource->getLoadState() == eSteamVRRenderModelLoadState::loading;
+}
+
+bool MikanSteamVRDeviceMesh::isLoaded() const
+{
+	return m_renderModelResource != nullptr
+		   && m_renderModelResource->getLoadState() == eSteamVRRenderModelLoadState::ready;
+}
+
 IMkTriangulatedMeshConstPtr MikanSteamVRDeviceMesh::getTriangulatedMesh() const
 {
 	return m_renderModelResource ? m_renderModelResource->getTriangulatedMesh() : nullptr;

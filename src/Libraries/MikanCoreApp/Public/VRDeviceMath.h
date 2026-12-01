@@ -25,3 +25,12 @@ struct VRDevicePose
 	VRDevicePosition position;
 	VRDeviceQuat orientation;
 };
+
+// A rectangle on the floor, in meters, in the space it is given with
+struct VRPlayArea
+{
+	float minX= -1.f;
+	float maxX= 1.f;
+	float minZ= -1.f;
+	float maxZ= 1.f;
+};

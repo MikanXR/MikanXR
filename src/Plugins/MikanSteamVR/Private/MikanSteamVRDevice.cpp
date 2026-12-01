@@ -40,7 +40,7 @@ bool MikanSteamVRDevice::getDevicePose(int vrFrameDelay, VRDevicePose& outPose) 
 	const vr::TrackedDevicePose_t* rawDevicePose=
 		m_ownerDeviceManager->getDevicePose(m_deviceProperties->getSteamVRDeviceIndex(), vrFrameDelay);
 
-	if (rawDevicePose != nullptr)
+	if (rawDevicePose != nullptr && vr_TrackedDevicePose_isTracked(*rawDevicePose))
 	{
 		// Convert the raw pose to our VRDevicePose format
 		glm::mat4 xform= vr_HmdMatrix34_to_glm_mat4(rawDevicePose->mDeviceToAbsoluteTracking);
@@ -140,7 +140,7 @@ void MikanSteamVRDevice::rebuildComponents()
 		{
 			if (definition.isRenderable)
 			{
-				m_meshes.insert(
+				m_loadingMeshes.insert(
 					{definition.componentName, std::make_shared<MikanSteamVRDeviceMesh>(this, definition.componentName,
 																						definition.renderModelName)});
 			}
@@ -153,8 +153,33 @@ void MikanSteamVRDevice::rebuildComponents()
 	}
 }
 
+bool MikanSteamVRDevice::updateLoadingMeshes()
+{
+	bool bMeshesChanged= false;
+
+	for (auto it= m_loadingMeshes.begin(); it != m_loadingMeshes.end();)
+	{
+		if (it->second->isLoading())
+		{
+			++it;
+			continue;
+		}
+
+		// A model that failed to load leaves the device without that mesh
+		if (it->second->isLoaded())
+		{
+			m_meshes.insert(*it);
+			bMeshesChanged= true;
+		}
+		it= m_loadingMeshes.erase(it);
+	}
+
+	return bMeshesChanged;
+}
+
 void MikanSteamVRDevice::disposeComponents()
 {
+	m_loadingMeshes.clear();
 	m_meshes.clear();
 	m_sockets.clear();
 }
