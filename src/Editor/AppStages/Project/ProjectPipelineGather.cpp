@@ -101,6 +101,13 @@ void countKindBoxMembers(PipelineSnapshot& snapshot, int kindIndex)
 }
 
 // A mount is only usable through the VR device it names
+ePipelineMountVariant toMountVariant(TrackingMountComponentConstPtr mount)
+{
+	if (mount->getVRDeviceComponent() == nullptr)
+		return ePipelineMountVariant::noDevice;
+	return mount->isDeviceTracked() ? ePipelineMountVariant::tracking : ePipelineMountVariant::trackingLost;
+}
+
 int addMountNode(PipelineSnapshot& snapshot, const std::string& id, ePipelineNodeKind kind, ePipelineBox box,
 				 int parentIndex, TrackingMountComponentConstPtr mount)
 {
@@ -109,7 +116,7 @@ int addMountNode(PipelineSnapshot& snapshot, const std::string& id, ePipelineNod
 	{
 		PipelineNode& node= snapshot.nodes[nodeIndex];
 		setPresentComponent(node, mount.get());
-		node.facts.bActive= mount->getVRDeviceComponent() != nullptr;
+		node.facts.variant= (int)toMountVariant(mount);
 	}
 	return nodeIndex;
 }
@@ -190,7 +197,15 @@ void gatherVolume(ProjectManagerPtr projectManager, StageComponentPtr stage, Cam
 			vrObjectSystem ? vrObjectSystem->getTrackingRuntimeState(vrDefinition->getTrackingRuntime())
 						   : VRObjectSystem::eTrackingRuntimeState::uninitialized;
 		snapshot.nodes[runtimeIndex].facts.bPresent= true;
-		snapshot.nodes[runtimeIndex].facts.variant= (int)toRuntimeVariant(runtimeState);
+		ePipelineRuntimeVariant runtimeVariant= toRuntimeVariant(runtimeState);
+		if (runtimeState == VRObjectSystem::eTrackingRuntimeState::ready)
+		{
+			if (!vrObjectSystem->isTrackingRuntimeConnected(vrDefinition->getTrackingRuntime()))
+				runtimeVariant= ePipelineRuntimeVariant::waiting;
+			else if (!vrObjectSystem->isTrackingOriginSet(vrDefinition->getTrackingRuntime()))
+				runtimeVariant= ePipelineRuntimeVariant::originNotSet;
+		}
+		snapshot.nodes[runtimeIndex].facts.variant= (int)runtimeVariant;
 	}
 
 	// A marker volume has no frame without its origin marker, a VR volume only
@@ -453,7 +468,7 @@ void gatherCamera(CameraComponentPtr camera, int cameraIndex, PipelineSnapshot& 
 	if (TrackingMountComponentConstPtr mount= camera->getTrackingMountComponent())
 	{
 		setPresentComponent(snapshot.nodes[mountIndex], mount.get());
-		snapshot.nodes[mountIndex].facts.bActive= camera->hasValidTrackingMountPoseView();
+		snapshot.nodes[mountIndex].facts.variant= (int)toMountVariant(mount);
 	}
 
 	VideoSourceComponentPtr videoSource= camera->getVideoSourceComponent();

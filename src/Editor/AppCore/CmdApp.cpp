@@ -63,6 +63,7 @@
 #include "ServiceAdvertiserTests.h"
 #include "TsdfVolumeTests.h"
 #include "VideoRecordingTests.h"
+#include "VRDevicePoseHoldTests.h"
 
 #include "Graphs/MaterialNodeGraph.h"
 #include "DepthTrackReader.h"
@@ -153,6 +154,7 @@ bool run_all_editor_unit_tests()
 	success&= run_service_advertiser_tests();
 	success&= run_tsdf_volume_unit_tests();
 	success&= run_video_recording_tests();
+	success&= run_vr_device_pose_hold_tests();
 	// Future: add more test modules here
 	return success;
 }

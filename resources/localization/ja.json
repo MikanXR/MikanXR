@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1306,
+		"stringCount": 1318,
 		"translatedCount": 871,
 		"reviewedCount": 1
 	},
@@ -835,6 +835,7 @@
 		"reasonBrowserLoading": "The page is still loading",
 		"reasonCompositorStopped": "The compositor is not running",
 		"reasonDeviceNotConnected": "The mount's tracking device is not connected",
+		"reasonDeviceNotTracked": "The mount's tracking device is not tracked, so its last pose is held",
 		"reasonDmxNotRunning": "The DMX sender failed to start",
 		"reasonEditorHeld": "Running only for the graph editor, so it feeds no output",
 		"reasonGraphErrorsFmt": "The compositor graph reported %.0f errors on the last frame",
@@ -856,7 +857,9 @@
 		"reasonNotUsedByGraph": "Not used by the compositor graph",
 		"reasonRuntimeFailed": "SteamVR failed to start",
 		"reasonRuntimeNotRunning": "SteamVR is not running",
+		"reasonRuntimeOriginNotSet": "SteamVR has no room setup for these base stations, so the stage origin may have moved. Recenter the tracking volume",
 		"reasonRuntimeStarting": "SteamVR is starting",
+		"reasonRuntimeWaiting": "SteamVR is not running, and tracking resumes when it is started",
 		"reasonUnresolvedTextureSource": "The compositor graph names a texture source the project does not have",
 		"reasonVideoFailed": "The video source failed to open",
 		"reasonVideoStarting": "The video source is starting",
@@ -888,6 +891,7 @@
 		"valueNoGraph": "no graph",
 		"valueNone": "none",
 		"valueNotCaptured": "not captured",
+		"valueNotRecentered": "not recentered",
 		"valueNotRunning": "not running",
 		"valueOff": "off",
 		"valuePublishingFmt": "%.0f publishing",
@@ -896,6 +900,7 @@
 		"valueStarting": "starting",
 		"valueStopped": "stopped",
 		"valueStreaming": "streaming",
+		"valueTrackingLost": "tracking lost",
 		"valueUncalibrated": "uncalibrated",
 		"valueUniversesFmt": "%.0f universes",
 		"valueUnused": "unused",
@@ -1067,6 +1072,7 @@
 		"sectionMarker": "マーカー",
 		"sectionRendering": "レンダリング",
 		"sectionScripting": "スクリプト",
+		"sectionTracking": "Tracking",
 		"snapIncrement": "スナップ間隔 (m)",
 		"spoutLogging": "Spoutログを転送",
 		"spoutLoggingTooltip": "Spout自身の診断メッセージをログパネルとMikanXR.logに取り込みます。\nオフ(既定): Spoutのログは無効で、Spoutのコンソールウィンドウは開きません。",
@@ -1074,6 +1080,10 @@
 		"stencilDisplaySolid": "ソリッド",
 		"stencilDisplayTooltip": "ワイヤーフレームは不透明メッシュを隠すので、映像内の実際のモデルが透けて見えます。",
 		"stencilDisplayWireframe": "ワイヤーフレーム",
+		"trackingRuntimeSetup": "SteamVR Settings",
+		"trackingRuntimeSetupAsk": "Ask before changing",
+		"trackingRuntimeSetupLeave": "Leave as they are",
+		"trackingRuntimeSetupTooltip": "Tracking with no headset needs four settings in SteamVR's settings file.\nAsk before changing: MikanXR asks when a project tracks and the settings are missing. It leaves a copy\nof your file beside it and does not put it back. SteamVR is restarted for the change.\nLeave as they are: MikanXR never changes the file.",
 		"translationReviewNoticeFmt": "%d%% of this translation has been reviewed by a person. The rest is machine generated.",
 		"uiScale": "UI Scale",
 		"uiScaleTooltip": "Scales the editor UI on top of the scale the display already reports. Leave it at 100 to use the display scale as-is."
@@ -1355,6 +1365,10 @@
 		"takeMarkerImage": "Take Marker Image",
 		"takePlateImage": "Take Plate Image",
 		"trackCameraNeedsPose": "Track Camera needs a camera on this source whose pose comes from a tracking mount or a frame-coupled source."
+	},
+	"vrRuntimeSetup": {
+		"questionFmt": "No headset was found. MikanXR sets SteamVR up for tracking with no headset by changing four settings in:\n%s\n\nA copy of the file as it is now is left at:\n%s\n\nMikanXR does not put it back, and recentering a tracking volume also replaces SteamVR's room setup.\nTo return to your own setup, close SteamVR, copy that file back, and run SteamVR's room setup.\n\nSteamVR is restarted if it is running. Change the settings now?\nAnswering No is remembered, and can be changed under Tracking in the settings.",
+		"title": "Set Up SteamVR For Tracking"
 	},
 	"vrTrackingRecenter": {
 		"begin": "開始",

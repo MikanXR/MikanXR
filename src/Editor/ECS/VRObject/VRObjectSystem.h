@@ -71,6 +71,16 @@ public:
 		failed
 	};
 	eTrackingRuntimeState getTrackingRuntimeState(eTrackingRuntime runtime) const;
+	// Whether a ready runtime can be reached right now. One that cannot keeps trying.
+	bool isTrackingRuntimeConnected(eTrackingRuntime runtime) const;
+	// Whether a connected runtime's tracking space has an origin someone set. True for a
+	// runtime that is not there to ask.
+	bool isTrackingOriginSet(eTrackingRuntime runtime) const;
+	// Makes the stage origin the origin of the runtime's own tracking space, as nearly as the
+	// runtime can hold it, and returns the VR space to stage space transform that is left.
+	// False when the runtime kept its space as it was, and the whole transform is the caller's.
+	bool setTrackingOrigin(eTrackingRuntime runtime, const glm::mat4& stageSpaceToVRSpace,
+						   const struct VRPlayArea& playArea_StageSpace, glm::mat4& outVRSpaceToStageSpace);
 
 	VRDeviceComponentPtr getVRDeviceByPath(const std::string& VRDevicePath) const;
 	void getVRDevicePathList(std::vector<std::string>& outDevicePathList) const;
@@ -113,16 +123,36 @@ private:
 		eTrackingRuntime runtime= eTrackingRuntime::INVALID;
 		class IVRDeviceModule* module= nullptr;
 		IVRDeviceManagerPtr manager;
+		// Set when the runtime needs its own configuration changed and nobody has agreed to
+		// that yet. The manager is made and not started.
+		bool bAwaitingSetup= false;
+		VRRuntimeSetupRequest setupRequest;
 	};
+	// Loads the module and makes its manager, and starts it unless a setup request has to be
+	// put to the person first
 	static TrackingRuntimeInitResult initTrackingRuntimeOnThread(eTrackingRuntime runtime,
 																 const std::string& moduleName,
 																 class IMkGraphicsContext* graphicsContext);
+	// Starts a manager that is made, after applying its setup when that was agreed to. A
+	// manager that fails to start is disposed, with its module.
+	static TrackingRuntimeInitResult startTrackingRuntimeOnThread(TrackingRuntimeInitResult result,
+																  class IMkGraphicsContext* graphicsContext,
+																  bool bApplySetup);
+	void askForTrackingRuntimeSetup(eTrackingRuntime runtime);
+	void answerTrackingRuntimeSetup(eTrackingRuntime runtime, bool bAccepted);
 
 	using VRTrackingRuntimePtr= std::shared_ptr<class VRTrackingRuntime>;
 	std::map<eTrackingRuntime, VRTrackingRuntimePtr> m_trackingRuntimes;
 	std::map<eTrackingRuntime, eTrackingRuntimeState> m_trackingRuntimeStates;
 	std::map<eTrackingRuntime, std::future<TrackingRuntimeInitResult>> m_pendingRuntimeFutures;
 	std::set<eTrackingRuntime> m_deferredRuntimeLaunches; // Runtimes requested during init, launched on first update
+	// Runtimes whose setup request is waiting for an answer, with whether the question is up
+	struct RuntimeAwaitingSetup
+	{
+		TrackingRuntimeInitResult result;
+		bool bQuestionShown= false;
+	};
+	std::map<eTrackingRuntime, RuntimeAwaitingSetup> m_runtimesAwaitingSetup;
 	ProjectConfigWeakPtr m_projectConfigWeakPtr;
 };
 

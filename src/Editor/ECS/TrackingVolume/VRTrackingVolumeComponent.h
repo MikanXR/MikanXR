@@ -48,7 +48,7 @@ public:
 	void setVRSpaceToStageSpace(const MikanMatrix4f& poseOffset);
 
 private:
-	eTrackingRuntime m_trackingRuntime= eTrackingRuntime::INVALID;
+	eTrackingRuntime m_trackingRuntime= eTrackingRuntime::SteamVR;
 	MikanTrackingMountID m_charucoMountId= INVALID_MIKAN_ID;
 	MikanVector3f m_charucoMountOffsetMM;
 	MikanMarkerID m_utilityMarkerId= INVALID_MIKAN_ID;

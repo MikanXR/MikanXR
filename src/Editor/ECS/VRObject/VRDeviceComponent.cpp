@@ -108,6 +108,12 @@ bool VRDeviceComponent::getDevicePose(const int vrFrameDelay, VRDevicePose& outP
 	return false;
 }
 
+void VRDeviceComponent::refreshDeviceParts()
+{
+	rebuildSockets();
+	rebuildMeshComponents();
+}
+
 void VRDeviceComponent::disposeSockets()
 {
 	// Clean up any previously created sockets

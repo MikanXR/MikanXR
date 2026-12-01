@@ -118,6 +118,17 @@ enum class ePipelineRuntimeVariant : int
 	initializing,
 	ready,
 	failed,
+	// Started, and waiting for a runtime that is not running yet or has quit
+	waiting,
+	// Connected, to a runtime whose tracking space has no origin set for its current devices
+	originNotSet,
+};
+enum class ePipelineMountVariant : int
+{
+	noDevice= 0,
+	// The device is connected and not tracked, so whatever it places holds its last pose
+	trackingLost,
+	tracking,
 };
 enum class ePipelineLightGroupVariant : int
 {

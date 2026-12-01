@@ -32,7 +32,9 @@ VRTrackingVolumeDefinition::VRTrackingVolumeDefinition()
 
 VRTrackingVolumeDefinition::VRTrackingVolumeDefinition(MikanTrackingVolumeID trackingVolumeId)
 	: TrackingVolumeDefinition(trackingVolumeId)
-	, m_trackingRuntime(eTrackingRuntime::INVALID)
+	// The same default a saved volume with no runtime named reads as. A volume with no
+	// runtime tracks nothing, and has no name to be saved under.
+	, m_trackingRuntime(eTrackingRuntime::SteamVR)
 	, m_charucoMountId(INVALID_MIKAN_ID)
 	, m_utilityMarkerId(INVALID_MIKAN_ID)
 	, m_charucoMountOffsetMM(

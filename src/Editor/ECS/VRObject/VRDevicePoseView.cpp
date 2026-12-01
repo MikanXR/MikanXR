@@ -36,6 +36,28 @@ const VRDeviceComponent* VRDevicePoseView::getDeviceComponent() const { return m
 
 bool VRDevicePoseView::getPose(CameraComponentConstPtr cameraContext, glm::mat4& outXformInSpace) const
 {
+	glm::mat4 vrTrackingSpaceXform;
+	return getTrackedPoseInVRSpace(cameraContext, vrTrackingSpaceXform)
+		   && convertVRSpaceToPoseSpace(cameraContext, vrTrackingSpaceXform, outXformInSpace);
+}
+
+bool VRDevicePoseView::getPoseOrLastTracked(CameraComponentConstPtr cameraContext, glm::mat4& outXformInSpace) const
+{
+	glm::mat4 vrTrackingSpaceXform;
+	if (getTrackedPoseInVRSpace(cameraContext, vrTrackingSpaceXform))
+	{
+		m_poseHold.setTrackedPose(vrTrackingSpaceXform);
+	}
+	else
+	{
+		m_poseHold.setTrackingLost();
+	}
+
+	return m_poseHold.hasPose() && convertVRSpaceToPoseSpace(cameraContext, m_poseHold.getPose(), outXformInSpace);
+}
+
+bool VRDevicePoseView::getTrackedPoseInVRSpace(CameraComponentConstPtr cameraContext, glm::mat4& outPoseInVRSpace) const
+{
 	// Use the tracking frame delay from the camera context
 	const VRDeviceComponent* deviceComponent= getDeviceComponent();
 	const int vrFrameDelay= cameraContext->getCameraDefinition()->getTrackingFrameDelay();
@@ -54,29 +76,33 @@ bool VRDevicePoseView::getPose(CameraComponentConstPtr cameraContext, glm::mat4&
 		}
 
 		// Compute the vr tracking space transform of the socket
-		glm::mat4 vrTrackingSpaceXform= glm_composite_xform(relativeSocketXform, vrDeviceXform);
-
-		// Convert the VR Tracking Space Xform into the desired tracking space
-		if (m_poseSpace == eVRDevicePoseSpace::MikanTrackingVolumePose)
-		{
-			const auto stageComponent= cameraContext->getOwnerStageComponent();
-			const auto trackingVolumeDefinition=
-				std::static_pointer_cast<const VRTrackingVolumeComponent>(stageComponent->getTrackingVolumeConst());
-			const glm::mat4 glmVRDevicePoseOffset= trackingVolumeDefinition->getVRSpaceToStageSpace();
-
-			// Convert the vr tracking space pose to Mikan scene space
-			outXformInSpace= glm_composite_xform(vrTrackingSpaceXform, glmVRDevicePoseOffset);
-		}
-		else
-		{
-			// Return the vr tracking space pose
-			outXformInSpace= vrTrackingSpaceXform;
-		}
+		outPoseInVRSpace= glm_composite_xform(relativeSocketXform, vrDeviceXform);
 
 		return true;
 	}
 
 	return false;
+}
+
+bool VRDevicePoseView::convertVRSpaceToPoseSpace(CameraComponentConstPtr cameraContext, const glm::mat4& poseInVRSpace,
+												 glm::mat4& outPoseInSpace) const
+{
+	if (m_poseSpace == eVRDevicePoseSpace::MikanTrackingVolumePose)
+	{
+		// A camera on no stage, or on a stage with no VR tracking volume, has no stage space to convert into
+		const VRTrackingVolumeComponentConstPtr trackingVolume= cameraContext->getVRTrackingVolumeComponent();
+		if (trackingVolume == nullptr)
+		{
+			return false;
+		}
+
+		// Convert the vr tracking space pose to Mikan scene space
+		outPoseInSpace= glm_composite_xform(poseInVRSpace, trackingVolume->getVRSpaceToStageSpace());
+		return true;
+	}
+
+	outPoseInSpace= poseInVRSpace;
+	return true;
 }
 
 bool VRDevicePoseView::getPose(CameraComponentConstPtr cameraContext, glm::dmat4& outPoseInSpace) const
