@@ -6,6 +6,7 @@
 #include "MathUtility.h"
 #include "MikanVideoSourceTypes.h"
 #include "TestMonoLensHandEyeCalibrator.h"
+#include "TestNoise.h"
 #include "unit_test.h"
 
 #include "opencv2/calib3d.hpp"
@@ -14,6 +15,7 @@
 #include "glm/gtc/matrix_transform.hpp"
 #include "glm/gtc/quaternion.hpp"
 
+#include <algorithm>
 #include <math.h>
 #include <random>
 
@@ -150,11 +152,17 @@ static double get_rotation_error_degrees(const glm::dmat4& a, const glm::dmat4& 
 static glm::dmat4 perturb_xform(const glm::dmat4& xform, std::mt19937& generator, double translationSigma,
 								double rotationSigmaDegrees)
 {
-	std::normal_distribution<double> unit(0.0, 1.0);
-
-	const glm::dvec3 axis= glm::normalize(glm::dvec3(unit(generator), unit(generator), unit(generator)));
-	const double angle= glm::radians(rotationSigmaDegrees) * unit(generator);
-	const glm::dvec3 offset= translationSigma * glm::dvec3(unit(generator), unit(generator), unit(generator));
+	// Each draw is its own statement, since the order arguments are evaluated in is unspecified
+	glm::dvec3 axis;
+	axis.x= sample_unit_normal(generator);
+	axis.y= sample_unit_normal(generator);
+	axis.z= sample_unit_normal(generator);
+	axis= glm::normalize(axis);
+	const double angle= glm::radians(rotationSigmaDegrees) * sample_unit_normal(generator);
+	glm::dvec3 offset;
+	offset.x= translationSigma * sample_unit_normal(generator);
+	offset.y= translationSigma * sample_unit_normal(generator);
+	offset.z= translationSigma * sample_unit_normal(generator);
 
 	return glm::translate(glm::dmat4(1.0), offset) * xform * glm::rotate(glm::dmat4(1.0), angle, axis);
 }
@@ -241,36 +249,55 @@ bool hand_eye_test_noisy_recovery()
 	UNIT_TEST_BEGIN("noisy samples recover the offset within tolerance")
 
 	const MikanMonoIntrinsics intrinsics= make_test_intrinsics();
-	std::vector<HandEyeSample> samples= make_varied_samples(intrinsics, 15);
 
-	// Tracker noise of a millimeter and a tenth of a degree, a pattern pose estimate
-	// of similar quality, and a third of a pixel on each corner
-	std::mt19937 generator(1234);
-	std::normal_distribution<float> pixelNoise(0.f, 0.3f);
-	for (HandEyeSample& sample : samples)
+	// One draw of the noise says little about the solver, so the bounds are on the
+	// median and the worst of many draws
+	const int k_noiseDrawCount= 200;
+	std::vector<double> offsetErrors;
+	std::vector<double> offsetRotationErrors;
+	for (int drawIndex= 0; drawIndex < k_noiseDrawCount; ++drawIndex)
 	{
-		sample.cameraPuckXform_VRSpace= perturb_xform(sample.cameraPuckXform_VRSpace, generator, 0.001, 0.1);
-		sample.apertureToPatternXform= perturb_xform(sample.apertureToPatternXform, generator, 0.001, 0.1);
-		for (cv::Point2f& imagePoint : sample.imagePoints)
+		std::vector<HandEyeSample> samples= make_varied_samples(intrinsics, 15);
+
+		// Tracker noise of a millimeter and a tenth of a degree, a pattern pose estimate
+		// of similar quality, and a third of a pixel on each corner
+		std::mt19937 generator(1234 + drawIndex);
+		for (HandEyeSample& sample : samples)
 		{
-			imagePoint.x+= pixelNoise(generator);
-			imagePoint.y+= pixelNoise(generator);
+			sample.cameraPuckXform_VRSpace= perturb_xform(sample.cameraPuckXform_VRSpace, generator, 0.001, 0.1);
+			sample.apertureToPatternXform= perturb_xform(sample.apertureToPatternXform, generator, 0.001, 0.1);
+			for (cv::Point2f& imagePoint : sample.imagePoints)
+			{
+				imagePoint.x+= 0.3f * static_cast<float>(sample_unit_normal(generator));
+				imagePoint.y+= 0.3f * static_cast<float>(sample_unit_normal(generator));
+			}
 		}
+
+		HandEyeSolveResults results;
+		success&= UNIT_TEST_CHECK(computeHandEyeCameraPuckToApertureXform(intrinsics, samples, results));
+		success&= UNIT_TEST_CHECK(results.rmsReprojectionErrorPixels <= results.seedRmsReprojectionErrorPixels);
+
+		offsetErrors.push_back(
+			get_translation_error(results.cameraPuckToApertureXform, make_test_puck_to_aperture_xform()));
+		offsetRotationErrors.push_back(
+			get_rotation_error_degrees(results.cameraPuckToApertureXform, make_test_puck_to_aperture_xform()));
 	}
 
-	HandEyeSolveResults results;
-	success&= UNIT_TEST_CHECK(computeHandEyeCameraPuckToApertureXform(intrinsics, samples, results));
+	std::sort(offsetErrors.begin(), offsetErrors.end());
+	std::sort(offsetRotationErrors.begin(), offsetRotationErrors.end());
+	const double medianOffsetError= offsetErrors[k_noiseDrawCount / 2];
+	const double medianOffsetRotationError= offsetRotationErrors[k_noiseDrawCount / 2];
+	fprintf(stdout, "      offset error over %d noise draws: median %.2f mm %.3f deg, worst %.2f mm %.3f deg\n",
+			k_noiseDrawCount, medianOffsetError * 1000.0, medianOffsetRotationError, offsetErrors.back() * 1000.0,
+			offsetRotationErrors.back());
 
-	const double offsetError=
-		get_translation_error(results.cameraPuckToApertureXform, make_test_puck_to_aperture_xform());
-	const double offsetRotationError=
-		get_rotation_error_degrees(results.cameraPuckToApertureXform, make_test_puck_to_aperture_xform());
-	fprintf(stdout, "      offset error %.2f mm %.3f deg, rms %.3f px (seed %.3f px)\n", offsetError * 1000.0,
-			offsetRotationError, results.rmsReprojectionErrorPixels, results.seedRmsReprojectionErrorPixels);
-
-	success&= UNIT_TEST_CHECK(offsetError < 0.003);
-	success&= UNIT_TEST_CHECK(offsetRotationError < 0.3);
-	success&= UNIT_TEST_CHECK(results.rmsReprojectionErrorPixels <= results.seedRmsReprojectionErrorPixels);
+	// Every view looks at the board's center, so swinging the aperture about that point
+	// barely moves the corners in the image. The error collects along that swing, which
+	// is why it is several times what averaging the tracker noise alone would leave.
+	success&= UNIT_TEST_CHECK(medianOffsetError < 0.004);
+	success&= UNIT_TEST_CHECK(medianOffsetRotationError < 0.4);
+	success&= UNIT_TEST_CHECK(offsetErrors.back() < 0.016);
+	success&= UNIT_TEST_CHECK(offsetRotationErrors.back() < 1.5);
 
 	UNIT_TEST_COMPLETE()
 }

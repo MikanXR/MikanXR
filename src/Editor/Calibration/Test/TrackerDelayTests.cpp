@@ -1,5 +1,6 @@
 #include "TrackerDelayTests.h"
 #include "MathUtility.h"
+#include "TestNoise.h"
 #include "TemporalAlignmentMath.h"
 #include "TrackerDelayCalibrator.h"
 #include "unit_test.h"
@@ -40,10 +41,14 @@ static glm::dquat get_resting_rig_rotation(double) { return glm::dquat(1.0, 0.0,
 
 static glm::dquat make_noise_rotation(std::mt19937& generator, double sigmaDegrees)
 {
-	std::normal_distribution<double> unit(0.0, 1.0);
-	const glm::dvec3 axis= glm::normalize(glm::dvec3(unit(generator), unit(generator), unit(generator)));
+	// Each draw is its own statement, since the order arguments are evaluated in is unspecified
+	glm::dvec3 axis;
+	axis.x= sample_unit_normal(generator);
+	axis.y= sample_unit_normal(generator);
+	axis.z= sample_unit_normal(generator);
+	axis= glm::normalize(axis);
 
-	return glm::angleAxis(glm::radians(sigmaDegrees) * unit(generator), axis);
+	return glm::angleAxis(glm::radians(sigmaDegrees) * sample_unit_normal(generator), axis);
 }
 
 // What the tracker reports: the puck's orientation in tracking space, sampled as it happens

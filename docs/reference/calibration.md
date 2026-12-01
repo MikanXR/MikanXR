@@ -52,7 +52,7 @@ The offset is only solvable when the rig has rotated about at least two non-para
 
 Capture is automatic. A view is recorded when the board is found, in whole or in part, the puck has rested within 2 mm and 0.2 degrees for half a second, and its orientation differs from every recorded view by at least 10 degrees. Capture ends at 15 views once the coverage passes, and continues past 15 until it does. Recording only at rest is what makes the views insensitive to the delay between video and tracking. The panel shows the view count, the coverage, and what the capture is waiting on, and after the solve the reprojection error, with a warning above 0.4 percent of the frame width.
 
-Against synthetic views with tracker noise of 1 mm and 0.1 degrees and a third of a pixel on each corner, 15 views recover the offset within 2 mm and 0.15 degrees.
+Against synthetic views with tracker noise of 1 mm and 0.1 degrees and a third of a pixel on each corner, 15 views that all look at the board's center recover the offset to a median of 2.5 mm and 0.24 degrees over 200 draws of the noise, with a worst draw of 10.6 mm and 1.0 degrees. The error collects along one direction: swinging the aperture about the point every view looks at barely moves the corners in the image, so a rotation error and the translation that keeps the board centered go together. Views that put the board off center and at varied distances constrain that swing.
 
 Offline tests for both methods run in the editor unit tests: `Calibration/Test/TrackerPoseCalibratorTests.cpp` and `Calibration/Test/HandEyeCalibrationTests.cpp`.
 
