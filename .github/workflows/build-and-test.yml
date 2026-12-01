@@ -277,10 +277,13 @@ jobs:
         run: build/bin/unit_test_suite_cpp
 
       # Everything else the Linux configure defines: the editor, the
-      # plugins, and the bindings generator. The install step needs all
-      # of it built.
+      # plugins, the bindings generator, and the C# projects the dotnet
+      # CLI builds. The install step needs all of it built.
       - name: Build remaining targets
         run: cmake --build build --parallel
+
+      - name: Run C# unit tests
+        run: build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp
 
       - name: Install
         run: cmake --install build
@@ -484,6 +487,13 @@ jobs:
       # files in the GitHub Actions cache. On a re-push that touches only
       # a few files this can cut 2-4 minutes off the build time.
       # ---------------------------------------------------------------
+      # The C# bindings, their tests, and the C# test client are built by
+      # the dotnet CLI and target .NET 10
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@v0.0.9
 
@@ -693,6 +703,29 @@ jobs:
           build\bin\unit_test_suite_cpp.exe
           if %ERRORLEVEL% NEQ 0 (
             echo C++ unit tests failed
+            exit /b 1
+          )
+
+      # ---------------------------------------------------------------
+      # The C# bindings' own suite, and the C# test client, which is
+      # only compiled: it needs a display and a running editor to do
+      # anything.
+      # ---------------------------------------------------------------
+      - name: Build the C# tests and test client
+        shell: cmd
+        run: |
+          cmake --build build --target unit_test_suite_csharp MikanClientTestCSharp
+          if %ERRORLEVEL% NEQ 0 (
+            echo C# build failed
+            exit /b 1
+          )
+
+      - name: Run C# unit tests
+        shell: cmd
+        run: |
+          build\dotnet\bin\unit_test_suite_csharp\release\unit_test_suite_csharp.exe
+          if %ERRORLEVEL% NEQ 0 (
+            echo C# unit tests failed
             exit /b 1
           )
 
