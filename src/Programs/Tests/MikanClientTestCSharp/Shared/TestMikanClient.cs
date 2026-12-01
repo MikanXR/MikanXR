@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Text;
-using System.Web.Script.Serialization;
 using MikanXR;
+using Newtonsoft.Json.Linq;
 
 namespace Mikan
 {
@@ -292,7 +292,15 @@ namespace Mikan
 				}
 
 				string json = Encoding.UTF8.GetString(reader.ReadBytes((int)chunkLength));
-				var root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+				JObject root;
+				try
+				{
+					root = JToken.Parse(json) as JObject;
+				}
+				catch (Newtonsoft.Json.JsonException)
+				{
+					root = null;
+				}
 				if (root == null)
 				{
 					error = "JSON chunk is not an object";
@@ -311,9 +319,9 @@ namespace Mikan
 			return true;
 		}
 
-		private static int CountArray(Dictionary<string, object> root, string key)
+		private static int CountArray(JObject root, string key)
 		{
-			return root.TryGetValue(key, out object value) && value is System.Collections.ICollection array ? array.Count : 0;
+			return root.TryGetValue(key, out JToken value) && value is JArray array ? array.Count : 0;
 		}
 
 		private void HandleMikanConnected()
@@ -326,7 +334,7 @@ namespace Mikan
 			clientInfo.engineVersion = "1.0";
 			clientInfo.applicationName = "MikanXR Client Test C#";
 			clientInfo.applicationVersion = "1.0";
-			clientInfo.graphicsAPI = MikanClientGraphicsApi.Direct3D11;
+			clientInfo.graphicsAPI = _graphicsContext.GetGraphicsApi();
 			clientInfo.supportsRGBA32 = true;
 			clientInfo.supportsDepth = true;
 

@@ -1,24 +1,22 @@
 using System;
 using System.Collections.Generic;
 using MikanXR;
-using SharpDX;
-using SharpDX.Windows;
 
 namespace Mikan
 {
 	public abstract class TestGraphicsContext : IDisposable
 	{
 		protected TestApp _ownerApp;
-		protected RenderForm _renderForm;
+		protected ITestWindow _window;
 		protected Dictionary<int, TestCameraRenderTarget> _cameraRenderTargets;
 
 		public TestApp OwnerApp => _ownerApp;
-        public System.Drawing.Size WindowSize => _renderForm.ClientSize;
+		public System.Drawing.Size WindowSize => new System.Drawing.Size(_window.Width, _window.Height);
 
         protected TestGraphicsContext(TestApp ownerApp)
 		{
 			_ownerApp = ownerApp;
-			_renderForm = ownerApp.RenderForm;
+			_window = ownerApp.Window;
 			_cameraRenderTargets = new Dictionary<int, TestCameraRenderTarget>();
 		}
 

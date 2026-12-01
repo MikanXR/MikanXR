@@ -6,15 +6,15 @@ if(WIN32 OR MIKAN_PIPEWIRE_FOUND)
 else()
   MESSAGE(STATUS "Skipping MikanClientTestCPP (no shared texture transport)")
 endif()
-# C# targets are only supported by the Visual Studio generators. Under
-# other generators (e.g. Ninja, used in CI for sccache support) enabling
-# the CSharp language fails, so skip this project there. It is not part
-# of the CI test targets anyway.
-if(CMAKE_GENERATOR MATCHES "Visual Studio")
+# The C# client test is built by the dotnet CLI, and like the C++ one it needs a shared
+# texture transport to write through
+if(NOT DOTNET_EXECUTABLE)
+  MESSAGE(STATUS "Skipping MikanClientTestCSharp (no dotnet SDK found)")
+elseif(WIN32 OR MIKAN_PIPEWIRE_FOUND)
   MESSAGE(STATUS "Stepping into MikanClientTestCSharp")
   add_subdirectory(MikanClientTestCSharp)
 else()
-  MESSAGE(STATUS "Skipping MikanClientTestCSharp (requires a Visual Studio generator)")
+  MESSAGE(STATUS "Skipping MikanClientTestCSharp (no shared texture transport)")
 endif()
 if(MIKAN_PIPEWIRE_FOUND)
   MESSAGE(STATUS "Stepping into SharedTextureTest")

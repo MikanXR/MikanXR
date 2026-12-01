@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
-using SharpDX;
-using SharpDX.Windows;
+using System.Numerics;
 using MikanXR;
 
 namespace Mikan
@@ -17,14 +16,14 @@ namespace Mikan
 	{
         private const string CLIENT_NAME = "TestMikanClient";
 
-        private RenderForm _renderForm;
+		private ITestWindow _window;
 		private TestGraphicsContext _graphicsContext;
 		private TestMikanClient _mikanClient;
 		private Stopwatch _clock;
 		private long _lastUpdateTimestamp = 0;
 		private float _timeSeconds = 0f;
 		private bool _shutdownRequested = false;
-		public RenderForm RenderForm => _renderForm;
+		public ITestWindow Window => _window;
 
 		// Application settings
 		private const int WindowWidth = 1280;
@@ -44,6 +43,14 @@ namespace Mikan
 		// no shared texture writer, so the run renders locally and publishes nothing.
 		private bool _useManagedTransport = false;
 
+		// -dx and -gl pick the graphics backend. Direct3D exists on Windows only, where it is the
+		// default, and OpenGL is the one backend everywhere else.
+#if MIKAN_TEST_DIRECTX
+		private bool _useOpenGL = false;
+#else
+		private bool _useOpenGL = true;
+#endif
+
 		public TestApp(string[] args)
 		{
 			_clock = new Stopwatch();
@@ -54,6 +61,14 @@ namespace Mikan
 				{
 					_useManagedTransport = true;
 				}
+				else if (arg == "-gl")
+				{
+					_useOpenGL = true;
+				}
+				else if (arg == "-dx")
+				{
+					_useOpenGL = false;
+				}
 			}
 		}
 
@@ -61,14 +76,24 @@ namespace Mikan
 		{
 			try
 			{
-				// Create the render window
-				_renderForm = new RenderForm("Mikan Client Test D3D11/C#");
-				_renderForm.ClientSize = new System.Drawing.Size(WindowWidth, WindowHeight);
-				_renderForm.AllowUserResizing = false;
-				_renderForm.KeyPress += OnKeyPress;
+				// Create the render window and the graphics context that draws into it
+				if (_useOpenGL)
+				{
+					_window = new TestWindow_GL("Mikan Client Test OpenGL/C#", WindowWidth, WindowHeight);
+					_graphicsContext = new TestGraphicsContext_GL(this);
+				}
+				else
+				{
+#if MIKAN_TEST_DIRECTX
+					_window = new TestWindow_DX("Mikan Client Test D3D11/C#", WindowWidth, WindowHeight);
+					_graphicsContext = new TestGraphicsContext_DX(this);
+#else
+					Console.WriteLine("ERROR: The Direct3D backend is only built on Windows");
+					return false;
+#endif
+				}
+				_window.KeyPressed += OnKeyPress;
 
-				// Create graphics context (DirectX)
-				_graphicsContext = new TestGraphicsContext_DX(this);
 				if (!_graphicsContext.Create(WindowWidth, WindowHeight))
 				{
 					Console.WriteLine("ERROR: Failed to create graphics context");
@@ -96,9 +121,8 @@ namespace Mikan
 		{
 			_clock.Start();
 
-			// Start render loop
-			// Does not return until close event is received
-			RenderLoop.Run(_renderForm, UpdateLoop);
+			// Does not return until the window has closed
+			_window.Run(UpdateLoop);
 
 			_clock.Stop();
 		}
@@ -107,7 +131,7 @@ namespace Mikan
 		{
 			_mikanClient?.Dispose();
 			_graphicsContext?.Dispose();
-			_renderForm?.Dispose();
+			_window?.Dispose();
 		}
 
 		public void RequestShutdown()
@@ -119,7 +143,7 @@ namespace Mikan
 		{
 			if (_shutdownRequested)
 			{
-				_renderForm.Close();
+				_window.Close();
 				return;
 			}
 
@@ -137,9 +161,9 @@ namespace Mikan
 			_graphicsContext?.RenderMainTarget();
 		}
 
-		private void OnKeyPress(object sender, System.Windows.Forms.KeyPressEventArgs e)
+		private void OnKeyPress(char keyChar)
 		{
-			switch (e.KeyChar)
+			switch (keyChar)
 			{
 				case '1':
 					_renderMode = TestRenderMode.Color;
