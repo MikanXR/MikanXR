@@ -29,11 +29,13 @@ target_include_directories(MikanOnnx
 			${ONNXRUNTIME_INCLUDE_DIRS}
 	PRIVATE ${CMAKE_CURRENT_LIST_DIR}/Private
 			${MIKAN_LIBRARIES_DIR}/MikanCoreApp/Public
+			${MIKAN_LIBRARIES_DIR}/MikanUtility/Public
 )
 
 target_link_libraries(MikanOnnx
 	PUBLIC  ${ONNXRUNTIME_LIBRARIES}
 	PRIVATE MikanCoreApp
+			MikanUtility
 )
 
 set_target_properties(MikanOnnx PROPERTIES FOLDER MikanLibraries)

@@ -8,8 +8,11 @@
 #if defined(_WIN32)
 #include "dml_provider_factory.h"
 #elif defined(__linux__)
+#include "CudaDriverUtils.h"
+
 #include <dlfcn.h>
 #include <mutex>
+#include <stdexcept>
 #endif
 
 #include "Logger.h"
@@ -46,6 +49,9 @@ void appendGpuProvider(Ort::SessionOptions& sessionOptions)
 namespace
 {
 const char* k_gpuProviderName= "CUDA";
+
+// The CUDA release the provider library and the NVIDIA libraries beside it are built for
+constexpr int k_requiredCudaDriverVersion= 12000;
 
 // The NVIDIA libraries the CUDA provider library names as its dependencies, each after
 // the ones it depends on itself
@@ -103,6 +109,11 @@ void preloadCudaLibraries()
 
 void appendGpuProvider(Ort::SessionOptions& sessionOptions)
 {
+	// Asked first, since the provider library crashes as it loads on a machine that has
+	// the NVIDIA libraries and no NVIDIA driver under them
+	if (CudaDriverUtils::getInstalledCudaDriverVersion() < k_requiredCudaDriverVersion)
+		throw std::runtime_error("no NVIDIA driver that supports CUDA 12 is installed");
+
 	preloadCudaLibraries();
 
 	OrtCUDAProviderOptionsV2* cudaOptions= nullptr;
