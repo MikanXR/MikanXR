@@ -63,7 +63,7 @@ The compositor rows come from one walk of the active compositor graph per snapsh
 | `notConfigured` | The chain needs it and it is missing or failed | red |
 | `inactive` | Optional and absent, switched off, or idle | faded ring |
 
-A box never shows running on a guess: a node with no real signal reads configured. An optional thing that is simply absent (no lighting preset, no environment light, no tracking mount on a static camera, a disabled output) is inactive, and a missing required link (no camera, no video source, no graph) is not configured. A texture source the graph uses with no client connected is degraded, "waiting for client", since that is the usual reason a composite is video only.
+A box never shows running on a guess: a node with no real signal reads configured. An optional thing that is simply absent (no lighting preset, no environment light, no tracking mount on a static camera, a disabled output) is inactive, and a missing required link (no camera, no video source, no graph) is not configured. A texture source the graph uses with no client connected is degraded, "waiting for client", since that is the usual reason a composite is video only. The SteamVR box reads degraded, "not recentered", while SteamVR has no room setup for the base stations it sees, which is the state before a first recenter and after SteamVR starts a new tracking universe. It reads degraded, "waiting", while the runtime has started and SteamVR itself is not running, which is how a SteamVR that was quit shows. A mount reads running while its device is tracked, and degraded when the device is not connected ("no device") or connected and not tracked ("tracking lost"), which is when a camera on it holds its last pose.
 
 A state rolls up to the parent and never downstream. A stage takes the worst of itself and its sub-stages, and a kind box the worst of its members, but only a degraded or not configured child marks its parent. A failed video source turns Camera red and leaves a running Compositor green, so the leftmost marked box is the cause. The parent keeps its own value and carries the child's reason, with the child named.
 
@@ -86,7 +86,6 @@ Node ids are untranslated and stable: a stage's name (`camera`), a sub-stage und
 These boxes report configured or not configured only, because nothing measures the live state today:
 
 - Origin Marker: no state says whether a marker volume currently sees its origin marker
-- Mat Mount, Tracking Mounts, the camera's Tracking Mount: a mount knows whether its device path resolves, but a VR device pose carries no validity flag
 - Return Feed: whether the feed is streaming is read, but the destination count is collected per frame and not kept, so the box cannot say how many clients take it
 
 A saved dock layout predates the panel, so the window floats until View > Reset Layout docks it across the top.

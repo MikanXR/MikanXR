@@ -157,6 +157,37 @@ Two things to know when the consumer is OBS with obs-pwvideo:
 - With WirePlumber 0.4, which Ubuntu 24.04 ships, a source whose target node is missing gets linked to the default video source, which on a laptop is the webcam. It happens when OBS starts before the editor, and when the editor restarts while OBS runs. `pw-link -l` shows the link, and `pw-link -d <output> <input>` removes it. Restarting OBS with the editor already running links it to the right node.
 - OBS's websocket `GetSourceScreenshot` returns an empty image for a PipeWire Video Source that is drawing correctly in the preview, so a drive cannot check OBS's picture that way.
 
+## SteamVR tracking
+
+The plugin logs under `MikanSteamVRManager::connect` when it connects and when an attempt fails, with SteamVR's own reason. Attempts never stop, so a failure is logged once and again only when the reason changes. "SteamVR is not running. Tracking resumes when it is started." means SteamVR quit or was killed after the editor connected, and the editor is waiting for someone to start it. SteamVR's side of the story is in its log folder, `<Steam>/logs` (`~/.steam/debian-installation/logs` for the Debian Steam package):
+
+- `vrserver.txt`: which drivers loaded and which devices they found
+- `vrcompositor.txt`: why the compositor did not start
+- `vrclient_Mikan.txt`: the editor's connection as SteamVR's client library saw it
+
+Tracking with trackers and no headset needs SteamVR set up for it: the null driver standing in as the headset, and the lighthouse driver left active beside it. The editor does this itself ([modules.md](./modules.md)), and what it writes into `<Steam>/config/steamvr.vrsettings` is these four values:
+
+```json
+{
+	"steamvr": { "requireHmd": false, "forcedDriver": "null", "activateMultipleDrivers": true },
+	"driver_null": { "enable": true }
+}
+```
+
+The editor does not put the settings back. When it applies them it leaves a copy of the file as it was at `steamvr.vrsettings.mikanxr-backup`, replacing an older copy. A recenter of a tracking volume replaces SteamVR's room setup the same way, and the first one leaves a copy of an existing `chaperone_info.vrchap` at `chaperone_info.vrchap.mikanxr-backup`. To go back to a headset setup, close SteamVR, copy the backups over their files, and run SteamVR's room setup if there was none to copy back. The next project that tracks asks before applying the settings again.
+
+SteamVR's room setup window opens on every start while SteamVR has no room setup for its current base stations, which the Pipeline panel's SteamVR box reports as "not recentered". A recenter gives it one. SteamVR estimates the tilt of its tracking space again on every start, and logs it as "Setting universe tilt". The estimate moves by a few tenths of a degree between starts, which moves the stage origin by about a centimeter at room scale. A room setup does not prevent that, since it is anchored to the same space.
+
+On Linux the compositor logs "VR requires direct mode" and exits with these settings, which is expected: the null headset has no display. The editor then logs "Connected without SteamVR's compositor" and tracking works.
+
+A SteamVR with no headset and without these settings stays running and refuses every application with "Hmd Not Found", its own `vrcmd` included. The editor counts that refusal as SteamVR running, and asks it to quit with `vrcmd --util --send-vrevent 700`, since a utility connection is the one kind it still accepts.
+
+On Linux SteamVR does not pick up a Watchman dongle that is plugged in, or replugged, while it runs. Its trackers stay gone until SteamVR restarts, and the editor reconnects by itself once it has. A tracker that wakes and goes back to sleep has no dongle bound to it in view: each dongle carries one tracker.
+
+A tracker's mount reads "tracking lost" only when the tracker sees no base station at all. With one base station still in view SteamVR keeps reporting it tracked, with a pose that drifts by centimeters.
+
+SteamVR keeps running after an editor exits that did not change its settings. If a second editor cannot bind port 8080, `ss -ltnp` shows whether a SteamVR process is holding it, which is what an inherited socket looks like.
+
 ## DMX output not reaching a controller
 
 `MikanDMX` sends E1.31 multicast (`239.255.<hi>.<lo>` per universe, port 5568) from the interface named by the DMX system's `network_interface_ip`. At the default `0.0.0.0` Windows picks the egress by the lowest-metric route for `224.0.0.0/4`, which on a multi-homed machine (a second Ethernet port, a VPN adapter) is often not the controller's network, and nothing errors: the packets simply leave elsewhere. `route print -4` shows the candidate interfaces and metrics. Set the interface to the address on the controller's subnet; `UdpMulticastSocket::open` sets `IP_MULTICAST_IF` from it, since a bind alone does not choose the multicast egress on Windows. A quick way to separate network from editor faults is a scratch Python sender that builds one E1.31 packet and sends it with `IP_MULTICAST_IF` forced to each candidate interface while watching the fixture. Note that an ESPixelStick in multicast mode binds its socket to the group address and ignores unicast to its own IP, and in unicast mode the reverse, so a unicast test only means something when the controller is configured for it.

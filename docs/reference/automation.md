@@ -180,6 +180,15 @@ One caveat worth knowing when a click seems to vanish: an ImGui window's capture
 
 ### Client sources (client)
 
+Tracking has no namespace of its own. The generic commands read it:
+
+- `property get VRObjectSystem -1 vr_device_path_list`: the devices the tracking runtime reports, by path
+- `component list VRObjectSystem`, then `property get VRObjectSystem <id> relative_position` and `relative_rotation`: a device's live pose
+- `property get TrackingMountObjectSystem <id> device_path` and `socket_name`: what a mount is bound to
+- `property get VRTrackingVolumeSystem <id> vr_space_to_stage_space`: the volume's alignment
+
+`component create VRTrackingVolumeSystem VRTrackingVolumeComponent` is what starts the runtime in a project with no volume, since the runtime starts with the first VR tracking volume.
+
 `client stats` replies one line per connected client render target, `<clientId> camera=<id> publishes_per_sec=<rate> last_frame=<index> ring_misses=<count> publishes=<total>`. The rate is measured over the last completed one second window of `PublishCameraRenderTargetTextures` requests, so it reads the rate a client actually delivers frames at rather than the rate the composite appears to run at. Ring misses count composites that found no texture for their frame index ([compositor.md](./compositor.md)).
 
 ### Pipeline status (pipeline)
