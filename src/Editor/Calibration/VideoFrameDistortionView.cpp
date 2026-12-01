@@ -712,8 +712,9 @@ int64_t VideoFrameDistortionView::readAndProcessVideoFrame()
 
 			// The compositor undistorts the converted frame on the GPU into its frame
 			// queue, as it does an uploaded CPU frame, so the composited texture never
-			// depends on the decode path
-			if (m_glProcessor)
+			// depends on the decode path. BGR mode shows a frame with no processing,
+			// which for this kind of source is the converted frame itself.
+			if (m_glProcessor && m_videoDisplayMode != eVideoDisplayMode::mode_bgr)
 			{
 				undistortDirectVideoFrame(directTexture, newReadIndex);
 			}
@@ -733,9 +734,11 @@ int64_t VideoFrameDistortionView::readAndProcessVideoFrame()
 
 IMkTexturePtr VideoFrameDistortionView::getVideoTexture(int64_t desiredFrameIndex) const
 {
-	// Calibration views show a GPU-direct source's converted frame as is. The
-	// compositor reads its own undistorted queue, filled for both kinds of source.
-	if (!m_glProcessor)
+	// Calibration views show a GPU-direct source's converted frame as is, and so does any
+	// view in BGR mode, where a CPU frame reaches the queue unprocessed too. Both hold image
+	// row 0 at v=0. The compositor reads its own undistorted queue, filled for both kinds of
+	// source by the same pass.
+	if (!m_glProcessor || m_videoDisplayMode == eVideoDisplayMode::mode_bgr)
 	{
 		if (IMkTexturePtr directTexture= m_videoSourceComponent->getDirectColorTexture())
 			return directTexture;
