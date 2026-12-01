@@ -95,7 +95,7 @@ export class MikanIntValue extends MikanVariantBase {
 }
 
 export class MikanLongValue extends MikanVariantBase {
-  value: any = null;
+  value: bigint = 0n;
 
   static __serializationMetadata: SerializationField[] = [
     { name: 'value', type: 'int64' }
