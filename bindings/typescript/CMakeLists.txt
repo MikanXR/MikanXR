@@ -31,6 +31,17 @@ source_group("Serialization" FILES ${MIKANCLIENT_TYPESCRIPT_SERIALIZATION_SRC})
 source_group("Generated" FILES ${MIKANCLIENT_TYPESCRIPT_GENERATED_SRC})
 source_group("Tests" FILES ${MIKANCLIENT_TYPESCRIPT_TESTS_SRC})
 
+# Run the code generator. It sits beside the libraries it loads in the build tree, so it
+# needs no wrapper to find them. Defined ahead of the npm check, since regenerating the
+# types needs no Node.js.
+add_custom_target(MikanTypeScriptCodeGen
+    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+    COMMAND MikanClientCodeGen "${CMAKE_CURRENT_LIST_DIR}/TypescriptCodeGenConfig.json"
+    COMMENT "Generating TypeScript bindings..."
+)
+set_target_properties(MikanTypeScriptCodeGen PROPERTIES FOLDER Programs)
+add_dependencies(MikanTypeScriptCodeGen MikanClientCodeGen)
+
 # Find Node.js and npm
 find_program(NPM_EXECUTABLE npm)
 if(NOT NPM_EXECUTABLE)
@@ -38,24 +49,6 @@ if(NOT NPM_EXECUTABLE)
     message(WARNING "Please install Node.js to enable TypeScript compilation.")
     return()
 endif()
-
-# Create the command to run the code generator
-set(CODEGEN_EXE_DIR $<TARGET_FILE_DIR:MikanClientCodeGen>)
-set(CODEGEN_EXE $<TARGET_FILE_DIR:MikanClientCodeGen>/$<TARGET_NAME:MikanClientCodeGen>)
-set(CODEGEN_WRAPPER ${CMAKE_CURRENT_BINARY_DIR}/run_typescript_codegen_$<CONFIG>.bat)
-
-file(GENERATE OUTPUT ${CODEGEN_WRAPPER} CONTENT "@echo off
-set PATH=${CODEGEN_EXE_DIR};%PATH%
-\"${CODEGEN_EXE}\" %*
-")
-
-add_custom_target(MikanTypeScriptCodeGen
-    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
-    COMMAND "${CODEGEN_WRAPPER}" "${CMAKE_CURRENT_LIST_DIR}/TypeScriptCodeGenConfig.json"
-    COMMENT "Generating TypeScript bindings..."
-)
-set_target_properties(MikanTypeScriptCodeGen PROPERTIES FOLDER Programs)
-add_dependencies(MikanTypeScriptCodeGen MikanClientCodeGen)
 
 # Create a custom target for npm install
 add_custom_target(MikanTypeScriptNpmInstall

@@ -9,11 +9,5 @@ else()
   MESSAGE(STATUS "Skipping csharp bindings (requires a Visual Studio generator)")
 endif()
 
-# The TypeScript target runs the bindings generator through a batch file wrapper, so it is
-# configured on Windows only until the generator is driven on other platforms.
-if(WIN32)
-  MESSAGE(STATUS "Stepping into typescript")
-  add_subdirectory(typescript)
-else()
-  MESSAGE(STATUS "Skipping typescript bindings (Windows only)")
-endif()
+MESSAGE(STATUS "Stepping into typescript")
+add_subdirectory(typescript)
