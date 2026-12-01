@@ -120,7 +120,7 @@ build\bin\unit_test_suite_cpp.exe
 
 - On Linux both run from the repo root, where the tests find `resources/`: `build/bin/MikanCmd -runTests` and `build/bin/unit_test_suite_cpp`.
 
-- The C# bindings have their own suite, built only under the Visual Studio generator and so not in CI: `cmake --build build --target unit_test_suite_csharp --config Release`, then `build\bindings\csharp\Tests\Release\unit_test_suite_csharp.exe`. Run it after a change to `bindings/csharp` or the C# generator.
+- The C# bindings have their own suite, built by `dotnet` and run in both CI jobs: `cmake --build build --target unit_test_suite_csharp`, then `build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp` (`.exe` on Windows). Run it after a change to `bindings/csharp` or the C# generator.
 
 The crash reporter is exercised by crashing on purpose (see [debugging.md](./debugging.md)):
 
@@ -157,6 +157,12 @@ MikanClientTestCPP.exe -vk
 `MikanClientTestCPP.exe -probe <sender> <png>` reads any Spout sender by name through the editor's receiver path and writes it as a PNG, then exits without a window or a client connection: how a drive sees what another client (a game engine) is publishing, independent of any compositor graph. A client's color sender is named `<clientName>_camera<cameraId>_color`.
 
 On Linux the harness is `build/bin/MikanClientTestCPP`, built where PipeWire is found and run from `build/bin`. `-gl` makes its context through EGL, which is what sends DMA-BUFs, and `-glx` makes it through SDL, which on X11 is GLX and sends memory buffers. `-vk` picks the discrete GPU, or the integrated one with `MIKAN_VULKAN_INTEGRATED` set, which puts the client on another GPU than an editor on the discrete one. `-dx` and `-probe` are Windows only, and `-dump` writes the client's own target and not the senders.
+
+`MikanClientTestCSharp` is the same harness over the C# bindings, with a Direct3D 11 backend (`-dx`, Windows only and the default there) and an OpenGL backend (`-gl`, the only one on Linux). `--managed` runs it over the managed websocket transport, which publishes nothing. On Linux it runs from the build tree with the native libraries on the loader path, and its GLFW window makes its context through EGL, so it sends DMA-BUFs:
+
+```
+LD_LIBRARY_PATH=build/bin build/dotnet/bin/MikanClientTestCSharp/release/MikanClientTestCSharp -gl
+```
 
 `MikanSharedTextureTest` is a headless sender and receiver on the shared texture library, also Linux only. The sender publishes a test pattern that carries the frame index in its pixels, and the receiver asks for each frame by index, as the editor does, and checks pixels, row order, and index together. Each makes its context on a render node, or through GLX with `-glx`:
 
@@ -299,7 +305,7 @@ Never hand-edit `bindings/csharp/Generated` or `bindings/typescript/types`; rege
 ```
 cmake --build build --target MikanTypeScriptCodeGen --config Release   # regenerate bindings/typescript/types
 cmake --build build --target MikanClientTypeScript --config Release    # codegen + npm install + npm run build
-cmake --build build --target MikanCSharpCodeGen --config Release       # regenerate bindings/csharp/Generated (VS generator only)
+cmake --build build --target MikanCSharpCodeGen --config Release       # regenerate bindings/csharp/Generated
 ```
 
 All of these build and invoke `MikanClientCodeGen` with the matching `*CodeGenConfig.json`. The TypeScript targets require `npm` on PATH.
@@ -382,6 +388,6 @@ CI uses Ninja (for sccache) with GStreamer off and a flattened output dir, on Vi
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIKAN_WITH_GSTREAMER=OFF -DCMAKE_UNITY_BUILD=ON -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%CD%\build\bin ...
 ```
 
-plus the same dependency path variables as `tools/GenerateProjectFiles_X64.bat`; see `.github/workflows/build-and-test.yml` for the exact full invocation. Note the C# bindings and C# client test are skipped under Ninja.
+plus the same dependency path variables as `tools/GenerateProjectFiles_X64.bat`; see `.github/workflows/build-and-test.yml` for the exact full invocation. The C# bindings, their suite, and the C# client test build under Ninja through `dotnet`.
 
 The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON` followed by the two builds and the two test runs above, then the full build, the install, the relocated install tree check, and the editor start under Xvfb.
