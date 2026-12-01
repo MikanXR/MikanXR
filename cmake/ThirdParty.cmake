@@ -494,6 +494,19 @@ set (CGLTF_INCLUDE_DIR ${ROOT_DIR}/thirdparty/cgltf)
 # easy_profiler
 find_package(easy_profiler REQUIRED)
 
+# Breakpad (built from source by InitialSetup.sh). The crash handler writes its minidumps
+# through the client library, and the install step makes symbol files with dump_syms.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set (BREAKPAD_DIR ${ROOT_DIR}/deps/breakpad)
+  if (NOT EXISTS "${BREAKPAD_DIR}/lib/libbreakpad_client.a")
+    message(FATAL_ERROR "Breakpad was not found in ${BREAKPAD_DIR}. Run InitialSetup.sh.")
+  endif()
+  set (BREAKPAD_INCLUDE_DIRS ${BREAKPAD_DIR}/include/breakpad)
+  set (BREAKPAD_CLIENT_LIBRARY ${BREAKPAD_DIR}/lib/libbreakpad_client.a)
+  set (BREAKPAD_DUMP_SYMS ${BREAKPAD_DIR}/bin/dump_syms)
+  set (BREAKPAD_MINIDUMP_STACKWALK ${BREAKPAD_DIR}/bin/minidump_stackwalk)
+endif()
+
 # Spout2
 if (WIN32)
   set (SPOUT2_SDK_DIR ${ROOT_DIR}/deps/Spout2-2.007h/SPOUTSDK/SpoutLibrary/Binaries/x64)

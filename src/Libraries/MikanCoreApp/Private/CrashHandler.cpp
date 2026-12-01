@@ -18,13 +18,36 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#elif defined(__linux__)
+#include "OSUtils.h"
+#include "StringUtils.h"
+
+#include "client/linux/handler/exception_handler.h"
+
+#include <csignal>
+#include <cstring>
+#include <ctime>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+#if defined(_MSC_VER)
+#define MIKAN_CRASH_NOINLINE __declspec(noinline)
+#else
+#define MIKAN_CRASH_NOINLINE __attribute__((noinline))
 #endif
 
 //-- constants -----
 namespace
 {
 const char* k_pendingMarkerFileName= "pending_report.txt";
+#if defined WIN32 || defined _WIN32 || defined WINCE
 const char* k_testCrashKinds= "access abort terminate purecall invalidparam stackoverflow";
+#else
+// An invalid parameter is the MSVC runtime's own kind of failure, and a pure virtual call
+// reaches std::terminate here, which the terminate kind already covers
+const char* k_testCrashKinds= "access abort terminate stackoverflow";
+#endif
 } // namespace
 
 //-- private implementation (Windows) -----
@@ -378,8 +401,323 @@ void stopWriterThread()
 		g_state.completeEvent= nullptr;
 	}
 }
+} // namespace
+#endif // Windows
+
+//-- private implementation (Linux) -----
+#if defined(__linux__)
+namespace
+{
+constexpr size_t k_pathBufferSize= 1024;
+constexpr size_t k_prefixBufferSize= 128;
+constexpr size_t k_summaryBufferSize= 2048;
+constexpr size_t k_copyBufferSize= 16 * 1024;
+
+// Everything a crash needs is captured here at install time. The report is written by
+// the crashing thread from inside its signal handler, on the small alternate stack
+// Breakpad gives it, so that code touches neither the heap nor the C library's
+// formatting and stream functions, and keeps its buffers here rather than on the stack.
+struct CrashState
+{
+	bool bInstalled= false;
+
+	// Install-time data
+	char reportDirectory[k_pathBufferSize]= {}; // ends in a slash
+	char logFilePath[k_pathBufferSize]= {};     // empty when there is no log copy
+	char namePrefix[k_prefixBufferSize]= {};    // "<appName>_<appVersion>"
+	long utcOffsetSeconds= 0;                   // local time, read once while that is safe
+
+	// Per-report scratch
+	char baseName[k_prefixBufferSize + 32]= {};
+	char filePath[k_pathBufferSize]= {};
+	char summary[k_summaryBufferSize]= {};
+	char copyBuffer[k_copyBufferSize]= {};
+
+	// What the signal said, kept for the summary
+	int signalNumber= 0;
+	const void* faultAddress= nullptr;
+	long crashingThreadId= 0;
+
+	google_breakpad::ExceptionHandler* handler= nullptr;
+	// The SIGSEGV action Breakpad installed, which is how ensureInstalled tells whether
+	// something replaced it
+	void (*installedSignalAction)(int, siginfo_t*, void*)= nullptr;
+};
+
+CrashState g_state;
+
+// Appends to a fixed buffer and always leaves it terminated. Text that does not fit is cut.
+struct TextWriter
+{
+	char* buffer;
+	size_t capacity;
+	size_t length= 0;
+
+	TextWriter(char* inBuffer, size_t inCapacity)
+		: buffer(inBuffer)
+		, capacity(inCapacity)
+	{
+		buffer[0]= '\0';
+	}
+
+	void text(const char* value)
+	{
+		while (*value != '\0' && length + 1 < capacity)
+			buffer[length++]= *value++;
+		buffer[length]= '\0';
+	}
+
+	void number(unsigned long long value, int base= 10, int minimumDigits= 1)
+	{
+		char digits[32];
+		int count= 0;
+		do
+		{
+			digits[count++]= "0123456789ABCDEF"[value % base];
+			value/= base;
+		} while (value != 0 && count < (int)sizeof(digits));
+
+		for (int padding= count; padding < minimumDigits; ++padding)
+			text("0");
+		while (count > 0)
+		{
+			const char digit[2]= {digits[--count], '\0'};
+			text(digit);
+		}
+	}
+};
+
+struct CalendarTime
+{
+	int year, month, day, hour, minute, second;
+};
+
+// Calendar time from seconds since the epoch, by arithmetic alone
+CalendarTime toCalendarTime(long long secondsSinceEpoch)
+{
+	long long days= secondsSinceEpoch / 86400;
+	long long secondOfDay= secondsSinceEpoch % 86400;
+	if (secondOfDay < 0)
+	{
+		secondOfDay+= 86400;
+		days-= 1;
+	}
+
+	// Days to a civil date, counting from the first of March of year zero so that the
+	// leap day falls at the end of a year
+	days+= 719468;
+	const long long era= (days >= 0 ? days : days - 146096) / 146097;
+	const long long dayOfEra= days - era * 146097;
+	const long long yearOfEra= (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;
+	const long long dayOfYear= dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
+	const long long monthFromMarch= (5 * dayOfYear + 2) / 153;
+
+	CalendarTime result= {};
+	result.day= (int)(dayOfYear - (153 * monthFromMarch + 2) / 5 + 1);
+	result.month= (int)(monthFromMarch < 10 ? monthFromMarch + 3 : monthFromMarch - 9);
+	result.year= (int)(yearOfEra + era * 400 + (result.month <= 2 ? 1 : 0));
+	result.hour= (int)(secondOfDay / 3600);
+	result.minute= (int)((secondOfDay % 3600) / 60);
+	result.second= (int)(secondOfDay % 60);
+	return result;
+}
+
+const char* describeSignal(int signalNumber)
+{
+	switch (signalNumber)
+	{
+	case SIGSEGV:
+		return "Segmentation fault";
+	case SIGABRT:
+		return "abort() called";
+	case SIGBUS:
+		return "Bus error";
+	case SIGFPE:
+		return "Arithmetic exception";
+	case SIGILL:
+		return "Illegal instruction";
+	case SIGTRAP:
+		return "Breakpoint";
+	default:
+		return "Unknown";
+	}
+}
+
+void buildReportPath(const char* extension)
+{
+	TextWriter path(g_state.filePath, k_pathBufferSize);
+	path.text(g_state.reportDirectory);
+	path.text(g_state.baseName);
+	path.text(extension);
+}
+
+void writeAll(int file, const char* data, size_t size)
+{
+	while (size > 0)
+	{
+		const ssize_t written= write(file, data, size);
+		if (written <= 0)
+			return;
+
+		data+= written;
+		size-= (size_t)written;
+	}
+}
+
+void writeWholeFile(const char* path, const char* text)
+{
+	const int file= open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (file < 0)
+		return;
+
+	writeAll(file, text, strlen(text));
+	close(file);
+}
+
+void writeSummary(const CalendarTime& time, bool bDumpWritten)
+{
+	TextWriter summary(g_state.summary, k_summaryBufferSize);
+	summary.text("MikanXR crash report\nApplication: ");
+	summary.text(g_state.namePrefix);
+	summary.text("\nTimestamp: ");
+	summary.number(time.year, 10, 4);
+	summary.text("-");
+	summary.number(time.month, 10, 2);
+	summary.text("-");
+	summary.number(time.day, 10, 2);
+	summary.text(" ");
+	summary.number(time.hour, 10, 2);
+	summary.text(":");
+	summary.number(time.minute, 10, 2);
+	summary.text(":");
+	summary.number(time.second, 10, 2);
+	summary.text("\nSignal: ");
+	summary.number(g_state.signalNumber);
+	summary.text(" (");
+	summary.text(describeSignal(g_state.signalNumber));
+	summary.text(")\nFault address: 0x");
+	summary.number((unsigned long long)(uintptr_t)g_state.faultAddress, 16, 16);
+	summary.text("\nThread: ");
+	summary.number(g_state.crashingThreadId);
+	summary.text("\nMinidump: ");
+	summary.text(bDumpWritten ? "written" : "failed");
+	summary.text("\n\nAttach the .dmp, .txt and .log files of this report to a GitHub issue.\n");
+
+	buildReportPath(".txt");
+	writeWholeFile(g_state.filePath, g_state.summary);
+}
+
+void copyLog()
+{
+	if (g_state.logFilePath[0] == '\0')
+		return;
+
+	// The logger flushes every line, so the copy is complete up to the crash
+	const int source= open(g_state.logFilePath, O_RDONLY);
+	if (source < 0)
+		return;
+
+	buildReportPath(".log");
+	const int target= open(g_state.filePath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (target >= 0)
+	{
+		for (;;)
+		{
+			const ssize_t bytesRead= read(source, g_state.copyBuffer, k_copyBufferSize);
+			if (bytesRead <= 0)
+				break;
+
+			writeAll(target, g_state.copyBuffer, (size_t)bytesRead);
+		}
+		close(target);
+	}
+	close(source);
+}
+
+void writePendingMarker()
+{
+	TextWriter path(g_state.filePath, k_pathBufferSize);
+	path.text(g_state.reportDirectory);
+	path.text(k_pendingMarkerFileName);
+	writeWholeFile(g_state.filePath, g_state.baseName);
+}
+
+// Runs before the dump is written. Returning false sends Breakpad on to write it.
+bool captureCrashContext(const void* crashContext, size_t crashContextSize, void*)
+{
+	if (crashContextSize >= sizeof(google_breakpad::ExceptionHandler::CrashContext))
+	{
+		const auto* context= static_cast<const google_breakpad::ExceptionHandler::CrashContext*>(crashContext);
+		g_state.signalNumber= context->siginfo.si_signo;
+		g_state.faultAddress= context->siginfo.si_addr;
+		g_state.crashingThreadId= context->tid;
+	}
+
+	return false;
+}
+
+// Runs after the dump is written, still inside the signal handler. Breakpad names the
+// dump itself, so the report's own name is given to it here.
+bool onMinidumpWritten(const google_breakpad::MinidumpDescriptor& descriptor, void*, bool bSucceeded)
+{
+	const CalendarTime time= toCalendarTime((long long)::time(nullptr) + g_state.utcOffsetSeconds);
+
+	TextWriter baseName(g_state.baseName, sizeof(g_state.baseName));
+	baseName.text(g_state.namePrefix);
+	baseName.text("_");
+	baseName.number(time.year, 10, 4);
+	baseName.text("-");
+	baseName.number(time.month, 10, 2);
+	baseName.text("-");
+	baseName.number(time.day, 10, 2);
+	baseName.text("_");
+	baseName.number(time.hour, 10, 2);
+	baseName.text("-");
+	baseName.number(time.minute, 10, 2);
+	baseName.text("-");
+	baseName.number(time.second, 10, 2);
+
+	buildReportPath(".dmp");
+	const bool bDumpWritten= bSucceeded && rename(descriptor.path(), g_state.filePath) == 0;
+
+	writeSummary(time, bDumpWritten);
+	copyLog();
+	writePendingMarker();
+
+	// The crash counts as handled, and Breakpad lets the signal kill the process
+	return true;
+}
+
+void (*readSignalAction())(int, siginfo_t*, void*)
+{
+	struct sigaction action= {};
+	sigaction(SIGSEGV, nullptr, &action);
+	return action.sa_sigaction;
+}
+
+// Makes the Breakpad handler, which installs the signal actions and gives the calling
+// thread its alternate signal stack
+void createHandler()
+{
+	const google_breakpad::MinidumpDescriptor descriptor(g_state.reportDirectory);
+	g_state.handler= new google_breakpad::ExceptionHandler(descriptor, nullptr, onMinidumpWritten, nullptr, true, -1);
+	g_state.handler->set_crash_handler(captureCrashContext);
+	g_state.installedSignalAction= readSignalAction();
+}
+
+void destroyHandler()
+{
+	delete g_state.handler;
+	g_state.handler= nullptr;
+	g_state.installedSignalAction= nullptr;
+}
+} // namespace
+#endif // Linux
 
 //-- test crashes -----
+namespace
+{
+#if defined WIN32 || defined _WIN32 || defined WINCE
 struct PurecallBase
 {
 	PurecallBase() { callFromConstructor(); }
@@ -396,8 +734,9 @@ struct PurecallDerived : public PurecallBase
 {
 	void pureMethod() override {}
 };
+#endif // Windows
 
-__declspec(noinline) int overflowTheStack(volatile int depth)
+MIKAN_CRASH_NOINLINE int overflowTheStack(volatile int depth)
 {
 	volatile char padding[4096];
 	padding[0]= (char)depth;
@@ -408,7 +747,6 @@ __declspec(noinline) int overflowTheStack(volatile int depth)
 	return overflowTheStack(depth + 1) + padding[0];
 }
 } // namespace
-#endif // Windows
 
 //-- public interface -----
 namespace CrashHandler
@@ -493,12 +831,83 @@ void uninstall()
 	stopWriterThread();
 	g_state.bInstalled= false;
 }
+#elif defined(__linux__)
+bool install(const CrashHandlerSettings& settings)
+{
+	if (g_state.bInstalled)
+		return true;
+
+	std::error_code error;
+	std::filesystem::create_directories(settings.reportDirectory, error);
+	if (error)
+	{
+		MIKAN_LOG_ERROR("CrashHandler::install")
+			<< "Failed to create crash report directory " << settings.reportDirectory.string();
+		return false;
+	}
+
+	const std::string reportDirectory= (std::filesystem::absolute(settings.reportDirectory, error) / "").string();
+	if (reportDirectory.size() + 1 > k_pathBufferSize)
+	{
+		MIKAN_LOG_ERROR("CrashHandler::install") << "Crash report directory path is too long";
+		return false;
+	}
+	StringUtils::copyString(g_state.reportDirectory, k_pathBufferSize, reportDirectory.c_str());
+
+	g_state.logFilePath[0]= '\0';
+	if (!settings.logFilePath.empty())
+	{
+		const std::string logFilePath= std::filesystem::absolute(settings.logFilePath, error).string();
+		if (logFilePath.size() + 1 <= k_pathBufferSize)
+			StringUtils::copyString(g_state.logFilePath, k_pathBufferSize, logFilePath.c_str());
+	}
+
+	const std::string prefix= settings.appName + "_" + settings.appVersion;
+	StringUtils::copyString(g_state.namePrefix, k_prefixBufferSize, prefix.c_str());
+
+	// Reading the time zone takes a lock a crashing thread might already hold
+	std::tm localTime= {};
+	g_state.utcOffsetSeconds= OSUtils::toLocalTime(std::time(nullptr), localTime) ? localTime.tm_gmtoff : 0;
+
+	createHandler();
+	g_state.bInstalled= true;
+
+	MIKAN_LOG_INFO("CrashHandler::install") << "Crash reports are written to " << reportDirectory;
+
+	return true;
+}
+
+void ensureInstalled()
+{
+	if (!g_state.bInstalled || readSignalAction() == g_state.installedSignalAction)
+		return;
+
+	destroyHandler();
+	createHandler();
+	MIKAN_LOG_WARNING("CrashHandler::ensureInstalled") << "Crash hooks had been replaced and were re-installed";
+}
+
+void uninstall()
+{
+	if (!g_state.bInstalled)
+		return;
+
+	destroyHandler();
+	g_state.bInstalled= false;
+}
+#else
+bool install(const CrashHandlerSettings&) { return false; }
+void ensureInstalled() {}
+void uninstall() {}
+#endif
 
 bool triggerTestCrash(const std::string& kind)
 {
 	if (kind == "access")
 	{
-		volatile int* nullPointer= nullptr;
+		// The pointer is volatile so the compiler cannot see the write is to null, and what
+		// it points at is volatile so the write is not dropped as unused
+		volatile int* volatile nullPointer= nullptr;
 		*nullPointer= 1;
 	}
 	else if (kind == "abort")
@@ -509,6 +918,7 @@ bool triggerTestCrash(const std::string& kind)
 	{
 		std::terminate();
 	}
+#if defined WIN32 || defined _WIN32 || defined WINCE
 	else if (kind == "purecall")
 	{
 		PurecallDerived derived;
@@ -518,6 +928,7 @@ bool triggerTestCrash(const std::string& kind)
 		char tooSmall[4];
 		strcpy_s(tooSmall, sizeof(tooSmall), "this string does not fit");
 	}
+#endif
 	else if (kind == "stackoverflow")
 	{
 		overflowTheStack(0);
@@ -529,12 +940,6 @@ bool triggerTestCrash(const std::string& kind)
 
 	return true;
 }
-#else
-bool install(const CrashHandlerSettings&) { return false; }
-void ensureInstalled() {}
-void uninstall() {}
-bool triggerTestCrash(const std::string&) { return false; }
-#endif // Windows
 
 const char* getTestCrashKinds() { return k_testCrashKinds; }
 

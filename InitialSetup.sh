@@ -22,6 +22,9 @@ JOBS="$(nproc)"
 OPENCV_VERSION="4.10.0"
 EASY_PROFILER_VERSION="2.1.0"
 ONNXRUNTIME_VERSION="1.20.1"
+BREAKPAD_VERSION="v2026.07.24"
+# The linux-syscall-support commit that Breakpad release's DEPS file names
+BREAKPAD_LSS_COMMIT="29164a80da4d41134950d76d55199ea33fbb9613"
 # The same CEF build InitialSetup_x64.bat fetches for Windows
 CEF_VERSION="145.0.27+g4ddda2e+chromium-145.0.7632.117"
 # The same DirectX Shader Compiler release InitialSetup_x64.bat fetches for Windows
@@ -43,7 +46,7 @@ APT_PACKAGES=(
 	libgtk-3-dev libnss3-dev libasound2-dev
 	libgbm1 libdrm2 libxss1 libxkbcommon0
 	libavcodec-dev libavformat-dev libswscale-dev
-	libjpeg-dev libpng-dev libtiff-dev
+	libjpeg-dev libpng-dev libtiff-dev zlib1g-dev
 	libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 )
 
@@ -124,6 +127,36 @@ if [[ ! -d easy_profiler ]]; then
 	cmake --build easy_profiler-build --parallel "${JOBS}"
 	cmake --install easy_profiler-build
 	rm -rf easy_profiler-src easy_profiler-build
+fi
+
+# Breakpad, built from source: no distro packages it. The client library writes the crash
+# minidumps, dump_syms turns a binary's debug info into a symbol file, and
+# minidump_stackwalk reads a dump against those files. Breakpad's own build expects its
+# one dependency, linux-syscall-support, inside its source tree.
+if [[ ! -d breakpad ]]; then
+	download "https://github.com/google/breakpad/archive/refs/tags/${BREAKPAD_VERSION}.tar.gz" breakpad.tar.gz
+	download "https://chromium.googlesource.com/linux-syscall-support/+archive/${BREAKPAD_LSS_COMMIT}.tar.gz" lss.tar.gz
+	mkdir -p breakpad-src breakpad-build
+	tar -xzf breakpad.tar.gz -C breakpad-src --strip-components=1
+	mkdir -p breakpad-src/src/third_party/lss
+	tar -xzf lss.tar.gz -C breakpad-src/src/third_party/lss
+	rm breakpad.tar.gz lss.tar.gz
+	(
+		cd breakpad-build
+		../breakpad-src/configure --prefix="${DEPS_DIR}/breakpad-install" --disable-dependency-tracking
+		make --jobs "${JOBS}"
+		make install
+	)
+	# The install holds every Breakpad tool and the processor library, built with debug
+	# info. The build uses the client library, its headers, and two of the tools.
+	mkdir -p breakpad/bin breakpad/lib
+	mv breakpad-install/include breakpad/include
+	mv breakpad-install/lib/libbreakpad_client.a breakpad/lib/
+	mv breakpad-install/bin/dump_syms breakpad-install/bin/minidump_stackwalk breakpad/bin/
+	cp breakpad-src/LICENSE breakpad/LICENSE
+	strip --strip-unneeded breakpad/bin/dump_syms breakpad/bin/minidump_stackwalk
+	strip --strip-debug breakpad/lib/libbreakpad_client.a
+	rm -rf breakpad-src breakpad-build breakpad-install
 fi
 
 # ONNX Runtime, from the same NuGet feed the Windows script uses. A .nupkg is a zip

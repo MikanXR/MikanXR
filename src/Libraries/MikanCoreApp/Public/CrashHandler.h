@@ -26,19 +26,20 @@ namespace CrashHandler
 /// Installs the process crash hooks. Every report is written to the report
 /// directory as a minidump (.dmp), a text summary (.txt), a copy of the log
 /// (.log), and a pending_report.txt marker naming the newest report.
-/// Windows only: elsewhere this returns false and installs nothing.
+/// Windows and Linux: elsewhere this returns false and installs nothing.
 MIKAN_COREAPP_FUNC(bool) install(const CrashHandlerSettings& settings);
 
 /// Re-asserts every hook. Libraries initialized after install (Chromium in
 /// particular) replace the unhandled exception filter and the CRT's
-/// invalid-parameter, purecall, and abort hooks with their own.
+/// invalid-parameter, purecall, and abort hooks with their own on Windows,
+/// and may replace the signal actions on Linux.
 MIKAN_COREAPP_FUNC(void) ensureInstalled();
 
 /// Restores the hooks that were in place before install and stops the writer thread
 MIKAN_COREAPP_FUNC(void) uninstall();
 
 /// Crashes the process on purpose to exercise a report path. Kinds:
-/// access, abort, terminate, purecall, invalidparam, stackoverflow.
+/// access, abort, terminate, stackoverflow, and on Windows purecall and invalidparam.
 /// Returns false without crashing when the kind is unknown.
 MIKAN_COREAPP_FUNC(bool) triggerTestCrash(const std::string& kind);
 
