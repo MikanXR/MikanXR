@@ -25,6 +25,14 @@ namespace MikanXR
 
 	public class MikanCoreNative
 	{
+		// Named without an extension or a prefix, which each runtime adds for its platform:
+		// MikanClientCore.dll on Windows and libMikanClientCore.so on Linux
+		public const string k_nativeLibrary= "MikanClientCore";
+
+		// UnmanagedType.LPUTF8Str by value. netstandard2.0 does not declare it, and every
+		// runtime the assembly loads into (.NET Framework 4.7 and later, .NET, Mono) marshals it.
+		public const UnmanagedType k_utf8String= (UnmanagedType)48;
+
 		[global::System.Runtime.InteropServices.UnmanagedFunctionPointer(global::System.Runtime.InteropServices.CallingConvention.Cdecl)]
 		public delegate void NativeLogCallback(
 			int log_level,
@@ -34,75 +42,75 @@ namespace MikanXR
 		[global::System.Runtime.InteropServices.UnmanagedFunctionPointer(global::System.Runtime.InteropServices.CallingConvention.Cdecl)]
 		public delegate void NativeTextResponseCallback(
 			int request_id,
-			[global::System.Runtime.InteropServices.MarshalAs(global::System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)]
+			[global::System.Runtime.InteropServices.MarshalAs(k_utf8String)]
 			string utf8_response_string,
 			IntPtr userdata);
 
-		[DllImport("MikanClientCore.dll", CharSet = CharSet.Ansi)]
+		[DllImport(k_nativeLibrary, CharSet = CharSet.Ansi)]
 		public static extern int Mikan_Initialize(
 			string client_name,
 			MikanLogLevel min_log_level,
 			NativeLogCallback log_callback,
 			out IntPtr out_context);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern IntPtr Mikan_GetClientName(IntPtr context);
 		public static string GetClientName(IntPtr context)
 		{
 			return Marshal.PtrToStringAnsi(Mikan_GetClientName(context));
 		}
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern bool Mikan_GetIsInitialized(IntPtr context);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_SetGraphicsDeviceInterface(
 			IntPtr context,
 			MikanClientGraphicsApi api, 
 			IntPtr graphicsDeviceInterface);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_GetGraphicsDeviceInterface(
 			IntPtr context,
 			MikanClientGraphicsApi api,
 			out IntPtr outGraphicsDeviceInterface);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_SetGraphicsCommandQueueInterface(
 			IntPtr context,
 			MikanClientGraphicsApi api,
 			IntPtr graphicsCommandQueueInterface);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_GetGraphicsCommandQueueInterface(
 			IntPtr context,
 			MikanClientGraphicsApi api,
 			out IntPtr outGraphicsCommandQueueInterface);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_GetCameraRenderTargetDescriptor(
 			IntPtr context,
 			int camera_id,
 			out MikanRenderTargetDescriptor_Native out_descriptor);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_AllocateCameraRenderTargetTextures(
 			IntPtr context,
 			int camera_id,
 			ref MikanRenderTargetDescriptor_Native descriptor);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_FreeCameraRenderTargetTextures(
 			IntPtr context,
 			int camera_id);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_WriteCameraColorRenderTargetTexture(
 			IntPtr context,
 			int camera_id,
 			IntPtr color_texture);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_WriteCameraDepthRenderTargetTexture(
 			IntPtr context,
 			int camera_id,
@@ -110,33 +118,41 @@ namespace MikanXR
 			float z_near,
 			float z_far);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_WriteCameraShadowRenderTargetTexture(
 			IntPtr context,
 			int camera_id,
 			IntPtr shadow_texture);
 
-		[DllImport("MikanClientCore.dll")]
+		// Marks the buffers written for a camera since the last call as one frame. Called after
+		// the frame's write calls and before its PublishCameraRenderTargetTextures request is sent.
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_PublishCameraRenderTargetTextures(
+			IntPtr context,
+			int camera_id,
+			long frame_index);
+
+		[DllImport(k_nativeLibrary)]
 		public static extern IntPtr Mikan_GetCameraPackDepthTextureResourcePtr(
 			IntPtr context,
 			int camera_id);
 
-		[DllImport("MikanClientCore.dll", CharSet = CharSet.Ansi)]
+		[DllImport(k_nativeLibrary, CharSet = CharSet.Ansi)]
 		public static extern int Mikan_Connect(
 			IntPtr context,
 			string host, 
 			string port);
 
-		[DllImport("MikanClientCore.dll", CharSet = CharSet.Ansi)]
+		[DllImport(k_nativeLibrary, CharSet = CharSet.Ansi)]
 		public static extern int Mikan_Disconnect(
 			IntPtr context,
 			UInt16 code,
 			string reason);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern bool Mikan_GetIsConnected(IntPtr context);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_FetchNextEvent(
 			IntPtr context,
 			UIntPtr utf8_buffer_size,
@@ -145,26 +161,26 @@ namespace MikanXR
 
 		// The same entry point with a null buffer, which reports the size of the next event in
 		// out_utf8_bytes_written without popping it
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_FetchNextEvent(
 			IntPtr context,
 			UIntPtr utf8_buffer_size,
 			IntPtr out_utf8_buffer,
 			out UIntPtr out_utf8_bytes_written);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_SendRequestJSON(
 			IntPtr context,
-			[MarshalAs(UnmanagedType.LPUTF8Str)]
+			[MarshalAs(k_utf8String)]
 			string utf8_request_json);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_SetTextResponseCallback(
 			IntPtr context,
 			NativeTextResponseCallback callback, 
 			IntPtr callback_userdata);
 
-		[DllImport("MikanClientCore.dll")]
+		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_Shutdown(IntPtr context);
 	}
 }

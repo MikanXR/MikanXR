@@ -4,8 +4,9 @@ namespace MikanXR
 {
 	// The shared texture writer inside MikanClientCore.dll, reached through the native
 	// transport's context. The client hands it its graphics device and its API texture
-	// pointers, and the native library owns the Spout senders.
-	public class MikanNativeRenderTargetWriter : IMikanRenderTargetWriter, IMikanGraphicsDeviceInterfaces
+	// pointers, and the native library owns the shared texture senders.
+	public class MikanNativeRenderTargetWriter
+		: IMikanRenderTargetWriter, IMikanRenderTargetPublisher, IMikanGraphicsDeviceInterfaces
 	{
 		private readonly MikanNativeTransport _transport;
 
@@ -112,6 +113,12 @@ namespace MikanXR
 		{
 			return (MikanAPIResult)MikanCoreNative.Mikan_WriteCameraShadowRenderTargetTexture(
 				Context, cameraId, apiTexturePtr);
+		}
+
+		public MikanAPIResult PublishRenderTargetTextures(int cameraId, long frameIndex)
+		{
+			return (MikanAPIResult)MikanCoreNative.Mikan_PublishCameraRenderTargetTextures(
+				Context, cameraId, frameIndex);
 		}
 	}
 }

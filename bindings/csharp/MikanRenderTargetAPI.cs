@@ -53,8 +53,14 @@ namespace MikanXR
 					? _writer.WriteShadowRenderTargetTexture(writeShadowRequest.camera_id, writeShadowRequest.api_shadow_texture_ptr)
 					: MikanAPIResult.RequestFailed);
 			}
-			else if (request is PublishCameraRenderTargetTextures)
+			else if (request is PublishCameraRenderTargetTextures publishRequest)
 			{
+				// The writer closes the frame before the editor is told to read it
+				if (_writer is IMikanRenderTargetPublisher publisher)
+				{
+					publisher.PublishRenderTargetTextures(publishRequest.camera_id, publishRequest.frame_index);
+				}
+
 				return _requestManager.SendRequest(request);
 			}
 			else if (request is FreeCameraRenderTargetTextures freeRequest)
