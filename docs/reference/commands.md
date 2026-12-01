@@ -35,7 +35,7 @@ On Linux (Ubuntu 24.04), one script does both halves:
 ./InitialSetup.sh
 ```
 
-The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV from source.
+The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV, easy_profiler, and Breakpad from source.
 
 ```
 git submodule update --init --recursive
@@ -125,11 +125,19 @@ build\bin\unit_test_suite_cpp.exe
 The crash reporter is exercised by crashing on purpose (see [debugging.md](./debugging.md)):
 
 ```
-build\bin\MikanCmd.exe -crash=access -crashReportDir=build\crash   # kinds: access abort terminate purecall invalidparam stackoverflow
+build\bin\MikanCmd.exe -crash=access -crashReportDir=build\crash   # kinds: access abort terminate stackoverflow, and on Windows purecall invalidparam
+build/bin/MikanCmd -crash=access -crashReportDir=build/crash          # the same on Linux
 python tools/automate.py "app crash access"                          # same through a running editor
 ```
 
-CI runs the first form and requires a `.dmp` and a `.txt` in the report folder.
+CI runs the `MikanCmd` form on both platforms and requires a `.dmp` and a `.txt` in the report folder.
+
+A Linux dump reads back with the symbol files the install step writes to `dist/symbols/Linux64`:
+
+```
+cmake --install build
+tools/symbolize_minidump.sh build/crash/<report>.dmp
+```
 
 
 ---
