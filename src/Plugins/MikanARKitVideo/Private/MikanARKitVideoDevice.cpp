@@ -1,6 +1,7 @@
 #include "MikanARKitVideoDevice.h"
 #include "ARKitRTPHeaderExtension.h"
 #if defined(MIKAN_ARKIT_CUDA_TIER)
+#include "Cuda/CudaDriverVersion.h"
 #include "Cuda/CudaErrorHandling.h"
 #endif
 #include "IMkTexture.h"
@@ -22,6 +23,9 @@
 
 #include <gst/app/gstappsink.h>
 #if defined(MIKAN_ARKIT_CUDA_TIER)
+// The GL loader's header has to come before the system GL header that cudaGL.h pulls in
+#include "MkGL.h"
+
 #include <gst/cuda/gstcudamemory.h>
 #endif
 #include <gst/gst.h>
@@ -95,7 +99,7 @@ struct GStreamerImpl
 	// H.264 decoder confirmed to load in-process on this project's GStreamer
 	// distribution (see project memory on the in-process decoder-plugin gap;
 	// avdec_h264/gst-libav is not installed).
-	std::string buildSoftwarePipelineString(const char* decoderElement= "openh264dec") const
+	std::string buildSoftwarePipelineString(const char* decoderElement) const
 	{
 		std::stringstream ss;
 		ss << "udpsrc port=" << videoPort << " "
@@ -251,79 +255,72 @@ bool MikanARKitVideoDevice::openOnThread()
 	// plugin isn't available, which is exactly what makes falling back to the
 	// software pipeline cleanly possible at open()-time rather than discovering
 	// the failure lazily on first buffer.
+	m_decodeTier= eDecodeTier::software;
 #if defined(MIKAN_ARKIT_CUDA_TIER)
-	const std::string hardwarePipelineString= m_impl->buildHardwarePipelineString();
-
-	GError* error= nullptr;
-	m_impl->pipeline= gst_parse_launch(hardwarePipelineString.c_str(), &error);
-	if (error != nullptr)
-	{
-		MIKAN_LOG_WARNING("MikanARKitVideoDevice::openOnThread")
-			<< "Hardware decode pipeline unavailable (is an NVIDIA GPU/driver and the GStreamer nvcodec plugin "
-			   "installed?): "
-			<< error->message << " - falling back to software decode (openh264dec)";
-		g_error_free(error);
-		error= nullptr;
-
-		if (m_impl->pipeline != nullptr)
-		{
-			gst_object_unref(m_impl->pipeline);
-			m_impl->pipeline= nullptr;
-		}
-
-		const std::string softwarePipelineString= m_impl->buildSoftwarePipelineString();
-		m_impl->pipeline= gst_parse_launch(softwarePipelineString.c_str(), &error);
-		if (error != nullptr)
-		{
-			MIKAN_LOG_ERROR("MikanARKitVideoDevice::openOnThread")
-				<< "Failed to create software decode pipeline (is the GStreamer openh264 plugin installed?): "
-				<< error->message;
-			g_error_free(error);
-			return false;
-		}
-
-		m_decodeTier= eDecodeTier::software;
-	}
-	else
-	{
-		m_decodeTier= eDecodeTier::hardware;
-	}
-#else
-	// The hardware tier is not built here, so the software pipeline is the only
-	// one. Which H.264 decoder a GStreamer install carries varies, so each is
-	// tried in turn. An explicit element name makes a missing one fail right here.
-	static const char* const k_softwareDecoderElements[]= {"openh264dec", "avdec_h264"};
-	for (const char* decoderElement : k_softwareDecoderElements)
+	// A driver that is missing or older than the CUDA this was built against faults in the
+	// CUDA calls rather than failing them, so the hardware pipeline is not tried on one
+	int driverVersion= 0;
+	if (isCudaDriverCompatible(driverVersion))
 	{
 		GError* error= nullptr;
-		m_impl->pipeline= gst_parse_launch(m_impl->buildSoftwarePipelineString(decoderElement).c_str(), &error);
+		m_impl->pipeline= gst_parse_launch(m_impl->buildHardwarePipelineString().c_str(), &error);
 		if (error == nullptr)
 		{
-			MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread") << "Software decode through " << decoderElement;
-			break;
+			m_decodeTier= eDecodeTier::hardware;
+			MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread") << "Hardware decode through nvh264dec";
 		}
-
-		MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread")
-			<< "Software decoder " << decoderElement << " is unavailable: " << error->message;
-		g_error_free(error);
-
-		// A pipeline can come back alongside the error, missing the element that failed
-		if (m_impl->pipeline != nullptr)
+		else
 		{
-			gst_object_unref(m_impl->pipeline);
-			m_impl->pipeline= nullptr;
+			MIKAN_LOG_WARNING("MikanARKitVideoDevice::openOnThread")
+				<< "Hardware decode pipeline unavailable (is the GStreamer nvcodec plugin installed?): "
+				<< error->message << " - falling back to software decode";
+			g_error_free(error);
+
+			// A pipeline can come back alongside the error, missing the element that failed
+			if (m_impl->pipeline != nullptr)
+			{
+				gst_object_unref(m_impl->pipeline);
+				m_impl->pipeline= nullptr;
+			}
 		}
 	}
+#endif
 
+	// The software pipeline, when the hardware tier is not built, not usable on this
+	// machine, or failed to build. Which H.264 decoder a GStreamer install carries varies, so
+	// each is tried in turn. An explicit element name makes a missing one fail right here.
 	if (m_impl->pipeline == nullptr)
 	{
-		MIKAN_LOG_ERROR("MikanARKitVideoDevice::openOnThread")
-			<< "No software H.264 decoder is installed (GStreamer's openh264 or libav plugin)";
-		return false;
-	}
+		static const char* const k_softwareDecoderElements[]= {"openh264dec", "avdec_h264"};
+		for (const char* decoderElement : k_softwareDecoderElements)
+		{
+			GError* error= nullptr;
+			m_impl->pipeline= gst_parse_launch(m_impl->buildSoftwarePipelineString(decoderElement).c_str(), &error);
+			if (error == nullptr)
+			{
+				MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread") << "Software decode through " << decoderElement;
+				break;
+			}
 
-	m_decodeTier= eDecodeTier::software;
-#endif
+			MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread")
+				<< "Software decoder " << decoderElement << " is unavailable: " << error->message;
+			g_error_free(error);
+
+			// A pipeline can come back alongside the error, missing the element that failed
+			if (m_impl->pipeline != nullptr)
+			{
+				gst_object_unref(m_impl->pipeline);
+				m_impl->pipeline= nullptr;
+			}
+		}
+
+		if (m_impl->pipeline == nullptr)
+		{
+			MIKAN_LOG_ERROR("MikanARKitVideoDevice::openOnThread")
+				<< "No software H.264 decoder is installed (GStreamer's openh264 or libav plugin)";
+			return false;
+		}
+	}
 
 	m_impl->appsink= gst_bin_get_by_name(GST_BIN(m_impl->pipeline), "sink");
 	if (m_impl->appsink == nullptr)
@@ -642,6 +639,8 @@ void MikanARKitVideoDevice::close()
 	m_streamingStatus= eVideoStreamingStatus::stopped;
 	m_timeSinceLastFrameSeconds= 0.0f;
 
+	m_bLoggedFirstHardwareFrame= false;
+
 	// Always retry hardware first on the next open() - driver/GPU availability
 	// can change between sessions (see eDecodeTier's own comment), so a
 	// software-tier session shouldn't permanently downgrade future ones.
@@ -728,7 +727,11 @@ bool MikanARKitVideoDevice::ensureCudaContext()
 		{
 			MIKAN_LOG_ERROR("MikanARKitVideoDevice::ensureCudaContext")
 				<< "OpenGL is running on a GPU with no CUDA device, so ARKit video frames cannot be shared "
+#if defined(_WIN32)
 				   "with it. On a hybrid-GPU laptop, set Mikan to the discrete GPU in Windows Graphics settings.";
+#else
+				   "with it. On a hybrid-GPU laptop, run Mikan on the NVIDIA GPU.";
+#endif
 			m_bLoggedNoCudaDeviceForGL= true;
 		}
 		return false;
@@ -804,7 +807,13 @@ void MikanARKitVideoDevice::updateColorTexture(GstBuffer* buffer, CUdeviceptr de
 	// textures - no kernel launch, just two device-to-array cuMemcpy2D calls (see
 	// CudaGLInterop.h). The actual color conversion happens later as a GLSL
 	// shader pass on the Editor side.
-	m_colorTexture.copyFromDevice(yPlane, yStrideBytes, uvPlane, uvStrideBytes);
+	if (m_colorTexture.copyFromDevice(yPlane, yStrideBytes, uvPlane, uvStrideBytes) && !m_bLoggedFirstHardwareFrame)
+	{
+		MIKAN_LOG_INFO("MikanARKitVideoDevice::updateColorTexture")
+			<< "First hardware decoded frame is in its GL textures (" << m_textureWidth << "x" << m_textureHeight
+			<< ")";
+		m_bLoggedFirstHardwareFrame= true;
+	}
 }
 
 uint32_t MikanARKitVideoDevice::getLumaTextureGlId() const

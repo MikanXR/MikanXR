@@ -183,6 +183,8 @@ private:
 	// ensureCudaContext() runs every frame, so a GL context with no CUDA device behind it
 	// is reported once rather than per frame
 	bool m_bLoggedNoCudaDeviceForGL= false;
+	// Whether this open has said that a decoded frame reached the GL textures
+	bool m_bLoggedFirstHardwareFrame= false;
 
 	CudaGLColorTexture m_colorTexture;
 #endif

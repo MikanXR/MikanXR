@@ -73,18 +73,23 @@ if(MIKAN_ARKIT_CUDA_ENABLED)
     ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda/CudaDriverVersion.cpp
     ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda/CudaGLInterop.h
     ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda/CudaGLInterop.cpp
+    ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda/CudaDriverLoader.cpp
   )
 
   list(APPEND UNIT_TEST_INCL_DIRS
     ${CUDA_TOOLKIT_INCLUDE_DIR}
     ${MIKAN_PLUGINS_DIR}/MikanARKitVideo/Private/Cuda
-    ${GLEW_INCLUDE_DIRS}
+    ${MIKAN_GL_INCLUDE_DIRS}
   )
 
   list(APPEND UNIT_TEST_LIBS
     ${CUDA_DRIVER_LIBRARY}
-    ${GLEW_LIBRARIES}
+    ${MIKAN_GL_LIBRARIES}
   )
+  # The interop test makes its own OpenGL context, through EGL on Linux
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND UNIT_TEST_LIBS OpenGL::EGL)
+  endif()
 endif()
 
 list(APPEND UNIT_TEST_INCL_DIRS

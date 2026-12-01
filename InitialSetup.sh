@@ -37,6 +37,10 @@ CUDA_RUNTIME_ARCHIVES=(
 	"${CUDA_REDIST_URL}/libcurand/linux-x86_64/libcurand-linux-x86_64-10.3.5.147-archive.tar.xz"
 	"${CUDNN_REDIST_URL}/cudnn/linux-x86_64/cudnn-linux-x86_64-9.5.1.17_cuda12-archive.tar.xz"
 )
+# The CUDA release whose driver API headers MikanARKitVideo's hardware decode tier compiles
+# against. It calls a form of cuCtxCreate that arrived in CUDA 13, the same minimum the
+# Windows build asks of an installed Toolkit.
+CUDA_HEADERS_ARCHIVE="${CUDA_REDIST_URL}/cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-13.0.48-archive.tar.xz"
 BREAKPAD_VERSION="v2026.07.24"
 # The linux-syscall-support commit that Breakpad release's DEPS file names
 BREAKPAD_LSS_COMMIT="29164a80da4d41134950d76d55199ea33fbb9613"
@@ -62,7 +66,7 @@ APT_PACKAGES=(
 	libgbm1 libdrm2 libxss1 libxkbcommon0
 	libavcodec-dev libavformat-dev libswscale-dev
 	libjpeg-dev libpng-dev libtiff-dev zlib1g-dev
-	libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+	libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
 )
 
 DO_APT=0
@@ -213,6 +217,16 @@ if [[ "${DO_CUDA}" -eq 1 && ! -f "${ONNXRUNTIME_LIB_DIR}/libcudnn.so.9" ]]; then
 	find cuda-runtime-src -path '*/stubs/*' -delete
 	mv cuda-runtime-src/*/lib/*.so.* "${ONNXRUNTIME_LIB_DIR}/"
 	rm -rf cuda-runtime-src
+fi
+
+# The CUDA driver API headers, from NVIDIA's redistributable archive of the CUDA runtime.
+# Only the headers are kept: the driver library itself comes with the NVIDIA driver, and
+# the plugin opens it at run time.
+if [[ ! -d cuda-headers ]]; then
+	download "${CUDA_HEADERS_ARCHIVE}" cuda-headers.tar.xz
+	mkdir -p cuda-headers
+	tar -xJf cuda-headers.tar.xz -C cuda-headers --strip-components=1 --wildcards '*/include/*' '*/LICENSE'
+	rm cuda-headers.tar.xz
 fi
 
 # CEF (Chromium Embedded Framework)
