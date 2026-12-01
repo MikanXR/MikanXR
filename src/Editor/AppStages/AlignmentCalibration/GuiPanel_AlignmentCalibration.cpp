@@ -97,6 +97,35 @@ static const char* getHandEyeSolveFailureText(eHandEyeSolveStatus status)
 	return locText("alignmentCalibration.handEyeFailedNoSolution");
 }
 
+void GuiPanel_AlignmentCalibration::setDelayRecordingStatus(float progressFraction, bool bPatternVisible)
+{
+	m_delayRecordingFraction= progressFraction;
+	m_bDelayPatternVisible= bPatternVisible;
+}
+
+void GuiPanel_AlignmentCalibration::setDelayMeasurement(const SignalDelayResults& results)
+{
+	m_bHasDelayMeasurement= true;
+	m_delayMeasurement= results;
+}
+
+static const char* getDelayFailureText(eSignalDelayStatus status)
+{
+	switch (status)
+	{
+	case eSignalDelayStatus::tooShort:
+		return locText("alignmentCalibration.measureDelayFailedTooShort");
+	case eSignalDelayStatus::tooLittleMotion:
+		return locText("alignmentCalibration.measureDelayFailedTooLittleMotion");
+	case eSignalDelayStatus::ambiguous:
+		return locText("alignmentCalibration.measureDelayFailedAmbiguous");
+	case eSignalDelayStatus::weakCorrelation:
+	case eSignalDelayStatus::success:
+		break;
+	}
+	return locText("alignmentCalibration.measureDelayFailedWeakCorrelation");
+}
+
 void GuiPanel_AlignmentCalibration::onGui()
 {
 	switch (m_menuState)
@@ -195,6 +224,54 @@ void GuiPanel_AlignmentCalibration::onGui()
 		{
 			if (OnReturnEvent)
 				OnReturnEvent();
+		}
+	}
+	break;
+
+	case eAlignmentCalibrationMenuState::measureDelay:
+	{
+		if (!m_bHasDelayMeasurement)
+		{
+			ImGui::TextWrapped("%s", locText("alignmentCalibration.measureDelayPrompt"));
+			ImGui::Spacing();
+			ImGui::ProgressBar(m_delayRecordingFraction);
+			if (!m_bDelayPatternVisible)
+				ImGui::TextWrapped("%s", locText("alignmentCalibration.handEyeHintPatternNotVisible"));
+		}
+		else if (m_delayMeasurement.bIsValid)
+		{
+			ImGui::Text(locText("alignmentCalibration.measureDelayResultFmt"),
+						(float)(m_delayMeasurement.delaySeconds * 1000.0),
+						(float)(m_delayMeasurement.correlation * 100.0));
+		}
+		else
+		{
+			ImGui::TextWrapped("%s", getDelayFailureText(m_delayMeasurement.status));
+		}
+		ImGui::Spacing();
+
+		if (m_bHasDelayMeasurement)
+		{
+			if (m_delayMeasurement.bIsValid)
+			{
+				if (ImGui::Button(locLabel("alignmentCalibration.measureDelayAccept")))
+				{
+					if (OnDelayAcceptEvent)
+						OnDelayAcceptEvent();
+				}
+				ImGui::SameLine();
+			}
+			if (ImGui::Button(locLabel("alignmentCalibration.measureDelayRetry")))
+			{
+				if (OnDelayRetryEvent)
+					OnDelayRetryEvent();
+			}
+			ImGui::SameLine();
+		}
+		if (ImGui::Button(locLabel("common.cancel")))
+		{
+			if (OnDelayCancelEvent)
+				OnDelayCancelEvent();
 		}
 	}
 	break;

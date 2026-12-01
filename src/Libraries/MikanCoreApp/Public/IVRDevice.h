@@ -48,9 +48,13 @@ public:
 	virtual size_t getDeviceIndex() const= 0;
 	virtual eVRDeviceType getDeviceType() const= 0;
 	virtual const char* getDevicePath() const= 0;
+	// The pose the device had delaySeconds before its newest sample, interpolated between
+	// the samples on either side of that time. Zero gives the newest sample itself.
 	// False while the device is not tracked, leaving outPose untouched. A caller that keeps
 	// something placed by this pose holds its last one.
-	virtual bool getDevicePose(int vrFrameDelay, VRDevicePose& outPose) const= 0;
+	virtual bool getDevicePose(double delaySeconds, VRDevicePose& outPose) const= 0;
+	// When the newest pose sample was taken, in seconds on the steady clock
+	virtual double getNewestPoseTimeSeconds() const= 0;
 	virtual const char* getSerialNumber() const= 0;
 	virtual const char* getTrackingSystem() const= 0;
 	virtual const char* getTrackerRole() const= 0;

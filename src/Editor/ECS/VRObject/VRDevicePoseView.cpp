@@ -58,12 +58,12 @@ bool VRDevicePoseView::getPoseOrLastTracked(CameraComponentConstPtr cameraContex
 
 bool VRDevicePoseView::getTrackedPoseInVRSpace(CameraComponentConstPtr cameraContext, glm::mat4& outPoseInVRSpace) const
 {
-	// Use the tracking frame delay from the camera context
+	// Use the tracking delay from the camera context
 	const VRDeviceComponent* deviceComponent= getDeviceComponent();
-	const int vrFrameDelay= cameraContext->getCameraDefinition()->getTrackingFrameDelay();
+	const double delaySeconds= cameraContext->getCameraDefinition()->getTrackingDelaySeconds();
 
 	VRDevicePose vrDevicePose;
-	if (deviceComponent != nullptr && deviceComponent->getDevicePose(vrFrameDelay, vrDevicePose))
+	if (deviceComponent != nullptr && deviceComponent->getDevicePose(delaySeconds, vrDevicePose))
 	{
 		// Get the VR Tracking Space transform of the device
 		glm::mat4 vrDeviceXform= VRDevicePose_to_GlmTransform(vrDevicePose).getMat4();

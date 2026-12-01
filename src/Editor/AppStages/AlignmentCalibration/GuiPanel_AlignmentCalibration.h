@@ -3,6 +3,7 @@
 #include "Constants_AlignmentCalibration.h"
 #include "HandEyeMath.h"
 #include "MonoLensHandEyeCalibrator.h"
+#include "TemporalAlignmentMath.h"
 #include "Shared/GuiPanel.h"
 
 #include <functional>
@@ -34,6 +35,11 @@ public:
 	void setHandEyeSolveFailure(eHandEyeSolveStatus status);
 	void clearHandEyeSolveResults();
 
+	// The recording a delay measurement makes, then what it measured
+	void setDelayRecordingStatus(float progressFraction, bool bPatternVisible);
+	void setDelayMeasurement(const SignalDelayResults& results);
+	void clearDelayMeasurement() { m_bHasDelayMeasurement= false; }
+
 	bool getCurrentChessboardValid() const { return m_isCurrentChessboardValid; }
 	void setCurrentChessboardValid(bool valid);
 
@@ -46,6 +52,9 @@ public:
 	std::function<void()> OnCancelEvent;
 	std::function<void()> OnReturnEvent;
 	std::function<void(bool)> OnChessboardStabilityChangedEvent;
+	std::function<void()> OnDelayAcceptEvent;
+	std::function<void()> OnDelayRetryEvent;
+	std::function<void()> OnDelayCancelEvent;
 
 private:
 	static constexpr float k_chessboardStabilityDuration= 1.0f;
@@ -67,4 +76,9 @@ private:
 	bool m_bHandEyePoorFit= false;
 	// The reason the last solve failed, success while there is none to report
 	eHandEyeSolveStatus m_handEyeSolveFailure= eHandEyeSolveStatus::success;
+
+	float m_delayRecordingFraction= 0.f;
+	bool m_bDelayPatternVisible= false;
+	bool m_bHasDelayMeasurement= false;
+	SignalDelayResults m_delayMeasurement;
 };

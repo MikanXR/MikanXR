@@ -8,7 +8,7 @@ void GuiPanel_AlignmentCameraSettings::setCameraDefinition(CameraDefinitionConst
 {
 	if (cameraDefinition)
 	{
-		m_vrFrameDelay= cameraDefinition->getTrackingFrameDelay();
+		setTrackingDelaySeconds(cameraDefinition->getTrackingDelaySeconds());
 	}
 }
 
@@ -48,12 +48,20 @@ void GuiPanel_AlignmentCameraSettings::onGui()
 
 	ImGui::Spacing();
 
-	// VR Frame Delay slider
-	const int prevDelay= m_vrFrameDelay;
-	ImGui::SliderInt(locLabel("alignmentCalibration.vrFrameDelay"), &m_vrFrameDelay, 0, 100);
-	if (m_vrFrameDelay != prevDelay)
+	// Tracking delay slider
+	const float prevDelayMilliseconds= m_trackingDelayMilliseconds;
+	ImGui::SliderFloat(locLabel("alignmentCalibration.trackingDelay"), &m_trackingDelayMilliseconds, 0.f,
+					   CameraDefinition::k_maxTrackingDelaySeconds * 1000.f, "%.0f");
+	if (m_trackingDelayMilliseconds != prevDelayMilliseconds)
 	{
-		if (OnVRFrameDelayChanged)
-			OnVRFrameDelayChanged(m_vrFrameDelay);
+		if (OnTrackingDelayChanged)
+			OnTrackingDelayChanged(getTrackingDelaySeconds());
+	}
+
+	// Measures the delay from the camera's own motion instead of setting it by eye
+	if (ImGui::Button(locLabel("alignmentCalibration.measureDelay")))
+	{
+		if (OnMeasureDelayEvent)
+			OnMeasureDelayEvent();
 	}
 }

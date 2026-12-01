@@ -24,14 +24,15 @@ public:
 	eAlignmentCalibrationViewpointMode getViewpointMode() const { return m_viewpointMode; }
 	void setViewpointMode(eAlignmentCalibrationViewpointMode mode) { m_viewpointMode= mode; }
 
-	int getVRFrameDelay() const { return m_vrFrameDelay; }
-	void setVRFrameDelay(int delay) { m_vrFrameDelay= delay; }
+	float getTrackingDelaySeconds() const { return m_trackingDelayMilliseconds / 1000.f; }
+	void setTrackingDelaySeconds(float delaySeconds) { m_trackingDelayMilliseconds= delaySeconds * 1000.f; }
 
 	std::function<void(eAlignmentCalibrationViewpointMode)> OnViewpointModeChanged;
-	std::function<void(int)> OnVRFrameDelayChanged;
+	std::function<void(float)> OnTrackingDelayChanged; // seconds
+	std::function<void()> OnMeasureDelayEvent;
 
 private:
 	eAlignmentCalibrationMenuState m_menuState= eAlignmentCalibrationMenuState::inactive;
 	eAlignmentCalibrationViewpointMode m_viewpointMode= eAlignmentCalibrationViewpointMode::calibration;
-	int m_vrFrameDelay= 0;
+	float m_trackingDelayMilliseconds= 0.f;
 };

@@ -54,6 +54,26 @@ Against synthetic views with tracker noise of 1 mm and 0.1 degrees and a third o
 
 Offline tests for both methods run in the editor unit tests: `Calibration/Test/TrackerPoseCalibratorTests.cpp` and `Calibration/Test/HandEyeCalibrationTests.cpp`.
 
+### Video-to-tracker delay
+
+A video frame shows the rig where it was some time ago, since capture, transport, and decode all take time, while a tracker pose is nearly current. `CameraDefinition::getTrackingDelaySeconds()` is that lag, and a tracked camera is posed from where its mount was that long before the newest tracking sample ([videosources.md](./videosources.md)). The stage's camera settings carry a millisecond slider for setting it by eye and a Measure button that runs `TrackerDelayCalibrator`.
+
+The measurement rests on one fact: the speed at which the rig turns is the same whether it is read from the puck or from the pattern's pose in the video, whatever the offset between puck and aperture and wherever the board sits. So it needs no alignment and works under either alignment method. The operator pans and tilts the rig for ten seconds with the still board in view, and `computeSignalDelaySeconds()` (`src/Editor/Math/TemporalAlignmentMath.h`) finds the delay:
+
+- Each signal becomes angular speed, the angle between consecutive rotations over the time between them (`computeAngularSpeedSignal`). The video's rotations are stamped with the time each frame arrived, and the tracker's with the time each pose set was read, on the same clock.
+
+- Both are resampled onto one 240 Hz grid and compared by normalized cross-correlation over delays of plus or minus half a second. The peak, refined by a parabola through its neighbors, is the delay.
+
+- A stretch with the board out of view for more than 0.15 s breaks the video signal, and only its longest unbroken stretch is used.
+
+The measurement is refused when the comparable stretch is under three seconds, when the turning speed varies by less than 5 degrees per second, when the best correlation is under 0.8, or when a second peak comes within 90 percent of the best one. The last is what a metronome-steady swing produces, where one swing lines up with the next, so the prompt asks for an uneven pace.
+
+Against synthetic signals, a 90 Hz tracker with 0.03 degrees of noise and 30 Hz video with 0.1 degrees, delays of 0, 85, and 210 ms are recovered within half a millisecond. Tests are in `Calibration/Test/TrackerDelayTests.cpp`.
+
+The single-puck solve does not depend on the delay, because its views are taken at rest. The two-puck solve reads both pucks through the delayed pose view while nothing moves, so it does not either.
+
+---
+
 ## Marker-based camera and stage alignment
 
 Three flows share `ArucoMarkerPoseSampler`, which detects a single ArUco marker (`CalibrationPatternFinder_Aruco`), computes the aperture-relative marker transform each frame through the square-marker solve above, and averages a desired sample count:

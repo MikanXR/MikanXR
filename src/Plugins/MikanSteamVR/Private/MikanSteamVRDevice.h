@@ -16,7 +16,8 @@ public:
 	virtual size_t getDeviceIndex() const override;
 	virtual eVRDeviceType getDeviceType() const override;
 	virtual const char* getDevicePath() const override;
-	virtual bool getDevicePose(int vrFrameDelay, VRDevicePose& outPose) const override;
+	virtual bool getDevicePose(double delaySeconds, VRDevicePose& outPose) const override;
+	virtual double getNewestPoseTimeSeconds() const override;
 	virtual const char* getSerialNumber() const override;
 	virtual const char* getTrackingSystem() const override;
 	virtual const char* getTrackerRole() const override;

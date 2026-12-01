@@ -11,6 +11,8 @@ class ITrackerPoseCalibrator
 public:
 	virtual ~ITrackerPoseCalibrator()= default;
 
+	virtual class CalibrationPatternFinder* getPatternFinder() const= 0;
+
 	virtual bool hasFinishedSampling() const= 0;
 	virtual float getCalibrationProgress() const= 0;
 	virtual void resetCalibrationState()= 0;

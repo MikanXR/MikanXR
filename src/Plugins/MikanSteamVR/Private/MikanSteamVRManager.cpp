@@ -11,6 +11,9 @@
 #include "SteamVRTrackingOrigin.h"
 #include "StringUtils.h"
 
+#include "SteadyClock.h"
+#include "TimedSampleHistory.h"
+
 #include "openvr.h"
 
 #include <algorithm>
@@ -19,92 +22,19 @@
 #include <filesystem>
 #include <thread>
 
-#define MAX_POSE_HISTORY_FRAMES 60
+// Pose sets kept for delayed lookups. One is taken per tick, so this covers the half
+// second a camera's tracking delay can reach at up to about a thousand ticks a second.
+#define MAX_POSE_HISTORY_SAMPLES 512
 
 struct DeviceSetPoseSample
 {
 	vr::TrackedDevicePose_t devicePoses[vr::k_unMaxTrackedDeviceCount];
-	int64_t frameCounter;
 };
 
-class DeviceSetPoseHistory
+class DeviceSetPoseHistory : public TimedSampleHistory<DeviceSetPoseSample>
 {
 public:
-	DeviceSetPoseHistory(size_t size)
-		: m_samples(std::unique_ptr<DeviceSetPoseSample[]>(new DeviceSetPoseSample[size]))
-		, m_maxSize(size)
-	{
-	}
-
-	DeviceSetPoseSample& addSample()
-	{
-		m_head= (m_head + 1) % m_maxSize;
-
-		if (m_currentSize < m_maxSize)
-		{
-			m_currentSize++;
-		}
-
-		return m_samples[m_head];
-	}
-
-	const DeviceSetPoseSample* findSampleOfAge(int64_t framesOld) const
-	{
-		if (isEmpty())
-		{
-			return nullptr;
-		}
-
-		const int64_t newestFrameAge= m_samples[m_head].frameCounter;
-		const int64_t targetFrameAge= (newestFrameAge >= framesOld) ? newestFrameAge - framesOld : 0;
-
-		// Walk backwards looking for an old enough sample
-		size_t sampleIndex= m_head;
-		for (size_t iter= 0; iter < m_currentSize; ++iter)
-		{
-			const DeviceSetPoseSample* sample= &m_samples[sampleIndex];
-
-			if (sample->frameCounter <= targetFrameAge)
-			{
-				return sample;
-			}
-			else
-			{
-				sampleIndex= (sampleIndex - 1 + m_maxSize) % m_maxSize;
-			}
-		}
-
-		return nullptr;
-	}
-
-	const DeviceSetPoseSample* getNewestSample() const { return !isEmpty() ? &m_samples[m_head] : nullptr; }
-
-	const DeviceSetPoseSample* getOldestSample() const
-	{
-		const size_t tail= (m_head - (m_currentSize - 1) + m_maxSize) % m_maxSize;
-
-		return !isEmpty() ? &m_samples[tail] : nullptr;
-	}
-
-	void reset()
-	{
-		m_head= 0;
-		m_currentSize= 0;
-	}
-
-	bool isEmpty() const { return m_currentSize == 0; }
-
-	bool full() const { return m_currentSize >= m_maxSize; }
-
-	size_t capacity() const { return m_maxSize; }
-
-	size_t size() const { return m_currentSize; }
-
-private:
-	std::unique_ptr<DeviceSetPoseSample[]> m_samples;
-	size_t m_head= 0;
-	size_t m_currentSize= 0;
-	const size_t m_maxSize;
+	using TimedSampleHistory<DeviceSetPoseSample>::TimedSampleHistory;
 };
 
 // One attempt to connect, which can take as long as SteamVR takes to start. It runs on a
@@ -165,7 +95,7 @@ constexpr float k_runtimeExitTimeoutSeconds= 20.f;
 
 MikanSteamVRManager::MikanSteamVRManager()
 	: m_ownerContext(nullptr)
-	, m_devicePoseHistory(std::unique_ptr<DeviceSetPoseHistory>(new DeviceSetPoseHistory(MAX_POSE_HISTORY_FRAMES)))
+	, m_devicePoseHistory(std::unique_ptr<DeviceSetPoseHistory>(new DeviceSetPoseHistory(MAX_POSE_HISTORY_SAMPLES)))
 	, m_vrFrameCounter(0)
 	, m_resourceManager(std::unique_ptr<SteamVRResourceManager>(new SteamVRResourceManager()))
 {
@@ -606,29 +536,32 @@ SteamVRDeviceList MikanSteamVRManager::getActiveDevicesOfType(eVRDeviceType devi
 	return filteredDevices;
 }
 
-const vr::TrackedDevicePose_t* MikanSteamVRManager::getDevicePose(vr::TrackedDeviceIndex_t steamvrDeviceId,
-																  int vrFrameDelay) const
+bool MikanSteamVRManager::getDevicePoseBracket(vr::TrackedDeviceIndex_t steamvrDeviceId, double delaySeconds,
+											   const vr::TrackedDevicePose_t*& outOlderPose,
+											   const vr::TrackedDevicePose_t*& outNewerPose, double& outBlend) const
 {
-	if (m_activeSteamVRDeviceIdSet.find(steamvrDeviceId) != m_activeSteamVRDeviceIdSet.end())
+	if (m_activeSteamVRDeviceIdSet.find(steamvrDeviceId) == m_activeSteamVRDeviceIdSet.end()
+		|| m_devicePoseHistory->isEmpty())
 	{
-		// Find the frame of the desired age
-		const DeviceSetPoseSample* currentPoseSet= nullptr;
-		if (!m_devicePoseHistory->isEmpty())
-		{
-			currentPoseSet= m_devicePoseHistory->findSampleOfAge(vrFrameDelay);
-			if (currentPoseSet == nullptr)
-			{
-				currentPoseSet= m_devicePoseHistory->getOldestSample();
-			}
-		}
-
-		if (currentPoseSet != nullptr)
-		{
-			return &currentPoseSet->devicePoses[steamvrDeviceId];
-		}
+		return false;
 	}
 
-	return nullptr;
+	// The delay counts back from the newest sample, so every lookup in a tick reads the same pose
+	DeviceSetPoseHistory::Bracket bracket;
+	const double poseTimeSeconds= m_devicePoseHistory->getNewestTimeSeconds() - delaySeconds;
+	if (!m_devicePoseHistory->findBracket(poseTimeSeconds, bracket))
+		return false;
+
+	outOlderPose= &bracket.older->devicePoses[steamvrDeviceId];
+	outNewerPose= &bracket.newer->devicePoses[steamvrDeviceId];
+	outBlend= bracket.blend;
+
+	return true;
+}
+
+double MikanSteamVRManager::getNewestPoseTimeSeconds() const
+{
+	return !m_devicePoseHistory->isEmpty() ? m_devicePoseHistory->getNewestTimeSeconds() : 0.0;
 }
 
 void MikanSteamVRManager::addConnectedDeviceIdsOfClass(int deviceClassEnumValue)
@@ -719,10 +652,9 @@ void MikanSteamVRManager::updateDevicePoses()
 
 	// Fetch the latest tracking data for all devices at once
 	{
-		DeviceSetPoseSample& newSample= m_devicePoseHistory->addSample();
+		DeviceSetPoseSample& newSample= m_devicePoseHistory->addSample(getSteadyClockSeconds());
 		memset(&newSample, 0, sizeof(DeviceSetPoseSample));
 
-		newSample.frameCounter= m_vrFrameCounter;
 		if (vrSystem != nullptr)
 		{
 			vrSystem->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0.0f, newSample.devicePoses,

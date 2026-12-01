@@ -12,6 +12,7 @@ enum class eAlignmentCalibrationMenuState : int
 	capture= 3,
 	testCalibration= 4,
 	failedVideoStartStreamRequest= 5,
+	measureDelay= 6,
 
 	COUNT
 };

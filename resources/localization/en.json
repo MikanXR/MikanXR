@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1331,
-		"translatedCount": 1331,
-		"reviewedCount": 1331
+		"stringCount": 1340,
+		"translatedCount": 1340,
+		"reviewedCount": 1340
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -73,6 +73,15 @@
 		"handEyeRotationCoverage": "Rotation coverage",
 		"handEyeSamplesFmt": "Samples: %d of %d",
 		"invalidIntrinsicsMsg": "Camera does not have valid aperture intrinsics. Please calibrate the camera's intrinsics before using it for alignment.",
+		"measureDelay": "Measure",
+		"measureDelayAccept": "Accept",
+		"measureDelayFailedAmbiguous": "The motion was too regular to tell one swing from the next. Vary the pace and try again.",
+		"measureDelayFailedTooLittleMotion": "The camera did not turn enough to measure from.",
+		"measureDelayFailedTooShort": "The board was not in view for long enough at a stretch.",
+		"measureDelayFailedWeakCorrelation": "The motion in the video did not match the tracking. Check that the tracker is the one on this camera.",
+		"measureDelayPrompt": "Pan and tilt the camera back and forth at an uneven pace, keeping the calibration board in view.",
+		"measureDelayResultFmt": "Measured delay: %.0f ms (match %.0f%%)",
+		"measureDelayRetry": "Retry",
 		"no": "No",
 		"noCharucoMountMsg": "VRTracking volume missing ChArUco Mount. Please ensure the ChArUco tracking puck is on before aligning.",
 		"noTrackingMountMsg": "Camera is missing a tracking mount. Please ensure the camera tracking mount puck is on before aligning.",
@@ -81,10 +90,10 @@
 		"positionChessboard": "Position the calibration chessboard so it is visible in the camera view.",
 		"restart": "Restart",
 		"startingVideoStream": "Starting video stream...",
+		"trackingDelay": "Tracking Delay (ms)",
 		"viewpointCalibration": "Calibration",
 		"viewpointStageView": "Stage View",
 		"viewpointXrView": "XR View",
-		"vrFrameDelay": "VR Frame Delay",
 		"yes": "Yes"
 	},
 	"anchorTriangulation": {
@@ -1032,7 +1041,7 @@
 		"sceneListEmpty": "No scenes in the project",
 		"sceneSplitsFmt": "A scene now owns exactly one compositor. Each extra compositor was moved to a new scene on the same stage,\nand the project was saved. The new scenes hold no stencils, shapes or anchors,\nso move or rebuild what each compositor should draw.\n%s",
 		"selectCalibrationCamera": "Select Calibration Camera",
-		"trackingFrameDelayFmt": "Tracking frame delay: %d",
+		"trackingDelayFmt": "Tracking delay: %.0f ms",
 		"viewIsometric": "Isometric",
 		"viewPerspective": "Perspective",
 		"yes": "yes",
@@ -1215,7 +1224,7 @@
 		"stage_bounds_min": "Stage Bounds Min",
 		"stage_id": "Stage ID",
 		"text_pixel_height": "Text Height (px)",
-		"tracking_frame_delay": "Tracking Frame Delay",
+		"tracking_delay_seconds": "Tracking Delay (s)",
 		"tracking_runtime": "Tracking Runtime",
 		"tracking_volume_id": "Tracking Volume ID",
 		"transmit_rate_hz": "Transmit Rate (Hz)",

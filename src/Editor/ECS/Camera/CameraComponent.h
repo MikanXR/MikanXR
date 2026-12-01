@@ -45,9 +45,12 @@ public:
 	inline MikanVideoSourceID getVideoSourceId() const { return m_videoSourceId; }
 	void setVideoSourceId(MikanVideoSourceID videoSourceId);
 
-	static const std::string k_trackingFrameDelayPropertyId;
-	inline int getTrackingFrameDelay() const { return m_trackingFrameDelay; }
-	void setTrackingFrameDelay(int trackingFrameDelay);
+	/// How far the video lags the tracking, in seconds. A tracked camera is posed from
+	/// where its mount was this long before the newest tracking sample.
+	static const std::string k_trackingDelaySecondsPropertyId;
+	static constexpr float k_maxTrackingDelaySeconds= 0.5f;
+	inline float getTrackingDelaySeconds() const { return m_trackingDelaySeconds; }
+	void setTrackingDelaySeconds(float trackingDelaySeconds);
 
 	/// How a client paces its renders for this camera. Auto follows
 	/// getIsPoseDrivenPerFrame(): a per-frame pose wants a render per video
@@ -181,7 +184,7 @@ private:
 	MikanStageID m_stageId= INVALID_MIKAN_ID;
 	MikanTrackingMountID m_trackingMountId= INVALID_MIKAN_ID;
 	MikanVideoSourceID m_videoSourceId= INVALID_MIKAN_ID;
-	int m_trackingFrameDelay= 0;
+	float m_trackingDelaySeconds= 0.f;
 	MikanCameraFrameSyncMode m_frameSyncMode= MikanCameraFrameSyncMode_Auto;
 	float m_clientColorRenderScale= 1.f;
 	float m_clientAuxRenderScale= 1.f;
