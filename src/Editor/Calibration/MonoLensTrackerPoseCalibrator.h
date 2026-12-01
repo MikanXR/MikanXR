@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ITrackerPoseCalibrator.h"
 #include "MikanMathTypes.h"
 #include "ObjectSystemConfigFwd.h"
 
@@ -7,7 +8,9 @@
 #include "glm/ext/vector_double3.hpp"
 #include "glm/ext/matrix_double4x4.hpp"
 
-class MonoLensTrackerPoseCalibrator
+// Solves the camera puck to aperture offset with a second "mat" puck that sits at a
+// measured offset from the pattern, which places the pattern in VR tracking space
+class MonoLensTrackerPoseCalibrator : public ITrackerPoseCalibrator
 {
 public:
 	MonoLensTrackerPoseCalibrator(CameraComponentPtr cameraComponent, VRDevicePoseViewPtr cameraPuckPoseView,
@@ -17,19 +20,20 @@ public:
 
 	inline class CalibrationPatternFinder* getPatternFinder() const { return m_patternFinder; }
 
-	bool hasFinishedSampling() const;
-	float getCalibrationProgress() const;
-	void resetCalibrationState();
-
-	bool computeCalibrationSample();
-	bool hasValidCameraPuckToApertureXform() const;
-	bool getLastCameraPuckToApertureXform(glm::mat4& outCameraToCameraPuckXform) const;
 	bool getLastCameraPuckToApertureResults(CameraPuckToApertureResults& outResults) const;
-	void recordCalibrationSample();
-	bool computeAverageCameraPuckToApertureOffset(MikanQuatd& outRotationOffset, MikanVector3d& outTranslationOffset);
 
-	void renderApertureSpaceCalibrationState();
-	void renderVRSpaceCalibrationState();
+	// -- ITrackerPoseCalibrator ----
+	bool hasFinishedSampling() const override;
+	float getCalibrationProgress() const override;
+	void resetCalibrationState() override;
+	bool computeCalibrationSample() override;
+	bool hasValidCalibrationSample() const override;
+	void recordCalibrationSample() override;
+	bool getLastCameraPuckToApertureXform(glm::mat4& outCameraToCameraPuckXform) const override;
+	// The average of the offsets every recorded sample gave
+	bool computeCameraPuckToApertureOffset(MikanQuatd& outRotationOffset, MikanVector3d& outTranslationOffset) override;
+	void renderApertureSpaceCalibrationState() override;
+	void renderVRSpaceCalibrationState() override;
 
 protected:
 	// Protected constructor for test subclasses (bypasses CameraComponent + VideoFrameDistortionView)

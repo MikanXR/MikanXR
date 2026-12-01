@@ -107,10 +107,10 @@ VRDeviceComponentPtr TrackingMountComponent::getVRDeviceComponent() const
 bool TrackingMountComponent::isDeviceTracked() const
 {
 	VRDeviceComponentPtr vrDeviceComponent= getVRDeviceComponent();
-	const int vrFrameDelay= 0;
+	const double delaySeconds= 0.0;
 	VRDevicePose vrDevicePose;
 
-	return vrDeviceComponent && vrDeviceComponent->getDevicePose(vrFrameDelay, vrDevicePose);
+	return vrDeviceComponent && vrDeviceComponent->getDevicePose(delaySeconds, vrDevicePose);
 }
 
 VRDevicePoseViewPtr TrackingMountComponent::makePoseView(eVRDevicePoseSpace space) const

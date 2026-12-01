@@ -61,6 +61,9 @@ public:
 
 	bool hasNewVideoFrame() const;
 	int64_t readAndProcessVideoFrame();
+	// When the frame last processed arrived from its device, in seconds on the steady clock.
+	// Only frames a device delivers as pixels are stamped, on the thread that receives them.
+	inline double getProcessedFrameArrivalSeconds() const { return m_processedFrameArrivalSeconds; }
 	IMkTexturePtr getVideoTexture(int64_t desiredFrameIndex= -1) const;
 	void applyMonoCameraIntrinsics(const struct MikanMonoIntrinsics* instrinsics);
 
@@ -101,6 +104,10 @@ protected:
 	int m_bgrSourceBufferHeight;
 	std::atomic_int64_t m_lastVideoFrameWriteIndex;
 	int64_t m_lastVideoFrameReadIndex;
+	// When the frame in the source buffer arrived, guarded by the buffer's mutex,
+	// and the same for the frame processVideoFrame last took out of it
+	double m_bgrSourceBufferArrivalSeconds= 0.0;
+	double m_processedFrameArrivalSeconds= 0.0;
 
 	// Staging for readbackDirectColorTexture: RGBA pixels straight off the GPU,
 	// and the frame index they came from so an unchanged frame is not re-read.

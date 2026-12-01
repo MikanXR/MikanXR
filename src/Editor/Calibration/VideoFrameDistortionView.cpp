@@ -14,6 +14,7 @@
 #include "MkStateStack.h"
 #include "OpenCVManager.h"
 #include "VideoFrameDistortionView.h"
+#include "SteadyClock.h"
 #include "VideoSourceComponent.h"
 
 #include "opencv2/opencv.hpp"
@@ -419,6 +420,8 @@ void VideoFrameDistortionView::writeVideoFrame(const unsigned char* videoBuffer,
 		videoBufferMat.copyTo(*m_bgrSourceBuffer);
 	}
 
+	m_bgrSourceBufferArrivalSeconds= getSteadyClockSeconds();
+
 	// Atomically increment the frame index on the write thread
 	m_lastVideoFrameWriteIndex++;
 }
@@ -458,6 +461,8 @@ void VideoFrameDistortionView::writeStereoVideoFrameSection(const unsigned char*
 	{
 		videoBufferMat(bufferBounds).copyTo(*m_bgrSourceBuffer);
 	}
+
+	m_bgrSourceBufferArrivalSeconds= getSteadyClockSeconds();
 
 	// Atomically increment the frame index on the write thread
 	m_lastVideoFrameWriteIndex++;
@@ -594,6 +599,8 @@ void VideoFrameDistortionView::processVideoFrame(int64_t newFrameIndex)
 
 	// Lock the source buffer state while we are processing it
 	std::lock_guard<std::mutex> bufferLock(m_bgrSourceBufferMutex);
+
+	m_processedFrameArrivalSeconds= m_bgrSourceBufferArrivalSeconds;
 
 	// Reallocate the frame buffer if the video source has changed resolution
 	// (This can happen on streaming video sources)

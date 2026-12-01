@@ -32,8 +32,11 @@ public:
 												  cv::Point2f outBoundingQuad[4])= 0;
 
 	bool areCurrentImagePointsValid() const;
-	inline float getFrameWidth() const { return m_frameWidth; }
-	inline float getFrameHeight() const { return m_frameHeight; }
+	// The size of the frames being searched. A video view only learns its frame size from
+	// the first frame it processes, which can come after this finder is made, so the size
+	// is read from the view each time it is asked for.
+	float getFrameWidth() const;
+	float getFrameHeight() const;
 	inline VideoFrameDistortionView* getDistortionView() const { return m_distortionView; }
 	inline void getOpenCVLensCalibrationGeometry(OpenCVCalibrationGeometry* outGeometry) const
 	{
@@ -59,6 +62,7 @@ protected:
 	// Video buffer state
 	class VideoFrameDistortionView* m_distortionView;
 
+	// The frame size of a finder that has no video view
 	float m_frameWidth;
 	float m_frameHeight;
 

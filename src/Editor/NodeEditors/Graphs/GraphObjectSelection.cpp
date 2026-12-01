@@ -1,5 +1,7 @@
 #include "GraphObjectSelection.h"
 
+#include <algorithm>
+
 GraphObjectSelection::GraphObjectSelection(t_graph_object_id_type itemType, int objectIdCount)
 	: m_objectIdType(itemType)
 {

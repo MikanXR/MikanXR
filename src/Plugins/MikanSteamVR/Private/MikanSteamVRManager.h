@@ -46,7 +46,13 @@ public:
 	inline std::unique_ptr<class SteamVRResourceManager>& getResourceManager() { return m_resourceManager; }
 	SteamVRDeviceList getActiveDevices() const;
 	SteamVRDeviceList getActiveDevicesOfType(eVRDeviceType deviceType) const;
-	const vr::TrackedDevicePose_t* getDevicePose(vr::TrackedDeviceIndex_t steamvrDeviceId, int vrFrameDelay) const;
+	// The pose sets on either side of the time delaySeconds before the newest set, for
+	// one device. Both are the same set when that time falls on or outside of the history.
+	bool getDevicePoseBracket(vr::TrackedDeviceIndex_t steamvrDeviceId, double delaySeconds,
+							  const vr::TrackedDevicePose_t*& outOlderPose,
+							  const vr::TrackedDevicePose_t*& outNewerPose, double& outBlend) const;
+	// When the newest pose set was read, in seconds on the steady clock
+	double getNewestPoseTimeSeconds() const;
 
 protected:
 	enum class eConnectionState : int

@@ -87,7 +87,7 @@ local StageComponent = {}
 ---@field ownerStageId integer ID of the owning stage (read-only)
 ---@field trackingMountId integer ID of the tracking mount (read-only)
 ---@field videoSourceId integer ID of the video source (read-only)
----@field trackingFrameDelay integer Frame delay for tracking (read/write)
+---@field trackingDelaySeconds number How far the video lags the tracking, in seconds (read/write)
 ---@field hasValidApertureOffset boolean Whether aperture offset is valid (read-only)
 ---@field aperturePositionOffset Vec3f Aperture position offset (read-only)
 ---@field apertureOrientationOffset Vec3f Aperture orientation offset as Euler angles (read-only)

@@ -10,6 +10,9 @@
 #include "SceneLightingEstimator.h"
 #include "TypeRegistry.h"
 #include "Version.h"
+#include "CharucoPartialBoardTests.h"
+#include "HandEyeCalibrationTests.h"
+#include "TrackerDelayTests.h"
 #include "TrackerPoseCalibratorTests.h"
 #include "ARKitDebugProtocolTests.h"
 #include "AutomationProtocolTests.h"
@@ -63,6 +66,7 @@
 #include "ServiceAdvertiserTests.h"
 #include "TsdfVolumeTests.h"
 #include "VideoRecordingTests.h"
+#include "TrackingDelayTests.h"
 #include "VRDevicePoseHoldTests.h"
 
 #include "Graphs/MaterialNodeGraph.h"
@@ -102,6 +106,9 @@ bool run_all_editor_unit_tests()
 {
 	bool success= true;
 	success&= run_tracker_pose_calibrator_unit_tests();
+	success&= run_charuco_partial_board_unit_tests();
+	success&= run_hand_eye_calibration_unit_tests();
+	success&= run_tracker_delay_unit_tests();
 	success&= run_arkit_debug_protocol_tests();
 	success&= run_automation_protocol_tests();
 	success&= run_automation_variant_text_tests();
@@ -155,6 +162,7 @@ bool run_all_editor_unit_tests()
 	success&= run_tsdf_volume_unit_tests();
 	success&= run_video_recording_tests();
 	success&= run_vr_device_pose_hold_tests();
+	success&= run_tracking_delay_tests();
 	// Future: add more test modules here
 	return success;
 }

@@ -23,7 +23,7 @@ export class MikanCameraComponentValues extends MikanTransformComponentValues {
   stage_id: number = -1;
   tracking_mount_id: number = -1;
   video_source_id: number = -1;
-  tracking_frame_delay: number = 0;
+  tracking_delay_seconds: number = 0;
   frame_sync_mode: MikanCameraFrameSyncMode = MikanCameraFrameSyncMode.Auto;
   pose_driven_per_frame: boolean = false;
   client_color_render_scale: number = 1;
@@ -37,7 +37,7 @@ export class MikanCameraComponentValues extends MikanTransformComponentValues {
     { name: 'stage_id', type: 'int32' },
     { name: 'tracking_mount_id', type: 'int32' },
     { name: 'video_source_id', type: 'int32' },
-    { name: 'tracking_frame_delay', type: 'int32' },
+    { name: 'tracking_delay_seconds', type: 'float' },
     { name: 'frame_sync_mode', type: 'enum:MikanCameraFrameSyncMode' },
     { name: 'pose_driven_per_frame', type: 'boolean' },
     { name: 'client_color_render_scale', type: 'float' },

@@ -157,14 +157,14 @@ bool tracker_pose_calibrator_integration_test_identity()
 												 make_default_mono_intrinsics(), 1);
 
 	success&= UNIT_TEST_CHECK(calibrator.computeCalibrationSample());
-	success&= UNIT_TEST_CHECK(calibrator.hasValidCameraPuckToApertureXform());
+	success&= UNIT_TEST_CHECK(calibrator.hasValidCalibrationSample());
 
 	calibrator.recordCalibrationSample();
 	success&= UNIT_TEST_CHECK(calibrator.hasFinishedSampling());
 
 	MikanQuatd outRotation;
 	MikanVector3d outTranslation;
-	success&= UNIT_TEST_CHECK(calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation));
+	success&= UNIT_TEST_CHECK(calibrator.computeCameraPuckToApertureOffset(outRotation, outTranslation));
 
 	// Identity rotation: (w=1, x=0, y=0, z=0)
 	success&= UNIT_TEST_CHECK(fabs(outRotation.w - 1.0) < k_test_epsilon && fabs(outRotation.x) < k_test_epsilon
@@ -199,7 +199,7 @@ bool tracker_pose_calibrator_integration_test_known_translation()
 
 	MikanQuatd outRotation;
 	MikanVector3d outTranslation;
-	success&= UNIT_TEST_CHECK(calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation));
+	success&= UNIT_TEST_CHECK(calibrator.computeCameraPuckToApertureOffset(outRotation, outTranslation));
 
 	success&= UNIT_TEST_CHECK(fabs(outTranslation.x - (-1.0)) < k_test_epsilon
 							  && fabs(outTranslation.y) < k_test_epsilon && fabs(outTranslation.z) < k_test_epsilon);
@@ -227,7 +227,7 @@ bool tracker_pose_calibrator_integration_test_puck_offset()
 
 	MikanQuatd outRotation;
 	MikanVector3d outTranslation;
-	success&= UNIT_TEST_CHECK(calibrator.computeAverageCameraPuckToApertureOffset(outRotation, outTranslation));
+	success&= UNIT_TEST_CHECK(calibrator.computeCameraPuckToApertureOffset(outRotation, outTranslation));
 
 	success&= UNIT_TEST_CHECK(fabs(outTranslation.x - 0.1) < k_test_epsilon && fabs(outTranslation.y) < k_test_epsilon
 							  && fabs(outTranslation.z) < k_test_epsilon);

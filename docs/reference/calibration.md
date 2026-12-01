@@ -12,6 +12,8 @@ Two further consumers of a calibrated frame share this directory but not this do
 
 - `CalibrationPatternFinder` is the pattern-detection base class with three subclasses: `CalibrationPatternFinder_Chessboard` (`cv::findChessboardCorners` + `cv::cornerSubPix`), `CalibrationPatternFinder_Charuco` (`cv::aruco::CharucoDetector` with `CORNER_REFINE_SUBPIX`), and `CalibrationPatternFinder_Aruco` (`cv::aruco::ArucoDetector` against a predefined dictionary). Pattern parameters (charuco rows/cols, square and marker lengths in mm, dictionary) come from `MarkerObjectSystemDefinition` (`src/Editor/ECS/Marker/MarkerObjectSystem.cpp`) and persist in the project file. The chessboard finder exists but no current flow instantiates it; the intrinsics and alignment calibrators hardcode the ChArUco finder (unverified whether chessboard mode is reachable from the UI).
 
+- A ChArUco finder accepts a frame only when it holds every corner of the board, unless `acceptPartialBoards()` lowers that to a third of them. A board seen in part also has to reach across half of its corner rows and half of its corner columns (`isCharucoCornerSetUsable`), so corners bunched in one patch are refused. Each found corner carries its id, and `estimateNewCalibrationPatternPose()` pairs it with its own model point through `selectCalibrationGeometryPoints()` (`CameraMath.h`). Lens calibration and the two-puck alignment keep the all-corners rule. The single-puck alignment and the delay measurement accept partial boards, because views from varied angles and frames taken in motion rarely show every corner: on a 720p webcam a board of 70 corners gave 63 close up and 35 at an angle.
+
 - `estimateNewCalibrationPatternPose()` on the base finder resolves a camera-to-pattern transform through the shared math in `src/Editor/Math/CameraMath.cpp`: `computeOpenCVCameraRelativePatternTransform()` wraps `cv::solvePnP` on undistorted image points. `CalibrationPatternFinder_Aruco` overrides the estimate with `computeOpenCVCameraRelativeSquareMarkerTransform()`, OpenCV's square-marker IPPE solve through `cv::solvePnPGeneric`, and refuses a marker whose second candidate pose fits its corners within twice the first's reprojection error, since a planar square seen near head on leaves its tilt a guess. Against the general 4-point AP3P solve it replaced, the IPPE solve held a 0.21 m phone shot's normal within 0.6 degrees of the table where AP3P was 1.7 degrees off; `computeMonoLensCameraCalibration()` wraps `cv::initCameraMatrix2D` + `cv::calibrateCamera`; `computeOpenGLProjMatFromCameraIntrinsics()` turns intrinsics into a GL projection matrix.
 
 - 2D/3D overlay drawing helpers live in `CalibrationRenderHelpers.cpp`.
@@ -26,7 +28,51 @@ Two further consumers of a calibrated frame share this directory but not this do
 
 ## Camera-to-tracker alignment (aperture offset)
 
-`AppStage_AlignmentCalibration` drives `MonoLensTrackerPoseCalibrator`. Setup: the camera rig carries a VR tracking puck (`TrackingMountComponent`), and a second "mat" puck sits at a known millimeter offset from a printed ChArUco board. Each sample reads both puck poses through `VRDevicePoseView`s, solves the camera-to-board transform optically via `computeOpenCVCameraRelativePatternTransform()` (`cv::solvePnP`), and calls `computeCameraPuckToApertureXform()` (`CameraMath.h`) to solve for the fixed tracker-puck-to-lens ("aperture") transform. Samples are averaged (`computeAverageCameraPuckToApertureOffset`, quaternion/vector averaging with `cv::Quatd`); the result is written to `CameraDefinition::setAperturePoseOffset()` and persists with the camera component. `CameraComponent::updateAperturePoseFromTrackingMount()` composes this offset onto the live puck pose every tick thereafter. Offline math tests exist in `Calibration/Test/TrackerPoseCalibratorTests.cpp` (run by the unit test suite).
+`AppStage_AlignmentCalibration` solves the fixed transform from the camera rig's VR tracking puck (`TrackingMountComponent`) to the lens ("aperture"), by one of two methods behind `ITrackerPoseCalibrator`. The VR volume picks the method: with a ChArUco mat mount assigned the stage runs the two-puck solve, and with none it runs the single-puck solve. Either way the result is written to `CameraDefinition::setAperturePoseOffset()` and persists with the camera component, and `CameraComponent::updateAperturePoseFromTrackingMount()` composes it onto the live puck pose every tick thereafter.
+
+Both methods rest on one relation between four transforms. For a view of the board, `cameraPuckXform_VRSpace * cameraPuckToApertureXform * apertureToPatternXform = patternXform_VRSpace`. The puck pose is tracked, the pattern's pose in aperture space comes from `computeOpenCVCameraRelativePatternTransform()` (`cv::solvePnP`), and the offset is the unknown. The methods differ in how they learn where the board is.
+
+### Two-puck solve
+
+`MonoLensTrackerPoseCalibrator`: a second "mat" puck sits at a known millimeter offset from the printed board, which places the board in VR space. Each sample reads both puck poses through `VRDevicePoseView`s and calls `computeCameraPuckToApertureXform()` (`CameraMath.h`), which gives the offset in closed form from that one view. Twelve samples are averaged (`computeCameraPuckToApertureOffset`, quaternion/vector averaging with `cv::Quatd`). The rig does not need to move, so this is the method for a camera that cannot rotate. Its accuracy is bounded by the hand-measured mat offset and by the second tracker.
+
+### Single-puck solve
+
+`MonoLensHandEyeCalibrator`: the board stays still at a pose nobody measures, and the rig is moved through varied poses. The board's pose in VR space becomes a second unknown, solved together with the offset by `computeHandEyeCameraPuckToApertureXform()` (`src/Editor/Math/HandEyeMath.h`):
+
+- `cv::calibrateHandEye` (Park) gives the offset in closed form from the relative motions between views. The relation holds for any consistent labeling of the camera's axes, so the aperture space poses go in as the finder returns them, with no axis conversion.
+
+- The board pose is seeded as the average of what each view implies under that offset.
+
+- `cv::LMSolver` then refines both transforms together, twelve parameters, minimizing the pixel distance between every detected corner and its projection under the predicted pose. The projection is a pinhole through the undistorted camera matrix, checked against `cv::projectPoints` by the tests.
+
+- A view whose error exceeds three times the median, and at least one pixel, is dropped and the fit runs once more. This is what catches a board bumped during capture.
+
+The offset is only solvable when the rig has rotated about at least two non-parallel axes. Pure translation leaves the offset's translation unsolvable, and rotation about one axis leaves the translation along that axis unsolvable. `computeHandEyeRotationCoverageDegrees()` measures this as the root mean square rotation between views about their second strongest axis, and the solve is refused below 15 degrees. A pan head with a wide pan and no tilt scores zero.
+
+Capture is automatic. A view is recorded when the board is found, in whole or in part, the puck has rested within 2 mm and 0.2 degrees for half a second, and its orientation differs from every recorded view by at least 10 degrees. Capture ends at 15 views once the coverage passes, and continues past 15 until it does. Recording only at rest is what makes the views insensitive to the delay between video and tracking. The panel shows the view count, the coverage, and what the capture is waiting on, and after the solve the reprojection error, with a warning above 0.4 percent of the frame width.
+
+Against synthetic views with tracker noise of 1 mm and 0.1 degrees and a third of a pixel on each corner, 15 views that all look at the board's center recover the offset to a median of 2.5 mm and 0.24 degrees over 200 draws of the noise, with a worst draw of 10.6 mm and 1.0 degrees. The error collects along one direction: swinging the aperture about the point every view looks at barely moves the corners in the image, so a rotation error and the translation that keeps the board centered go together. Views that put the board off center and at varied distances constrain that swing.
+
+Offline tests for both methods run in the editor unit tests: `Calibration/Test/TrackerPoseCalibratorTests.cpp` and `Calibration/Test/HandEyeCalibrationTests.cpp`.
+
+### Video-to-tracker delay
+
+A video frame shows the rig where it was some time ago, since capture, transport, and decode all take time, while a tracker pose is nearly current. `CameraDefinition::getTrackingDelaySeconds()` is that lag, and a tracked camera is posed from where its mount was that long before the newest tracking sample ([videosources.md](./videosources.md)). The stage's camera settings carry a millisecond slider for setting it by eye and a Measure button that runs `TrackerDelayCalibrator`.
+
+The measurement rests on one fact: the speed at which the rig turns is the same whether it is read from the puck or from the pattern's pose in the video, whatever the offset between puck and aperture and wherever the board sits. So it needs no alignment and works under either alignment method. The operator pans and tilts the rig for ten seconds with the still board in view, and `computeSignalDelaySeconds()` (`src/Editor/Math/TemporalAlignmentMath.h`) finds the delay:
+
+- Each signal becomes angular speed, the angle between consecutive rotations over the time between them (`computeAngularSpeedSignal`). The video's rotations are stamped with the time each frame arrived, and the tracker's with the time each pose set was read, on the same clock.
+
+- Both are resampled onto one 240 Hz grid and compared by normalized cross-correlation over delays of plus or minus half a second. The peak, refined by a parabola through its neighbors, is the delay.
+
+- A stretch with the board out of view for more than 0.15 s breaks the video signal, and only its longest unbroken stretch is used.
+
+The measurement is refused when the comparable stretch is under three seconds, when the turning speed varies by less than 5 degrees per second, when the best correlation is under 0.8, or when a second peak comes within 90 percent of the best one. The last is what a metronome-steady swing produces, where one swing lines up with the next, so the prompt asks for an uneven pace.
+
+Against synthetic signals, a 90 Hz tracker with 0.03 degrees of noise and 30 Hz video with 0.1 degrees, delays of 0, 85, and 210 ms are recovered within half a millisecond. Tests are in `Calibration/Test/TrackerDelayTests.cpp`.
+
+The single-puck solve does not depend on the delay, because its views are taken at rest. The two-puck solve reads both pucks through the delayed pose view while nothing moves, so it does not either.
 
 ---
 

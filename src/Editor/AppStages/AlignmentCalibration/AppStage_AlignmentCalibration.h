@@ -39,6 +39,8 @@ public:
 
 protected:
 	void setupTrackerPoseCalibrator();
+	void updateHandEyeCaptureStatus();
+	void onHandEyeSolveFailed();
 	void updateXRViewTransform();
 	void renderVRDevices(IMkCameraConstPtr camera);
 	void renderVRStageViewDebug();
@@ -50,13 +52,19 @@ protected:
 	void onCancelEvent();
 	void onReturnEvent();
 	void onChessboardStabilityChangedEvent(bool bIsStable);
+	void onMeasureDelayEvent();
+	void onDelayAcceptEvent();
+	void onDelayRetryEvent();
+	void onDelayCancelEvent();
 
 	bool tryBeginCapture();
 	bool tryRestartCapture();
+	bool tryBeginMeasureDelay();
+	void endMeasureDelay();
 
 	// Camera Settings Model UI Events
 	void onViewportModeChanged(eAlignmentCalibrationViewpointMode newViewMode);
-	void onVRFrameDelayChanged(int newVRFrameDelay);
+	void onTrackingDelayChanged(float newTrackingDelaySeconds);
 
 	// Remote Control
 	virtual bool handleRemoteControlCommand(const std::string& command, const std::vector<std::string>& parameters,
@@ -65,6 +73,7 @@ protected:
 	bool handleGetChessboardStabilityCommand(std::vector<std::string>& outResults);
 	bool handleBeginCommand(std::vector<std::string>& outResults);
 	bool handleRestartCommand(std::vector<std::string>& outResults);
+	bool handleMeasureDelayCommand(std::vector<std::string>& outResults);
 
 private:
 	class GuiPanel_AlignmentCalibration* m_calibrationPanel= nullptr;
@@ -74,11 +83,18 @@ private:
 	CameraComponentPtr m_targetCameraComponent;
 	VideoSourceComponentPtr m_videoSourceComponent;
 
-	// Tracking pucks used for calibration
+	// Tracking pucks used for calibration. A volume with no ChArUco mat mount has
+	// no mat puck, and the alignment is then solved from the camera puck alone.
 	VRDevicePoseViewPtr m_cameraPuckPose_VRSystemSpace;
 	VRDevicePoseViewPtr m_matPuckPose_VRSystemSpace;
 
-	class MonoLensTrackerPoseCalibrator* m_trackerPoseCalibrator;
+	class ITrackerPoseCalibrator* m_trackerPoseCalibrator;
+	// The same calibrator when it is the single-puck one, null otherwise
+	class MonoLensHandEyeCalibrator* m_handEyeCalibrator= nullptr;
+	// Measures the delay between the video and the camera puck
+	class TrackerDelayCalibrator* m_delayCalibrator= nullptr;
+	// The state a delay measurement returns to
+	eAlignmentCalibrationMenuState m_stateBeforeMeasureDelay= eAlignmentCalibrationMenuState::verifySetup;
 	class VideoFrameDistortionView* m_monoDistortionView;
 
 	MkScenePtr m_scene;

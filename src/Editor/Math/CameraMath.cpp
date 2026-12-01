@@ -11,6 +11,34 @@
 
 #include "opencv2/opencv.hpp"
 
+template <typename t_point_list>
+static bool selectPointsByID(const t_point_list& points, const t_opencv_pointID_list& pointIDs, t_point_list& outPoints)
+{
+	outPoints.clear();
+	outPoints.reserve(pointIDs.size());
+	for (int pointID : pointIDs)
+	{
+		if (pointID < 0 || pointID >= (int)points.size())
+			return false;
+
+		outPoints.push_back(points[pointID]);
+	}
+
+	return true;
+}
+
+bool selectCalibrationGeometryPoints(const OpenCVCalibrationGeometry& geometry, const t_opencv_pointID_list& pointIDs,
+									 t_opencv_point3d_list& outPoints)
+{
+	return selectPointsByID(geometry.points, pointIDs, outPoints);
+}
+
+bool selectCalibrationGeometryPoints(const OpenGLCalibrationGeometry& geometry, const t_opencv_pointID_list& pointIDs,
+									 t_opengl_point3d_list& outPoints)
+{
+	return selectPointsByID(geometry.points, pointIDs, outPoints);
+}
+
 glm::mat4 computeGLMCameraViewMatrix(const glm::mat4& poseXform)
 {
 	// Convert the camera pose transform into a modelview matrix

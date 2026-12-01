@@ -28,9 +28,11 @@
 #include "MkMaterialInstance.h"
 #include "MkScopedObjectBinding.h"
 #include "MkStateStack.h"
+#include "MonoLensHandEyeCalibrator.h"
 #include "MonoLensTrackerPoseCalibrator.h"
 #include "StageComponent.h"
 #include "TextStyle.h"
+#include "TrackerDelayCalibrator.h"
 #include "TrackingMountObjectSystem.h"
 #include "VideoSourceComponent.h"
 #include "VideoFrameDistortionView.h"
@@ -105,12 +107,18 @@ bool AppStage_AlignmentCalibration::tryEnterAlignmentCalibration(AppStage* fromA
 		return false;
 	}
 
-	VRDevicePoseViewPtr matPuckPose_VRSystemSpace=
-		trackingVolumeComponent->makeChArUcoTrackingMountPoseView(eVRDevicePoseSpace::VRTrackingSystemPose);
-	if (!matPuckPose_VRSystemSpace)
+	// A volume with a ChArUco mat mount places the pattern with that puck.
+	// Without one the alignment is solved from the camera puck alone.
+	VRDevicePoseViewPtr matPuckPose_VRSystemSpace;
+	if (trackingVolumeComponent->getVRTrackingVolumeDefinition()->getCharucoTrackingMountId() != INVALID_MIKAN_ID)
 	{
-		ModalDialog_MessageBox::showMessageBox(fromAppStage, locText("alignmentCalibration.noCharucoMountMsg"));
-		return false;
+		matPuckPose_VRSystemSpace=
+			trackingVolumeComponent->makeChArUcoTrackingMountPoseView(eVRDevicePoseSpace::VRTrackingSystemPose);
+		if (!matPuckPose_VRSystemSpace)
+		{
+			ModalDialog_MessageBox::showMessageBox(fromAppStage, locText("alignmentCalibration.noCharucoMountMsg"));
+			return false;
+		}
 	}
 
 	auto* alignmentCalibration= ownerWindow->pushAppStageOfType<AppStage_AlignmentCalibration>();
@@ -157,7 +165,6 @@ void AppStage_AlignmentCalibration::enter()
 	assert(m_videoSourceComponent);
 	assert(m_videoSourceComponent->areCameraIntrinsicsValid());
 	assert(m_cameraPuckPose_VRSystemSpace);
-	assert(m_matPuckPose_VRSystemSpace);
 
 	// Get the camera intrinsics from the video source
 	// so we can apply them to the calibration and XR views
@@ -201,18 +208,24 @@ void AppStage_AlignmentCalibration::enter()
 	{
 		m_calibrationPanel= addGuiPanel<GuiPanel_AlignmentCalibration>();
 		m_calibrationPanel->setBypassCalibrationFlag(m_bypassCalibrationFlag);
+		m_calibrationPanel->setHandEyeMode(m_matPuckPose_VRSystemSpace == nullptr);
 		m_calibrationPanel->OnBeginEvent= [this]() { onBeginEvent(); };
 		m_calibrationPanel->OnRestartEvent= [this]() { onRestartEvent(); };
 		m_calibrationPanel->OnCancelEvent= [this]() { onCancelEvent(); };
 		m_calibrationPanel->OnReturnEvent= [this]() { onReturnEvent(); };
 		m_calibrationPanel->OnChessboardStabilityChangedEvent= [this](bool bIsStable)
 		{ onChessboardStabilityChangedEvent(bIsStable); };
+		m_calibrationPanel->OnDelayAcceptEvent= [this]() { onDelayAcceptEvent(); };
+		m_calibrationPanel->OnDelayRetryEvent= [this]() { onDelayRetryEvent(); };
+		m_calibrationPanel->OnDelayCancelEvent= [this]() { onDelayCancelEvent(); };
 
 		m_cameraSettingsPanel= addGuiPanel<GuiPanel_AlignmentCameraSettings>();
 		m_cameraSettingsPanel->setCameraDefinition(m_targetCameraComponent->getCameraDefinition());
 		m_cameraSettingsPanel->OnViewpointModeChanged= [this](eAlignmentCalibrationViewpointMode mode)
 		{ onViewportModeChanged(mode); };
-		m_cameraSettingsPanel->OnVRFrameDelayChanged= [this](int delay) { onVRFrameDelayChanged(delay); };
+		m_cameraSettingsPanel->OnTrackingDelayChanged= [this](float delaySeconds)
+		{ onTrackingDelayChanged(delaySeconds); };
+		m_cameraSettingsPanel->OnMeasureDelayEvent= [this]() { onMeasureDelayEvent(); };
 		m_cameraSettingsPanel->setViewpointMode(m_bypassCalibrationFlag
 													? eAlignmentCalibrationViewpointMode::xrView
 													: eAlignmentCalibrationViewpointMode::calibration);
@@ -226,9 +239,43 @@ void AppStage_AlignmentCalibration::setupTrackerPoseCalibrator()
 {
 	// Create a calibrator to do the actual pattern recording and calibration
 	// (m_monoDistortionView is already created in enter())
-	m_trackerPoseCalibrator= new MonoLensTrackerPoseCalibrator(m_targetCameraComponent, m_cameraPuckPose_VRSystemSpace,
-															   m_matPuckPose_VRSystemSpace, m_monoDistortionView,
-															   DESIRED_CAPTURE_BOARD_COUNT);
+	if (m_matPuckPose_VRSystemSpace)
+	{
+		m_trackerPoseCalibrator= new MonoLensTrackerPoseCalibrator(
+			m_targetCameraComponent, m_cameraPuckPose_VRSystemSpace, m_matPuckPose_VRSystemSpace, m_monoDistortionView,
+			DESIRED_CAPTURE_BOARD_COUNT);
+	}
+	else
+	{
+		m_handEyeCalibrator= new MonoLensHandEyeCalibrator(m_targetCameraComponent, m_cameraPuckPose_VRSystemSpace,
+														   m_monoDistortionView, DESIRED_HAND_EYE_SAMPLE_COUNT);
+		m_trackerPoseCalibrator= m_handEyeCalibrator;
+	}
+
+	m_delayCalibrator= new TrackerDelayCalibrator(m_targetCameraComponent, m_cameraPuckPose_VRSystemSpace,
+												  m_monoDistortionView, CameraDefinition::k_maxTrackingDelaySeconds);
+}
+
+void AppStage_AlignmentCalibration::updateHandEyeCaptureStatus()
+{
+	if (m_handEyeCalibrator != nullptr)
+	{
+		m_calibrationPanel->setHandEyeCaptureStatus(
+			m_handEyeCalibrator->getCapturedSampleCount(), m_handEyeCalibrator->getDesiredSampleCount(),
+			m_handEyeCalibrator->getRotationCoverageFraction(), m_handEyeCalibrator->getCaptureHint());
+		m_calibrationPanel->setHandEyeCornerCount(m_handEyeCalibrator->getDetectedCornerCount(),
+												  m_handEyeCalibrator->getBoardCornerCount());
+	}
+}
+
+void AppStage_AlignmentCalibration::onHandEyeSolveFailed()
+{
+	// Say why on the setup panel, and start over from there
+	m_calibrationPanel->setHandEyeSolveFailure(m_handEyeCalibrator->getSolveResults().status);
+
+	m_trackerPoseCalibrator->resetCalibrationState();
+	m_calibrationPanel->setCalibrationFraction(0.f);
+	setMenuState(eAlignmentCalibrationMenuState::verifySetup);
 }
 
 void AppStage_AlignmentCalibration::exit()
@@ -239,11 +286,17 @@ void AppStage_AlignmentCalibration::exit()
 	m_mkXRView= nullptr;
 	m_mkStageView= nullptr;
 
-	// Free the calibrator
+	// Free the calibrators
+	if (m_delayCalibrator != nullptr)
+	{
+		delete m_delayCalibrator;
+		m_delayCalibrator= nullptr;
+	}
 	if (m_trackerPoseCalibrator != nullptr)
 	{
 		delete m_trackerPoseCalibrator;
 		m_trackerPoseCalibrator= nullptr;
+		m_handEyeCalibrator= nullptr;
 	}
 
 	if (m_videoSourceComponent)
@@ -276,8 +329,10 @@ void AppStage_AlignmentCalibration::updateXRViewTransform()
 		}
 		else
 		{
-			// Use the calibrator's most recent estimate of the aperture offset
-			bValidOffset= m_trackerPoseCalibrator->getLastCameraPuckToApertureXform(cameraPuckToApertureXform);
+			// Use the calibrator's most recent estimate of the aperture offset,
+			// or the stored offset while the calibrator has none
+			bValidOffset= m_trackerPoseCalibrator->getLastCameraPuckToApertureXform(cameraPuckToApertureXform)
+						  || m_targetCameraComponent->getApertureOffsetXform(cameraPuckToApertureXform);
 		}
 
 		if (bValidOffset)
@@ -323,7 +378,8 @@ void AppStage_AlignmentCalibration::update(float deltaSeconds)
 		}
 
 		// See if we can compute a camera to puck transform this frame
-		m_calibrationPanel->setCurrentChessboardValid(m_trackerPoseCalibrator->hasValidCameraPuckToApertureXform());
+		m_calibrationPanel->setCurrentChessboardValid(m_trackerPoseCalibrator->hasValidCalibrationSample());
+		updateHandEyeCaptureStatus();
 
 		// Update the time that the chessboard has been stable for
 		m_calibrationPanel->updateChessboardStabilityTimer(deltaSeconds);
@@ -345,21 +401,36 @@ void AppStage_AlignmentCalibration::update(float deltaSeconds)
 			// Update the calibration fraction on the UI Model
 			m_calibrationPanel->setCalibrationFraction(m_trackerPoseCalibrator->getCalibrationProgress());
 		}
+		updateHandEyeCaptureStatus();
 
 		// See if we have gotten all the samples we require
 		if (m_trackerPoseCalibrator->hasFinishedSampling())
 		{
 			MikanQuatd rotationOffset;
 			MikanVector3d translationOffset;
-			if (m_trackerPoseCalibrator->computeAverageCameraPuckToApertureOffset(rotationOffset, translationOffset))
+			if (m_trackerPoseCalibrator->computeCameraPuckToApertureOffset(rotationOffset, translationOffset))
 			{
 				// Store the calibrated camera offset on the video source settings
 				m_targetCameraComponent->getCameraDefinition()->setAperturePoseOffset(rotationOffset,
 																					  translationOffset);
 
+				if (m_handEyeCalibrator != nullptr)
+				{
+					const float rmsErrorPixels=
+						(float)m_handEyeCalibrator->getSolveResults().rmsReprojectionErrorPixels;
+					const float maxErrorPixels=
+						MAX_HAND_EYE_ERROR_FRAME_FRACTION * (float)m_handEyeCalibrator->getFrameWidth();
+
+					m_calibrationPanel->setHandEyeSolveQuality(rmsErrorPixels, rmsErrorPixels > maxErrorPixels);
+				}
+
 				// Go to the test calibration state
 				m_cameraSettingsPanel->setViewpointMode(eAlignmentCalibrationViewpointMode::xrView);
 				setMenuState(eAlignmentCalibrationMenuState::testCalibration);
+			}
+			else if (m_handEyeCalibrator != nullptr)
+			{
+				onHandEyeSolveFailed();
 			}
 		}
 	}
@@ -371,6 +442,27 @@ void AppStage_AlignmentCalibration::update(float deltaSeconds)
 
 		// Apply the latest calibration state to the XRView
 		updateXRViewTransform();
+	}
+	break;
+	case eAlignmentCalibrationMenuState::measureDelay:
+	{
+		// Update the video frame buffers
+		m_monoDistortionView->readAndProcessVideoFrame();
+
+		// Record the video and the camera puck until there is enough to measure from
+		if (!m_delayCalibrator->hasFinishedRecording())
+		{
+			m_delayCalibrator->updateRecording();
+			m_calibrationPanel->setDelayRecordingStatus(
+				m_delayCalibrator->getRecordingProgress(), m_delayCalibrator->isPatternVisible(),
+				m_delayCalibrator->getDetectedCornerCount(), m_delayCalibrator->getBoardCornerCount());
+
+			if (m_delayCalibrator->hasFinishedRecording())
+			{
+				m_delayCalibrator->computeDelay();
+				m_calibrationPanel->setDelayMeasurement(m_delayCalibrator->getResults());
+			}
+		}
 	}
 	break;
 	}
@@ -415,6 +507,18 @@ void AppStage_AlignmentCalibration::render(IMkViewportPtr targetViewport)
 			{
 				m_monoDistortionView->renderSelectedVideoBuffers();
 				m_trackerPoseCalibrator->renderApertureSpaceCalibrationState();
+			}
+			break;
+			case eAlignmentCalibrationMenuState::measureDelay:
+			{
+				m_monoDistortionView->renderSelectedVideoBuffers();
+
+				// The finder only looks at frames while the recording runs, so what it
+				// found is only worth drawing until then
+				if (!m_delayCalibrator->hasFinishedRecording())
+				{
+					m_delayCalibrator->getPatternFinder()->renderCalibrationPattern2D();
+				}
 			}
 			break;
 			case eAlignmentCalibrationMenuState::testCalibration:
@@ -501,7 +605,8 @@ void AppStage_AlignmentCalibration::renderVRStageViewDebug()
 
 	// Draw the mat puck transform
 	glm::mat4 matPuckXform_VRSpace;
-	if (m_matPuckPose_VRSystemSpace->getPose(m_targetCameraComponent, matPuckXform_VRSpace))
+	if (m_matPuckPose_VRSystemSpace
+		&& m_matPuckPose_VRSystemSpace->getPose(m_targetCameraComponent, matPuckXform_VRSpace))
 	{
 		drawTransformedAxes(graphicsContext, matPuckXform_VRSpace, 0.1f);
 		drawTextAtWorldPosition(graphicsContext, style, glm_mat4_get_position(matPuckXform_VRSpace),
@@ -559,6 +664,8 @@ bool AppStage_AlignmentCalibration::tryBeginCapture()
 
 		// Reset all calibration state on the calibration UI model
 		m_calibrationPanel->setCalibrationFraction(0.f);
+		m_calibrationPanel->clearHandEyeSolveResults();
+		updateHandEyeCaptureStatus();
 
 		// Go back to the camera viewpoint (in case we are in VR view)
 		m_cameraSettingsPanel->setViewpointMode(eAlignmentCalibrationViewpointMode::calibration);
@@ -597,6 +704,60 @@ bool AppStage_AlignmentCalibration::tryRestartCapture()
 	return false;
 }
 
+bool AppStage_AlignmentCalibration::tryBeginMeasureDelay()
+{
+	const eAlignmentCalibrationMenuState menuState= m_calibrationPanel->getMenuState();
+	if (menuState != eAlignmentCalibrationMenuState::verifySetup
+		&& menuState != eAlignmentCalibrationMenuState::testCalibration)
+	{
+		return false;
+	}
+
+	m_stateBeforeMeasureDelay= menuState;
+	m_delayCalibrator->resetRecording();
+	m_calibrationPanel->clearDelayMeasurement();
+	m_calibrationPanel->setDelayRecordingStatus(0.f, false, 0, m_delayCalibrator->getBoardCornerCount());
+
+	// The recording is watched from the camera's own view
+	getFirstViewport()->setCurrentCamera(m_mkCalibrationView);
+	setMenuState(eAlignmentCalibrationMenuState::measureDelay);
+
+	return true;
+}
+
+void AppStage_AlignmentCalibration::endMeasureDelay()
+{
+	// Back to the view and the state the measurement was started from
+	onViewportModeChanged(m_cameraSettingsPanel->getViewpointMode());
+	setMenuState(m_stateBeforeMeasureDelay);
+}
+
+void AppStage_AlignmentCalibration::onMeasureDelayEvent() { tryBeginMeasureDelay(); }
+
+void AppStage_AlignmentCalibration::onDelayAcceptEvent()
+{
+	const SignalDelayResults& results= m_delayCalibrator->getResults();
+	if (results.bIsValid)
+	{
+		CameraDefinitionPtr cameraDefinition= m_targetCameraComponent->getCameraDefinition();
+
+		// The definition clamps the delay to what the pose history covers, and the slider follows it
+		cameraDefinition->setTrackingDelaySeconds((float)results.delaySeconds);
+		m_cameraSettingsPanel->setTrackingDelaySeconds(cameraDefinition->getTrackingDelaySeconds());
+	}
+
+	endMeasureDelay();
+}
+
+void AppStage_AlignmentCalibration::onDelayRetryEvent()
+{
+	m_delayCalibrator->resetRecording();
+	m_calibrationPanel->clearDelayMeasurement();
+	m_calibrationPanel->setDelayRecordingStatus(0.f, false, 0, m_delayCalibrator->getBoardCornerCount());
+}
+
+void AppStage_AlignmentCalibration::onDelayCancelEvent() { endMeasureDelay(); }
+
 void AppStage_AlignmentCalibration::onCancelEvent() { m_ownerWindow->popAppState(); }
 
 void AppStage_AlignmentCalibration::onReturnEvent() { m_ownerWindow->popAppState(); }
@@ -634,9 +795,9 @@ void AppStage_AlignmentCalibration::onViewportModeChanged(eAlignmentCalibrationV
 	}
 }
 
-void AppStage_AlignmentCalibration::onVRFrameDelayChanged(int newVRFrameDelay)
+void AppStage_AlignmentCalibration::onTrackingDelayChanged(float newTrackingDelaySeconds)
 {
-	m_targetCameraComponent->getCameraDefinition()->setTrackingFrameDelay(newVRFrameDelay);
+	m_targetCameraComponent->getCameraDefinition()->setTrackingDelaySeconds(newTrackingDelaySeconds);
 }
 
 // Remote Control
@@ -659,6 +820,10 @@ bool AppStage_AlignmentCalibration::handleRemoteControlCommand(const std::string
 	else if (command == "restart")
 	{
 		return handleRestartCommand(outResults);
+	}
+	else if (command == "measure_delay")
+	{
+		return handleMeasureDelayCommand(outResults);
 	}
 
 	return AppStage::handleRemoteControlCommand(command, parameters, outResults);
@@ -706,6 +871,13 @@ bool AppStage_AlignmentCalibration::handleRestartCommand(std::vector<std::string
 	{
 		outResults.push_back(IRemoteControllable::k_failure);
 	}
+
+	return true;
+}
+
+bool AppStage_AlignmentCalibration::handleMeasureDelayCommand(std::vector<std::string>& outResults)
+{
+	outResults.push_back(tryBeginMeasureDelay() ? IRemoteControllable::k_success : IRemoteControllable::k_failure);
 
 	return true;
 }

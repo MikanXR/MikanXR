@@ -77,11 +77,8 @@ MonoLensDistortionCalibrator::MonoLensDistortionCalibrator(MarkerObjectSystemPtr
 	: m_calibrationState(new MonoLensDistortionCalibrationState)
 	, m_distortionView(distortionView)
 {
-	auto markerConfig= markerObjectSystem->getTypedDefinition();
-	m_patternFinder= new CalibrationPatternFinder_Charuco(
-		distortionView, markerConfig->getCharucoRows(), markerConfig->getCharucoCols(),
-		markerConfig->getCharucoSquareLengthMM(), markerConfig->getCharucoMarkerLengthMM(),
-		markerConfig->getCharucoDictionaryType());
+	m_patternFinder= CalibrationPatternFinder_Charuco::createFromMarkerSettings(
+		distortionView, *markerObjectSystem->getTypedDefinition());
 
 	frameWidth= distortionView->getFrameWidth();
 	frameHeight= distortionView->getFrameHeight();

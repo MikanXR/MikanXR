@@ -35,22 +35,38 @@ eVRDeviceType MikanSteamVRDevice::getDeviceType() const
 
 const char* MikanSteamVRDevice::getDevicePath() const { return m_deviceProperties->getDevicePath().c_str(); }
 
-bool MikanSteamVRDevice::getDevicePose(int vrFrameDelay, VRDevicePose& outPose) const
+bool MikanSteamVRDevice::getDevicePose(double delaySeconds, VRDevicePose& outPose) const
 {
-	const vr::TrackedDevicePose_t* rawDevicePose=
-		m_ownerDeviceManager->getDevicePose(m_deviceProperties->getSteamVRDeviceIndex(), vrFrameDelay);
-
-	if (rawDevicePose != nullptr && vr_TrackedDevicePose_isTracked(*rawDevicePose))
+	const vr::TrackedDevicePose_t* olderRawPose= nullptr;
+	const vr::TrackedDevicePose_t* newerRawPose= nullptr;
+	double blend= 0.0;
+	if (!m_ownerDeviceManager->getDevicePoseBracket(m_deviceProperties->getSteamVRDeviceIndex(), delaySeconds,
+													olderRawPose, newerRawPose, blend))
 	{
-		// Convert the raw pose to our VRDevicePose format
-		glm::mat4 xform= vr_HmdMatrix34_to_glm_mat4(rawDevicePose->mDeviceToAbsoluteTracking);
-		outPose= glm_mat4_to_VRDevicePose(xform);
+		return false;
+	}
 
+	// A pose between two samples is only known when the device was tracked at both
+	if (!vr_TrackedDevicePose_isTracked(*olderRawPose) || !vr_TrackedDevicePose_isTracked(*newerRawPose))
+		return false;
+
+	// Convert the raw poses to our VRDevicePose format
+	const VRDevicePose olderPose=
+		glm_mat4_to_VRDevicePose(vr_HmdMatrix34_to_glm_mat4(olderRawPose->mDeviceToAbsoluteTracking));
+	if (olderRawPose == newerRawPose)
+	{
+		outPose= olderPose;
 		return true;
 	}
 
-	return false;
+	const VRDevicePose newerPose=
+		glm_mat4_to_VRDevicePose(vr_HmdMatrix34_to_glm_mat4(newerRawPose->mDeviceToAbsoluteTracking));
+	outPose= VRDevicePose_interpolate(olderPose, newerPose, (float)blend);
+
+	return true;
 }
+
+double MikanSteamVRDevice::getNewestPoseTimeSeconds() const { return m_ownerDeviceManager->getNewestPoseTimeSeconds(); }
 
 const char* MikanSteamVRDevice::getSerialNumber() const { return m_deviceProperties->getSerialNumber().c_str(); }
 

@@ -98,14 +98,19 @@ void VRDeviceComponent::setVRDeviceInterface(IVRDevice* vrDeviceInterface)
 	}
 }
 
-bool VRDeviceComponent::getDevicePose(const int vrFrameDelay, VRDevicePose& outPose) const
+bool VRDeviceComponent::getDevicePose(double delaySeconds, VRDevicePose& outPose) const
 {
 	if (m_vrDeviceInterface != nullptr)
 	{
-		return m_vrDeviceInterface->getDevicePose(vrFrameDelay, outPose);
+		return m_vrDeviceInterface->getDevicePose(delaySeconds, outPose);
 	}
 
 	return false;
+}
+
+double VRDeviceComponent::getNewestPoseTimeSeconds() const
+{
+	return (m_vrDeviceInterface != nullptr) ? m_vrDeviceInterface->getNewestPoseTimeSeconds() : 0.0;
 }
 
 void VRDeviceComponent::refreshDeviceParts()
@@ -298,9 +303,9 @@ void VRDeviceComponent::rebuildMeshComponents()
 
 void VRDeviceComponent::refreshDevicePose()
 {
-	const int vrFrameDelay= 0; // Use the latest pose for rendering
+	const double delaySeconds= 0.0; // Use the latest pose for rendering
 	VRDevicePose vrDevicePose;
-	if (m_vrDeviceInterface != nullptr && m_vrDeviceInterface->getDevicePose(vrFrameDelay, vrDevicePose))
+	if (m_vrDeviceInterface != nullptr && m_vrDeviceInterface->getDevicePose(delaySeconds, vrDevicePose))
 	{
 		// Set the parent device transformToTargetSpace
 		setRelativeTransform(VRDevicePose_to_GlmTransform(vrDevicePose));

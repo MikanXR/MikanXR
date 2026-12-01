@@ -73,7 +73,10 @@ public:
 	void setVRDeviceInterface(class IVRDevice* vrDeviceInterface);
 	class IVRDevice* getVRDeviceInterface() const { return m_vrDeviceInterface; }
 
-	bool getDevicePose(const int vrFrameDelay, struct VRDevicePose& outPose) const;
+	// The pose delaySeconds before the device's newest sample, zero for the newest itself
+	bool getDevicePose(double delaySeconds, struct VRDevicePose& outPose) const;
+	// When the newest pose sample was taken, in seconds on the steady clock
+	double getNewestPoseTimeSeconds() const;
 	// Rebuilds what is made from the device's sockets and meshes, which change with its
 	// properties and arrive after the device does
 	void refreshDeviceParts();

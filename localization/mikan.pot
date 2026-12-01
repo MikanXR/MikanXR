@@ -238,13 +238,132 @@ msgid "Chessboard Stable: %s"
 msgstr ""
 
 #. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.cornersFoundFmt"
+msgid "Corners found: %d of %d"
+msgstr ""
+
+#. Section: alignmentCalibration
 msgctxt "alignmentCalibration.failedVideoStream"
 msgid "Error: Failed to start video stream."
 msgstr ""
 
 #. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedInsufficientRotation"
+msgid "Alignment failed: the captured angles do not turn the camera about two different axes."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedNoSolution"
+msgid "Alignment failed: no solution fit the captures."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedTooFewSamples"
+msgid "Alignment failed: too many captures were rejected. Check that the board did not move."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintCaptured"
+msgid "Captured. Move the camera to a new angle."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintHoldStill"
+msgid "Hold the camera still."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintMoveToNewAngle"
+msgid "Move the camera to a new angle, keeping the board in view."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintPatternNotVisible"
+msgid "The calibration board is not visible."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintRotateAboutAnotherAxis"
+msgid "Tilt or roll the camera. The angles captured so far all turn about one axis."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyePoorFitWarning"
+msgid "The fit is poor. Check that the board did not move and that the lens calibration is current, then restart."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyePositionBoard"
+msgid "Place the calibration board where it will not move, visible in the camera view. The camera is moved between captures, not the board."
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.handEyeReprojectionErrorFmt"
+msgid "Reprojection error: %.2f px"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeRotationCoverage"
+msgid "Rotation coverage"
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.handEyeSamplesFmt"
+msgid "Samples: %d of %d"
+msgstr ""
+
+#. Section: alignmentCalibration
 msgctxt "alignmentCalibration.invalidIntrinsicsMsg"
 msgid "Camera does not have valid aperture intrinsics. Please calibrate the camera's intrinsics before using it for alignment."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelay"
+msgid "Measure"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayAccept"
+msgid "Accept"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedAmbiguous"
+msgid "The motion was too regular to tell one swing from the next. Vary the pace and try again."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedTooLittleMotion"
+msgid "The camera did not turn enough to measure from."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedTooShort"
+msgid "The board was not in view for long enough at a stretch."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedWeakCorrelation"
+msgid "The motion in the video did not match the tracking. Check that the tracker is the one on this camera."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayPrompt"
+msgid "Pan and tilt the camera back and forth at an uneven pace, keeping the calibration board in view."
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.measureDelayResultFmt"
+msgid "Measured delay: %.0f ms (match %.0f%%)"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayRetry"
+msgid "Retry"
 msgstr ""
 
 #. Section: alignmentCalibration
@@ -288,6 +407,11 @@ msgid "Starting video stream..."
 msgstr ""
 
 #. Section: alignmentCalibration
+msgctxt "alignmentCalibration.trackingDelay"
+msgid "Tracking Delay (ms)"
+msgstr ""
+
+#. Section: alignmentCalibration
 msgctxt "alignmentCalibration.viewpointCalibration"
 msgid "Calibration"
 msgstr ""
@@ -300,11 +424,6 @@ msgstr ""
 #. Section: alignmentCalibration
 msgctxt "alignmentCalibration.viewpointXrView"
 msgid "XR View"
-msgstr ""
-
-#. Section: alignmentCalibration
-msgctxt "alignmentCalibration.vrFrameDelay"
-msgid "VR Frame Delay"
 msgstr ""
 
 #. Section: alignmentCalibration
@@ -4893,8 +5012,8 @@ msgstr ""
 
 #. Section: project
 #, c-format
-msgctxt "project.trackingFrameDelayFmt"
-msgid "Tracking frame delay: %d"
+msgctxt "project.trackingDelayFmt"
+msgid "Tracking delay: %.0f ms"
 msgstr ""
 
 #. Section: project
@@ -5810,8 +5929,8 @@ msgid "Text Height (px)"
 msgstr ""
 
 #. Section: properties
-msgctxt "properties.tracking_frame_delay"
-msgid "Tracking Frame Delay"
+msgctxt "properties.tracking_delay_seconds"
+msgid "Tracking Delay (s)"
 msgstr ""
 
 #. Section: properties

@@ -1393,7 +1393,7 @@ void AppStage_Project::renderCameraAlignmentGui()
 
 			// Tracking + calibrated offsets
 			CameraDefinitionPtr cameraDef= cameraComponent->getCameraDefinition();
-			ImGui::Text(locText("project.trackingFrameDelayFmt"), cameraDef->getTrackingFrameDelay());
+			ImGui::Text(locText("project.trackingDelayFmt"), cameraDef->getTrackingDelaySeconds() * 1000.f);
 			ImGui::Text(locText("project.puckPoseValidFmt"), cameraComponent->hasValidTrackingMountPoseView()
 																 ? locText("project.yes")
 																 : locText("project.no"));

@@ -47,7 +47,7 @@
 const std::string CameraDefinition::k_ownerStageIdPropertyId= "stage_id";
 const std::string CameraDefinition::k_trackingMountIdPropertyId= "tracking_mount_id";
 const std::string CameraDefinition::k_videoSourceIdPropertyId= "video_source_id";
-const std::string CameraDefinition::k_trackingFrameDelayPropertyId= "tracking_frame_delay";
+const std::string CameraDefinition::k_trackingDelaySecondsPropertyId= "tracking_delay_seconds";
 const std::string CameraDefinition::k_frameSyncModePropertyId= "frame_sync_mode";
 const std::string CameraDefinition::k_poseDrivenPerFramePropertyId= "pose_driven_per_frame";
 const std::string CameraDefinition::k_clientColorRenderScalePropertyId= "client_color_render_scale";
@@ -83,6 +83,14 @@ static float clampClientRenderScale(float scale)
 {
 	return std::min(std::max(scale, CameraDefinition::k_minClientRenderScale),
 					CameraDefinition::k_maxClientRenderScale);
+}
+
+// The length of one editor tick that a tracking delay saved as a count of ticks is read with
+static constexpr float k_legacyTrackingFrameSeconds= 1.f / 60.f;
+
+static float clampTrackingDelaySeconds(float delaySeconds)
+{
+	return std::min(std::max(delaySeconds, 0.f), CameraDefinition::k_maxTrackingDelaySeconds);
 }
 
 // The ceiling in pixels, indexed by MikanClientMaxBufferDimension
@@ -168,7 +176,7 @@ CameraDefinition::CameraDefinition()
 	, m_stageId(INVALID_MIKAN_ID)
 	, m_trackingMountId(INVALID_MIKAN_ID)
 	, m_videoSourceId(INVALID_MIKAN_ID)
-	, m_trackingFrameDelay(0)
+	, m_trackingDelaySeconds(0.f)
 {
 	m_apertureOrientationOffset= MikanQuatd{1, 0, 0, 0};
 	m_aperturePositionOffset= MikanVector3d{0, 0, 0};
@@ -179,7 +187,7 @@ CameraDefinition::CameraDefinition(MikanCameraID cameraId)
 	, m_stageId(INVALID_MIKAN_ID)
 	, m_trackingMountId(INVALID_MIKAN_ID)
 	, m_videoSourceId(INVALID_MIKAN_ID)
-	, m_trackingFrameDelay(0)
+	, m_trackingDelaySeconds(0.f)
 {
 }
 
@@ -190,7 +198,7 @@ configuru::Config CameraDefinition::writeToJSON()
 	pt["stage_id"]= m_stageId;
 	pt["tracking_mount_id"]= m_trackingMountId;
 	pt["video_source_id"]= m_videoSourceId;
-	pt["tracking_frame_delay"]= m_trackingFrameDelay;
+	pt[k_trackingDelaySecondsPropertyId]= m_trackingDelaySeconds;
 	pt[k_frameSyncModePropertyId]= k_frameSyncModeJsonStrings[(int)m_frameSyncMode];
 	pt[k_clientColorRenderScalePropertyId]= m_clientColorRenderScale;
 	pt[k_clientAuxRenderScalePropertyId]= m_clientAuxRenderScale;
@@ -213,7 +221,11 @@ void CameraDefinition::readFromJSON(const configuru::Config& pt)
 	m_stageId= pt.get_or<int>("stage_id", m_stageId);
 	m_trackingMountId= pt.get_or<int>("tracking_mount_id", m_trackingMountId);
 	m_videoSourceId= pt.get_or<int>("video_source_id", m_videoSourceId);
-	m_trackingFrameDelay= pt.get_or<int>("tracking_frame_delay", m_trackingFrameDelay);
+	// A project saved before the delay was a time holds a count of editor ticks,
+	// which ran at the display's refresh rate
+	const float legacyDelaySeconds= (float)pt.get_or<int>("tracking_frame_delay", 0) * k_legacyTrackingFrameSeconds;
+	m_trackingDelaySeconds=
+		clampTrackingDelaySeconds(pt.get_or<float>(k_trackingDelaySecondsPropertyId.c_str(), legacyDelaySeconds));
 	m_frameSyncMode= frameSyncModeFromJsonString(
 		pt.get_or<std::string>(k_frameSyncModePropertyId.c_str(), k_frameSyncModeJsonStrings[(int)m_frameSyncMode]));
 	m_clientColorRenderScale=
@@ -245,7 +257,7 @@ bool CameraDefinition::readFromInitParams(MikanObjectSystem* ownerObjectSystem,
 		m_stageId= componentValues->stage_id;
 		m_trackingMountId= componentValues->tracking_mount_id;
 		m_videoSourceId= componentValues->video_source_id;
-		m_trackingFrameDelay= componentValues->tracking_frame_delay;
+		m_trackingDelaySeconds= clampTrackingDelaySeconds(componentValues->tracking_delay_seconds);
 		m_frameSyncMode= frameSyncModeFromInt((int)componentValues->frame_sync_mode);
 		m_clientColorRenderScale= clampClientRenderScale(componentValues->client_color_render_scale);
 		m_clientAuxRenderScale= clampClientRenderScale(componentValues->client_aux_render_scale);
@@ -387,12 +399,13 @@ void CameraDefinition::setDepthMeshScaleCorrection(float scaleCorrection)
 	}
 }
 
-void CameraDefinition::setTrackingFrameDelay(int trackingFrameDelay)
+void CameraDefinition::setTrackingDelaySeconds(float trackingDelaySeconds)
 {
-	if (trackingFrameDelay != m_trackingFrameDelay)
+	const float clampedDelaySeconds= clampTrackingDelaySeconds(trackingDelaySeconds);
+	if (clampedDelaySeconds != m_trackingDelaySeconds)
 	{
-		m_trackingFrameDelay= trackingFrameDelay;
-		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_trackingFrameDelayPropertyId));
+		m_trackingDelaySeconds= clampedDelaySeconds;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_trackingDelaySecondsPropertyId));
 	}
 }
 
@@ -1154,9 +1167,9 @@ void CameraComponent::getPropertyDescriptors(std::vector<PropertyDescriptorConst
 		std::make_shared<PropertyDescriptor>(CameraDefinition::k_videoSourceIdPropertyId, MikanVariantType::INT)
 			->setDefaultValue(-1)
 			->setUIHidden());
-	outDescriptors.push_back(
-		std::make_shared<PropertyDescriptor>(CameraDefinition::k_trackingFrameDelayPropertyId, MikanVariantType::INT)
-			->setDefaultValue(0));
+	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(CameraDefinition::k_trackingDelaySecondsPropertyId,
+																  MikanVariantType::FLOAT)
+								 ->setDefaultValue(0.f));
 	outDescriptors.push_back(
 		std::make_shared<PropertyDescriptor>(CameraDefinition::k_frameSyncModePropertyId, MikanVariantType::INT)
 			->setDefaultValue((int)MikanCameraFrameSyncMode_Auto)
@@ -1219,9 +1232,9 @@ bool CameraComponent::getPropertyValue(const std::string& propertyName, MikanVar
 		outValue= getCameraDefinition()->getVideoSourceId();
 		return true;
 	}
-	else if (propertyName == CameraDefinition::k_trackingFrameDelayPropertyId)
+	else if (propertyName == CameraDefinition::k_trackingDelaySecondsPropertyId)
 	{
-		outValue= getCameraDefinition()->getTrackingFrameDelay();
+		outValue= getCameraDefinition()->getTrackingDelaySeconds();
 		return true;
 	}
 	else if (propertyName == CameraDefinition::k_frameSyncModePropertyId)
@@ -1292,10 +1305,9 @@ bool CameraComponent::setPropertyValue(const std::string& propertyName, const Mi
 		getCameraDefinition()->setVideoSourceId(videoSourceId);
 		return true;
 	}
-	else if (propertyName == CameraDefinition::k_trackingFrameDelayPropertyId)
+	else if (propertyName == CameraDefinition::k_trackingDelaySecondsPropertyId)
 	{
-		int trackingFrameDelay= inValue.getIntValue();
-		getCameraDefinition()->setTrackingFrameDelay(trackingFrameDelay);
+		getCameraDefinition()->setTrackingDelaySeconds(inValue.getFloatValue());
 		return true;
 	}
 	else if (propertyName == CameraDefinition::k_frameSyncModePropertyId)
@@ -1384,9 +1396,9 @@ void CameraComponent::bindLuaFunctions(struct lua_State* L)
 	luabridge::getGlobalNamespace(L)
 		.deriveClass<CameraComponent, TransformComponent>(CameraComponent::k_componentClassName.c_str())
 		.addProperty(
-			"trackingFrameDelay",
-			[](CameraComponent* c) -> int { return c->getCameraDefinition()->getTrackingFrameDelay(); },
-			[](CameraComponent* c, int v) { c->getCameraDefinition()->setTrackingFrameDelay(v); })
+			"trackingDelaySeconds",
+			[](CameraComponent* c) -> float { return c->getCameraDefinition()->getTrackingDelaySeconds(); },
+			[](CameraComponent* c, float v) { c->getCameraDefinition()->setTrackingDelaySeconds(v); })
 		.addFunction("alignCamera", [](CameraComponent* c) { c->alignCamera(); })
 		.addProperty("ownerStageId",
 					 [](CameraComponent* c) -> int { return c->getCameraDefinition()->getOwnerStageId(); })

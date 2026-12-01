@@ -282,16 +282,135 @@ msgid "Chessboard Stable: %s"
 msgstr "チェスボード安定: %s"
 
 #. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.cornersFoundFmt"
+msgid "Corners found: %d of %d"
+msgstr ""
+
+#. Section: alignmentCalibration
 #, fuzzy
 msgctxt "alignmentCalibration.failedVideoStream"
 msgid "Error: Failed to start video stream."
 msgstr "エラー: ビデオストリームの開始に失敗しました。"
 
 #. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedInsufficientRotation"
+msgid "Alignment failed: the captured angles do not turn the camera about two different axes."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedNoSolution"
+msgid "Alignment failed: no solution fit the captures."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeFailedTooFewSamples"
+msgid "Alignment failed: too many captures were rejected. Check that the board did not move."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintCaptured"
+msgid "Captured. Move the camera to a new angle."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintHoldStill"
+msgid "Hold the camera still."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintMoveToNewAngle"
+msgid "Move the camera to a new angle, keeping the board in view."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintPatternNotVisible"
+msgid "The calibration board is not visible."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeHintRotateAboutAnotherAxis"
+msgid "Tilt or roll the camera. The angles captured so far all turn about one axis."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyePoorFitWarning"
+msgid "The fit is poor. Check that the board did not move and that the lens calibration is current, then restart."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyePositionBoard"
+msgid "Place the calibration board where it will not move, visible in the camera view. The camera is moved between captures, not the board."
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.handEyeReprojectionErrorFmt"
+msgid "Reprojection error: %.2f px"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.handEyeRotationCoverage"
+msgid "Rotation coverage"
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.handEyeSamplesFmt"
+msgid "Samples: %d of %d"
+msgstr ""
+
+#. Section: alignmentCalibration
 #, fuzzy
 msgctxt "alignmentCalibration.invalidIntrinsicsMsg"
 msgid "Camera does not have valid aperture intrinsics. Please calibrate the camera's intrinsics before using it for alignment."
 msgstr "カメラに有効な絞りの内部パラメータがありません。位置合わせに使用する前にカメラの内部パラメータをキャリブレーションしてください。"
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelay"
+msgid "Measure"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayAccept"
+msgid "Accept"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedAmbiguous"
+msgid "The motion was too regular to tell one swing from the next. Vary the pace and try again."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedTooLittleMotion"
+msgid "The camera did not turn enough to measure from."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedTooShort"
+msgid "The board was not in view for long enough at a stretch."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayFailedWeakCorrelation"
+msgid "The motion in the video did not match the tracking. Check that the tracker is the one on this camera."
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayPrompt"
+msgid "Pan and tilt the camera back and forth at an uneven pace, keeping the calibration board in view."
+msgstr ""
+
+#. Section: alignmentCalibration
+#, c-format
+msgctxt "alignmentCalibration.measureDelayResultFmt"
+msgid "Measured delay: %.0f ms (match %.0f%%)"
+msgstr ""
+
+#. Section: alignmentCalibration
+msgctxt "alignmentCalibration.measureDelayRetry"
+msgid "Retry"
+msgstr ""
 
 #. Section: alignmentCalibration
 #, fuzzy
@@ -342,6 +461,11 @@ msgid "Starting video stream..."
 msgstr "ビデオストリームを開始しています..."
 
 #. Section: alignmentCalibration
+msgctxt "alignmentCalibration.trackingDelay"
+msgid "Tracking Delay (ms)"
+msgstr ""
+
+#. Section: alignmentCalibration
 #, fuzzy
 msgctxt "alignmentCalibration.viewpointCalibration"
 msgid "Calibration"
@@ -358,12 +482,6 @@ msgstr "ステージビュー"
 msgctxt "alignmentCalibration.viewpointXrView"
 msgid "XR View"
 msgstr "XRビュー"
-
-#. Section: alignmentCalibration
-#, fuzzy
-msgctxt "alignmentCalibration.vrFrameDelay"
-msgid "VR Frame Delay"
-msgstr "VRフレーム遅延"
 
 #. Section: alignmentCalibration
 #, fuzzy
@@ -5445,10 +5563,10 @@ msgid "Select Calibration Camera"
 msgstr "校正用カメラを選択"
 
 #. Section: project
-#, fuzzy, c-format
-msgctxt "project.trackingFrameDelayFmt"
-msgid "Tracking frame delay: %d"
-msgstr "トラッキングフレーム遅延: %d"
+#, c-format
+msgctxt "project.trackingDelayFmt"
+msgid "Tracking delay: %.0f ms"
+msgstr ""
 
 #. Section: project
 msgctxt "project.viewIsometric"
@@ -6505,10 +6623,9 @@ msgid "Text Height (px)"
 msgstr "テキスト高さ (px)"
 
 #. Section: properties
-#, fuzzy
-msgctxt "properties.tracking_frame_delay"
-msgid "Tracking Frame Delay"
-msgstr "トラッキングのフレーム遅延"
+msgctxt "properties.tracking_delay_seconds"
+msgid "Tracking Delay (s)"
+msgstr ""
 
 #. Section: properties
 #, fuzzy
@@ -7586,6 +7703,11 @@ msgid "Select Camera"
 msgstr "カメラを選択"
 
 #, fuzzy
+#~ msgctxt "alignmentCalibration.vrFrameDelay"
+#~ msgid "VR Frame Delay"
+#~ msgstr "VRフレーム遅延"
+
+#, fuzzy
 #~ msgctxt "assets.newMaterial"
 #~ msgid "New Material"
 #~ msgstr "新規マテリアル"
@@ -7695,6 +7817,11 @@ msgstr "カメラを選択"
 #~ msgid "Compositors"
 #~ msgstr "コンポジター"
 
+#, fuzzy, c-format
+#~ msgctxt "project.trackingFrameDelayFmt"
+#~ msgid "Tracking frame delay: %d"
+#~ msgstr "トラッキングフレーム遅延: %d"
+
 #, fuzzy
 #~ msgctxt "project.viewBack"
 #~ msgid "Back"
@@ -7734,6 +7861,11 @@ msgstr "カメラを選択"
 #~ msgctxt "properties.spout_enable_output"
 #~ msgid "Enable Spout Output"
 #~ msgstr "Spout 出力を有効化"
+
+#, fuzzy
+#~ msgctxt "properties.tracking_frame_delay"
+#~ msgid "Tracking Frame Delay"
+#~ msgstr "トラッキングのフレーム遅延"
 
 #, fuzzy
 #~ msgctxt "windows.addCompositor"

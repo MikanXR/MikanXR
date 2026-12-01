@@ -665,10 +665,10 @@ VRDeviceComponentPtr VRObjectSystem::addNewVRDevice(eTrackingRuntime trackingRun
 		{
 			const eVRDeviceType deviceType= vrDeviceInterface->getDeviceType();
 			const std::string vrDevicePath= vrDeviceInterface->getDevicePath();
-			const int vrFrameDelay= 0; // Use the latest pose for rendering
+			const double delaySeconds= 0.0; // Use the latest pose for rendering
 
 			VRDevicePose pose= {};
-			vrDeviceInterface->getDevicePose(vrFrameDelay, pose);
+			vrDeviceInterface->getDevicePose(delaySeconds, pose);
 			GlmTransform glmTransform= VRDevicePose_to_GlmTransform(pose);
 
 			def->setTrackingRuntimeType(trackingRuntime);
