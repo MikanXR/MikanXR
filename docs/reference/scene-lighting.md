@@ -34,7 +34,7 @@ Normals come out of the model in **camera space** and must be rotated into the c
 
 ## Models
 
-Two checkpoints, run in-process through ONNX Runtime with the DirectML execution provider.
+Two checkpoints, run in-process through ONNX Runtime with the platform's GPU execution provider, DirectML on Windows and CUDA on Linux.
 
 | Checkpoint | Role |
 |---|---|
@@ -354,11 +354,17 @@ Two constraints worth knowing before changing it:
 
 ### The estimate runs on a worker thread
 
-The ONNX sessions are held by the AppStage rather than the object system, because the models are several gigabytes and should not outlive the tool. They are owned specifically by a **worker thread** the stage starts on entry: `OnnxSession` requires a session to be created, run, and destroyed on one thread, and the estimate has to be off the UI thread for the progress readout and the Cancel button to work at all. The frame and the tracked camera pose are gathered on the UI thread and handed over as plain data; `update()` polls for the result.
+The estimator is held by the AppStage rather than the object system, so nothing of it outlives the tool. Its sessions are owned specifically by a **worker thread** the stage starts on entry: `OnnxSession` requires a session to be created, run, and destroyed on one thread, and the estimate has to be off the UI thread for the progress readout and the Cancel button to work at all. The frame and the tracked camera pose are gathered on the UI thread and handed over as plain data; `update()` polls for the result.
 
 **The progress bar is genuinely sub-step accurate for the part that matters.** Unlike a single opaque ONNX `Run`, the Marigold pipeline is a sequence of discrete pieces (one VAE encode, one denoise step per scheduler timestep, one decode per target), so `MarigoldInference::run` reports a unit as each lands (8 units with the normals UNet disabled). That step is also the one that dominates the wall clock, so it gets the widest band in the bar and moves smoothly through it. The model load, the MoGe-2 forward pass, and the SH fit can only jump, and an elapsed-seconds readout covers them.
 
-**Cancel abandons an in-flight run**, not just the gaps between steps: `requestCancel` sets ONNX Runtime's terminate flag on every session (see `OnnxSession::requestTerminate`, the one method there that is safe to call cross-thread), and the denoise loop also checks the cancel flag between steps. A cancelled estimate fails like any other error, so the stage's own cancel flag is what distinguishes the two. Cancelling returns to framing with the models still loaded.
+**Cancel abandons an in-flight run**, not just the gaps between steps: `requestCancel` sets ONNX Runtime's terminate flag on every session (see `OnnxSession::requestTerminate`, the one method there that is safe to call cross-thread), and the denoise loop also checks the cancel flag between steps. A cancelled estimate fails like any other error, so the stage's own cancel flag is what distinguishes the two. Cancelling returns to framing with the estimator still started.
+
+### One model in memory at a time
+
+The estimator's four models are 5 GB of fp32 weights together: the VAE encoder, the IID UNet at 3.5 GB, the VAE decoder, and MoGe-2 at 1.3 GB. Held at once they leave a 6 GB card nothing to work in, and on the CPU the estimate passes 9.8 GB of resident memory. So `startup` only checks that the model files are there and reads the scheduler, and `estimate` loads each model for its step and releases it before the next: encoder, UNet, decoder, then MoGe-2. `OnnxSession::release` is what gives the device memory back. An estimate therefore pays every model load again, where it used to pay them once per stage entry, and `getActiveExecutionProvider` is the expected provider until the first estimate has run.
+
+On a GTX 1060 with 6 GB under CUDA the headless estimate takes 22 s at a peak of 5.9 GB of GPU memory. On the CPU it takes 125 s at a peak of 7.5 GB of resident memory. The two agree to 0.00005 in every spherical harmonic coefficient. The CUDA provider's arena grows by what each request asks for and its convolution search is the heuristic one, since the defaults of both spend device memory a small card does not have.
 
 ---
 

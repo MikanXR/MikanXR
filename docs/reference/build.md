@@ -51,7 +51,9 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 - **What comes from where.**
 	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, libjpeg, Lua 5.4, libcurl, OpenSSL, the Avahi client library, PipeWire, GBM, libdrm, libclang 18, and the libraries CEF loads at run time
 	- Built from source into `deps/`: OpenCV 4.10.0, easy_profiler 2.1.0, and Breakpad `v2026.07.24`, of which the client library, its headers, `dump_syms`, and `minidump_stackwalk` are kept
-	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the CPU package, from the NuGet feed the Windows script uses), the Linux build of the same CEF version, and the Linux archive of the same DirectX Shader Compiler release, of which only `dxc` and its two libraries are kept
+	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the GPU package for Linux, from the NuGet feed the Windows script uses, with its TensorRT provider library removed), the Linux build of the same CEF version, and the Linux archive of the same DirectX Shader Compiler release, of which only `dxc` and its two libraries are kept
+
+- **The CUDA provider's libraries are optional.** `InitialSetup.sh --cuda` downloads NVIDIA's redistributable archives for CUDA 12.4 and cuDNN 9.5, about 1.8 GB, and keeps the shared libraries beside `libonnxruntime.so` in `deps/onnxruntime/runtimes/linux-x64/native`, with each archive's license under `deps/onnxruntime/nvidia-licenses`. That is the CUDA 12 and cuDNN 9 pairing ONNX Runtime 1.20.1 was built against. Without them the provider library fails to load and every session runs on the CPU, which is the state the CI job builds and tests. `libonnxruntime_providers_cuda.so` is 694 MB and names no run path, so `OnnxSession` loads the NVIDIA libraries itself from the folder `libonnxruntime.so` was loaded from before it asks for the provider. The install step copies whatever is in that folder, so `dist/Linux64` carries the NVIDIA libraries when they were fetched.
 
 - **OpenCV is a source build** because the code needs 4.7 or later for `objdetect`'s ArUco detector and Ubuntu 24.04 packages 4.6. Its `BUILD_LIST` names only the modules the editor includes, so a new `opencv2/<module>` include in the editor needs that module added to the list in `InitialSetup.sh`.
 
@@ -80,7 +82,6 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 - **What reports unavailable.**
 	- Shared textures: `MikanSharedTexture` builds its OpenGL and Vulkan writers on PipeWire where `libpipewire-0.3`, `gbm`, and `libdrm` are found, and `Private/UnavailableTextureWriter.cpp` supplies the Direct3D factories, which return no writer. Without those three packages it supplies all four, and the receiver the editor reads client frames through. The editor's other Spout users (`SpoutTextureSourceComponent`, `SpoutLogRelay`) compile against `Interprocess/SpoutUnavailable/SpoutLibrary.h`, a stand-in whose `GetSpout()` returns no library
 	- ARKit hardware decode: `MikanARKitVideo` is built without its CUDA tier and decodes in software
-	- DirectML: `OnnxSession` runs on the CPU provider
 
 - **The Refureku generator** links the system libclang, found under `/usr/lib/llvm-18/lib`. The settings files name `msvc` as the compiler, which the generator can only query on Windows, so `cmake/ThirdParty.cmake` passes it GCC's implicit include directories through `--native-include-dir`. The generator logs one `msvc doesn't exist` error per run and carries on.
 

@@ -21,6 +21,8 @@ The graph takes plain RGB in [0,1] at **native resolution** (ImageNet normalizat
 
 The graph runs under both the CPU and DirectML execution providers with **identical output** (0.000% depth difference), DirectML roughly 7x faster (measured at 1.24s against 8.9s steady-state, 832x480 at 3600 tokens). The ONNX pipeline matches the PyTorch reference to 0.04% depth / 0.03 degrees of normal error.
 
+On Linux the GPU provider is CUDA ([build.md](./build.md)). On a GTX 1060 with 6 GB the headless command takes 6.4 s on CUDA against 26 s on the CPU for a 1920x1440 frame at 3600 tokens, model load included, at a peak of 3.5 GB of GPU memory, and the two meshes differ by 0.06 mm at most at a mean depth of 1 m.
+
 `tools/moge2_onnx_pipeline.py` is the **executable specification for the C++ port** (`MoGeInference`): preprocessing, the forward pass, and the metric recovery below map 1:1. The C++ implementation was validated against it per-vertex to 0.001% at p99.
 
 ## Metric recovery needs the calibrated FOV

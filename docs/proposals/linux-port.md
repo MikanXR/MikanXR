@@ -64,7 +64,7 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 ### Runtime services
 
-- **ONNX Runtime.** The CUDA execution provider with CPU fallback. Other GPU vendors are deferred. The pinned 1.20.1 GPU build targets CUDA 12, which the verification laptop's Pascal card (GTX 1060) runs on the 580 driver branch. A later ONNX Runtime that requires CUDA 13 is expected to drop Pascal, so a version bump has to be checked against that card or against new verification hardware. The Pascal cutoff is from memory and not confirmed against NVIDIA's release notes.
+- **ONNX Runtime.** The CUDA execution provider with CPU fallback. Other GPU vendors are deferred. The pinned 1.20.1 GPU build targets CUDA 12, which the verification laptop's Pascal card (GTX 1060) runs on the 580 driver branch. A later ONNX Runtime that requires CUDA 13 is expected to drop Pascal, so a version bump has to be checked against that card or against new verification hardware. The Pascal cutoff is from memory and not confirmed against NVIDIA's release notes. cuDNN 9.5 and the CUDA 12.4 libraries run all three models on that card.
 
 - **Crash reports.** In. Breakpad minidumps, verified through `MikanCmd -crash` and symbolized in CI.
 
@@ -92,8 +92,6 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 
 - **USB video.** In. `MikanV4L2Video` is the Linux backend, where `MikanWMFVideo` is Media Foundation and is not built.
 
-- **GPU inference.** `OnnxSession` selects DirectML on Windows and runs on the CPU provider elsewhere. Phase 7 adds CUDA.
-
 - **Service advertising.** In. The DNS-SD registration is written against `windns.h` on Windows and against the Avahi daemon on Linux.
 
 - **`MikanARKitVideo`.** In, on its software decode tier. CMake detects the CUDA Toolkit on Windows only, so the hardware tier is not built on Linux.
@@ -117,7 +115,8 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 | Lua | 5.4 vendored | distro package, 5.4 |
 | libclang, for the reflection generator | 23.1.2 vendored in Kodgen | distro package, 18 |
 | CEF | 145.0.27 | the same build's Linux tarball |
-| ONNX Runtime | 1.20.1 DirectML | 1.20.1 CPU, from the same NuGet feed |
+| ONNX Runtime | 1.20.1 DirectML | 1.20.1 GPU for Linux, from the same NuGet feed |
+| CUDA 12.4 and cuDNN 9.5 libraries | none | NVIDIA's redistributable archives, fetched with `--cuda` |
 | OpenVR | submodule | `linux64` binaries in the submodule |
 | Breakpad | none | `v2026.07.24` source build, for the client library and two tools |
 | DXC | 1.9.2607 | the same release's Linux archive, trimmed to the compiler and its two libraries |
@@ -158,7 +157,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 6. **SteamVR.** In, apart from the items `plan.md` lists. Done when live poses from real devices drive a calibrated camera in the editor.
 
-7. **ONNX on CUDA and crash reports.** Crash reports are in. Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, the ARKit plugin's hardware decode tier builds and runs on Linux, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
+7. **ONNX on CUDA and crash reports.** Crash reports and the CUDA provider are in. Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, the ARKit plugin's hardware decode tier builds and runs on Linux, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
 
 8. **Client bindings.** Done when a C# client and the Unreal plugin each connect and composite on Linux.
 	- SDK-style C# projects under `dotnet`
