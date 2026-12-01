@@ -117,6 +117,12 @@ Both need an elevated prompt, and the key applies to every `Mikan.exe` on the ma
 
 ---
 
+## GStreamer lists the NVIDIA plugin with no elements
+
+On Linux a hardware decode that falls back with `no element "nvh264dec"` on a machine that has an NVIDIA GPU usually means a stale plugin registry. GStreamer caches what each plugin offers in `~/.cache/gstreamer-1.0/registry.x86_64.bin`, and a scan made before the NVIDIA driver was installed records `nvcodec` with no elements, which a later start does not rescan. `gst-inspect-1.0 nvcodec` then prints the plugin with `0 features` and a warning that `libcuda.so.1` was not found. Deleting the registry file makes the next start rebuild it.
+
+---
+
 ## Stall watchdogs and the delta clamp
 
 `App::tick` clamps the per-frame delta to 0.1 s (`deltaSeconds = fminf(now - m_lastFrameTimestamp, 0.1f)` in `src/Editor/AppCore/App.cpp`), and that clamped value propagates down the entire update chain (`MainWindow` to `ProjectManager` to systems to device managers). A watchdog or timeout that accumulates `deltaSeconds` therefore badly under-counts across a freeze: after a debugger breakpoint resumes, the delta is still at most 0.1 s, so an N-second timeout takes another N real seconds to trip instead of firing immediately. Stall detection must store a `std::chrono::steady_clock::time_point` and compare against `steady_clock::now()` (which keeps advancing while threads are frozen), never `+= deltaSeconds`. `MikanGStreamerVideoDevice`'s frame-stall watchdog is the reference implementation of the correct pattern.

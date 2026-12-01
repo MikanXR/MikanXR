@@ -116,7 +116,7 @@ A stage-space view matrix applied to world-space model matrices is the failure t
 
 - GL samples with a bottom-left UV origin, so displaying a cv-ordered texture upright requires a V flip somewhere. Mikan does it in mesh texcoords, chosen per call site: `createFullscreenQuadMesh(ownerContext, vFlipped, ...)` (`src/Libraries/MikanRenderer/Private/GlTriangulatedMesh.cpp`) builds either a flipped or unflipped fullscreen quad, and each app stage picks (calibration stages pass `false`, `AppStage_TextureSourceSettings` passes `true`). There is no single global flip point.
 
-- Every source texture reaches its view with image row 0 at v=0, whatever produced it: `copyOpenCVMatIntoGLTexture` for a CPU frame, and `ARKitVideoSourceComponent::processDirectVideoFrame`, which converts NV12 to RGBA through an unflipped quad, for a GPU-direct one. See [videosources.md](./videosources.md).
+- Every source texture reaches its view with image row 0 at v=0, whatever produced it: `copyOpenCVMatIntoGLTexture` for a CPU frame, and `ARKitVideoSourceComponent::processDirectVideoFrame`, which converts NV12 to RGBA through an unflipped quad, for a GPU-direct one. See [videosources.md](./videosources.md). A view in BGR display mode shows a frame with no processing, so it shows a GPU-direct source's converted texture itself, as the calibration views do, and only the undistorted mode sends one through the compositor's pass below.
 
 - The compositor's video texture is not a source texture. `GLVideoFrameProcessor` writes it through the view's v-flipped quad, so it holds image row 0 at v=1, and a video layer draws it with `vertical_flip` on. A GPU-direct frame takes the same pass in compositor mode, so a graph never depends on the source or the decode tier.
 

@@ -1,6 +1,6 @@
 # Proposal: Linux port
 
-The decisions are accepted, and phases 1 to 6 are in, from the headless build through SteamVR tracking, and phase 7 is in progress. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
+The decisions are accepted, and phases 1 to 7 are in, from the headless build through GPU inference, hardware video decode, and crash reports. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
 
 ## Goal
 
@@ -94,8 +94,6 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 
 - **Service advertising.** In. The DNS-SD registration is written against `windns.h` on Windows and against the Avahi daemon on Linux.
 
-- **`MikanARKitVideo`.** In, on its software decode tier. CMake detects the CUDA Toolkit on Windows only, so the hardware tier is not built on Linux.
-
 - **Install and packaging.** Every install rule and post-build copy has an empty Linux branch. The installer is Inno Setup.
 
 - **C#.** The bindings, their tests, and `MikanClientTestCSharp` use CMake's `LANGUAGES CSharp`, which only the Visual Studio generators support. `MikanClientTestCSharp` targets .NET Framework 4.7.2 with SharpDX and stays Windows only. `MikanCoreNative.cs` uses `[DllImport("MikanClientCore.dll")]`.
@@ -119,6 +117,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 | CUDA 12.4 and cuDNN 9.5 libraries | none | NVIDIA's redistributable archives, fetched with `--cuda` |
 | OpenVR | submodule | `linux64` binaries in the submodule |
 | Breakpad | none | `v2026.07.24` source build, for the client library and two tools |
+| CUDA driver API headers | an installed CUDA Toolkit, 13.0 or newer | the CUDA 13.0 runtime archive's headers |
 | DXC | 1.9.2607 | the same release's Linux archive, trimmed to the compiler and its two libraries |
 
 The reflection generator calls only functions libclang has carried for many releases, so the older system library serves the headers Kodgen vendors.
@@ -157,7 +156,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 6. **SteamVR.** In, apart from the items `plan.md` lists. Done when live poses from real devices drive a calibrated camera in the editor.
 
-7. **ONNX on CUDA and crash reports.** Crash reports and the CUDA provider are in. Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, the ARKit plugin's hardware decode tier builds and runs on Linux, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
+7. **ONNX on CUDA and crash reports.** In, apart from the items `plan.md` lists. Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, the ARKit plugin's hardware decode tier builds and runs on Linux, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
 
 8. **Client bindings.** Done when a C# client and the Unreal plugin each connect and composite on Linux.
 	- SDK-style C# projects under `dotnet`
