@@ -159,7 +159,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 7. **ONNX on CUDA and crash reports.** In, apart from the items `plan.md` lists. Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, the ARKit plugin's hardware decode tier builds and runs on Linux, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
 
-8. **Client bindings.** The C# half is in, apart from the items `plan.md` lists. Done when a C# client and the Unreal plugin each connect and composite on Linux.
+8. **Client bindings.** In, apart from the items `plan.md` lists. A C# client and the Unreal plugin each connect and publish on Linux with no copy. Unreal's C++ runtime is libc++, so the plugin links a second flavor of the client SDK built against it (`build.md`). Neither client's layer has been looked at in a composite.
 	- SDK-style C# projects under `dotnet`, in
 	- the portable native library name, in
 	- `MikanXR_UE` on Linux

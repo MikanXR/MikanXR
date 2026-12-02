@@ -346,6 +346,16 @@ cmake -S src/Programs/Tests/ClientSdkConsumer -B build/ClientSdkConsumer
 cmake --build build/ClientSdkConsumer --config Release             # fails on a header or import library the SDK lacks
 ```
 
+The libc++ flavor of the Linux SDK, for a client whose C++ runtime is libc++ (Unreal Engine), builds in its own tree. The consumer takes the same toolchain file:
+
+```
+./tools/BuildClientSdk_LinuxLibcxx.sh <toolchain root>             # build-libcxx, then dist/ClientSDK/Linux64_libcxx
+./tools/BuildClientSdk_LinuxLibcxx.sh                              # the same with the distro's clang and libc++
+cmake -S src/Programs/Tests/ClientSdkConsumer -B build/ClientSdkConsumer_libcxx -G Ninja -DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/LinuxClangLibcxx.cmake -DMIKAN_LIBCXX_TOOLCHAIN_ROOT=<toolchain root> \
+	-DMIKAN_CLIENT_SDK_DIR=dist/ClientSDK/Linux64_libcxx
+```
+
 The packaging targets assume `INSTALL` has run. `CREATE_INSTALLER` only exists if `ISCC.exe` was found at configure time (`cmake/Installer.cmake`); it compiles `templates/installer_win64.iss.in` with the version and paths filled in.
 
 ---

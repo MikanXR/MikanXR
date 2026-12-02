@@ -18,7 +18,7 @@ MikanXR/
 ├── .github/workflows/release.yml       # tag-triggered release: Release build with GStreamer, tests, app zip + symbols zip + client SDK zip + installer as a draft release
 ├── .gitmodules                         # submodule list (all under thirdparty/)
 ├── .claude/agents/                     # the delegated agents, one file per role, each binding its model, its tools, and its standing rules
-├── cmake/                              # CMake modules: Environment, Version, ThirdParty, Branding, Installer, ClientSdk, Symbols, ClangFormat, Localization, Find*.cmake
+├── cmake/                              # CMake modules: Environment, Version, ThirdParty, Branding, Installer, ClientSdk, Symbols, ClangFormat, Localization, DotNet, Find*.cmake, toolchains/
 ├── src/                                # all first-party C++ source (the only tree clang-format touches)
 ├── bindings/                           # generated client bindings for C# and TypeScript
 ├── thirdparty/                         # git submodules + a few vendored libs, built from source or used header-only
