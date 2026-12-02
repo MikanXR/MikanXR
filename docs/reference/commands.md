@@ -74,7 +74,7 @@ The Linux release build, inside the Steam Linux Runtime SDK container (needs pod
 
 ```
 tools/steamrt/run.sh ./InitialSetup.sh --cuda                      # the container's own deps, under build-steamrt/
-tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_BUNDLE_RUNTIME=ON
+tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_TRACY=OFF -DMIKAN_BUNDLE_RUNTIME=ON
 tools/steamrt/run.sh cmake --build build
 tools/steamrt/run.sh cmake --install build                         # build-steamrt/dist/Linux64
 MIKAN_STEAMRT_IMAGE=platform tools/steamrt/run.sh tools/steamrt/check_platform.sh
@@ -431,4 +431,4 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIKAN_WITH_GSTREAMER=OFF -D
 
 plus the same dependency path variables as `tools/GenerateProjectFiles_X64.bat`; see `.github/workflows/build-and-test.yml` for the exact full invocation. The C# bindings, their suite, and the C# client test build under Ninja through `dotnet`.
 
-The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON` followed by the two builds and the two test runs above, then the full build, the install, the relocated install tree check, and the editor start under Xvfb.
+The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_TRACY=OFF` followed by the two builds and the two test runs above, then the full build, the install, the relocated install tree check, and the editor start under Xvfb.

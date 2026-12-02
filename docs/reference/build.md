@@ -260,7 +260,7 @@ A shared library is both what a client links and what it loads, so `lib/` does t
 
 A shared library's C++ runtime has to match its host's wherever standard library types cross the boundary, and the client API's headers pass strings, vectors, and shared pointers. The default Linux SDK is built with GCC against libstdc++. Unreal Engine on Linux compiles with its bundled clang against libc++, so it needs the SDK built the same way. A client built with clang against libstdc++ links the default SDK.
 
-`tools/BuildClientSdk_LinuxLibcxx.sh [toolchain root]` configures a second tree, `build-libcxx`, with the toolchain file `cmake/toolchains/LinuxClangLibcxx.cmake`, builds `INSTALL_CLIENT_SDK` there, and writes `dist/ClientSDK/Linux64_libcxx`, laid out like the default Linux tree. It needs `deps/` populated, since the tree configures the whole project.
+`tools/BuildClientSdk_LinuxLibcxx.sh [toolchain root]` configures a second tree, `build-libcxx`, with the toolchain file `cmake/toolchains/LinuxClangLibcxx.cmake`, builds `INSTALL_CLIENT_SDK` there without the profiler client, and writes `dist/ClientSDK/Linux64_libcxx`, laid out like the default Linux tree. It needs `deps/` populated, since the tree configures the whole project.
 
 - **The toolchain root** is a clang toolchain that carries its own libc++, named by `MIKAN_LIBCXX_TOOLCHAIN_ROOT`. For Unreal that is `Engine/Extras/ThirdPartyNotUE/SDKs/HostLinux/Linux_x64/<version>/x86_64-unknown-linux-gnu`. Its `libc++.a` and `libc++abi.a` are linked statically into each library, as the engine links them into its own modules. Without a root, clang comes from `PATH` and links the distro's shared libc++, which is what CI does.
 
