@@ -560,6 +560,13 @@ if (MIKAN_TRACY)
   # Manual lifetime needs delayed init, which Tracy's build offers no option for
   target_compile_definitions(TracyClient PUBLIC TRACY_DATA_PORT=${MIKAN_TRACY_PORT} TRACY_DELAYED_INIT)
   set_target_properties(TracyClient PROPERTIES FOLDER ThirdParty UNITY_BUILD OFF)
+  # DbgHelp is not thread safe, and the client's symbol thread loads symbols through it
+  # while the crash reporter may be writing a minidump through it. The client takes the
+  # lock they share through Tracy's TRACY_DBGHELP_LOCK hook, so it defines that lock.
+  if (WIN32)
+    target_sources(TracyClient PRIVATE ${ROOT_DIR}/src/Libraries/TracyDbgHelpLock/TracyDbgHelpLock.cpp)
+    target_compile_definitions(TracyClient PRIVATE TRACY_DBGHELP_LOCK=MikanDbgHelp)
+  endif()
   target_link_libraries(MikanProfiler INTERFACE Tracy::TracyClient)
   target_compile_definitions(MikanProfiler INTERFACE MIKAN_TRACY)
   message(STATUS "Tracy profiler client: built in, port ${MIKAN_TRACY_PORT}")
