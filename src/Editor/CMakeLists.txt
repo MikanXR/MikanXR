@@ -1089,6 +1089,14 @@ ELSE() #Linux/Darwin
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
       FILES_MATCHING PATTERN "libopencv_*.so.*"
       PATTERN "cmake" EXCLUDE)
+  # The FFmpeg OpenCV's video module links, which InitialSetup.sh builds beside it. A deps/
+  # from before that step has an OpenCV on the distro's FFmpeg and nothing to install here.
+  if (EXISTS "${ROOT_DIR}/deps/ffmpeg/lib")
+    install(DIRECTORY "${ROOT_DIR}/deps/ffmpeg/lib/"
+        DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
+        FILES_MATCHING PATTERN "libav*.so.*" PATTERN "libsw*.so.*"
+        PATTERN "pkgconfig" EXCLUDE)
+  endif()
   # ONNX Runtime with its CUDA provider, and the NVIDIA libraries that provider loads when
   # InitialSetup.sh --cuda fetched them into the same folder, with their licenses
   install(DIRECTORY "${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/"
@@ -1097,10 +1105,11 @@ ELSE() #Linux/Darwin
   install(DIRECTORY "${ONNXRUNTIME_DIR}/nvidia-licenses"
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
       OPTIONAL)
-  # OpenCV's libraries are built with the absolute path of deps/ as their run path, which is
-  # where each would otherwise look for the OpenCV modules it depends on
+  # OpenCV's and FFmpeg's libraries are built with the absolute path of deps/ as their run
+  # path, which is where each would otherwise look for the libraries it depends on
   install(CODE "
-      file(GLOB _opencv_libs \"${MIKAN_ARCH_INSTALL_PATH}/libopencv_*.so.*\")
+      file(GLOB _opencv_libs \"${MIKAN_ARCH_INSTALL_PATH}/libopencv_*.so.*\"
+        \"${MIKAN_ARCH_INSTALL_PATH}/libav*.so.*\" \"${MIKAN_ARCH_INSTALL_PATH}/libsw*.so.*\")
       foreach(_opencv_lib \${_opencv_libs})
         if(NOT IS_SYMLINK \"\${_opencv_lib}\")
           file(RPATH_SET FILE \"\${_opencv_lib}\" NEW_RPATH \"\\$ORIGIN\")

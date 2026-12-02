@@ -23,6 +23,7 @@ DEPS_DIR="${ROOT_DIR}/deps"
 JOBS="$(nproc)"
 
 OPENCV_VERSION="4.10.0"
+FFMPEG_VERSION="7.1.1"
 EASY_PROFILER_VERSION="2.1.0"
 ONNXRUNTIME_VERSION="1.20.1"
 # The CUDA and cuDNN releases the ONNX Runtime above was built against: CUDA 12 and cuDNN 9.
@@ -53,7 +54,7 @@ DXC_RELEASE_DATE="2026_07_29"
 # The packages the build links against or needs to run its tools. Kept in step with the
 # Linux job in .github/workflows/build-and-test.yml.
 APT_PACKAGES=(
-	build-essential cmake ninja-build ccache pkg-config git curl unzip
+	build-essential cmake ninja-build ccache pkg-config git curl unzip nasm
 	pipx python3-venv dotnet-sdk-10.0
 	libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
 	libgl-dev libegl-dev
@@ -64,7 +65,6 @@ APT_PACKAGES=(
 	libclang-18-dev
 	libgtk-3-dev libnss3-dev libasound2-dev
 	libgbm1 libdrm2 libxss1 libxkbcommon0
-	libavcodec-dev libavformat-dev libswscale-dev
 	libjpeg-dev libpng-dev libtiff-dev zlib1g-dev
 	libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
 )
@@ -112,15 +112,55 @@ download()
 	curl --fail --location --retry 3 --output "$2" "$1"
 }
 
+# FFmpeg, built from source: OpenCV reads and writes movie files through it, and a release
+# ships it, since the Steam Linux Runtime carries none. A distro's FFmpeg links several dozen
+# codec libraries, some under the GPL. This build has only the containers and codecs the
+# editor uses and no external library, which keeps it under the LGPL: no --enable-gpl and no
+# --enable-nonfree. The subfile protocol reads a movie in place inside a capture archive.
+# --enable-rpath gives each library a run path, which the install step then points at the
+# install tree.
+if [[ ! -d ffmpeg ]]; then
+	download "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" ffmpeg.tar.xz
+	mkdir -p ffmpeg-src
+	tar -xJf ffmpeg.tar.xz -C ffmpeg-src --strip-components=1
+	rm ffmpeg.tar.xz
+	(
+		cd ffmpeg-src
+		./configure \
+			--prefix="${DEPS_DIR}/ffmpeg" \
+			--enable-shared --disable-static --enable-rpath \
+			--disable-programs --disable-doc --disable-autodetect \
+			--disable-avdevice --disable-avfilter --disable-swresample --disable-network \
+			--disable-everything \
+			--enable-protocol=file,subfile \
+			--enable-demuxer=mov,avi,matroska \
+			--enable-muxer=mp4,mov,avi,matroska \
+			--enable-decoder=h264,hevc,mpeg4,mjpeg,rawvideo \
+			--enable-encoder=mpeg4,mjpeg,rawvideo \
+			--enable-parser=h264,hevc,mpeg4video,mjpeg \
+			--enable-bsf=h264_mp4toannexb,hevc_mp4toannexb
+		make -j "${JOBS}"
+		# The pkg-config files name the prefix, so the install goes straight to its final
+		# folder, and a failed one is removed so that a rerun does not take it for finished
+		make install || { rm -rf "${DEPS_DIR}/ffmpeg"; exit 1; }
+	)
+	rm -rf ffmpeg-src
+	# An OpenCV from before this step links the distro's FFmpeg
+	rm -rf opencv
+fi
+
 # OpenCV, built from source: the code needs 4.7 or later for objdetect's ArUco detector,
 # and Ubuntu 24.04 packages 4.6. BUILD_LIST names the modules the editor includes, plus
-# the two calib3d depends on.
+# the two calib3d depends on. It finds the FFmpeg above through pkg-config, and its video
+# module carries that folder as a run path beside its own. The capture and image formats
+# the editor never opens are named off, since OpenCV otherwise links whichever of their
+# libraries the machine happens to have.
 if [[ ! -d opencv ]]; then
 	download "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" opencv.tar.gz
 	mkdir -p opencv-src
 	tar -xzf opencv.tar.gz -C opencv-src --strip-components=1
 	rm opencv.tar.gz
-	cmake -S opencv-src -B opencv-build -G Ninja \
+	PKG_CONFIG_PATH="${DEPS_DIR}/ffmpeg/lib/pkgconfig" cmake -S opencv-src -B opencv-build -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX="${DEPS_DIR}/opencv" \
 		-DBUILD_LIST=core,imgproc,imgcodecs,calib3d,features2d,flann,objdetect,video,videoio,dnn \
@@ -128,7 +168,9 @@ if [[ ! -d opencv ]]; then
 		-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF \
 		-DBUILD_JAVA=OFF -DBUILD_opencv_python3=OFF -DBUILD_opencv_python2=OFF \
 		-DWITH_FFMPEG=ON -DWITH_GSTREAMER=OFF -DWITH_GTK=OFF -DWITH_QT=OFF \
-		-DWITH_OPENCL=ON -DWITH_CUDA=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF
+		-DWITH_OPENCL=ON -DWITH_CUDA=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF \
+		-DWITH_1394=OFF -DWITH_OPENEXR=OFF -DWITH_V4L=OFF \
+		-DCMAKE_SHARED_LINKER_FLAGS="-Wl,-rpath,${DEPS_DIR}/ffmpeg/lib"
 	cmake --build opencv-build --parallel "${JOBS}"
 	cmake --install opencv-build
 	rm -rf opencv-src opencv-build
