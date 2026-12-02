@@ -6,6 +6,7 @@
 #include "EnumPropertyMetaData.h"
 #include "Logger.h"
 #include "MikanObject.h"
+#include "MikanProfiler.h"
 #include "MikanServer.h"
 #include "MovieAssetReference.h"
 #include "MovieDecoder.h"
@@ -572,6 +573,8 @@ void FileVideoSourceComponent::stopWorker()
 // thread. It touches nothing else on the component but the two mailboxes.
 void FileVideoSourceComponent::workerMain()
 {
+	MIKAN_PROFILE_THREAD("File video");
+
 	MovieDecoder decoder;
 	uint32_t lastSeekGeneration= 0;
 

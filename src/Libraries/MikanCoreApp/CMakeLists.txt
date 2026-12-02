@@ -55,6 +55,8 @@ target_include_directories(MikanCoreApp PUBLIC
 	${MIKAN_COMMON_VIDEO_INCLUDE_DIR})
 target_compile_definitions(MikanCoreApp PRIVATE ${MIKAN_CORE_APP_DEFINITIONS})
 target_link_libraries(MikanCoreApp PRIVATE ${MIKAN_CORE_APP_REQ_LIBS})
+# Public, so every target that links MikanCoreApp can open the zones MikanProfiler.h defines
+target_link_libraries(MikanCoreApp PUBLIC MikanProfiler)
 set_target_properties(MikanCoreApp PROPERTIES FOLDER MikanLibraries)
 
 # Add dependencies

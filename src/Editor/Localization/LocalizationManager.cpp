@@ -13,7 +13,7 @@
 #include <cstdio>
 #include <fstream>
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #ifdef _WIN32
 #include "windows.h"
@@ -95,7 +95,7 @@ LocalizationManager::~LocalizationManager() { shutdown(); }
 bool LocalizationManager::startup(const std::filesystem::path& localizationDir, AppSettingsConfigPtr appSettings,
 								  bool bEnableCommunityTranslations)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	m_localizationDir= localizationDir;
 	m_appSettings= appSettings;

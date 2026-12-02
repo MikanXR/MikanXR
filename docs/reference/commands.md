@@ -35,7 +35,7 @@ On Linux (Ubuntu 24.04), one script does both halves:
 ./InitialSetup.sh
 ```
 
-The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Adding `--cuda` to either also downloads the NVIDIA libraries ONNX Runtime's CUDA provider loads, about 1.8 GB, without which inference runs on the CPU. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV, easy_profiler, and Breakpad from source.
+The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Adding `--cuda` to either also downloads the NVIDIA libraries ONNX Runtime's CUDA provider loads, about 1.8 GB, without which inference runs on the CPU. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV and Breakpad from source.
 
 ```
 git submodule update --init --recursive
@@ -74,7 +74,7 @@ The Linux release build, inside the Steam Linux Runtime SDK container (needs pod
 
 ```
 tools/steamrt/run.sh ./InitialSetup.sh --cuda                      # the container's own deps, under build-steamrt/
-tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_BUNDLE_RUNTIME=ON
+tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_TRACY=OFF -DMIKAN_BUNDLE_RUNTIME=ON
 tools/steamrt/run.sh cmake --build build
 tools/steamrt/run.sh cmake --install build                         # build-steamrt/dist/Linux64
 MIKAN_STEAMRT_IMAGE=platform tools/steamrt/run.sh tools/steamrt/check_platform.sh
@@ -254,6 +254,18 @@ Run it after editing a bundled material graph outside the editor, since `MikanCm
 
 ---
 
+## Profiling
+
+```
+RunProfiler.bat
+deps\tracy\tracy-capture.exe -p 8287 -o <file.tracy>
+deps\tracy\tracy-csvexport.exe <file.tracy>
+```
+
+`RunProfiler.bat` starts the Tracy viewer and connects it to the editor on this machine, fetching the viewer into `deps/tracy` when it is missing. `tracy-capture` records a run without the viewer, and `tracy-csvexport` lists a capture's zones. All of them need a build configured with `MIKAN_TRACY`, which the project generation scripts pass. The Tracy MCP server that MikanTrack's `RunTracyMcp.bat` starts reads captures from any program, this one included. See [debugging.md](./debugging.md#profiling-tracy).
+
+---
+
 ## Formatting
 
 Only `src/` is formatted; `thirdparty/` is never touched. Use clang-format 19.1.x to match CI. `InitialSetup_x64.bat` puts a pinned 19.1.5 in `deps/clang-format`, and the CMake scripts pick the first 19.x among that copy, PATH, the Visual Studio bundled copies, and a standalone LLVM install. VS2022 bundles a compatible 19.x, while VS2026 bundles 22.x, which they use only as a last resort and with a warning.
@@ -419,4 +431,4 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIKAN_WITH_GSTREAMER=OFF -D
 
 plus the same dependency path variables as `tools/GenerateProjectFiles_X64.bat`; see `.github/workflows/build-and-test.yml` for the exact full invocation. The C# bindings, their suite, and the C# client test build under Ninja through `dotnet`.
 
-The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON` followed by the two builds and the two test runs above, then the full build, the install, the relocated install tree check, and the editor start under Xvfb.
+The Linux job is `./tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_TRACY=OFF` followed by the two builds and the two test runs above, then the full build, the install, the relocated install tree check, and the editor start under Xvfb.

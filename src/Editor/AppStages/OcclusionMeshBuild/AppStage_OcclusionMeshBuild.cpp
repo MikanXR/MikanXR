@@ -3,6 +3,7 @@
 #include "OcclusionMeshBuild/OcclusionMeshPreview.h"
 
 #include "imgui.h"
+#include "MikanProfiler.h"
 #include "MkGuiDrawUtils.h"
 #include "MkGuiScopedWindow.h"
 
@@ -422,6 +423,8 @@ void AppStage_OcclusionMeshBuild::stopBuildWorker()
 
 void AppStage_OcclusionMeshBuild::buildWorkerMain()
 {
+	MIKAN_PROFILE_THREAD("Occlusion mesh build");
+
 	for (;;)
 	{
 		BuildRequest request;

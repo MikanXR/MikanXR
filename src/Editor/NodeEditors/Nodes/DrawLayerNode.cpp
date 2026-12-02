@@ -52,7 +52,8 @@
 #include <typeinfo>
 #include "MkGL.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
+#include "MikanProfilerGpu.h"
 
 // -- DrawLayerNodeConfig -----
 
@@ -720,7 +721,8 @@ void DrawLayerNode::rebuildStencilLists()
 
 void DrawLayerNode::evaluateQuadStencils(CameraComponentPtr cameraComponent, IMkState* glParentState)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Quad stencils");
 
 	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
 	IMkTriangulatedMeshPtr stencilQuadMesh= compositorGraph->getStencilQuadMesh();
@@ -830,7 +832,8 @@ void DrawLayerNode::evaluateQuadStencils(CameraComponentPtr cameraComponent, IMk
 
 void DrawLayerNode::evaluateBoxStencils(CameraComponentPtr cameraComponent, IMkState* glParentState)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Box stencils");
 
 	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
 	IMkTriangulatedMeshPtr stencilBoxMesh= compositorGraph->getStencilBoxMesh();
@@ -910,7 +913,8 @@ void DrawLayerNode::evaluateBoxStencils(CameraComponentPtr cameraComponent, IMkS
 
 void DrawLayerNode::evaluateModelStencils(CameraComponentPtr cameraComponent, IMkState* glParentState)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Model stencils");
 
 	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
 

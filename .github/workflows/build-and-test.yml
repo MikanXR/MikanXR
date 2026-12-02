@@ -245,6 +245,7 @@ jobs:
         run: >
           ./tools/GenerateProjectFiles_Linux.sh
           -DMIKAN_WITH_GSTREAMER=ON
+          -DMIKAN_TRACY=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -511,7 +512,8 @@ jobs:
             thirdparty/readerwriterqueue \
             thirdparty/nlohmann_json \
             thirdparty/Vulkan-Headers \
-            thirdparty/volk
+            thirdparty/volk \
+            thirdparty/tracy
           # LuaBridge3 has its own sub-submodules we don't need, so skip them.
           # Refureku is built from source and needs its nested Kodgen submodule, so it
           # takes a recursive init of its own rather than joining the list above.
@@ -582,6 +584,10 @@ jobs:
       # Configure the project. Key differences from a full local build:
       #   -DMIKAN_WITH_GSTREAMER=OFF  skips the GStreamer find_package
       #                               and the MikanGStreamerVideo plugin.
+      #   -DMIKAN_TRACY=ON            builds the profiler client in, as a
+      #                               local build does. The Linux job
+      #                               builds without it, as a release
+      #                               does, so both are compiled.
       #   -DCMAKE_RUNTIME_OUTPUT_DIRECTORY  flattens all EXEs and DLLs
       #                               to a single predictable location
       #                               (build\bin\) for the test steps
@@ -617,7 +623,7 @@ jobs:
             -DSDL2TTF_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_ttf-2.24.0\include" ^
             -DSDL2_IMAGE_LIBRARY="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\lib\x64\sdl2_image.lib" ^
             -DSDL2_IMAGE_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\include" ^
-            -DCMAKE_PREFIX_PATH="%DEPS_ROOT_PATH%\easy_profiler\lib\cmake\easy_profiler" ^
+            -DMIKAN_TRACY=ON ^
             -DNUGET_PATH="%DEPS_ROOT_PATH%" ^
             -DMIKAN_WITH_GSTREAMER=OFF ^
             -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="%GITHUB_WORKSPACE%\build\bin" ^

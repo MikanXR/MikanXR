@@ -15,7 +15,8 @@ set -euo pipefail
 
 REPO_ROOT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-TOOLCHAIN_ARGS=("-DCMAKE_TOOLCHAIN_FILE=${REPO_ROOT_PATH}/cmake/toolchains/LinuxClangLibcxx.cmake")
+# A client SDK carries no profiler client
+TOOLCHAIN_ARGS=("-DCMAKE_TOOLCHAIN_FILE=${REPO_ROOT_PATH}/cmake/toolchains/LinuxClangLibcxx.cmake" "-DMIKAN_TRACY=OFF")
 if [[ $# -gt 0 && "$1" != -* ]]; then
 	TOOLCHAIN_ARGS+=("-DMIKAN_LIBCXX_TOOLCHAIN_ROOT=$(cd "$1" && pwd)")
 	shift

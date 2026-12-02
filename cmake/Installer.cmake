@@ -16,10 +16,17 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 		string(REPLACE "/" "\\" APP_ICON_FILE "${MIKAN_BRANDING_ICON}")
 		configure_file(${ROOT_DIR}/templates/installer_win64.iss.in ${CMAKE_CURRENT_BINARY_DIR}/installer_win64.iss)
 
+		# An installer is a release, which carries no profiler client
+		set(INSTALLER_PROFILER_GUARD "")
+		if(MIKAN_TRACY)
+			set(INSTALLER_PROFILER_GUARD
+				"MESSAGE(FATAL_ERROR \"This build tree carries the Tracy profiler client. Configure with -DMIKAN_TRACY=OFF to create an installer.\")\n")
+		endif()
+
 		# Create a simple cmake script that invokes the Inno Install script compiler
 		FILE(
 			WRITE ${CMAKE_CURRENT_BINARY_DIR}/CreateInstaller.cmake
-			"EXECUTE_PROCESS(
+			"${INSTALLER_PROFILER_GUARD}EXECUTE_PROCESS(
 				COMMAND \"${INNOSETUP_COMPILER}\" \"${CMAKE_CURRENT_BINARY_DIR}/installer_win64.iss\"
 				RESULT_VARIABLE ISCC_RESULT
 			)

@@ -22,7 +22,7 @@
 
 #include "assert.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 struct OpenCVMonoCameraIntrinsics
 {
@@ -332,7 +332,7 @@ IMkGraphicsContext* VideoFrameDistortionView::getGraphicsContext() const
 
 bool VideoFrameDistortionView::readbackDirectColorTexture()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	IMkTexturePtr directTexture= m_videoSourceComponent->getDirectColorTexture();
 	if (directTexture == nullptr)
@@ -390,7 +390,7 @@ bool VideoFrameDistortionView::readbackDirectColorTexture()
 void VideoFrameDistortionView::writeVideoFrame(const unsigned char* videoBuffer, const cv::Size& bufferDimensions,
 											   bool bIsFlipped)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 	std::lock_guard<std::mutex> bufferLock(m_bgrSourceBufferMutex);
 
 	const int srcBufferWidth= bufferDimensions.width;
@@ -430,7 +430,7 @@ void VideoFrameDistortionView::writeStereoVideoFrameSection(const unsigned char*
 															const cv::Size& bufferDimensions, const bool bIsFlipped,
 															const cv::Rect& bufferBounds)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 	std::lock_guard<std::mutex> bufferLock(m_bgrSourceBufferMutex);
 
 	const int srcBufferWidth= bufferDimensions.width;
@@ -531,7 +531,7 @@ bool VideoFrameDistortionView::isReceivingFrames() const
 
 int64_t VideoFrameDistortionView::readNextVideoFrameIndex()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	if (m_videoSourceComponent->getVideoStreamingStatus() == eVideoStreamingStatus::started)
 	{
@@ -579,7 +579,7 @@ IMkTexturePtr VideoFrameDistortionView::acquireQueueWriteTexture(int64_t newFram
 
 void VideoFrameDistortionView::undistortDirectVideoFrame(IMkTexturePtr directTexture, int64_t newFrameIndex)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	ensureFrameBufferSize(directTexture->getTextureWidth(), directTexture->getTextureHeight());
 
@@ -595,7 +595,7 @@ void VideoFrameDistortionView::undistortDirectVideoFrame(IMkTexturePtr directTex
 
 void VideoFrameDistortionView::processVideoFrame(int64_t newFrameIndex)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Lock the source buffer state while we are processing it
 	std::lock_guard<std::mutex> bufferLock(m_bgrSourceBufferMutex);
@@ -611,7 +611,7 @@ void VideoFrameDistortionView::processVideoFrame(int64_t newFrameIndex)
 	// Update the video frame display texture
 	if (writeTexture != nullptr)
 	{
-		EASY_BLOCK("Copy to Texture");
+		MIKAN_PROFILE_SCOPE("Copy to Texture");
 
 		switch (m_videoDisplayMode)
 		{
@@ -658,7 +658,7 @@ void VideoFrameDistortionView::processVideoFrame(int64_t newFrameIndex)
 
 int64_t VideoFrameDistortionView::readAndProcessVideoFrame()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// GPU-direct sources (ticket E3/E4/"Phase 6") may need an explicit per-tick
 	// processing pass before their direct texture is safe to read (e.g. ARKit's

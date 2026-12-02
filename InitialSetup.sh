@@ -24,7 +24,6 @@ JOBS="$(nproc)"
 
 OPENCV_VERSION="4.10.0"
 FFMPEG_VERSION="7.1.1"
-EASY_PROFILER_VERSION="2.1.0"
 ONNXRUNTIME_VERSION="1.20.1"
 # The CUDA and cuDNN releases the ONNX Runtime above was built against: CUDA 12 and cuDNN 9.
 # Each archive is named by its own component version within that CUDA release.
@@ -174,22 +173,6 @@ if [[ ! -d opencv ]]; then
 	cmake --build opencv-build --parallel "${JOBS}"
 	cmake --install opencv-build
 	rm -rf opencv-src opencv-build
-fi
-
-# easy_profiler, built from source: no distro packages it.
-if [[ ! -d easy_profiler ]]; then
-	download "https://github.com/yse/easy_profiler/archive/refs/tags/v${EASY_PROFILER_VERSION}.tar.gz" easy_profiler.tar.gz
-	mkdir -p easy_profiler-src
-	tar -xzf easy_profiler.tar.gz -C easy_profiler-src --strip-components=1
-	rm easy_profiler.tar.gz
-	cmake -S easy_profiler-src -B easy_profiler-build -G Ninja \
-		-DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_INSTALL_PREFIX="${DEPS_DIR}/easy_profiler" \
-		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-		-DEASY_PROFILER_NO_GUI=ON -DEASY_PROFILER_NO_SAMPLES=ON
-	cmake --build easy_profiler-build --parallel "${JOBS}"
-	cmake --install easy_profiler-build
-	rm -rf easy_profiler-src easy_profiler-build
 fi
 
 # Breakpad, built from source: no distro packages it. The client library writes the crash

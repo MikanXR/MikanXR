@@ -2,6 +2,7 @@
 #include "SdlWindowContextManager.h"
 #include "IMkWindowContext.h"
 #include "Logger.h"
+#include "MikanProfilerGpu.h"
 #include "MkError.h"
 
 #if defined(_WIN32)
@@ -20,6 +21,15 @@
 
 #include <algorithm>
 #include <assert.h>
+
+//-- private methods -----
+// The binding of the one window manager, for the profiler's context query
+static ISdlGlBinding* s_profilerGlBinding= nullptr;
+
+static void* queryCurrentGlContext()
+{
+	return s_profilerGlBinding != nullptr ? s_profilerGlBinding->getCurrentContext() : nullptr;
+}
 
 //-- public methods -----
 SdlWindowContextManager::SdlWindowContextManager()
@@ -58,6 +68,9 @@ bool SdlWindowContextManager::startup()
 
 	if (success)
 	{
+		s_profilerGlBinding= m_glBinding.get();
+		MkGpuProfiler::setCurrentContextQuery(queryCurrentGlContext);
+
 		cursor_default= SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
 		cursor_move= SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZEALL);
 		cursor_pointer= SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
@@ -76,6 +89,9 @@ void SdlWindowContextManager::shutdown()
 
 	if (m_glBinding)
 	{
+		MkGpuProfiler::setCurrentContextQuery(nullptr);
+		s_profilerGlBinding= nullptr;
+
 		m_glBinding->shutdown();
 		m_glBinding.reset();
 	}

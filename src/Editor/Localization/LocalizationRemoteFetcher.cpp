@@ -1,6 +1,7 @@
 #include "LocalizationRemoteFetcher.h"
 #include "HttpDownloader.h"
 #include "Logger.h"
+#include "MikanProfiler.h"
 
 #include <fstream>
 
@@ -121,6 +122,8 @@ bool LocalizationRemoteFetcher::fetchFile(const std::string& filename)
 
 void LocalizationRemoteFetcher::fetchThread()
 {
+	MIKAN_PROFILE_THREAD("Localization fetch");
+
 	if (isCacheFresh())
 	{
 		MIKAN_LOG_INFO("LocalizationRemoteFetcher") << "Localization cache is fresh, skipping remote fetch.";

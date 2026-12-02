@@ -15,7 +15,7 @@
 #include "MkGuiStyleManager.h"
 #include "PathUtils.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 //-- public methods -----
 EditorWindow::EditorWindow(App* ownerApp)
@@ -145,7 +145,7 @@ void EditorWindow::shareGraphicsContextWithMainWindow()
 
 bool EditorWindow::startupWindow(const std::string& title, int width, int height)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// The size each window asks for is authored against a 96 DPI display, and SDL
 	// creates windows in physical pixels, so it takes the display's content scale
@@ -165,7 +165,7 @@ bool EditorWindow::startupWindow(const std::string& title, int width, int height
 
 bool EditorWindow::startupGuiContext(const std::string& iniName, bool bEnableDocking, bool bEnableViewports)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Each window persists its ImGui layout to its own ini beside the app
 	// config, rather than every context fighting over one imgui.ini in the
@@ -186,7 +186,7 @@ bool EditorWindow::startupGuiContext(const std::string& iniName, bool bEnableDoc
 
 bool EditorWindow::startupStyleManager()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	m_styleManager= std::make_unique<MkGuiStyleManager>();
 	const auto stylesPath= PathUtils::getResourceDirectory() / "gui_styles";
@@ -200,7 +200,7 @@ bool EditorWindow::startupStyleManager()
 
 bool EditorWindow::startupTextureCache()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	m_textureCache= std::make_unique<MikanTextureCache>(getMkWindowContext()->getGraphicsContext().get());
 
@@ -214,7 +214,7 @@ bool EditorWindow::startupTextureCache()
 
 bool EditorWindow::startupModelResourceManager()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Material default textures resolve through this window's texture cache
 	if (m_textureCache)

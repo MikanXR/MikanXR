@@ -18,7 +18,11 @@ mikan_dotnet_output_dir(MIKAN_CSHARP_TEST_OUTPUT_DIR MikanClientTestCSharp)
 # DLL is looked for in the folder of the program that loads it. On Linux the client runs
 # from the build tree with LD_LIBRARY_PATH naming the folder the libraries are built into.
 if(WIN32)
-	set(EASY_PROFILER_FOLDER ${ROOT_DIR}/deps/easy_profiler/bin)
+	# The Mikan libraries copied below import the profiler client when they carry it
+	set(MIKAN_CSHARP_TEST_PROFILER_LIBRARY)
+	if(MIKAN_TRACY)
+		set(MIKAN_CSHARP_TEST_PROFILER_LIBRARY $<TARGET_FILE:TracyClient>)
+	endif()
 
 	add_custom_command(
 		TARGET MikanClientTestCSharp POST_BUILD
@@ -32,7 +36,7 @@ if(WIN32)
 			$<TARGET_FILE:MikanSerialization>
 			$<TARGET_FILE:MikanSharedTexture>
 			$<TARGET_FILE:MikanUtility>
-			"${EASY_PROFILER_FOLDER}/easy_profiler.dll"
+			${MIKAN_CSHARP_TEST_PROFILER_LIBRARY}
 			"${RFK_SHARED_LIBRARIES}"
 			"${MIKAN_CSHARP_TEST_OUTPUT_DIR}")
 

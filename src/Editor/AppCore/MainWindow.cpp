@@ -73,7 +73,8 @@
 
 #include <algorithm>
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
+#include "MikanProfilerGpu.h"
 
 //-- constants -----
 static const int k_window_pixel_width= 1280;
@@ -158,7 +159,7 @@ IMkViewportPtr MainWindow::getRenderingViewport() const { return m_graphicsConte
 
 bool MainWindow::startup()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	bool success= true;
 
@@ -182,6 +183,12 @@ bool MainWindow::startup()
 	if (success && !startupWindow(windowTitle, k_window_pixel_width, k_window_pixel_height))
 	{
 		success= false;
+	}
+
+	if (success)
+	{
+		// The window's context is the one every editor window draws through
+		MIKAN_PROFILE_GPU_CONTEXT();
 	}
 
 	if (success)
@@ -435,7 +442,7 @@ void MainWindow::update(float deltaSeconds)
 		// Process input events in the Debug UI and render the UI
 		if (!m_bIsMainWindowGuiHidden && !m_projectManager->isAnySystemLoading())
 		{
-			EASY_BLOCK("appStage onGui");
+			MIKAN_PROFILE_SCOPE("appStage onGui");
 			beginDockspaceHost(appStage);
 			appStage->onGui();
 			endDockspaceHost();
@@ -443,7 +450,7 @@ void MainWindow::update(float deltaSeconds)
 
 		// Update the simulation of the current app stage
 		{
-			EASY_BLOCK("appStage Update");
+			MIKAN_PROFILE_SCOPE("appStage Update");
 			appStage->update(deltaSeconds);
 		}
 	}
@@ -597,13 +604,19 @@ void MainWindow::render()
 	{
 		// Capture the finished frame for any pending automation screenshot, then present the
 		// rendered frame (may block on vsync or SteamVR overlay DWM handshake)
-		presentFrame();
+		{
+			MIKAN_PROFILE_SCOPE("Present");
+			presentFrame();
+		}
+
+		MIKAN_PROFILE_GPU_COLLECT();
 	}
 }
 
 void MainWindow::renderStageViewport(AppStage* appStage, MikanViewportPtr targetViewport)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Stage viewport");
 
 	MkScopedState scopedState= m_graphicsContext->getMkStateStack().createScopedState("appStage viewport render");
 	IMkState* glState= scopedState.getStackState();
@@ -648,7 +661,8 @@ void MainWindow::renderStageViewport(AppStage* appStage, MikanViewportPtr target
 
 void MainWindow::renderStageUI(AppStage* appStage)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Stage UI");
 
 	MkScopedState scopedState= m_graphicsContext->getMkStateStack().createScopedState("appStage renderUI");
 	IMkState* glState= scopedState.getStackState();
@@ -914,7 +928,7 @@ void MainWindow::processPendingAppStageOps()
 		{
 		case AppStageOperation::enter:
 		{
-			EASY_BLOCK("appStage Enter");
+			MIKAN_PROFILE_SCOPE("appStage Enter");
 
 			// Pause the parent app stage
 			if (pendingAppStageOp.parentAppStage)
@@ -933,7 +947,7 @@ void MainWindow::processPendingAppStageOps()
 		break;
 		case AppStageOperation::exit:
 		{
-			EASY_BLOCK("appStage Exit");
+			MIKAN_PROFILE_SCOPE("appStage Exit");
 
 			// Notify any object systems that care about app stage transitions
 			if (OnAppStageExited)

@@ -2,6 +2,7 @@
 #include "HashUtils.h"
 #include "HttpDownloader.h"
 #include "Logger.h"
+#include "MikanProfiler.h"
 #include "ModelRepository.h"
 
 #include <algorithm>
@@ -92,6 +93,8 @@ void ModelDownloadTask::fail(const std::string& detail)
 
 void ModelDownloadTask::runThread(std::vector<eModelId> models)
 {
+	MIKAN_PROFILE_THREAD("Model download");
+
 	bool bSucceeded= true;
 
 	for (const eModelId id : models)
