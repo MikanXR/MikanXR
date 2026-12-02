@@ -61,27 +61,30 @@ MikanAPIResult MikanRenderTargetAPI::getCameraPackDepthTextureResourcePtr(MikanC
 
 MikanResponseFuture MikanRenderTargetAPI::tryProcessRequest(MikanRequest& request)
 {
-	if (typeid(request) == typeid(AllocateCameraRenderTargetTextures))
+	// Matched by the name each request's constructor records, not by typeid: the request is
+	// built by the client, and a client compiled without RTTI (Unreal Engine on Linux) gives
+	// its objects no type information to compare
+	if (request.requestTypeName == "AllocateCameraRenderTargetTextures")
 	{
 		return allocateRenderTargetTextures(request);
 	}
-	else if (typeid(request) == typeid(WriteCameraColorRenderTargetTexture))
+	else if (request.requestTypeName == "WriteCameraColorRenderTargetTexture")
 	{
 		return writeColorRenderTargetTexture(request);
 	}
-	else if (typeid(request) == typeid(WriteCameraDepthRenderTargetTexture))
+	else if (request.requestTypeName == "WriteCameraDepthRenderTargetTexture")
 	{
 		return writeDepthRenderTargetTexture(request);
 	}
-	else if (typeid(request) == typeid(WriteCameraShadowRenderTargetTexture))
+	else if (request.requestTypeName == "WriteCameraShadowRenderTargetTexture")
 	{
 		return writeShadowRenderTargetTexture(request);
 	}
-	else if (typeid(request) == typeid(PublishCameraRenderTargetTextures))
+	else if (request.requestTypeName == "PublishCameraRenderTargetTextures")
 	{
 		return publishRenderTargetTextures(request);
 	}
-	else if (typeid(request) == typeid(FreeCameraRenderTargetTextures))
+	else if (request.requestTypeName == "FreeCameraRenderTargetTextures")
 	{
 		return freeRenderTargetTextures(request);
 	}
