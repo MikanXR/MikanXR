@@ -25,6 +25,11 @@ set DIST_ROOT_PATH=%REPO_ROOT_PATH%\dist\Win64
 IF NOT EXIST "%REPO_ROOT_PATH%\build" mkdir "%REPO_ROOT_PATH%\build"
 pushd "%REPO_ROOT_PATH%\build"
 
+:: MIKAN_COMMON_DIR builds against a local MikanCommon checkout in place of the pinned commit.
+:: The build tree remembers it, so clear it with cmake -UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON.
+set MIKAN_COMMON_OVERRIDE=
+IF DEFINED MIKAN_COMMON_DIR set MIKAN_COMMON_OVERRIDE=-DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON="%MIKAN_COMMON_DIR%"
+
 echo "Rebuilding Mikan x64 Project files for %~1..."
 
 cmake .. -G "%~1" -A x64 ^
@@ -41,7 +46,7 @@ cmake .. -G "%~1" -A x64 ^
 -DSDL2_IMAGE_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\include" ^
 -DCMAKE_PREFIX_PATH="%DEPS_ROOT_PATH%\easy_profiler\lib\cmake\easy_profiler" ^
 -DNUGET_PATH="%DEPS_ROOT_PATH%" ^
--DCMAKE_UNITY_BUILD=ON
+-DCMAKE_UNITY_BUILD=ON %MIKAN_COMMON_OVERRIDE%
 
 IF %ERRORLEVEL% NEQ 0 (
   echo "Error generating Mikan 64-bit project files"

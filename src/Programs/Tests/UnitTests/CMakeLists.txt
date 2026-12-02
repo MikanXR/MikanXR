@@ -16,10 +16,10 @@ list(APPEND UNIT_TEST_SRC
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(JPEG REQUIRED)
   list(APPEND UNIT_TEST_SRC
-    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2DeviceInfo.h
-    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2DeviceInfo.cpp
-    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2JpegDecoder.h
-    ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private/V4L2JpegDecoder.cpp
+    ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2DeviceInfo.h
+    ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2DeviceInfo.cpp
+    ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2JpegDecoder.h
+    ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}/V4L2JpegDecoder.cpp
   )
 endif()
 
@@ -140,7 +140,7 @@ if(MIKAN_ARKIT_CUDA_ENABLED)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_V4L2_VIDEO_AVAILABLE)
-  target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_PLUGINS_DIR}/MikanV4L2Video/Private)
+  target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR})
   target_link_libraries(unit_test_suite_cpp JPEG::JPEG)
 endif()
 target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private)

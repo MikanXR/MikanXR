@@ -64,6 +64,12 @@ On Linux:
 ./tools/GenerateProjectFiles_Linux.sh -DCMAKE_BUILD_TYPE=Debug
 ```
 
+To build against a local MikanCommon checkout in place of the pinned commit, set `MIKAN_COMMON_DIR` to its folder before running either script. The build tree remembers the override ([build.md](./build.md)). Clear it with:
+
+```
+cmake -UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON build
+```
+
 The Linux release build, inside the Steam Linux Runtime SDK container (needs podman):
 
 ```

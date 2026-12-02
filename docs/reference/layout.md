@@ -78,7 +78,7 @@ Each is a target of the same name, shared unless noted:
 
 - `MikanClientAPI`: public request/response/event structs of the client API; Refureku-annotated wire contract
 - `MikanClientCore`: the low-level client core (C API, connection/transport types)
-- `MikanCoreApp`: module/device interfaces shared between the editor and plugins (`IMikanModule`, video/VR device interfaces)
+- `MikanCoreApp`: module/device interfaces shared between the editor and plugins (`IMikanModule`, video/VR device interfaces). The logger, the thread helpers and the USB video device interfaces compile in from MikanCommon.
 - `MikanDMX`: DMX lighting control (`IDMXManager`, E1.31); static
 - `MikanGUI`: ImGui wrapper layer (`MkGui*` scoped helpers, styles)
 - `MikanMath`: math utilities and transforms (GLM-based)
@@ -86,7 +86,7 @@ Each is a target of the same name, shared unless noted:
 - `MikanRenderer`: OpenGL rendering abstraction, the `IMk*` interfaces over shaders, meshes, framebuffers, and scenes
 - `MikanSerialization`: reflection-driven JSON/binary (de)serialization used by the wire protocol and configs
 - `MikanSharedTexture`: shared texture memory for out-of-band video frame delivery to clients
-- `MikanUtility`: general utilities (strings, paths, JSON, logging helpers)
+- `MikanUtility`: general utilities (strings, paths, JSON, logging helpers). The string, path, OS and USB id helpers compile in from MikanCommon.
 - `MikanGL`: the one header, `MkGL.h`, through which sources include OpenGL
 - `MikanWindow`: SDL window / GL context / font management layer
 
@@ -96,8 +96,8 @@ Each is a target of the same name, shared unless noted:
 
 Optional backends, each built as a separate `SHARED` DLL and copied next to the executables post-build:
 
-- `MikanWMFVideo`: USB webcam video source via Windows Media Foundation (Windows only)
-- `MikanV4L2Video`: USB webcam video source via V4L2 (Linux only)
+- `MikanWMFVideo`: USB webcam video source via Windows Media Foundation (Windows only). The folder holds the module entry points, and the capture backend compiles in from MikanCommon.
+- `MikanV4L2Video`: USB webcam video source via V4L2 (Linux only), split the same way
 - `MikanGStreamerVideo`: GStreamer-based network video source (built only when GStreamer is enabled, see `MIKAN_WITH_GSTREAMER`)
 - `MikanSteamVR`: SteamVR/OpenVR tracking device integration
 
@@ -128,7 +128,7 @@ Client-side binding packages consumed by external applications. Generated portio
 
 ## Build outputs and generated trees (never hand-edit)
 
-- `build/`: everything under it, including `build/RfkGenerated` (Refureku reflection output)
+- `build/`: everything under it, including `build/RfkGenerated` (Refureku reflection output) and `build/_deps/mikancommon-src` (the fetched MikanCommon sources, changed in the MikanCommon repo and never here)
 - `deps/`: recreated by `InitialSetup_x64.bat`
 - `dist/`: populated by the `INSTALL` target and the installer
 - `bindings/csharp/Generated`, `bindings/typescript/types`, `bindings/typescript/dist`

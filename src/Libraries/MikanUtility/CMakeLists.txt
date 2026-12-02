@@ -17,8 +17,12 @@ file(GLOB MIKAN_UTILITY_SRC
 	${MIKAN_UTILITY_PRIVATE_SRC}
 )
 
+# The utility sources shared with MikanTrack
+list(APPEND MIKAN_UTILITY_SRC ${MIKAN_COMMON_UTILITY_SOURCES})
+
 source_group("Public" FILES ${MIKAN_UTILITY_HEADER})
 source_group("Private" FILES ${MIKAN_UTILITY_PRIVATE_SRC})
+source_group("MikanCommon" FILES ${MIKAN_COMMON_UTILITY_SOURCES})
 
 list(APPEND MIKAN_UTILITY_INCL_DIRS
 	${CMAKE_CURRENT_LIST_DIR}/Public
@@ -28,6 +32,12 @@ list(APPEND MIKAN_UTILITY_INCL_DIRS
 
 add_library(MikanUtility SHARED ${MIKAN_UTILITY_SRC})
 target_include_directories(MikanUtility PRIVATE ${MIKAN_UTILITY_INCL_DIRS})
+# Public, so every target that links MikanUtility finds the shared headers
+target_include_directories(MikanUtility PUBLIC ${MIKAN_COMMON_UTILITY_INCLUDE_DIR})
+# The two folder names PathUtils leaves to the application
+target_compile_definitions(MikanUtility PRIVATE
+	MIKAN_PROJECTS_FOLDER_NAME="MikanXR"
+	MIKAN_FONT_FOLDER_NAME="font")
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   # winhttp backs HttpDownloader, bcrypt backs HashUtils::sha256File.
   target_link_libraries(MikanUtility PRIVATE winhttp bcrypt)

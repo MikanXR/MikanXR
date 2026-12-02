@@ -52,6 +52,19 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(dylib)
 
+# MikanCommon holds the sources this repo shares with MikanTrack. It builds no library: its
+# file lists are compiled into MikanUtility, MikanCoreApp, and the USB camera plugins. The pin
+# is a full commit, so a build is reproducible. Setting FETCHCONTENT_SOURCE_DIR_MIKANCOMMON
+# builds against a local checkout in its place, and the status line below shows which was used.
+FetchContent_Declare(
+    MikanCommon
+    GIT_REPOSITORY "https://github.com/MikanXR/MikanCommon"
+    GIT_TAG        "491de05e8fa5c1b28cf6d2bd462f520b62991b45"
+)
+FetchContent_MakeAvailable(MikanCommon)
+include(${mikancommon_SOURCE_DIR}/cmake/MikanCommonSources.cmake)
+MESSAGE(STATUS "MikanCommon sources: ${mikancommon_SOURCE_DIR}")
+
 # OpenCV
 # Override by adding "-DOpenCV_DIR=C:\path\to\opencv\build" to your cmake command
 # The Windows pack's OpenCVConfig.cmake maps MSVC_VERSION to a runtime folder only up to

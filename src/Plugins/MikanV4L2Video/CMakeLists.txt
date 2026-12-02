@@ -17,8 +17,12 @@ file(GLOB MIKAN_V4L2_VIDEO_SRC
 	${MIKAN_V4L2_VIDEO_PRIVATE_SRC}
 )
 
+# The capture backend itself is shared with MikanTrack. This plugin adds the module entry points.
+list(APPEND MIKAN_V4L2_VIDEO_SRC ${MIKAN_COMMON_V4L2VIDEO_SOURCES})
+
 source_group("Public" FILES ${MIKAN_V4L2_VIDEO_HEADER})
 source_group("Private" FILES ${MIKAN_V4L2_VIDEO_PRIVATE_SRC})
+source_group("MikanCommon" FILES ${MIKAN_COMMON_V4L2VIDEO_SOURCES})
 
 # Motion-JPEG modes are decoded here, before the frame reaches the editor
 find_package(JPEG REQUIRED)
@@ -26,12 +30,13 @@ find_package(JPEG REQUIRED)
 list(APPEND MIKAN_V4L2_VIDEO_INCL_DIRS
 	${CMAKE_CURRENT_LIST_DIR}/Public
 	${CMAKE_CURRENT_LIST_DIR}/Private
+	${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR}
 	${MIKAN_LIBRARIES_DIR}/MikanCoreApp/Public
 	${MIKAN_LIBRARIES_DIR}/MikanUtility/Public
 )
 
 list(APPEND MIKAN_V4L2_VIDEO_REQ_LIBS
-	JPEG::JPEG
+	${MIKAN_COMMON_V4L2VIDEO_LIBS}
 	MikanCoreApp
 	MikanUtility)
 

@@ -6,7 +6,7 @@ Logging, test suites, and diagnostic surfaces for the editor. Build invocations 
 
 ## Logging
 
-The logger lives in `MikanCoreApp` (`src/Libraries/MikanCoreApp/Public/Logger.h`). Levels are `LogSeverityLevel` trace/debug/info/warning/error/fatal. Log with the `MIKAN_LOG_<LEVEL>("Scope::function") << ...` stream macros; use the `MIKAN_MT_LOG_*` variants only off the main thread (they take a mutex). Each process calls `log_init(LoggerSettings)` once; settings choose the minimum level, an optional log file, an optional callback, and whether a Win32 GUI process allocates a console (`enable_console`).
+The logger is compiled into `MikanCoreApp` from MikanCommon (`Logger.h` in its `src/CoreApp`). Levels are `LogSeverityLevel` trace/debug/info/warning/error/fatal. Log with the `MIKAN_LOG_<LEVEL>("Scope::function") << ...` stream macros; use the `MIKAN_MT_LOG_*` variants only off the main thread (they take a mutex). Each process calls `log_init(LoggerSettings)` once; settings choose the minimum level, an optional log file, an optional callback, and whether a Win32 GUI process allocates a console (`enable_console`).
 
 Every line goes to stdout (stderr for error and above) and, if configured, to the log file:
 

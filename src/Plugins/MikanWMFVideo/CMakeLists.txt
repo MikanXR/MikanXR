@@ -17,20 +17,23 @@ file(GLOB MIKAN_WMF_VIDEO_SRC
 	${MIKAN_WMF_VIDEO_PRIVATE_SRC}
 )
 
+# The capture backend itself is shared with MikanTrack. This plugin adds the module entry points.
+list(APPEND MIKAN_WMF_VIDEO_SRC ${MIKAN_COMMON_WMFVIDEO_SOURCES})
+
 source_group("Public" FILES ${MIKAN_WMF_VIDEO_HEADER})
 source_group("Private" FILES ${MIKAN_WMF_VIDEO_PRIVATE_SRC})
+source_group("MikanCommon" FILES ${MIKAN_COMMON_WMFVIDEO_SOURCES})
 
 list(APPEND MIKAN_WMF_VIDEO_INCL_DIRS
 	${CMAKE_CURRENT_LIST_DIR}/Public
 	${CMAKE_CURRENT_LIST_DIR}/Private
+	${MIKAN_COMMON_WMFVIDEO_INCLUDE_DIR}
 	${MIKAN_LIBRARIES_DIR}/MikanCoreApp/Public
 	${MIKAN_LIBRARIES_DIR}/MikanUtility/Public
 )
 
-list(APPEND WINDOWS_MEDIA_FOUNDATION_LIBS mfplat mf mfuuid mfreadwrite wmcodecdspuuid winmm shlwapi)
-
 list(APPEND MIKAN_WMF_VIDEO_REQ_LIBS
-	${WINDOWS_MEDIA_FOUNDATION_LIBS}
+	${MIKAN_COMMON_WMFVIDEO_LIBS}
 	MikanCoreApp
 	MikanUtility)
 
