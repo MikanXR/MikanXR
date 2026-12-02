@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<!-- netstandard2.0 loads into .NET Framework 4.7.2 hosts and into modern .NET alike -->
+		<TargetFramework>netstandard2.0</TargetFramework>
+		<!-- The sources also ship to hosts that compile them with an older compiler -->
+		<LangVersion>7.3</LangVersion>
+		<RootNamespace>MikanXR</RootNamespace>
+		<AssemblyName>MikanClientCSharp</AssemblyName>
+		<Version>1.0.0</Version>
+		<NeutralLanguage>en-US</NeutralLanguage>
+		<!-- Copies Newtonsoft.Json.dll beside the assembly, where the client SDK install takes both from -->
+		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- The test suite is its own project in a subfolder of this one -->
+		<Compile Remove="Tests/**" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+	</ItemGroup>
+
+</Project>

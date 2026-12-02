@@ -31,17 +31,21 @@ list(APPEND MIKAN_CORE_APP_REQ_LIBS
 	dylib
 )
 
-# The crash handler writes minidumps through dbghelp on Windows and Breakpad on Linux
+# The crash handler writes minidumps through dbghelp on Windows and Breakpad on Linux. The
+# Breakpad client library is built against the distro's C++ runtime, so a libc++ build has
+# no crash handler. That build is the client SDK for a host application, which brings its own.
+set(MIKAN_CORE_APP_DEFINITIONS MIKAN_COREAPP_EXPORTS)
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 	list(APPEND MIKAN_CORE_APP_REQ_LIBS dbghelp)
-ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux" AND NOT MIKAN_CXX_RUNTIME_LIBCXX)
 	list(APPEND MIKAN_CORE_APP_INCL_DIRS ${BREAKPAD_INCLUDE_DIRS})
 	list(APPEND MIKAN_CORE_APP_REQ_LIBS ${BREAKPAD_CLIENT_LIBRARY})
+	list(APPEND MIKAN_CORE_APP_DEFINITIONS MIKAN_CRASH_HANDLER_BREAKPAD)
 ENDIF()
 
 add_library(MikanCoreApp SHARED ${MIKAN_CORE_APP_SRC})
 target_include_directories(MikanCoreApp PRIVATE ${MIKAN_CORE_APP_INCL_DIRS})
-target_compile_definitions(MikanCoreApp PRIVATE MIKAN_COREAPP_EXPORTS)
+target_compile_definitions(MikanCoreApp PRIVATE ${MIKAN_CORE_APP_DEFINITIONS})
 target_link_libraries(MikanCoreApp PRIVATE ${MIKAN_CORE_APP_REQ_LIBS})
 set_target_properties(MikanCoreApp PROPERTIES FOLDER MikanLibraries)
 

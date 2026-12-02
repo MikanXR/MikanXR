@@ -1,0 +1,8 @@
+<Project>
+	<PropertyGroup>
+		<!-- Every C# project's bin and obj go under the build folder, so no build output lands
+		     beside the binding sources the client SDK install copies. The CMake targets pass
+		     their own artifacts path, and this default serves a project opened in an IDE. -->
+		<ArtifactsPath Condition="'$(ArtifactsPath)' == ''">$(MSBuildThisFileDirectory)build/dotnet</ArtifactsPath>
+	</PropertyGroup>
+</Project>

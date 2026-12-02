@@ -72,7 +72,7 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 - **C++ SDK.** `MikanClientCore` and `MikanClientAPI` as Linux shared libraries in a `dist/ClientSDK/Linux64` tree beside `Win64`. `MikanClientTestCPP` with `-gl` and `-vk` is the verifying client.
 
-- **C# bindings.** SDK-style projects built with `dotnet`, and a native library name that resolves on both platforms.
+- **C# bindings.** In. SDK-style projects built with `dotnet` on both platforms, and imports that name `MikanClientCore` with no extension, which each runtime resolves to its platform's library. `MikanClientTestCSharp` with `-gl` is the verifying client.
 
 - **Unreal plugin.** `MikanXR_UE` on Linux, in its own repo, as the real-engine proof.
 
@@ -96,9 +96,9 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 
 - **Install and packaging.** Every install rule and post-build copy has an empty Linux branch. The installer is Inno Setup.
 
-- **C#.** The bindings, their tests, and `MikanClientTestCSharp` use CMake's `LANGUAGES CSharp`, which only the Visual Studio generators support. `MikanClientTestCSharp` targets .NET Framework 4.7.2 with SharpDX and stays Windows only. `MikanCoreNative.cs` uses `[DllImport("MikanClientCore.dll")]`.
+- **C#.** In. The bindings, their tests, and `MikanClientTestCSharp` are `dotnet` projects. The test client keeps its Direct3D backend on Windows and has an OpenGL backend everywhere.
 
-- **Bindings codegen wrappers.** The TypeScript and C# binding steps generate `.bat` wrappers around `ClientCodeGen`, which is itself plain C++.
+- **Bindings codegen.** In. The TypeScript and C# codegen targets run `ClientCodeGen` directly on both platforms.
 
 ### Dependencies
 
@@ -119,6 +119,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 | Breakpad | none | `v2026.07.24` source build, for the client library and two tools |
 | CUDA driver API headers | an installed CUDA Toolkit, 13.0 or newer | the CUDA 13.0 runtime archive's headers |
 | DXC | 1.9.2607 | the same release's Linux archive, trimmed to the compiler and its two libraries |
+| .NET SDK, for the C# bindings | 10, through winget | `dotnet-sdk-10.0`, distro package |
 
 The reflection generator calls only functions libclang has carried for many releases, so the older system library serves the headers Kodgen vendors.
 
@@ -158,9 +159,9 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 7. **ONNX on CUDA and crash reports.** In, apart from the items `plan.md` lists. Done when the depth, matte, and lighting models run on the CUDA provider with CPU fallback, the ARKit plugin's hardware decode tier builds and runs on Linux, and `MikanCmd -crash` writes a minidump that symbolizes in Linux CI.
 
-8. **Client bindings.** Done when a C# client and the Unreal plugin each connect and composite on Linux.
-	- SDK-style C# projects under `dotnet`
-	- the portable native library name
+8. **Client bindings.** In, apart from the items `plan.md` lists. A C# client and the Unreal plugin each connect and publish on Linux with no copy. Unreal's C++ runtime is libc++, so the plugin links a second flavor of the client SDK built against it (`build.md`). Neither client's layer has been looked at in a composite.
+	- SDK-style C# projects under `dotnet`, in
+	- the portable native library name, in
 	- `MikanXR_UE` on Linux
 
 9. **Steam release.** Done when a release build from the Steam Linux Runtime SDK runs from a Steam depot.

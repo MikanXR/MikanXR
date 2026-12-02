@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<RootNamespace>MikanXR</RootNamespace>
+		<AssemblyName>unit_test_suite_csharp</AssemblyName>
+		<Version>1.0.0</Version>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="../MikanClientCSharp.csproj" />
+	</ItemGroup>
+
+</Project>

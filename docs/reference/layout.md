@@ -18,7 +18,7 @@ MikanXR/
 ├── .github/workflows/release.yml       # tag-triggered release: Release build with GStreamer, tests, app zip + symbols zip + client SDK zip + installer as a draft release
 ├── .gitmodules                         # submodule list (all under thirdparty/)
 ├── .claude/agents/                     # the delegated agents, one file per role, each binding its model, its tools, and its standing rules
-├── cmake/                              # CMake modules: Environment, Version, ThirdParty, Branding, Installer, ClientSdk, Symbols, ClangFormat, Localization, Find*.cmake
+├── cmake/                              # CMake modules: Environment, Version, ThirdParty, Branding, Installer, ClientSdk, Symbols, ClangFormat, Localization, DotNet, Find*.cmake, toolchains/
 ├── src/                                # all first-party C++ source (the only tree clang-format touches)
 ├── bindings/                           # generated client bindings for C# and TypeScript
 ├── thirdparty/                         # git submodules + a few vendored libs, built from source or used header-only
@@ -111,7 +111,7 @@ File video sources are not a plugin: they decode in-process through OpenCV's ffm
 - `Tests/UnitTests`: `unit_test_suite_cpp` C++ unit test executable
 - `Tests/SharedTextureTest`: `MikanSharedTextureTest`, a headless sender and receiver on the shared texture library for checking the PipeWire transport (Linux)
 - `Tests/MikanClientTestCPP`: C++ client API test app (`DirectX/`, `OpenGL/`, and `Vulkan/` render backends, the last with its HLSL under `Vulkan/Shaders/`)
-- `Tests/MikanClientTestCSharp`: C# client test app (Visual Studio generator only)
+- `Tests/MikanClientTestCSharp`: C# client test app, an SDK-style project built by `dotnet` (`Shared/`, the `DirectX/` backend built on Windows only, and the `OpenGL/` backend)
 - `Tests/ClientSdkConsumer`: standalone project that builds against the installed client SDK, outside the main build
 
 ---

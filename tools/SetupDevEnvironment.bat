@@ -3,7 +3,8 @@
 :: anything already present. It builds nothing, and it leaves the prebuilt dependencies
 :: under deps/ to InitialSetup_x64.bat, which runs after it.
 ::
-::   1. Git, CMake, Node.js (TypeScript bindings), and Python 3.12 through winget
+::   1. Git, CMake, Node.js (TypeScript bindings), the .NET 10 SDK (C# bindings), and
+::      Python 3.12 through winget
 ::   2. Inno Setup (installer packaging) through winget, only with -innosetup
 ::   3. The Visual Studio components the build needs, added to every 2022 or newer
 ::      instance missing one. Visual Studio itself is never installed: with no 2022 or
@@ -49,6 +50,7 @@ call :winget_install Git.Git "Git"
 :: the Visual Studio 18 2026 generator needs CMake 4.2 or newer
 call :winget_install Kitware.CMake "CMake"
 call :winget_install OpenJS.NodeJS.LTS "Node.js LTS"
+call :winget_install Microsoft.DotNet.SDK.10 ".NET 10 SDK"
 :: winget names Python packages per minor version, so this pins the minor version
 call :winget_install Python.Python.3.12 "Python 3.12"
 if defined WANT_INNOSETUP (

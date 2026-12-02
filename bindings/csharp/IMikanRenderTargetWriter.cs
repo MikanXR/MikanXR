@@ -22,6 +22,15 @@ namespace MikanXR
 		MikanAPIResult WriteShadowRenderTargetTexture(int cameraId, IntPtr apiTexturePtr);
 	}
 
+	// Implemented by a writer that has to be told where one frame's buffers end, as the native
+	// shared texture library does: on Linux it stamps the frame index on the buffers it queues.
+	// MikanRenderTargetAPI calls it ahead of sending the publish request. A managed writer whose
+	// senders carry no frame boundary does not implement it.
+	public interface IMikanRenderTargetPublisher
+	{
+		MikanAPIResult PublishRenderTargetTextures(int cameraId, long frameIndex);
+	}
+
 	// Implemented by a writer whose library wants the client's graphics device handed to it, as
 	// the native shared texture library does for Direct3D and Vulkan. A managed writer that
 	// borrows its engine's device has no use for these and does not implement it.

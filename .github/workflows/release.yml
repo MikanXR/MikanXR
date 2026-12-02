@@ -114,6 +114,13 @@ jobs:
           fi
           echo "Tag $GITHUB_REF_NAME matches Version.h"
 
+      # The C# bindings in the client SDK and the C# test client are
+      # built by the dotnet CLI and target .NET 10
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@v0.0.9
 
@@ -352,58 +359,6 @@ jobs:
             echo "Expected at least one .dmp and one .txt in build/crash, found $dumps and $reports"
             exit 1
           fi
-
-      # ---------------------------------------------------------------
-      # The client SDK's C# bindings. CMake builds C# only under a
-      # Visual Studio generator, which the Ninja build above cannot be,
-      # so a second build tree configures with one and builds just
-      # MikanClientCSharp. Its ClientSDKCSharp component adds the
-      # assembly and its references to the dist\ClientSDK\Win64 tree
-      # the install step wrote, leaving that tree's native DLLs, whose
-      # PDBs are the ones in the symbols zip, untouched. The C# target
-      # depends on the C# codegen, so this tree compiles the code
-      # generator and the client libraries again, outside sccache.
-      # ---------------------------------------------------------------
-      - name: Generate the C# bindings project files
-        shell: cmd
-        run: |
-          set DEPS_ROOT_PATH=%GITHUB_WORKSPACE%\deps
-          set THIRDPARTY_ROOT_PATH=%GITHUB_WORKSPACE%\thirdparty
-
-          cmake -S . -B build-csharp -G "Visual Studio 18 2026" -A x64 ^
-            -DCEF_ROOT="%DEPS_ROOT_PATH%/cef/cef_binary_145.0.27+g4ddda2e+chromium-145.0.7632.117_windows64" ^
-            -DOpenCV_DIR=%DEPS_ROOT_PATH%\opencv\build ^
-            -DOPENVR_ROOT_DIR=%THIRDPARTY_ROOT_PATH%\openvr ^
-            -DOPENVR_HEADERS_ROOT_DIR=%THIRDPARTY_ROOT_PATH%\openvr\include ^
-            -DSDL2_LIBRARY="%DEPS_ROOT_PATH%\SDL2-2.30.10\lib\x64\sdl2.lib" ^
-            -DSDL2_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2-2.30.10\include" ^
-            -DSDL2TTF_LIBRARY="%DEPS_ROOT_PATH%\SDL2_ttf-2.24.0\lib\x64\sdl2_ttf.lib" ^
-            -DSDL2TTF_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_ttf-2.24.0\include" ^
-            -DSDL2_IMAGE_LIBRARY="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\lib\x64\sdl2_image.lib" ^
-            -DSDL2_IMAGE_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\include" ^
-            -DCMAKE_PREFIX_PATH="%DEPS_ROOT_PATH%\easy_profiler\lib\cmake\easy_profiler" ^
-            -DNUGET_PATH="%DEPS_ROOT_PATH%" ^
-            -DMIKAN_WITH_GSTREAMER=OFF ^
-            -DCMAKE_UNITY_BUILD=ON
-
-          if %ERRORLEVEL% NEQ 0 (
-            echo C# bindings configure failed
-            exit /b 1
-          )
-
-      - name: Build and install the C# bindings
-        shell: cmd
-        run: |
-          cmake --build build-csharp --target MikanClientCSharp --config Release --parallel
-          if %ERRORLEVEL% NEQ 0 (
-            echo MikanClientCSharp build failed
-            exit /b 1
-          )
-          cmake --install build-csharp --config Release --component ClientSDKCSharp
-          if %ERRORLEVEL% NEQ 0 (
-            echo C# bindings install failed
-            exit /b 1
-          )
 
       # ---------------------------------------------------------------
       # The packaging targets zip what the install step already wrote,

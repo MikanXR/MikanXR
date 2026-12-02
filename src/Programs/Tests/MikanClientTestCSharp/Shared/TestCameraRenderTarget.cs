@@ -203,7 +203,7 @@ namespace Mikan
 				height = (uint)textureHeight,
 				color_buffer_type = MikanColorBufferType.BGRA32,
 				depth_buffer_type = MikanDepthBufferType.FLOAT_DEVICE_DEPTH,
-				graphicsAPI = MikanClientGraphicsApi.Direct3D11
+				graphicsAPI = _ownerContext.GetGraphicsApi()
 			};
 
 			var response = mikanAPI.SendRequest(new AllocateCameraRenderTargetTextures()

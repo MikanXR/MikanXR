@@ -18,7 +18,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
-#elif defined(__linux__)
+#elif defined(MIKAN_CRASH_HANDLER_BREAKPAD)
 #include "OSUtils.h"
 #include "StringUtils.h"
 
@@ -405,7 +405,8 @@ void stopWriterThread()
 #endif // Windows
 
 //-- private implementation (Linux) -----
-#if defined(__linux__)
+// Defined by the build wherever the Breakpad client library is linked
+#if defined(MIKAN_CRASH_HANDLER_BREAKPAD)
 namespace
 {
 constexpr size_t k_pathBufferSize= 1024;
@@ -831,7 +832,7 @@ void uninstall()
 	stopWriterThread();
 	g_state.bInstalled= false;
 }
-#elif defined(__linux__)
+#elif defined(MIKAN_CRASH_HANDLER_BREAKPAD)
 bool install(const CrashHandlerSettings& settings)
 {
 	if (g_state.bInstalled)

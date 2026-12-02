@@ -4,7 +4,6 @@ using SharpDX;
 using SharpDX.D3DCompiler;
 using SharpDX.Direct3D;
 using SharpDX.DXGI;
-using SharpDX.Windows;
 using D3D11 = SharpDX.Direct3D11;
 using MikanXR;
 
@@ -127,7 +126,7 @@ namespace Mikan
 					new Rational(60, 1),
 					Format.B8G8R8A8_UNorm),
 				IsWindowed = true,
-				OutputHandle = _renderForm.Handle,
+				OutputHandle = _window.NativeHandle,
 				SampleDescription = new SampleDescription(1, 0),
 				SwapEffect = SwapEffect.Discard,
 				Usage = Usage.RenderTargetOutput,
@@ -467,7 +466,7 @@ namespace Mikan
 		private void RenderCube(Matrix viewProj, Vector3 cubePosition, Vector3 cameraForward, Vector3 cameraUp, Vector3 cameraRight)
 		{
 			float time = _ownerApp.TimeSeconds;
-			Vector3 cubeOffset = _ownerApp.CubeOffset;
+			System.Numerics.Vector3 cubeOffset = _ownerApp.CubeOffset;
 
 			Vector3 position = cubePosition + cameraForward * cubeOffset.Z + cameraUp * cubeOffset.Y + cameraRight * cubeOffset.X;
 
@@ -650,8 +649,6 @@ namespace Mikan
 			Utilities.Dispose(ref _swapChain);
 			Utilities.Dispose(ref _d3dDeviceContext);
 			Utilities.Dispose(ref _d3dDevice);
-
-			_renderForm?.Dispose();
 		}
 	}
 }

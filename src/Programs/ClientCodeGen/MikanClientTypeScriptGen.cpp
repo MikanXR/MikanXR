@@ -634,6 +634,10 @@ public:
 			{
 				return std::to_string(*reinterpret_cast<uint64_t const*>(fieldPtr)) + "n";
 			}
+			else if (type == rfk::getType<long>())
+			{
+				return std::to_string(*reinterpret_cast<long const*>(fieldPtr)) + "n";
+			}
 			else if (type == rfk::getType<float>())
 			{
 				float v= *reinterpret_cast<float const*>(fieldPtr);
@@ -967,7 +971,10 @@ public:
 			{
 				return type.isCArray() ? "[]" : "false";
 			}
-			else if (type == rfk::getType<uint64_t>() || type == rfk::getType<int64_t>())
+			// long is named beside int64_t because it is a 32-bit type of its own on Windows,
+			// and it goes over the wire as int64 on every platform
+			else if (type == rfk::getType<uint64_t>() || type == rfk::getType<int64_t>()
+					 || type == rfk::getType<long>())
 			{
 				return type.isCArray() ? "[]" : "0n";
 			}
@@ -1079,7 +1086,8 @@ public:
 			{
 				tsType= "number";
 			}
-			else if (type == rfk::getType<uint64_t>() || type == rfk::getType<int64_t>())
+			else if (type == rfk::getType<uint64_t>() || type == rfk::getType<int64_t>()
+					 || type == rfk::getType<long>())
 			{
 				tsType= "bigint";
 			}
