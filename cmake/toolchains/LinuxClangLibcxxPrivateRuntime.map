@@ -1,0 +1,40 @@
+# Keeps a statically linked libc++ private to the shared library it is linked into, apart
+# from the allocation functions.
+#
+# Everything the runtime defines is bound inside the library: the std:: and __cxxabiv1 names,
+# their vtables and type information, and the exception support entry points. That includes
+# the library's own instantiations of std:: templates, so no library runs another's copy.
+#
+# operator new and operator delete are left out of the list on purpose, so they stay exported
+# and replaceable. A host that replaces them for the whole process (Unreal Engine does) then
+# allocates and frees for these libraries too, and memory a library hands to its host is freed
+# by the allocator that made it.
+#
+# Every entry is a pattern, since the linker rejects an exact name a library does not define.
+{
+	local:
+		_ZNSt*;
+		_ZNKSt*;
+		_ZSt*;
+		_ZZNSt*;
+		_ZZNKSt*;
+		_ZGVNSt*;
+		_ZGVZNSt*;
+		_ZGVZNKSt*;
+		_ZT[VISTC]NSt*;
+		_ZT[VISTC]St*;
+		_ZN10__cxxabiv1*;
+		_ZNK10__cxxabiv1*;
+		_ZT[VIS]N10__cxxabiv1*;
+		_ZT[IS][a-z];
+		_ZT[IS]P[a-z];
+		_ZT[IS]PK[a-z];
+		_ZT[IS]D*;
+		_ZT[IS]PD*;
+		_ZT[IS]PKD*;
+		__cxa_*;
+		__gxx_personality_v[0-9];
+		__dynamic_cas[t];
+	global:
+		*;
+};

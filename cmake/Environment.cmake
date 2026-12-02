@@ -4,6 +4,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CheckCXXCompilerFlag)
+include(CheckCXXSourceCompiles)
+
+# Which C++ runtime this tree compiles against. Keyed on the runtime, not the compiler: clang
+# uses the distro's libstdc++ unless told otherwise, and it is the runtime a prebuilt C++
+# library has to match.
+check_cxx_source_compiles("
+#include <version>
+#ifndef _LIBCPP_VERSION
+#error not libc++
+#endif
+int main() { return 0; }
+" MIKAN_CXX_RUNTIME_LIBCXX)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 

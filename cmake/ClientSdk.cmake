@@ -22,6 +22,10 @@
 #     bindings/csharp/src/  the C# binding sources
 #     version.txt
 #
+#   dist/ClientSDK/Linux64_libcxx/
+#     the Linux tree again, from a build against libc++, for a client whose own C++ runtime
+#     is libc++. Its MikanCoreApp carries no crash handler.
+#
 # A shared library is what a client links and what it loads, so the Linux tree has one
 # folder where the Windows tree has two. Libraries the distro provides (PipeWire, GBM, EGL)
 # are not in it.
@@ -42,7 +46,13 @@
 # MIKAN_CLIENT_SDK_HEADERS fails the ClientSdkConsumer build.
 
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux")
-	set(MIKAN_CLIENT_SDK_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/ClientSDK/${ARCH_LABEL}")
+	# A libc++ build is a second flavor of the same platform's SDK, so it gets a tree of its
+	# own beside the default one
+	set(MIKAN_CLIENT_SDK_LABEL "${ARCH_LABEL}")
+	if(MIKAN_CXX_RUNTIME_LIBCXX)
+		string(APPEND MIKAN_CLIENT_SDK_LABEL "_libcxx")
+	endif()
+	set(MIKAN_CLIENT_SDK_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/ClientSDK/${MIKAN_CLIENT_SDK_LABEL}")
 
 	# The native client surface. All of MikanClientAPI/Public, plus the headers of the two
 	# libraries it reaches into. MikanCoreCAPI.h is the core C API the C# bindings call, and
@@ -255,12 +265,12 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 	file(MAKE_DIRECTORY "${MIKAN_CLIENT_SDK_INSTALL_PATH}")
 	if(WIN32)
 		set(_sdk_package_command ${CMAKE_COMMAND} -E tar cf
-			"${MIKAN_ROOT_INSTALL_PATH}/Mikan_${MIKAN_VERSION_STRING}_${ARCH_LABEL}_ClientSDK.zip"
+			"${MIKAN_ROOT_INSTALL_PATH}/Mikan_${MIKAN_VERSION_STRING}_${MIKAN_CLIENT_SDK_LABEL}_ClientSDK.zip"
 			--format=zip -- .)
 	else()
 		# A tarball there, which keeps the libraries' permissions
 		set(_sdk_package_command ${CMAKE_COMMAND} -E tar czf
-			"${MIKAN_ROOT_INSTALL_PATH}/Mikan_${MIKAN_VERSION_STRING}_${ARCH_LABEL}_ClientSDK.tar.gz"
+			"${MIKAN_ROOT_INSTALL_PATH}/Mikan_${MIKAN_VERSION_STRING}_${MIKAN_CLIENT_SDK_LABEL}_ClientSDK.tar.gz"
 			-- .)
 	endif()
 	add_custom_target(PACKAGE_CLIENT_SDK

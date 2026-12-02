@@ -36,10 +36,20 @@ include(cmake/ClangFormat.cmake)
 include(cmake/Localization.cmake)
 include(cmake/DotNet.cmake)
 
+# A libc++ tree exists to build the client SDK for a libc++ host. The editor's prebuilt C++
+# dependencies are the default runtime's, so nothing is part of the default build there, and
+# INSTALL_CLIENT_SDK names what the tree builds.
+if (MIKAN_CXX_RUNTIME_LIBCXX)
+	message(STATUS "libc++ runtime: this tree builds the client SDK only (target INSTALL_CLIENT_SDK)")
+	set(_mikan_subdirectory_scope EXCLUDE_FROM_ALL)
+else()
+	set(_mikan_subdirectory_scope "")
+endif()
+
 # Step into the subdirectories
-add_subdirectory(src)
-add_subdirectory(bindings)
-add_subdirectory(thirdparty)
+add_subdirectory(src ${_mikan_subdirectory_scope})
+add_subdirectory(bindings ${_mikan_subdirectory_scope})
+add_subdirectory(thirdparty ${_mikan_subdirectory_scope})
 
 # Both name the targets defined above, so they have to come after them
 include(cmake/ClientSdk.cmake)
