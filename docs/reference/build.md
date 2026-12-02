@@ -150,6 +150,17 @@ Header-only third-party libraries are one include variable each in `cmake/ThirdP
 
 Third-party source builds: `thirdparty/CMakeLists.txt` builds `fast_obj_lib`, `ixwebsocket`, and CEF's `libcef_dll_wrapper` (forced to `/MD` to match Mikan's dynamic CRT). `dylib` is fetched via `FetchContent` at configure time.
 
+MikanCommon ([MikanXR/MikanCommon](https://github.com/MikanXR/MikanCommon)) is fetched the same way, in `cmake/ThirdParty.cmake`. It holds the sources this repo shares with MikanTrack and builds no library. Its `cmake/MikanCommonSources.cmake` sets file lists that this repo compiles into its own targets:
+
+- `MIKAN_COMMON_UTILITY_SOURCES` into `MikanUtility`
+- `MIKAN_COMMON_COREAPP_SOURCES` and `MIKAN_COMMON_VIDEO_HEADERS` into `MikanCoreApp`
+- `MIKAN_COMMON_WMFVIDEO_SOURCES` into `MikanWMFVideo`
+- `MIKAN_COMMON_V4L2VIDEO_SOURCES` into `MikanV4L2Video`
+
+`MikanUtility` and `MikanCoreApp` add the shared header folders as `PUBLIC` include directories, so a target that links either finds the shared headers with no path of its own. `MikanUtility` also defines `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, the two folder names `PathUtils.cpp` leaves to the application.
+
+The fetch is pinned to a full commit SHA, and taking a MikanCommon change means moving that pin. To build against a local checkout instead, set the `MIKAN_COMMON_DIR` environment variable before running a `GenerateProjectFiles` script, which passes `-DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON`. The build tree keeps that cache entry until it is cleared with `cmake -UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON build`. The configure log prints `MikanCommon sources:` with the folder in use, which is `build/_deps/mikancommon-src` for the pin. A build made through the override is not a build of the pinned commit.
+
 ---
 
 ## Refureku
