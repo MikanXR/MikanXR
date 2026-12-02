@@ -68,6 +68,8 @@ constexpr size_t k_pathBufferSize= 1024;
 constexpr size_t k_prefixBufferSize= 128;
 constexpr size_t k_summaryBufferSize= 2048;
 
+using DbgHelpLockFunction= void (*)();
+
 // Everything a crash needs is captured here at install time, so the crashing thread
 // never touches the heap. The scratch buffers are only used by one report at a time.
 struct CrashState
@@ -93,6 +95,10 @@ struct CrashState
 	EXCEPTION_POINTERS* exceptionPointers= nullptr;
 	DWORD crashingThreadId= 0;
 	volatile long reportInProgress= 0;
+
+	// The profiler client's DbgHelp lock, when that client is loaded
+	DbgHelpLockFunction dbgHelpLock= nullptr;
+	DbgHelpLockFunction dbgHelpUnlock= nullptr;
 
 	// Hooks that were in place before install
 	LPTOP_LEVEL_EXCEPTION_FILTER previousFilter= nullptr;
@@ -167,8 +173,22 @@ bool writeMinidump()
 	const MINIDUMP_TYPE dumpType= (MINIDUMP_TYPE)(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithThreadInfo
 												  | MiniDumpWithUnloadedModules | MiniDumpWithHandleData);
 
+	// The profiler's symbol thread also calls DbgHelp, which is not thread safe. The dump
+	// suspends that thread, so it must not be inside DbgHelp when the dump starts.
+	const bool bHoldDbgHelpLock= g_state.dbgHelpLock != nullptr && g_state.dbgHelpUnlock != nullptr;
+	if (bHoldDbgHelpLock)
+	{
+		g_state.dbgHelpLock();
+	}
+
 	const BOOL success=
 		MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, dumpType, &exceptionInfo, nullptr, nullptr);
+
+	if (bHoldDbgHelpLock)
+	{
+		g_state.dbgHelpUnlock();
+	}
+
 	CloseHandle(file);
 
 	return success == TRUE;
@@ -363,6 +383,18 @@ bool copyPathToBuffer(const std::filesystem::path& path, wchar_t* buffer, size_t
 
 	wcscpy_s(buffer, bufferSize, text.c_str());
 	return true;
+}
+
+// The Tracy profiler client, when the process has loaded it, exports the lock it holds
+// around its own DbgHelp calls. Found by name, so nothing here links the client.
+void findDbgHelpLock()
+{
+	const HMODULE profilerClient= GetModuleHandleW(L"TracyClient.dll");
+	if (profilerClient == nullptr)
+		return;
+
+	g_state.dbgHelpLock= (DbgHelpLockFunction)GetProcAddress(profilerClient, "MikanDbgHelpLock");
+	g_state.dbgHelpUnlock= (DbgHelpLockFunction)GetProcAddress(profilerClient, "MikanDbgHelpUnlock");
 }
 
 bool startWriterThread()
@@ -784,6 +816,12 @@ bool install(const CrashHandlerSettings& settings)
 	const std::string prefix= settings.appName + "_" + settings.appVersion;
 	strncpy_s(g_state.narrowNamePrefix, k_prefixBufferSize, prefix.c_str(), _TRUNCATE);
 	_snwprintf_s(g_state.namePrefix, k_prefixBufferSize, _TRUNCATE, L"%hs", g_state.narrowNamePrefix);
+
+	findDbgHelpLock();
+	if (g_state.dbgHelpLock != nullptr && g_state.dbgHelpUnlock != nullptr)
+	{
+		MIKAN_LOG_INFO("CrashHandler::install") << "Minidumps take the profiler client's DbgHelp lock";
+	}
 
 	if (!startWriterThread())
 	{

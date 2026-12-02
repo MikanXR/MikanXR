@@ -549,11 +549,27 @@ if (MIKAN_TRACY)
   set (TRACY_ON_DEMAND ON CACHE BOOL "" FORCE)
   set (TRACY_ONLY_LOCALHOST ON CACHE BOOL "" FORCE)
   set (TRACY_NO_BROADCAST ON CACHE BOOL "" FORCE)
+  # The client starts only when the program asks it to. The editor executable is also every
+  # Chromium helper process, and a client that started itself on load would run its threads
+  # in each of them, where Chromium's Linux zygote cannot fork helpers from a process that
+  # has more than one thread.
+  set (TRACY_MANUAL_LIFETIME ON CACHE BOOL "" FORCE)
+  # The client's own crash handler replaces the crash reporter's when a viewer connects and
+  # never calls it, so a crash under a viewer would leave no report.
+  set (TRACY_NO_CRASH_HANDLER ON CACHE BOOL "" FORCE)
   # EXCLUDE_FROM_ALL keeps Tracy's own install rules, which lay out headers and package
   # files, out of the app tree. The editor installs the client library itself.
   add_subdirectory(${TRACY_SOURCE_DIR} ${CMAKE_BINARY_DIR}/tracy EXCLUDE_FROM_ALL)
-  target_compile_definitions(TracyClient PUBLIC TRACY_DATA_PORT=${MIKAN_TRACY_PORT})
+  # Manual lifetime needs delayed init, which Tracy's build offers no option for
+  target_compile_definitions(TracyClient PUBLIC TRACY_DATA_PORT=${MIKAN_TRACY_PORT} TRACY_DELAYED_INIT)
   set_target_properties(TracyClient PROPERTIES FOLDER ThirdParty UNITY_BUILD OFF)
+  # DbgHelp is not thread safe, and the client's symbol thread loads symbols through it
+  # while the crash reporter may be writing a minidump through it. The client takes the
+  # lock they share through Tracy's TRACY_DBGHELP_LOCK hook, so it defines that lock.
+  if (WIN32)
+    target_sources(TracyClient PRIVATE ${ROOT_DIR}/src/Libraries/TracyDbgHelpLock/TracyDbgHelpLock.cpp)
+    target_compile_definitions(TracyClient PRIVATE TRACY_DBGHELP_LOCK=MikanDbgHelp)
+  endif()
   target_link_libraries(MikanProfiler INTERFACE Tracy::TracyClient)
   target_compile_definitions(MikanProfiler INTERFACE MIKAN_TRACY)
   message(STATUS "Tracy profiler client: built in, port ${MIKAN_TRACY_PORT}")

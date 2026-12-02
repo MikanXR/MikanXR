@@ -1,6 +1,7 @@
 //-- includes -----
 #include "CmdApp.h"
 #include "DiscreteGpuPreference.h"
+#include "MikanProfiler.h"
 #include "ThreadUtils.h"
 
 MIKAN_REQUEST_DISCRETE_GPU()
@@ -8,9 +9,15 @@ MIKAN_REQUEST_DISCRETE_GPU()
 //-- entry point -----
 int main(int argc, char* argv[])
 {
+	MIKAN_PROFILE_STARTUP();
 	ThreadUtils::initMainThreadId();
 
-	CmdApp app;
+	int result;
+	{
+		CmdApp app;
+		result= app.exec(argc, argv);
+	}
 
-	return app.exec(argc, argv);
+	MIKAN_PROFILE_SHUTDOWN();
+	return result;
 }

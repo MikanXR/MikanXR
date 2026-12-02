@@ -50,7 +50,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 
 
 ## Later
-- [ ] Tracy profiler, the remaining parts ([debugging.md](./reference/debugging.md#profiling-tracy)). A Linux build with `MIKAN_TRACY=ON` has never been compiled or run: CI builds Linux without it, and `MikanProfilerGpu.h` has only met the GLEW loader. The `MikanDMX` send thread is unnamed, since that library links no `MikanCoreApp`.
+- [ ] Tracy profiler, the remaining parts ([debugging.md](./reference/debugging.md#profiling-tracy)). A Linux build with `MIKAN_TRACY=ON` compiles and passes both test suites, but no capture has been taken from one, so its GPU zones and its install rule are unexercised, and CI builds Linux without it. The `MikanDMX` send thread is unnamed, since that library links no `MikanCoreApp`.
 - [ ] A curve asset for authoring lighting sequences, edited with ImGuizmo's `ImVectorEditor` in its own editor window. Adds `ImVectorEditor.cpp` to the `IMGUIZMO_SOURCE` list ([imguizmo.md](./proposals/imguizmo.md)).
 - [ ] Occlusion coverage feedback, the remaining parts of [occlusion-coverage-feedback.md](./proposals/occlusion-coverage-feedback.md). The editor parts are in, and a recording has run through the headless build. The phone parts were replaced by the live fusion below. Next:
 	- [ ] Parity check on a tabletop recording: `MikanCmd -occlusionMesh -coverage=<dir>` against the experiments repo's `tools/surface_coverage.py`, passing at 95% of the object's area in the same class.

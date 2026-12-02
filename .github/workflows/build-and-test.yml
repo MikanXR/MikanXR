@@ -775,9 +775,12 @@ jobs:
       # reporter's files. A nonzero exit is the expected outcome here:
       # a zero exit means the crash never happened. The stack overflow
       # kind is the one that needs the reporter's writer thread, so it
-      # runs too.
+      # runs too. A failed dump can still leave a .dmp file behind, so
+      # the summary has to say the dump was written. A reporter that
+      # deadlocks never exits, so the step has a time limit.
       # ---------------------------------------------------------------
       - name: Check crash reporter
+        timeout-minutes: 5
         shell: cmd
         run: |
           setlocal EnableDelayedExpansion
@@ -799,6 +802,11 @@ jobs:
               exit /b 1
             )
             type build\crash\*.txt
+            findstr /c:"Minidump: written" build\crash\*.txt >nul
+            if errorlevel 1 (
+              echo The crash summary for kind %%K does not report a written minidump
+              exit /b 1
+            )
           )
           exit /b 0
 

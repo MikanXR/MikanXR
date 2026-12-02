@@ -2,6 +2,7 @@
 #include "App.h"
 #include "DiscreteGpuPreference.h"
 #include "MikanCefApp.h"
+#include "MikanProfiler.h"
 #include "include/base/cef_compiler_specific.h"
 #include "ThreadUtils.h"
 
@@ -25,10 +26,18 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	if (cef_exit >= 0)
 		return cef_exit;
 
+	// Only the editor's own process profiles, never a Chromium helper
+	MIKAN_PROFILE_STARTUP();
 	ThreadUtils::initMainThreadId();
-	App app;
 
-	return app.exec(__argc, __argv);
+	int result;
+	{
+		App app;
+		result= app.exec(__argc, __argv);
+	}
+
+	MIKAN_PROFILE_SHUTDOWN();
+	return result;
 }
 #else
 // Chromium gives each helper process it forks a new stack canary, and those
@@ -43,9 +52,17 @@ extern "C" NO_STACK_PROTECTOR int main(int argc, char* argv[])
 	if (cef_exit >= 0)
 		return cef_exit;
 
+	// Only the editor's own process profiles, never a Chromium helper
+	MIKAN_PROFILE_STARTUP();
 	ThreadUtils::initMainThreadId();
-	App app;
 
-	return app.exec(argc, argv);
+	int result;
+	{
+		App app;
+		result= app.exec(argc, argv);
+	}
+
+	MIKAN_PROFILE_SHUTDOWN();
+	return result;
 }
 #endif

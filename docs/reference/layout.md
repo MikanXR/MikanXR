@@ -89,6 +89,7 @@ Each is a target of the same name, shared unless noted:
 - `MikanUtility`: general utilities (strings, paths, JSON, logging helpers). The string, path, OS and USB id helpers compile in from MikanCommon.
 - `MikanGL`: the one header, `MkGL.h`, through which sources include OpenGL
 - `MikanWindow`: SDL window / GL context / font management layer
+- `TracyDbgHelpLock`: the lock the Tracy client and the crash reporter share around DbgHelp. It has no target of its own: in a Windows build with `MIKAN_TRACY`, `cmake/ThirdParty.cmake` compiles it into `TracyClient`.
 
 `ARKitReceiver` and `MikanARKitReceiver` directories exist but are empty and not referenced by any `CMakeLists.txt`.
 
