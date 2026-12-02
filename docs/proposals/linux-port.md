@@ -166,7 +166,7 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 
 9. **Steam release.** In, apart from the items `plan.md` lists. The release tree, its tarballs, and the `release-linux` job are in (`build.md`), and the tree runs inside Steam Linux Runtime 4.0: the editor reaches its main menu, connects to SteamVR, and takes a host client's frames with no copy. It has not been started from a Steam library entry.
 	- the bundled-library tarball, in
-	- a Linux job in `release.yml`, in, first run at the next tag
+	- a Linux job in `release.yml`, in, passing as a manual dry run
 	- the depot layout: the main tarball is the depot, and the CUDA tarball a second, optional one
 
 ## Deferred
