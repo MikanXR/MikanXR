@@ -372,6 +372,41 @@ jobs:
           fi
           "${RUNNER_TEMP}/ClientSdkConsumer/ClientSdkConsumer"
 
+      # A client whose own C++ runtime is libc++ needs the SDK built
+      # against libc++ too. The runner has no such client's toolchain,
+      # so the distro's clang and libc++ stand in for it: this proves
+      # the client libraries compile and load without the default
+      # runtime, not that they match any one client's toolchain.
+      - name: Install clang and libc++
+        run: sudo apt-get -o Acquire::Retries=5 install -y clang lld libc++-dev libc++abi-dev
+
+      - name: Build the libc++ client SDK
+        run: >
+          ./tools/BuildClientSdk_LinuxLibcxx.sh
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build and run against the relocated libc++ client SDK
+        run: |
+          mv dist/ClientSDK/Linux64_libcxx "${RUNNER_TEMP}/MikanClientSDK_libcxx"
+          cmake -S src/Programs/Tests/ClientSdkConsumer -B "${RUNNER_TEMP}/ClientSdkConsumer_libcxx" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="${GITHUB_WORKSPACE}/cmake/toolchains/LinuxClangLibcxx.cmake" \
+            -DMIKAN_CLIENT_SDK_DIR="${RUNNER_TEMP}/MikanClientSDK_libcxx"
+          cmake --build "${RUNNER_TEMP}/ClientSdkConsumer_libcxx"
+          unresolved=$(for binary in "${RUNNER_TEMP}/ClientSdkConsumer_libcxx/ClientSdkConsumer" "${RUNNER_TEMP}"/MikanClientSDK_libcxx/lib/*.so; do
+            ldd "${binary}" | grep -E "not found|${GITHUB_WORKSPACE}" | sed "s|^|${binary}: |" || true
+            # What the binary itself names, since a distro library further down may load
+            # libstdc++ for its own use
+            readelf -d "${binary}" | grep -E "NEEDED.*libstdc\+\+" | sed "s|^|${binary}: |" || true
+          done)
+          if [ -n "${unresolved}" ]; then
+            echo "Libraries that do not resolve inside the libc++ client SDK tree, or that link libstdc++:"
+            echo "${unresolved}"
+            exit 1
+          fi
+          "${RUNNER_TEMP}/ClientSdkConsumer_libcxx/ClientSdkConsumer"
+
       - name: Install the virtual display
         run: sudo apt-get -o Acquire::Retries=5 install -y xvfb libgl1-mesa-dri libegl-mesa0 gdb
 
