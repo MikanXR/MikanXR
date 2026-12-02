@@ -5,6 +5,7 @@
 #include "MikanAPI.h"
 #include "MikanPropertyRequests.h"
 
+#include <algorithm>
 #include <vector>
 #include <ranges>
 
