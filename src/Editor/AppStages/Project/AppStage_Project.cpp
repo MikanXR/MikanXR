@@ -77,8 +77,6 @@
 #include "VRObjectSystem.h"
 #include "VideoSourceComponent.h"
 
-#include <easy/profiler.h>
-
 #include "MkGuiScopedTabBar.h"
 #include "MkGuiScopedTabItem.h"
 #include "MkGuiDockspace.h"

@@ -9,8 +9,6 @@
 #include "VideoSourceSettings/AppStage_VideoSourceSettings.h"
 #include "VideoSourceComponent.h"
 
-#include <easy/profiler.h>
-
 // -- VideoSourceDefinition -----
 const std::string VideoSourceDefinition::k_videoSourceIntrinsicsPropertyId= "intrinsics_ptr";
 const std::string VideoSourceDefinition::k_intrinsicsTypePropertyId= "intrinsics_type";

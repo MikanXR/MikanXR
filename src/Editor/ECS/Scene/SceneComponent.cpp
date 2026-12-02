@@ -31,8 +31,6 @@
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
 
-#include <easy/profiler.h>
-
 #include <queue>
 
 // -- SceneComponentDefinition -----

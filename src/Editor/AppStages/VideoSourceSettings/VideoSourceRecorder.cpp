@@ -1,4 +1,5 @@
 #include "VideoSourceRecorder.h"
+#include "MikanProfiler.h"
 #include "CameraComponent.h"
 #include "CameraObjectSystem.h"
 #include "CapturePacker.h"
@@ -465,6 +466,8 @@ void VideoSourceRecorder::beginPacking()
 // too much to do on the main thread.
 void VideoSourceRecorder::packThreadMain()
 {
+	MIKAN_PROFILE_THREAD("Recorder pack");
+
 	CapturePackRequest request;
 	request.kind= m_flow.getKind();
 	request.workingDir= m_workingDir;
@@ -539,6 +542,8 @@ void VideoSourceRecorder::releaseView()
 // finish flag, the written-frame counter, and the result handed back once done.
 void VideoSourceRecorder::encoderThreadMain(std::shared_ptr<Job> job)
 {
+	MIKAN_PROFILE_THREAD("Recorder encode");
+
 	JobResult result;
 	MovieWriter movieWriter;
 	std::unique_ptr<PoseTrackWriter> poseTrackWriter;

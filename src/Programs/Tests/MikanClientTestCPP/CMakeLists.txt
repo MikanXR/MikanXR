@@ -170,7 +170,6 @@ endif()
 
 # Runtime dependencies
 set(SDL2_DLL ${ROOT_DIR}/deps/SDL2-2.30.10/lib/x64/SDL2.dll)
-set(EASY_PROFILER_FOLDER ${ROOT_DIR}/deps/easy_profiler/bin)
 
 # Post build - copy runtime dependencies to binary build folder (for debugging)
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows") 
@@ -220,11 +219,14 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     COMMAND ${CMAKE_COMMAND} -E copy
           $<TARGET_FILE_DIR:MikanUtility>/MikanUtility.dll
           $<TARGET_FILE_DIR:MikanClientTestCPP>)
-  add_custom_command(
-    TARGET MikanClientTestCPP POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy 
-    "${EASY_PROFILER_FOLDER}/easy_profiler.dll"
-    $<TARGET_FILE_DIR:MikanClientTestCPP>)
+  # The Mikan libraries beside this program import the profiler client when they carry it
+  if(MIKAN_TRACY)
+    add_custom_command(
+      TARGET MikanClientTestCPP POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy
+            $<TARGET_FILE:TracyClient>
+            $<TARGET_FILE_DIR:MikanClientTestCPP>)
+  endif()
   add_custom_command(
 	TARGET MikanClientTestCPP POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy

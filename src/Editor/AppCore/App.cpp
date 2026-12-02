@@ -31,7 +31,7 @@
 // #include "Windows/TestNodeEditorWindow.h"
 #include "Windows/CompositorNodeEditorWindow.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <chrono>
 #include <thread>
@@ -186,16 +186,20 @@ bool App::startup(int argc, char** argv)
 	crashSettings.appVersion= MIKAN_RELEASE_VERSION_STRING;
 	CrashHandler::install(crashSettings);
 
-	profiler::startListen();
+	MIKAN_PROFILE_THREAD("Main");
 
 	if (hasCommandLineFlag("waitForProfiler"))
 	{
-		MIKAN_LOG_INFO("App::init") << "Waiting for profiler client to connect...";
-		while (!profiler::isCapturing())
+#ifdef MIKAN_TRACY
+		MIKAN_LOG_INFO("App::init") << "Waiting for a profiler viewer to connect...";
+		while (!MIKAN_PROFILE_IS_CONNECTED())
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		}
-		MIKAN_LOG_INFO("App::init") << "Profiler client connected, continuing startup.";
+		MIKAN_LOG_INFO("App::init") << "Profiler viewer connected, continuing startup.";
+#else
+		MIKAN_LOG_WARNING("App::init") << "-waitForProfiler ignored: this build carries no profiler client";
+#endif
 	}
 
 #ifdef _WIN32
@@ -344,7 +348,7 @@ double App::getSecondsSinceAppStart() const
 
 void App::tick()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Update the frame rate
 	const auto now= std::chrono::steady_clock::now();
@@ -373,6 +377,8 @@ void App::tick()
 	{
 		revealMainWindow();
 	}
+
+	MIKAN_PROFILE_FRAME();
 }
 
 void App::openSplashWindow()
@@ -419,7 +425,7 @@ void App::revealMainWindow()
 
 void App::tickWindows(const float deltaSeconds)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	assert(m_windowManager->getCurrentWindowContext() == nullptr);
 
@@ -444,13 +450,13 @@ void App::tickWindows(const float deltaSeconds)
 
 		// Process window simulation based on time
 		{
-			EASY_BLOCK("UpdateWindow");
+			MIKAN_PROFILE_SCOPE("UpdateWindow");
 			appWindow->update(deltaSeconds);
 		}
 
 		// Render the window
 		{
-			EASY_BLOCK("RenderWindow");
+			MIKAN_PROFILE_SCOPE("RenderWindow");
 
 			MkStateStack& mkStateStack= appWindow->getGraphicsContext()->getMkStateStack();
 			mkStateStack.setDebugPrintEnabled(bDebugPrintStack);

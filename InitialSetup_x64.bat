@@ -97,15 +97,17 @@ IF %ERRORLEVEL% NEQ 0 (
   goto failure
 )
 
-echo "Downloading easy_profiler..."
-curl -L https://github.com/yse/easy_profiler/releases/download/v2.1.0/easy_profiler-v2.1.0-msvc15-win64.zip --output easy_profiler-v2.1.0-msvc15-win64.zip
+:: The Tracy profiler's viewer, the same version as the client source under thirdparty\tracy,
+:: which the two must be
+echo "Downloading Tracy 0.15.0 viewer..."
+curl -L https://github.com/wolfpld/tracy/releases/download/v0.15.0/windows-0.15.0.zip --output tracy-windows-0.15.0.zip
 IF %ERRORLEVEL% NEQ 0 (
-  echo "Error easy_profiler-v2.1.0-msvc15-win64.zip"
+  echo "Error downloading tracy-windows-0.15.0.zip"
   goto failure
 )
-%UNZIP_EXE% e easy_profiler-v2.1.0-msvc15-win64.zip -y -r -spf -oeasy_profiler
+%UNZIP_EXE% x tracy-windows-0.15.0.zip -y -otracy
 IF %ERRORLEVEL% NEQ 0 (
-  echo "Error unzipping easy_profiler-v2.1.0-msvc15-win64.zip"
+  echo "Error unzipping tracy-windows-0.15.0.zip"
   goto failure
 )
 

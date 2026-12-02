@@ -2,6 +2,7 @@
 #include "OcclusionMatteBuild/GuiPanel_OcclusionMatteBuild.h"
 
 #include "imgui.h"
+#include "MikanProfiler.h"
 #include "MkGuiDrawUtils.h"
 #include "MkGuiScopedWindow.h"
 
@@ -498,6 +499,8 @@ void AppStage_OcclusionMatteBuild::stopBuildWorker()
 
 void AppStage_OcclusionMatteBuild::buildWorkerMain()
 {
+	MIKAN_PROFILE_THREAD("Occlusion matte build");
+
 	for (;;)
 	{
 		BuildRequest request;

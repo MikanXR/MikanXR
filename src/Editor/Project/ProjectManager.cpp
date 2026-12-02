@@ -51,7 +51,7 @@
 
 #include <chrono>
 #include <fstream>
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #define PROJECT_SAVE_COOLDOWN 3.f
 
@@ -331,7 +331,7 @@ static void writeScriptWorkspaceFiles(const std::filesystem::path& projectDir)
 
 bool ProjectManager::loadProject(const std::string& projectFilePath)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Early out if the project file path is invalid
 	if (projectFilePath.empty() || !std::filesystem::exists(projectFilePath))

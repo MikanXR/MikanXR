@@ -74,7 +74,8 @@
 #include "NodeEditorState.h"
 #include "Graphs/NodeEvaluator.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
+#include "MikanProfilerGpu.h"
 #include "MkGL.h"
 
 #include <map>
@@ -227,7 +228,8 @@ bool CompositorNodeGraph::bindEventNodes()
 
 bool CompositorNodeGraph::compositeFrame(NodeEvaluator& evaluator)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Composite frame");
 
 	if (m_compositeFrameEventNode)
 	{

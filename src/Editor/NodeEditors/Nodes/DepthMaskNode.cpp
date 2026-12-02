@@ -46,7 +46,8 @@
 #include <typeinfo>
 #include "MkGL.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
+#include "MikanProfilerGpu.h"
 
 // -- DepthMaskNodeConfig -----
 configuru::Config DepthMaskNodeConfig::writeToJSON()
@@ -378,7 +379,8 @@ void DepthMaskNode::rebuildDepthMaskLists()
 
 void DepthMaskNode::evaluateQuadDepthMasks(CameraComponentPtr cameraComponent, IMkState* glState)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Quad depth masks");
 
 	if (m_bDisableQuadStencil)
 		return;
@@ -447,7 +449,8 @@ void DepthMaskNode::evaluateQuadDepthMasks(CameraComponentPtr cameraComponent, I
 
 void DepthMaskNode::evaluateBoxDepthMasks(CameraComponentPtr cameraComponent, IMkState* glState)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Box depth masks");
 
 	if (m_bDisableBoxStencil)
 		return;
@@ -516,7 +519,8 @@ void DepthMaskNode::evaluateBoxDepthMasks(CameraComponentPtr cameraComponent, IM
 
 void DepthMaskNode::evaluateModelDepthMasks(CameraComponentPtr cameraComponent, IMkState* glState)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
+	MIKAN_PROFILE_GPU_SCOPE("Model depth masks");
 
 	if (m_bDisableModelStencil)
 		return;

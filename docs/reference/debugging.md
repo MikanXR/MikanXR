@@ -215,9 +215,29 @@ SteamVR keeps running after an editor exits that did not change its settings. If
 
 `MikanDMX` sends E1.31 multicast (`239.255.<hi>.<lo>` per universe, port 5568) from the interface named by the DMX system's `network_interface_ip`. At the default `0.0.0.0` Windows picks the egress by the lowest-metric route for `224.0.0.0/4`, which on a multi-homed machine (a second Ethernet port, a VPN adapter) is often not the controller's network, and nothing errors: the packets simply leave elsewhere. `route print -4` shows the candidate interfaces and metrics. Set the interface to the address on the controller's subnet; `UdpMulticastSocket::open` sets `IP_MULTICAST_IF` from it, since a bind alone does not choose the multicast egress on Windows. A quick way to separate network from editor faults is a scratch Python sender that builds one E1.31 packet and sends it with `IP_MULTICAST_IF` forced to each candidate interface while watching the fixture. Note that an ESPixelStick in multicast mode binds its socket to the group address and ignores unicast to its own IP, and in unicast mode the reverse, so a unicast test only means something when the controller is configured for it.
 
-## Profiling
+## Profiling (Tracy)
 
-The editor is instrumented with easy_profiler (`EASY_FUNCTION()` / `EASY_BLOCK()` throughout the tick, compositor, and node evaluation paths). `App::startup` calls `profiler::startListen()`, so a running `Mikan.exe` accepts connections from the easy_profiler GUI at any time. Launch with `-waitForProfiler` to block startup until a profiler client connects and starts capturing, which is useful for profiling initialization.
+A build configured with `MIKAN_TRACY` carries the Tracy 0.15.0 client ([build.md](./build.md#configuring)). It records nothing until a viewer connects, and listens on localhost alone, on port 8287. `RunProfiler.bat` starts the viewer against it, and `tracy-capture` records without one ([commands.md](./commands.md#profiling)). `Mikan.exe` and `MikanCmd.exe` both carry the client, so the tests and the headless commands can be profiled the same way.
+
+What a capture holds:
+
+- The frame set: one frame per `App::tick`.
+
+- CPU zones through the tick, the window update and render, the app stages, the compositor, and node evaluation, plus the `Camera sample` zone the WMF capture backend opens in its plugin.
+
+- GPU zones, timed by OpenGL timer queries: `Stage viewport`, `Stage UI`, `Composite frame`, and the stencil and depth mask passes of the compositor's nodes.
+
+- The `Present` zone, which is the buffer swap and any wait for vsync.
+
+- Named threads: `Main` and the editor's long-lived workers.
+
+Launch with `-waitForProfiler` to block startup until a viewer connects, which is how initialization is profiled. A build without the client logs a warning and continues.
+
+Run the app as administrator for context switches and sampled call stacks.
+
+Application code opens zones through the `MIKAN_PROFILE_*` macros in `MikanProfiler.h` (`MikanCoreApp`) and `MikanProfilerGpu.h` (`MikanRenderer`), never Tracy's own, and every macro is empty in a build without the client. A zone's name is a string literal, because the profiler keeps the pointer. Any target that links `MikanCoreApp` can open CPU zones, the plugins included, because the client is one shared library.
+
+The GPU timer queries belong to one GL context, the main window's, which `MainWindow::startup` registers with `MIKAN_PROFILE_GPU_CONTEXT()`. Every editor window draws through that context. `MkGpuProfiler` compares it with the context that is current, which the window manager reports, so a GPU zone reached under another context or in a run that never opened the main window does nothing.
 
 ---
 

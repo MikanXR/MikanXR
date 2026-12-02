@@ -743,7 +743,6 @@ list(APPEND MIKAN_REQ_LIBS
   ${LUA_LIBRARIES}
   ${RFK_LIBRARIES}
   dylib
-  easy_profiler
   fast_obj_lib
   ixwebsocket
   MikanClientAPI
@@ -854,7 +853,6 @@ add_dependencies(MikanCmd Mikan)
 # Runtime dependencies
 set(SDL2_DLL ${ROOT_DIR}/deps/SDL2-2.30.10/lib/x64/SDL2.dll)
 set(SDL2_TTF_DLL_FOLDER ${ROOT_DIR}/deps/SDL2_ttf-2.24.0/lib/x64)
-set(EASY_PROFILER_FOLDER ${ROOT_DIR}/deps/easy_profiler/bin)
 set(OPENVR_DLL ${ROOT_DIR}/thirdparty/openvr/bin/win64/openvr_api.dll)
 
 # Post build - copy runtime dependencies to binary build folder (for debugging).
@@ -985,11 +983,11 @@ function(copy_mikan_runtime_deps mikan_target)
     COPY_FILES(${mikan_target} "${CEF_BINARY_FILES}" "$<IF:$<CONFIG:Debug>,${CEF_BINARY_DIR_DEBUG},${CEF_BINARY_DIR_RELEASE}>" "$<TARGET_FILE_DIR:${mikan_target}>")
     COPY_FILES(${mikan_target} "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "$<TARGET_FILE_DIR:${mikan_target}>")
   endif()
-  add_custom_command(
-    TARGET ${mikan_target} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy
-    "${EASY_PROFILER_FOLDER}/easy_profiler.dll"
-    $<TARGET_FILE_DIR:${mikan_target}>)
+  if(MIKAN_TRACY)
+    add_custom_command(
+      TARGET ${mikan_target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:TracyClient> $<TARGET_FILE_DIR:${mikan_target}>)
+  endif()
   add_custom_command(
     TARGET ${mikan_target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy
@@ -1075,9 +1073,10 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   install(FILES "${OPENVR_DLL}"
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 
-  install(FILES
-      "${EASY_PROFILER_FOLDER}/easy_profiler.dll"
-      DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  if(MIKAN_TRACY)
+    install(FILES $<TARGET_FILE:TracyClient>
+        DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  endif()
 
 ELSE() #Linux/Darwin
   install(TARGETS Mikan MikanCmd
@@ -1116,10 +1115,13 @@ ELSE() #Linux/Darwin
         endif()
       endforeach()")
   install(FILES
-      $<TARGET_FILE:easy_profiler>
       "${RFK_SHARED_LIBRARIES}"
       "${OPENVR_LIBRARY}"
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  if(MIKAN_TRACY)
+    install(FILES $<TARGET_FILE:TracyClient>
+        DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  endif()
 ENDIF()
 
 install(DIRECTORY ${ROOT_DIR}/resources

@@ -54,7 +54,7 @@
 
 #include "tinyfiledialogs.h" // Cross-platform file dialogs library
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <algorithm>
 #include <cctype>
@@ -129,7 +129,7 @@ NodeEditorWindow::~NodeEditorWindow() {}
 // -- IEditorWindow ----
 bool NodeEditorWindow::startup()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	bool success= true;
 
@@ -187,7 +187,7 @@ bool NodeEditorWindow::startup()
 
 void NodeEditorWindow::update(float deltaSeconds)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Run parked automation work and scheduled history steps outside the
 	// ImGui frame, where graph rebuilds and context pushes are safe
@@ -217,7 +217,7 @@ void NodeEditorWindow::update(float deltaSeconds)
 
 void NodeEditorWindow::render()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Clear the window
 	m_graphicsContext->renderBegin();

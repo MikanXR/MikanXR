@@ -16,7 +16,7 @@
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
 
-#include "easy/profiler.h"
+#include "MikanProfiler.h"
 
 const std::string CommonScriptContext::k_triggerMethodPrefix= "Trigger_";
 const std::string CommonScriptContext::k_httpTriggerMethodPrefix= "HttpTrigger_";
@@ -425,7 +425,7 @@ bool CommonScriptContext::isScriptLoaded(MikanScriptID scriptId) const
 
 void CommonScriptContext::updateScript(float deltaSeconds)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	if (m_luaState == nullptr)
 		return;

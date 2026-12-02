@@ -35,7 +35,7 @@
 #include "IRtpVideoSender.h"
 
 #include <Refureku/Refureku.h>
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <nlohmann/json.hpp>
 
@@ -95,7 +95,7 @@ MikanServer::~MikanServer()
 // -- ClientMikanAPI System -----
 bool MikanServer::startup(MainWindow* mainWindow)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	m_ownerWindow= mainWindow;
 
@@ -226,7 +226,7 @@ bool MikanServer::startup(MainWindow* mainWindow)
 
 void MikanServer::update()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// A transport that delivers a frame's buffers after its publish request finishes that
 	// frame here. Before the tick's requests, since the next frame's publish replaces a
@@ -235,7 +235,7 @@ void MikanServer::update()
 
 	// Process incoming function calls from clients
 	{
-		EASY_BLOCK("processRemoteFunctionCalls");
+		MIKAN_PROFILE_SCOPE("processRemoteFunctionCalls");
 
 		m_messageServer->processSocketEvents();
 		m_messageServer->processRequests();

@@ -23,7 +23,7 @@
 #include "glm/ext/matrix_clip_space.hpp"
 #include "glm/gtc/type_ptr.hpp"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <algorithm>
 #include <cmath>
@@ -98,7 +98,7 @@ bool GuiPanel_SceneView::consumeDrawnThisFrame()
 
 void GuiPanel_SceneView::onGui()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Whether the capture item still owned a press as of last frame
 	const bool bCaptureHeld= m_bActive;

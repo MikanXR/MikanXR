@@ -9,7 +9,7 @@
 
 #include "include/cef_browser.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <algorithm>
 #include <cstring>
@@ -331,7 +331,7 @@ void CEFTextureSourceComponent::onDefinitionMarkedDirty(CommonConfigPtr configPt
 
 void CEFTextureSourceComponent::update(float deltaSeconds)
 {
-	EASY_BLOCK("CEFTextureSource: upload texture");
+	MIKAN_PROFILE_SCOPE("CEFTextureSource: upload texture");
 
 	std::lock_guard<std::mutex> lock(m_stagingMutex);
 

@@ -2,6 +2,7 @@
 #include "DepthMeshCapture/GuiPanel_DepthMeshCapture.h"
 
 #include "imgui.h"
+#include "MikanProfiler.h"
 #include "MkGuiDrawUtils.h"
 #include "MkGuiScopedWindow.h"
 
@@ -339,6 +340,8 @@ void AppStage_DepthMeshCapture::stopCaptureWorker()
 
 void AppStage_DepthMeshCapture::captureWorkerMain()
 {
+	MIKAN_PROFILE_THREAD("Depth mesh capture");
+
 	for (;;)
 	{
 		CaptureRequest request;

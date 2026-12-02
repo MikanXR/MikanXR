@@ -80,6 +80,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 ## Codebase-specific rules
 
+- Profiler zones go through the `MIKAN_PROFILE_*` macros of `MikanProfiler.h` and `MikanProfilerGpu.h`, never Tracy's own, so a build without the profiler includes none of its headers. A zone's name is a string literal.
+
 - Avoid method names that collide with Win32 macros (`GetObject`, `SendMessage`, `CreateWindow`, ...). The default build is a unity build (`CMAKE_UNITY_BUILD=ON`), so a transitively included `windows.h` in an unrelated concatenated TU rewrites the name (`GetObject` becomes `GetObjectA`) and produces an `LNK2019` far from the real conflict. See [build.md](./build.md). Files with genuine include-order problems are opted out per-file via `SKIP_UNITY_BUILD_INCLUSION`.
 
 - `Serialization::String` stays `const char*`-only at the `MikanSerialization` interface (cross-CRT safety across the DLL/EXE boundary). Do not widen it to `std::string` there. See [wire-protocol.md](./wire-protocol.md).

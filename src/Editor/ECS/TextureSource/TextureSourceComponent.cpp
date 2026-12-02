@@ -4,8 +4,6 @@
 #include "MikanTextureSourceTypes.h"
 #include "TextureSourceComponent.h"
 
-#include <easy/profiler.h>
-
 // -- TextureSourceDefinition -----
 TextureSourceDefinition::TextureSourceDefinition()
 	: MikanComponentDefinition()

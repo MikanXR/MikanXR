@@ -49,7 +49,7 @@
 #include "LuaBridge/LuaBridge.h"
 
 #include <assert.h>
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <algorithm>
 
@@ -195,7 +195,7 @@ void CompositorComponent::dispose()
 
 void CompositorComponent::tryCompositeOldestFrame(float deltaSeconds)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Wait until the source video frame queue is full to maximize the time
 	// clients have to generate their render targets for each frame before we composite it.
@@ -257,7 +257,7 @@ void CompositorComponent::tryCompositeOldestFrame(float deltaSeconds)
 
 void CompositorComponent::tryEnqueueNewFrame(CameraComponentPtr cameraComponent)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Read the next video frame (if any) and apply distortion correction.
 	// Returns the index of the latest video frame processed.
@@ -311,7 +311,7 @@ void CompositorComponent::tryEnqueueNewFrame(CameraComponentPtr cameraComponent)
 
 void CompositorComponent::update(float deltaSeconds)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	if (!getIsRunning())
 		return;

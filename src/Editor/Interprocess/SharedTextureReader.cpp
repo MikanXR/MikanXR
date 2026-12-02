@@ -6,7 +6,7 @@
 #include "MikanCoreCAPI.h"
 #include "SpoutLibrary.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 // Map the descriptor's color/shadow buffer type to the GL internal texture format used for
 // the receiving texture. RGBA16F carries HDR half-float values; everything else stays 8-bit RGBA.
@@ -150,7 +150,7 @@ public:
 		IMkTexturePtr colorTexture= m_parentAccessor->getColorTexture();
 		if (colorTexture != nullptr)
 		{
-			EASY_BLOCK("receive color texture");
+			MIKAN_PROFILE_SCOPE("receive color texture");
 
 			if (needsTextureRebuild(m_parentAccessor->getColorSenderName(), m_spoutColorFrame, colorTexture,
 									m_colorResizeCount))
@@ -171,7 +171,7 @@ public:
 		IMkTexturePtr depthTexture= m_parentAccessor->getDepthTexture();
 		if (depthTexture != nullptr)
 		{
-			EASY_BLOCK("receive depth texture");
+			MIKAN_PROFILE_SCOPE("receive depth texture");
 
 			if (needsTextureRebuild(m_parentAccessor->getDepthSenderName(), m_spoutDepthFrame, depthTexture,
 									m_depthResizeCount))
@@ -189,7 +189,7 @@ public:
 		IMkTexturePtr shadowTexture= m_parentAccessor->getShadowTexture();
 		if (shadowTexture != nullptr && m_spoutShadowFrame != nullptr)
 		{
-			EASY_BLOCK("receive shadow texture");
+			MIKAN_PROFILE_SCOPE("receive shadow texture");
 
 			if (needsTextureRebuild(m_parentAccessor->getShadowSenderName(), m_spoutShadowFrame, shadowTexture,
 									m_shadowResizeCount))
@@ -331,7 +331,7 @@ public:
 		IMkTexturePtr colorTexture= m_parentAccessor->getColorTexture();
 		if (colorTexture != nullptr)
 		{
-			EASY_BLOCK("receive color texture");
+			MIKAN_PROFILE_SCOPE("receive color texture");
 
 			bSuccess= receiveTexture(m_colorReceiver, frameIndex, colorTexture,
 									 getReceiveColorTextureFormat(descriptor.color_buffer_type));
@@ -340,7 +340,7 @@ public:
 		IMkTexturePtr depthTexture= m_parentAccessor->getDepthTexture();
 		if (depthTexture != nullptr && m_depthReceiver != nullptr)
 		{
-			EASY_BLOCK("receive depth texture");
+			MIKAN_PROFILE_SCOPE("receive depth texture");
 
 			bSuccess&= receiveTexture(m_depthReceiver, frameIndex, depthTexture, GL_RGBA);
 		}
@@ -348,7 +348,7 @@ public:
 		IMkTexturePtr shadowTexture= m_parentAccessor->getShadowTexture();
 		if (shadowTexture != nullptr && m_shadowReceiver != nullptr)
 		{
-			EASY_BLOCK("receive shadow texture");
+			MIKAN_PROFILE_SCOPE("receive shadow texture");
 
 			bSuccess&= receiveTexture(m_shadowReceiver, frameIndex, shadowTexture,
 									  getReceiveShadowTextureFormat(descriptor.shadow_buffer_type));

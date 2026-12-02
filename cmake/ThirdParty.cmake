@@ -527,8 +527,37 @@ set (FAST_OBJ_LOADER_INCLUDE_DIRS ${ROOT_DIR}/thirdparty/fast_obj)
 # cgltf (header-only glTF 2.0 reader and writer)
 set (CGLTF_INCLUDE_DIR ${ROOT_DIR}/thirdparty/cgltf)
 
-# easy_profiler
-find_package(easy_profiler REQUIRED)
+# Tracy (instrumented profiler), built as one shared client library when asked for, so the
+# editor, the Mikan libraries, and the plugins all record into the same client. The project
+# generation scripts ask for it, so a local build carries it. Off by default here: a configure
+# that does not pass the option includes no Tracy header and links no Tracy code, which is
+# what a release build wants. Nothing is recorded until a viewer connects, and the client
+# listens on localhost alone, on a port of its own: Tracy's default belongs to whichever
+# program took it first, and another on the machine may carry a client of another version.
+set (MIKAN_TRACY_PORT 8287)
+option(MIKAN_TRACY "Build with the Tracy profiler client" OFF)
+# Every target that opens profiler zones links this. It is empty without MIKAN_TRACY.
+add_library(MikanProfiler INTERFACE)
+if (MIKAN_TRACY)
+  set (TRACY_SOURCE_DIR ${ROOT_DIR}/thirdparty/tracy)
+  if (NOT EXISTS ${TRACY_SOURCE_DIR}/public/TracyClient.cpp)
+    message(FATAL_ERROR
+      "MIKAN_TRACY is on and thirdparty/tracy is empty. Run: git submodule update --init thirdparty/tracy")
+  endif()
+  set (TRACY_STATIC OFF CACHE BOOL "" FORCE)
+  set (TRACY_ENABLE ON CACHE BOOL "" FORCE)
+  set (TRACY_ON_DEMAND ON CACHE BOOL "" FORCE)
+  set (TRACY_ONLY_LOCALHOST ON CACHE BOOL "" FORCE)
+  set (TRACY_NO_BROADCAST ON CACHE BOOL "" FORCE)
+  # EXCLUDE_FROM_ALL keeps Tracy's own install rules, which lay out headers and package
+  # files, out of the app tree. The editor installs the client library itself.
+  add_subdirectory(${TRACY_SOURCE_DIR} ${CMAKE_BINARY_DIR}/tracy EXCLUDE_FROM_ALL)
+  target_compile_definitions(TracyClient PUBLIC TRACY_DATA_PORT=${MIKAN_TRACY_PORT})
+  set_target_properties(TracyClient PROPERTIES FOLDER ThirdParty UNITY_BUILD OFF)
+  target_link_libraries(MikanProfiler INTERFACE Tracy::TracyClient)
+  target_compile_definitions(MikanProfiler INTERFACE MIKAN_TRACY)
+  message(STATUS "Tracy profiler client: built in, port ${MIKAN_TRACY_PORT}")
+endif()
 
 # Breakpad (built from source by InitialSetup.sh). The crash handler writes its minidumps
 # through the client library, and the install step makes symbol files with dump_syms.

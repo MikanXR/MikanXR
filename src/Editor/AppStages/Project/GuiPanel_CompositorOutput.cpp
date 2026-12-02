@@ -32,7 +32,7 @@
 
 #include "imgui.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <cmath>
 #include <string>
@@ -50,7 +50,7 @@ const float k_hudInset= 4.f;
 
 bool GuiPanel_CompositorOutput::init(IMkGraphicsContext* graphicsContext)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	m_graphicsContext= graphicsContext;
 	if (m_graphicsContext == nullptr)
@@ -196,7 +196,7 @@ void GuiPanel_CompositorOutput::onCompositorComponentDisposed(MikanObjectSystemP
 
 void GuiPanel_CompositorOutput::onGui()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	if (m_graphicsContext == nullptr)
 		return;
@@ -337,7 +337,7 @@ bool GuiPanel_CompositorOutput::ensureFrameBuffer(int width, int height)
 
 void GuiPanel_CompositorOutput::renderFrameBuffer()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	MkStateStack& stateStack= m_graphicsContext->getMkStateStack();
 	MkScopedState scopedState= stateStack.createScopedState("CompositorOutput renderScene");

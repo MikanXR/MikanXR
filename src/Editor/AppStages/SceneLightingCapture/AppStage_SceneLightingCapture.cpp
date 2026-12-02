@@ -2,6 +2,7 @@
 #include "SceneLightingCapture/GuiPanel_SceneLightingCapture.h"
 
 #include "imgui.h"
+#include "MikanProfiler.h"
 #include "MkGuiDrawUtils.h"
 #include "MkGuiScopedWindow.h"
 
@@ -352,6 +353,8 @@ void AppStage_SceneLightingCapture::stopEstimateWorker()
 
 void AppStage_SceneLightingCapture::estimateWorkerMain()
 {
+	MIKAN_PROFILE_THREAD("Scene lighting estimate");
+
 	for (;;)
 	{
 		EstimateRequest request;

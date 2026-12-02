@@ -270,7 +270,6 @@ jobs:
             -DSDL2TTF_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_ttf-2.24.0\include" ^
             -DSDL2_IMAGE_LIBRARY="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\lib\x64\sdl2_image.lib" ^
             -DSDL2_IMAGE_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\include" ^
-            -DCMAKE_PREFIX_PATH="%DEPS_ROOT_PATH%\easy_profiler\lib\cmake\easy_profiler" ^
             -DNUGET_PATH="%DEPS_ROOT_PATH%" ^
             -DMIKAN_WITH_GSTREAMER=ON ^
             -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="%GITHUB_WORKSPACE%\build\bin" ^
@@ -526,6 +525,7 @@ jobs:
         run: >
           tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh
           -DMIKAN_WITH_GSTREAMER=ON
+          -DMIKAN_TRACY=OFF
           -DMIKAN_BUNDLE_RUNTIME=ON
 
       - name: Build and install

@@ -6,7 +6,7 @@
 #include "StringUtils.h"
 #include "TextureSourceSettings/AppStage_TextureSourceSettings.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 // -- SpoutTextureSourceDefinition ------
 const std::string SpoutTextureSourceDefinition::k_spoutSourcePropertyId= "spout_source";
@@ -98,7 +98,7 @@ void SpoutTextureSourceComponent::update(float deltaSeconds)
 {
 	if (m_spoutColorFrame != nullptr)
 	{
-		EASY_BLOCK("SpoutTextureSource: receive color texture");
+		MIKAN_PROFILE_SCOPE("SpoutTextureSource: receive color texture");
 
 		// Try and (re)initialize the receiver info if
 		// * We haven't created a texture yet

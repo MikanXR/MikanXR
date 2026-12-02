@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <vector>
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 struct DNNData
 {
@@ -155,7 +155,7 @@ int DeepNeuralNetwork::getOutputChannels() const { return m_dnnData->outputChann
 
 bool DeepNeuralNetwork::evaluateForwardPass(cv::Mat* inputBlob, cv::Mat* outputBlob) const
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	if (m_dnnData->net.empty())
 		return false;

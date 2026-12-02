@@ -35,7 +35,7 @@ On Linux (Ubuntu 24.04), one script does both halves:
 ./InitialSetup.sh
 ```
 
-The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Adding `--cuda` to either also downloads the NVIDIA libraries ONNX Runtime's CUDA provider loads, about 1.8 GB, without which inference runs on the CPU. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV, easy_profiler, and Breakpad from source.
+The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Adding `--cuda` to either also downloads the NVIDIA libraries ONNX Runtime's CUDA provider loads, about 1.8 GB, without which inference runs on the CPU. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV and Breakpad from source.
 
 ```
 git submodule update --init --recursive
@@ -251,6 +251,18 @@ MikanCmd.exe -compileMaterial=resources/compositor_materials/rgbaFrame/rgbaFrame
 ```
 
 Run it after editing a bundled material graph outside the editor, since `MikanCmd.exe -runTests` fails when a checked-in graph and its generated files disagree.
+
+---
+
+## Profiling
+
+```
+RunProfiler.bat
+deps\tracy\tracy-capture.exe -p 8287 -o <file.tracy>
+deps\tracy\tracy-csvexport.exe <file.tracy>
+```
+
+`RunProfiler.bat` starts the Tracy viewer and connects it to the editor on this machine, fetching the viewer into `deps/tracy` when it is missing. `tracy-capture` records a run without the viewer, and `tracy-csvexport` lists a capture's zones. All of them need a build configured with `MIKAN_TRACY`, which the project generation scripts pass. The Tracy MCP server that MikanTrack's `RunTracyMcp.bat` starts reads captures from any program, this one included. See [debugging.md](./debugging.md#profiling-tracy).
 
 ---
 

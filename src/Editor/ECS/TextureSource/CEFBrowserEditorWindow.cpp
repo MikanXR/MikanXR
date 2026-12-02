@@ -27,7 +27,7 @@
 #include "imgui.h"
 #include "StringUtils.h"
 
-#include <easy/profiler.h>
+#include "MikanProfiler.h"
 
 #include <algorithm>
 
@@ -51,7 +51,7 @@ CEFBrowserEditorWindow::CEFBrowserEditorWindow(App* ownerApp)
 
 bool CEFBrowserEditorWindow::startup()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	bool success= true;
 
@@ -213,7 +213,7 @@ void CEFBrowserEditorWindow::setBrowserFocus(bool bFocused)
 
 void CEFBrowserEditorWindow::update(float deltaSeconds)
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	// Push ImGui update scope (handles events, builds draw lists)
 	MkGuiScopedUpdate scopedCtx(*m_guiContext);
@@ -302,7 +302,7 @@ void CEFBrowserEditorWindow::drawToolbar()
 
 void CEFBrowserEditorWindow::render()
 {
-	EASY_FUNCTION();
+	MIKAN_PROFILE_FUNCTION();
 
 	IMkGraphicsContext* gfx= m_graphicsContext.get();
 	MkStateStack& stateStack= gfx->getMkStateStack();
