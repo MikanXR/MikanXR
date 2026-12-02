@@ -64,6 +64,19 @@ On Linux:
 ./tools/GenerateProjectFiles_Linux.sh -DCMAKE_BUILD_TYPE=Debug
 ```
 
+The Linux release build, inside the Steam Linux Runtime SDK container (needs podman):
+
+```
+tools/steamrt/run.sh ./InitialSetup.sh --cuda                      # the container's own deps, under build-steamrt/
+tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_BUNDLE_RUNTIME=ON
+tools/steamrt/run.sh cmake --build build
+tools/steamrt/run.sh cmake --install build                         # build-steamrt/dist/Linux64
+MIKAN_STEAMRT_IMAGE=platform tools/steamrt/run.sh tools/steamrt/check_platform.sh
+MIKAN_STEAMRT_IMAGE=platform tools/steamrt/run.sh dist/Linux64/mikancmd.sh -runTests
+tools/steamrt/run.sh cmake --build build --target PACKAGE_APP PACKAGE_APP_CUDA PACKAGE_SYMBOLS PACKAGE_CLIENT_SDK
+tools/steamrt/run.sh bash                                          # a shell in the container
+```
+
 Configures `build/` with Ninja and puts every executable and shared library in `build/bin`. Extra arguments pass through to cmake. Rerun it after `InitialSetup.sh` rebuilds a dependency: a build that reconfigures itself while a dependency is missing loses that dependency's paths.
 
 ---
