@@ -554,6 +554,9 @@ if (MIKAN_TRACY)
   # in each of them, where Chromium's Linux zygote cannot fork helpers from a process that
   # has more than one thread.
   set (TRACY_MANUAL_LIFETIME ON CACHE BOOL "" FORCE)
+  # The client's own crash handler replaces the crash reporter's when a viewer connects and
+  # never calls it, so a crash under a viewer would leave no report.
+  set (TRACY_NO_CRASH_HANDLER ON CACHE BOOL "" FORCE)
   # EXCLUDE_FROM_ALL keeps Tracy's own install rules, which lay out headers and package
   # files, out of the app tree. The editor installs the client library itself.
   add_subdirectory(${TRACY_SOURCE_DIR} ${CMAKE_BINARY_DIR}/tracy EXCLUDE_FROM_ALL)

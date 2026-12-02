@@ -241,6 +241,8 @@ Application code opens zones through the `MIKAN_PROFILE_*` macros in `MikanProfi
 
 The client is built with Tracy's manual lifetime, so loading it starts nothing. The entry points of `Mikan` and `MikanCmd` start it with `MIKAN_PROFILE_STARTUP()` and stop it after the app is destroyed. The Chromium helper processes run the same executable and leave `main` through `CefExecuteProcess`, so in `Mikan` the start comes after that call. A client in every helper would put its threads in Chromium's Linux zygote, which then cannot fork the GPU process, and the editor exits at startup. Every macro records nothing in a process that never started the client, such as a helper, `unit_test_suite_cpp`, or a client test program.
 
+The client is built without Tracy's crash handler (`TRACY_NO_CRASH_HANDLER`). That handler installs itself when a viewer connects, in place of the crash reporter's and without calling it, so a crash under a viewer would leave no report. The cost is that the viewer shows no crash message of its own: the capture just ends, and the report is in the `CrashReports` folder as usual.
+
 The GPU timer queries belong to one GL context, the main window's, which `MainWindow::startup` registers with `MIKAN_PROFILE_GPU_CONTEXT()`. Every editor window draws through that context. `MkGpuProfiler` compares it with the context that is current, which the window manager reports, so a GPU zone reached under another context or in a run that never opened the main window does nothing.
 
 ---
