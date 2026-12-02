@@ -11,7 +11,8 @@
 //
 // The timer queries belong to the one GL context MIKAN_PROFILE_GPU_CONTEXT ran
 // under, the owner. A zone or a collect reached while any other context is
-// current, or in a run that never made the owner, does nothing.
+// current, or in a run that never made the owner, does nothing. A process
+// that has not started the profiler makes no owner.
 
 namespace MkGpuProfiler
 {
@@ -35,8 +36,11 @@ MIKAN_RENDERER_FUNC(bool) isOwnerContextCurrent();
 #define MIKAN_PROFILE_GPU_CONTEXT()                                                                                    \
 	do                                                                                                                 \
 	{                                                                                                                  \
-		TracyGpuContext;                                                                                               \
-		MkGpuProfiler::bindOwnerContext();                                                                             \
+		if (TracyIsStarted)                                                                                            \
+		{                                                                                                              \
+			TracyGpuContext;                                                                                           \
+			MkGpuProfiler::bindOwnerContext();                                                                         \
+		}                                                                                                              \
 	} while (false)
 #define MIKAN_PROFILE_GPU_SCOPE(name)                                                                                  \
 	TracyGpuNamedZone(TracyConcat(mikanProfileGpuZone, TracyLine), name, MkGpuProfiler::isOwnerContextCurrent())

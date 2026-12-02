@@ -549,10 +549,16 @@ if (MIKAN_TRACY)
   set (TRACY_ON_DEMAND ON CACHE BOOL "" FORCE)
   set (TRACY_ONLY_LOCALHOST ON CACHE BOOL "" FORCE)
   set (TRACY_NO_BROADCAST ON CACHE BOOL "" FORCE)
+  # The client starts only when the program asks it to. The editor executable is also every
+  # Chromium helper process, and a client that started itself on load would run its threads
+  # in each of them, where Chromium's Linux zygote cannot fork helpers from a process that
+  # has more than one thread.
+  set (TRACY_MANUAL_LIFETIME ON CACHE BOOL "" FORCE)
   # EXCLUDE_FROM_ALL keeps Tracy's own install rules, which lay out headers and package
   # files, out of the app tree. The editor installs the client library itself.
   add_subdirectory(${TRACY_SOURCE_DIR} ${CMAKE_BINARY_DIR}/tracy EXCLUDE_FROM_ALL)
-  target_compile_definitions(TracyClient PUBLIC TRACY_DATA_PORT=${MIKAN_TRACY_PORT})
+  # Manual lifetime needs delayed init, which Tracy's build offers no option for
+  target_compile_definitions(TracyClient PUBLIC TRACY_DATA_PORT=${MIKAN_TRACY_PORT} TRACY_DELAYED_INIT)
   set_target_properties(TracyClient PROPERTIES FOLDER ThirdParty UNITY_BUILD OFF)
   target_link_libraries(MikanProfiler INTERFACE Tracy::TracyClient)
   target_compile_definitions(MikanProfiler INTERFACE MIKAN_TRACY)
