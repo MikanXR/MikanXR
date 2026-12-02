@@ -20,7 +20,7 @@ Windows stays the shipping platform throughout. Every phase lands on main with b
 
 - **Baseline.** Ubuntu 24.04 LTS with its system GCC 13 is the developer and CI baseline. No other distro or compiler is verified.
 
-- **Release build.** Release builds compile inside the Steam Linux Runtime SDK container and bundle every dependency the runtime does not provide, so the depot runs in the runtime on any distro. The runtime's glibc and libraries are older than Ubuntu 24.04's, so distro packages serve development only.
+- **Release build.** Release builds compile inside the SDK container of Steam Linux Runtime 4.0 (steamrt4, Debian 13), the runtime link-engine and MikanStudio build for, and bundle every dependency the runtime does not provide, so the depot runs in the runtime on any distro. Its glibc is newer than Ubuntu 24.04's, so a release binary does not run on the development baseline outside the runtime.
 
 - **Packaging.** A relocatable tarball built from the CMake install tree, with bundled libraries found through relative RPATHs. The same tree is the Steam depot content.
 
@@ -164,10 +164,10 @@ Each phase lands on main and ends with both test suites passing on Windows and o
 	- the portable native library name, in
 	- `MikanXR_UE` on Linux
 
-9. **Steam release.** Done when a release build from the Steam Linux Runtime SDK runs from a Steam depot.
-	- the bundled-library tarball
-	- a Linux job in `release.yml`
-	- the depot layout
+9. **Steam release.** In, apart from the items `plan.md` lists. The release tree, its tarballs, and the `release-linux` job are in (`build.md`), and the tree runs inside Steam Linux Runtime 4.0: the editor reaches its main menu, connects to SteamVR, and takes a host client's frames with no copy. It has not been started from a Steam library entry.
+	- the bundled-library tarball, in
+	- a Linux job in `release.yml`, in, first run at the next tag
+	- the depot layout: the main tarball is the depot, and the CUDA tarball a second, optional one
 
 ## Deferred
 
@@ -179,5 +179,4 @@ Each is tracked in [plan.md](../plan.md).
 
 ## Open questions
 
-- [ ] Which editor dependencies the Steam Linux Runtime already provides, and so which the release build bundles, and whether its compiler accepts the code. Answered by a compile inside the SDK container, which phase 1 did not run.
 - [ ] How the Linux tarball reaches the Steam package. MikanLauncher's Package action assembles the package from the release zips its `components.json` pins, and it has no Linux path yet.

@@ -49,9 +49,17 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 - **Setup.** `InitialSetup.sh` is the counterpart of `InitialSetup_x64.bat`. With `--apt` it first installs the distro packages its `APT_PACKAGES` list names, through sudo. It then fills `deps/`, skipping any dependency whose folder already exists, so a rerun resumes after a failed step. `--clean` removes `build/` and `deps/` first, and `--skip-deps` stops after the packages.
 
 - **What comes from where.**
-	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, libjpeg, Lua 5.4, libcurl, OpenSSL, the Avahi client library, PipeWire, GBM, libdrm, libclang 18, GStreamer with its base and bad plugin libraries, the .NET 10 SDK, and the libraries CEF loads at run time
-	- Built from source into `deps/`: OpenCV 4.10.0, easy_profiler 2.1.0, and Breakpad `v2026.07.24`, of which the client library, its headers, `dump_syms`, and `minidump_stackwalk` are kept
+	- From apt: SDL2, SDL2_image, SDL2_ttf, EGL and X11 headers, libharu, libjpeg, Lua 5.4, libcurl, OpenSSL, the Avahi client library, PipeWire, GBM, libdrm, libclang 18, GStreamer with its base and bad plugin libraries, the .NET 10 SDK, nasm, and the libraries CEF loads at run time
+	- Built from source into `deps/`: FFmpeg 7.1.1, OpenCV 4.10.0, easy_profiler 2.1.0, and Breakpad `v2026.07.24`, of which the client library, its headers, `dump_syms`, and `minidump_stackwalk` are kept
 	- Downloaded into `deps/`: ONNX Runtime 1.20.1 (the GPU package for Linux, from the NuGet feed the Windows script uses, with its TensorRT provider library removed), the Linux build of the same CEF version, and the Linux archive of the same DirectX Shader Compiler release, of which only `dxc` and its two libraries are kept
+
+- **FFmpeg is a minimal build of its own.** OpenCV reads and writes movie files through it, and the Steam Linux Runtime carries none. A distro's FFmpeg links several dozen codec libraries, some under the GPL, so `InitialSetup.sh` configures one with `--disable-everything` and enables only what the editor uses:
+	- containers: mov and mp4, avi, matroska
+	- decoders: H.264, HEVC, MPEG-4, MJPEG, raw video
+	- encoders: MPEG-4, MJPEG, raw video
+	- protocols: `file` and `subfile`, the second for a movie read in place inside a capture archive
+
+	It links no external library and stays under the LGPL, with neither `--enable-gpl` nor `--enable-nonfree`. It cannot encode H.264. OpenCV finds it through `PKG_CONFIG_PATH` and is built with 1394, OpenEXR, and V4L off, since it otherwise links whichever of their libraries the machine has. A `deps/` from before this step keeps its OpenCV on the distro's FFmpeg until `deps/opencv` is removed and the script rerun, which building FFmpeg does on its own.
 
 - **The CUDA provider's libraries are optional.** `InitialSetup.sh --cuda` downloads NVIDIA's redistributable archives for CUDA 12.4 and cuDNN 9.5, about 1.8 GB, and keeps the shared libraries beside `libonnxruntime.so` in `deps/onnxruntime/runtimes/linux-x64/native`, with each archive's license under `deps/onnxruntime/nvidia-licenses`. That is the CUDA 12 and cuDNN 9 pairing ONNX Runtime 1.20.1 was built against. Without them the provider library fails to load and every session runs on the CPU, which is the state the CI job builds and tests. `libonnxruntime_providers_cuda.so` is 694 MB and names no run path, so `OnnxSession` loads the NVIDIA libraries itself from the folder `libonnxruntime.so` was loaded from before it asks for the provider. The install step copies whatever is in that folder, so `dist/Linux64` carries the NVIDIA libraries when they were fetched. `OnnxSession` asks `CudaDriverUtils` for the NVIDIA driver's CUDA version before any of that and stays on the CPU below 12.0, since the provider library crashes as it loads on a machine that has the NVIDIA libraries and no driver under them.
 
@@ -75,18 +83,48 @@ The baseline is Ubuntu 24.04 with its system GCC 13, and CI builds nothing else.
 	- `Mikan` and `MikanCmd`
 	- the Mikan libraries and the plugins that built
 	- `libglad.so`
-	- the libraries the distro does not provide: OpenCV, ONNX Runtime, easy_profiler, Refureku, and OpenVR
+	- the libraries the distro does not provide: OpenCV, FFmpeg, ONNX Runtime, easy_profiler, Refureku, and OpenVR
 	- CEF's runtime files
 	- `resources/`
+	- `mikan.sh` and `mikancmd.sh`, which change to the folder and start `Mikan` and `MikanCmd`, so the tree starts from anywhere, and `mikan-env.sh`, which both source
 
-- **Install run paths.** `CMAKE_INSTALL_RPATH` is `$ORIGIN` on Linux, so every installed target looks beside itself. OpenCV's libraries are built with the absolute path of `deps/opencv/lib` as their run path, and an install step rewrites it to `$ORIGIN` on the installed copies. SDL2, Lua, libharu, and the libraries CEF needs still come from the distro's packages.
+- **Install run paths.** `CMAKE_INSTALL_RPATH` is `$ORIGIN` on Linux, so every installed target looks beside itself. OpenCV's and FFmpeg's libraries are built with the absolute path of their `deps/` folder as their run path, and an install step rewrites it to `$ORIGIN` on the installed copies. In a development build SDL2, Lua, libharu, GStreamer, and the libraries CEF needs still come from the distro's packages.
+
+- **Packaging.** `cmake/LinuxPackage.cmake` adds three targets that archive whatever the last install wrote:
+	- `PACKAGE_APP`: `dist/Mikan_<version>_Linux64.tar.gz`, the tree without NVIDIA's libraries
+	- `PACKAGE_APP_CUDA`: `dist/Mikan_<version>_Linux64_cuda.tar.gz`, the CUDA provider and NVIDIA's libraries alone
+	- `PACKAGE_SYMBOLS`: `dist/Mikan_<version>_Linux64_symbols.tar.gz`
+
+	The CUDA archive unpacks over the same folder. Without it every model runs on the CPU. The split keeps 2.3 GB that only an NVIDIA card can use out of the main download, and makes it a second, optional Steam depot.
 
 - **What reports unavailable.**
 	- Shared textures: `MikanSharedTexture` builds its OpenGL and Vulkan writers on PipeWire where `libpipewire-0.3`, `gbm`, and `libdrm` are found, and `Private/UnavailableTextureWriter.cpp` supplies the Direct3D factories, which return no writer. Without those three packages it supplies all four, and the receiver the editor reads client frames through. The editor's other Spout users (`SpoutTextureSourceComponent`, `SpoutLogRelay`) compile against `Interprocess/SpoutUnavailable/SpoutLibrary.h`, a stand-in whose `GetSpout()` returns no library
 
-- **The Refureku generator** links the system libclang, found under `/usr/lib/llvm-18/lib`. The settings files name `msvc` as the compiler, which the generator can only query on Windows, so `cmake/ThirdParty.cmake` passes it GCC's implicit include directories through `--native-include-dir`. The generator logs one `msvc doesn't exist` error per run and carries on.
+- **The Refureku generator** links the system libclang, found under `/usr/lib/llvm-18/lib`, or `llvm-19` in the release container. The settings files name `msvc` as the compiler, which the generator can only query on Windows, so `cmake/ThirdParty.cmake` passes it GCC's implicit include directories through `--native-include-dir`. The generator logs one `msvc doesn't exist` error per run and carries on.
 
 ---
+
+### The release build
+
+A development build links the distro's libraries and runs on that distro. A release build has to run inside Steam Linux Runtime 4.0 on any distro, so it is made in that runtime's SDK and carries what the runtime lacks.
+
+- **The container.** `tools/steamrt/Dockerfile` pins Valve's steamrt4 SDK image (Debian 13, GCC 14.2, glibc 2.41) by build number, and `tools/steamrt/provision.sh` adds the development packages `InitialSetup.sh` names, patchelf, Debian's GStreamer plugin packages, and the .NET SDK from Microsoft's install script, since Debian packages none. It needs podman.
+
+- **`tools/steamrt/run.sh <command>`** builds the image when its definition changed and runs the command inside with the checkout mounted at its own path. The container's `build/`, `deps/`, `dist/`, and home folder are folders under `build-steamrt/` on the host, mounted over the checkout's own, so every script runs unchanged inside and the host's trees are untouched. `MIKAN_STEAMRT_PODMAN_ARGS` adds arguments to `podman run`, such as a memory limit.
+
+- **`-DMIKAN_BUNDLE_RUNTIME=ON`** (`cmake/LinuxRuntimeBundle.cmake`) copies the libraries the runtime lacks into the install tree, from two explicit lists. Nothing is bundled without being named.
+	- libraries, beside the executables: libharu, Lua, SDL2_ttf, CEF's two accessibility libraries, GStreamer's core and support libraries, and OpenH264
+	- GStreamer plugins, in `gstreamer-1.0/`: the fifteen whose elements the video sources and the RTP sender name, or that `decodebin` needs to get from an RTSP or RTMP address to them, with `gst-plugin-scanner`
+
+	A distro's libraries carry no run path, so patchelf gives each bundled library `$ORIGIN` and each plugin `$ORIGIN/..`. `mikan-env.sh` points GStreamer at the plugin folder and at a registry cache of its own where that folder exists. GStreamer's FFmpeg plugin is left out, since it would bring the distro's FFmpeg back, so `openh264dec` is the one software H.264 decoder.
+
+- **The Platform check.** The SDK image has more than a player's machine does. `MIKAN_STEAMRT_IMAGE=platform tools/steamrt/run.sh tools/steamrt/check_platform.sh` runs inside the runtime's Platform image, resolves every binary of the installed tree, and fails on a library that is not found or is found in the checkout outside the tree. A library missing from the bundle lists fails here. NVIDIA's libraries are skipped, since they depend on the driver's own.
+
+- **What the runtime provides.** Of the 62 libraries the tree takes from outside itself, 46 are in the Platform image, among them SDL2, PipeWire, GBM, EGL, libdrm, Avahi, NSS, CUPS, ATK, libcurl, and OpenSSL. GStreamer is absent entirely.
+
+- **Running it in the runtime.** `~/.steam/debian-installation/steamapps/common/SteamLinuxRuntime_4/run -- <tree>/mikan.sh` starts the tree inside the installed runtime the way the Steam client would, without a library entry. From inside, the editor reaches SteamVR, which runs in the sniper runtime, and a client on the host shares DMA-BUFs with it through PipeWire.
+
+- **The CEF sandbox stays off.** `App.cpp` sets `no_sandbox` on Linux. Chromium's sandbox needs a setuid `chrome-sandbox`, which a Steam depot cannot install, or unprivileged user namespaces, which are not dependable inside the runtime's own container.
 
 ## Configuring
 
@@ -276,6 +314,8 @@ CI then builds `MikanCmd` and `unit_test_suite_cpp`, builds `INSTALL_CLIENT_SDK`
 The `build` job keeps that exact name because `main`'s branch protection requires a check called `build`. Moving it into a reusable workflow would rename the check and block every pull request. Its runner comes from the workflow's `vs` input instead. Pushes and pull requests have no input and run on `windows-2025-vs2026`, and a manual run (`gh workflow run build-and-test.yml -f vs=2022`, or the Actions tab) runs the same job on `windows-2022` to check that Visual Studio 2022 still builds. The explicit `windows-2025-vs2026` label is used rather than `windows-2025` or `windows-latest`, which serve the same image today, so that a future relabel cannot change the toolchain unnoticed. `ilammy/msvc-dev-cmd` puts the image's newest Visual Studio on PATH, and sccache keys its cache on the compiler binary, so the two toolchains never share objects.
 
 `.github/workflows/release.yml` runs on a `v*` tag push, on `windows-2025-vs2026` like the test build. It restores the same `deps/` cache, installs the GStreamer MSIs (`tools/InstallGStreamer.bat`, every run, since system-wide installs are never in the cache) and a minimal CUDA toolkit (the `MikanARKitVideo` plugin builds under the GStreamer gate and includes `cuda.h`), checks out `MikanXR/MikanBranding` at a pinned tag into `branding/official` with the `MIKAN_BRANDING_DEPLOY_KEY` deploy key (skipped when the secret is absent, as in a fork, and a tagged run under the `MikanXR` owner fails without it), checks the tag against `src/Editor/AppCore/Version.h`, configures like CI with `MIKAN_WITH_GSTREAMER=ON`, builds the `install` target, runs both suites and the crash check, builds and installs the C# bindings in the second tree described under Client SDK, then runs `PACKAGE_APP`, `PACKAGE_SYMBOLS`, `PACKAGE_CLIENT_SDK`, and `CREATE_INSTALLER`, and drafts a GitHub release with the four assets. The same four files are also uploaded as the `MikanXR-Release` workflow artifact. A manual run (`workflow_dispatch`) is a dry run: it does everything up to that artifact and skips the tag check and the draft release, so a toolchain or packaging change can be tried without a tag. See [commands.md](./commands.md) for the tagging procedure.
+
+Its `release-linux` job runs on `ubuntu-24.04` and does everything through `tools/steamrt/run.sh`, so it builds in the same container a workstation does. It caches `build-steamrt/deps` keyed on `InitialSetup.sh` and the container definition, fetches dependencies with `--cuda` on a miss, configures with `-DMIKAN_WITH_GSTREAMER=ON -DMIKAN_BUNDLE_RUNTIME=ON`, builds, installs, and runs the three suites. Inside the Platform image it runs the Platform check, `mikancmd.sh -runTests`, and a crash on purpose that has to leave a `.dmp` and a `.txt`. It packages the app, CUDA, symbols, and client SDK tarballs, uploads them as a workflow artifact, and on a tag push adds them to the draft release the Windows job also writes to.
 
 ---
 

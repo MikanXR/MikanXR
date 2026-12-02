@@ -54,3 +54,5 @@ add_subdirectory(thirdparty ${_mikan_subdirectory_scope})
 # Both name the targets defined above, so they have to come after them
 include(cmake/ClientSdk.cmake)
 include(cmake/Symbols.cmake)
+include(cmake/LinuxRuntimeBundle.cmake)
+include(cmake/LinuxPackage.cmake)

@@ -174,8 +174,14 @@ public:
 #endif
 
 		{
+			// The EGL context exists on Linux alone, so only there is its resolver a choice
+#if defined(__linux__)
+			const MkGlSymbolResolver resolveSymbol= m_bUseEgl ? TestEglWindowContext::resolveSymbol : resolveSdlSymbol;
+#else
+			const MkGlSymbolResolver resolveSymbol= resolveSdlSymbol;
+#endif
 			std::string loadError;
-			if (!mkLoadGL(m_bUseEgl ? TestEglWindowContext::resolveSymbol : resolveSdlSymbol, loadError))
+			if (!mkLoadGL(resolveSymbol, loadError))
 			{
 				MIKAN_LOG_ERROR("startup") << "Unable to load OpenGL: " << loadError;
 				return false;

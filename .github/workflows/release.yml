@@ -1,8 +1,8 @@
 name: Release
 
 # Pushing a vYYYY.MM.DD tag builds the shipping configuration and drafts a GitHub release
-# from it. The draft is never published automatically: the release notes and the four
-# attached artifacts get a human read before anyone can download them.
+# from it, one job per platform. The draft is never published automatically: the release
+# notes and the attached artifacts get a human read before anyone can download them.
 #
 # A manual run is a dry run: it builds, tests, packages and uploads the same files as a
 # workflow artifact, but skips the tag check and the draft release, so it publishes
@@ -428,3 +428,162 @@ jobs:
             dist/Mikan_*_Win64_symbols.zip
             dist/Mikan_*_Win64_Setup.exe
             dist/Mikan_*_Win64_ClientSDK.zip
+
+  # ---------------------------------------------------------------
+  # The Linux release. It builds inside the steamrt4 SDK container,
+  # the build environment of Steam Linux Runtime 4.0, through the same
+  # tools/steamrt/run.sh a workstation uses, so the binaries link
+  # against the floor a Steam title runs on. The tree bundles what the
+  # runtime lacks and is checked inside the runtime's Platform image.
+  # ---------------------------------------------------------------
+  release-linux:
+    runs-on: ubuntu-24.04
+
+    env:
+      HAS_BRANDING_KEY: ${{ secrets.MIKAN_BRANDING_DEPLOY_KEY != '' }}
+
+    steps:
+      # The SDK image, the NVIDIA libraries, the build tree, and the
+      # packaged tree together need more room than a runner starts with
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout branding
+        if: env.HAS_BRANDING_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: MikanXR/MikanBranding
+          ref: v1
+          ssh-key: ${{ secrets.MIKAN_BRANDING_DEPLOY_KEY }}
+          path: branding/official
+          persist-credentials: false
+
+      - name: Require branding for a tagged release
+        if: github.repository_owner == 'MikanXR' && startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ ! -f branding/official/mikanxr/icon.ico ]; then
+            echo "::error::A tagged MikanXR release needs the branding checkout, and it is missing. Check the MIKAN_BRANDING_DEPLOY_KEY secret."
+            exit 1
+          fi
+
+      # The same submodule set the Windows job inits
+      - name: Init required submodules
+        run: |
+          git submodule update --init --depth=1 \
+            thirdparty/openvr \
+            thirdparty/glm \
+            thirdparty/Configuru \
+            thirdparty/stb \
+            thirdparty/fast-cpp-csv-parser \
+            thirdparty/LuaBridge3 \
+            thirdparty/imgui \
+            thirdparty/imgui-node-editor \
+            thirdparty/ImGuizmo \
+            thirdparty/fast_obj \
+            thirdparty/cgltf \
+            thirdparty/IXWebSocket \
+            thirdparty/readerwriterqueue \
+            thirdparty/nlohmann_json \
+            thirdparty/Vulkan-Headers \
+            thirdparty/volk
+          git submodule update --init --recursive --depth=1 thirdparty/Refureku
+
+      - name: Check the tag against Version.h
+        if: github.event_name == 'push'
+        run: |
+          version_part() {
+            grep -E "^#define[[:space:]]+MIKAN_RELEASE_VERSION_$1[[:space:]]" src/Editor/AppCore/Version.h | sed -E 's/.*"([^"]*)".*/\1/'
+          }
+          expected="v$(version_part YEAR).$(version_part MONTH).$(version_part DAY)$(version_part REVISION)"
+          if [ "$expected" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match src/Editor/AppCore/Version.h, which says $expected."
+            exit 1
+          fi
+
+      # The container's deps/ is a folder under build-steamrt/ on the
+      # runner. It is keyed on what builds it: the setup script and the
+      # container definition.
+      - name: Cache dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: build-steamrt/deps
+          key: deps-steamrt4-${{ hashFiles('InitialSetup.sh', 'tools/steamrt/Dockerfile', 'tools/steamrt/provision.sh') }}
+
+      # The first use of run.sh builds the container image
+      - name: Fetch dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: tools/steamrt/run.sh ./InitialSetup.sh --cuda
+
+      - name: Generate project files
+        run: >
+          tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh
+          -DMIKAN_WITH_GSTREAMER=ON
+          -DMIKAN_BUNDLE_RUNTIME=ON
+
+      - name: Build and install
+        run: |
+          tools/steamrt/run.sh cmake --build build
+          tools/steamrt/run.sh cmake --install build
+
+      - name: Run MikanCmd tests
+        run: tools/steamrt/run.sh build/bin/MikanCmd -runTests
+
+      - name: Run C++ unit tests
+        run: tools/steamrt/run.sh build/bin/unit_test_suite_cpp
+
+      - name: Run C# unit tests
+        run: tools/steamrt/run.sh build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp
+
+      # The Platform image is what a player's machine runs a title in.
+      # Every binary of the installed tree has to resolve there, the
+      # test suite has to pass there, and a crash has to leave a report.
+      - name: Check the installed tree in the Platform runtime
+        env:
+          MIKAN_STEAMRT_IMAGE: platform
+        run: |
+          tools/steamrt/run.sh tools/steamrt/check_platform.sh
+          tools/steamrt/run.sh dist/Linux64/mikancmd.sh -runTests
+          tools/steamrt/run.sh bash -c '
+            dist/Linux64/mikancmd.sh -crash=access -crashReportDir=/tmp/crash > /dev/null 2>&1
+            ls /tmp/crash
+            ls /tmp/crash/*.dmp /tmp/crash/*.txt > /dev/null'
+
+      - name: Package
+        run: >
+          tools/steamrt/run.sh cmake --build build --target
+          PACKAGE_APP PACKAGE_APP_CUDA PACKAGE_SYMBOLS PACKAGE_CLIENT_SDK
+
+      - name: Upload release artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MikanXR-Release-Linux
+          path: |
+            build-steamrt/dist/Mikan_*_Linux64.tar.gz
+            build-steamrt/dist/Mikan_*_Linux64_cuda.tar.gz
+            build-steamrt/dist/Mikan_*_Linux64_symbols.tar.gz
+            build-steamrt/dist/Mikan_*_Linux64_ClientSDK.tar.gz
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # A tag push only. The Windows job drafts the same release, and
+      # whichever job arrives second adds its files to that draft.
+      - name: Draft the GitHub release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            build-steamrt/dist/Mikan_*_Linux64.tar.gz
+            build-steamrt/dist/Mikan_*_Linux64_cuda.tar.gz
+            build-steamrt/dist/Mikan_*_Linux64_symbols.tar.gz
+            build-steamrt/dist/Mikan_*_Linux64_ClientSDK.tar.gz

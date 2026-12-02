@@ -7,6 +7,7 @@
 
 #include "glm/gtc/quaternion.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <math.h>
 #include <random>
