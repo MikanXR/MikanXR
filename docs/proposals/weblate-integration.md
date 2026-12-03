@@ -147,6 +147,35 @@ Weblate rechecks a Libre billing daily. A missing license, an unmet condition, o
 
 ---
 
+## Self-hosted fallback
+
+A self-hosted Weblate at `https://translate.mikanxr.org` stands by in case the hosted project is removed. It is a standby: Hosted Weblate remains the only writer of the `weblate` branch, and the standby has no push URL, no deploy key on this repository and no webhook from it.
+
+It runs Weblate's official Docker Compose stack, with the image pinned to a release, behind a Cloudflare Tunnel. A nightly backup of the database and Weblate's data directory goes to object storage, and a restore from it has been rehearsed.
+
+What differs from the hosted setup:
+
+- Sign-up is through GitHub only. The instance sends no mail, so there is no email registration, no password reset by mail and no notifications.
+- It pulls this repository over HTTPS and pushes nowhere.
+- The project and component settings are copied from the hosted ones under [Weblate setup](#weblate-setup). Weblate-side history and translation memory are not.
+
+The import was checked against the hosted project: the same source string count, and for Japanese the same reviewed, needs-editing and failing-check counts. A push was proved against a fork: one commit that changed only `localization/ja.po`, with no whole-file reformat.
+
+Cutting over, if it comes to that:
+
+- [ ] In Hosted Weblate, commit and push pending translations, merge the resulting pull request, and lock the component.
+- [ ] On the self-hosted component, set the push URL to `git@github.com:MikanXR/MikanXR.git`, the push branch to `weblate`, and force push on.
+- [ ] Add the instance's SSH public key to this repository as a deploy key with write access, and remove the `weblate` collaborator.
+- [ ] Repoint the repository webhook to `https://translate.mikanxr.org/hooks/github/`.
+- [ ] Change the project links and the badge in `README.md` and `docs/TRANSLATING.md`.
+- [ ] Run the [Verifying it works](#verifying-it-works) list again.
+
+`weblate-sync.yml` needs no change for a cutover. It runs on any push to `weblate` and does not check who pushed. Review state survives because it lives in the catalogs' fuzzy flags.
+
+Availability is the tradeoff: the standby runs on one machine with no redundancy, which suits a fallback and is worth revisiting before it becomes the primary.
+
+---
+
 ## Other repositories
 
 MikanTrack and MikanStudio become further components of the same Weblate project once their own string pipelines produce PO catalogs. Each needs the repo-side pieces above, the `weblate` collaborator, the webhook and its own token secret, and each has to be public and libre licensed to stay on the Libre plan.
