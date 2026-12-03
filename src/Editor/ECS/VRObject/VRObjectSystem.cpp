@@ -13,6 +13,7 @@
 #include "TransformComponent.h"
 #include "Logger.h"
 #include "MathTypeConversion.h"
+#include "VRDeviceTypeConversion.h"
 #include "MathGLM.h"
 #include "MikanObject.h"
 #include "MikanAPITypes.h"

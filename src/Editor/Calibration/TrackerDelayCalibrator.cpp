@@ -2,6 +2,7 @@
 #include "CalibrationPatternFinder_Charuco.h"
 #include "CameraComponent.h"
 #include "MathTypeConversion.h"
+#include "VRDeviceTypeConversion.h"
 #include "VideoFrameDistortionView.h"
 #include "VRDeviceComponent.h"
 #include "VRDeviceMath.h"
