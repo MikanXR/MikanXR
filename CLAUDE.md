@@ -81,6 +81,7 @@ Read these for context, and keep them current as part of doing work:
 - When an open question in plan.md gets resolved, remove it from plan.md.
 - When a plan.md item is completed, remove it rather than leaving it checked in plan.md.
 - A deferred item enters plan.md in its owning group at the moment of deferral, as part of that task's doc pass, never tracked only in conversation.
+- Features are explored and decided upstream of plan.md, in the `mikanxr` bible of the private `MikanXR/MikanPlans` repo (served at plan.mikanxr.org). A feature enters plan.md once it is decided and scheduled, and plan.md stays the execution tracker. MikanPlans' own CLAUDE.md holds the rules for editing its node files.
 - Concrete facts about MikanXR belong in the reference docs, not the memory system, where they are durable, portable, and reviewable. The memory system is reserved for two things: knowledge about sibling repos (MikanARStreamer, MikanTrack, the UE plugin) and environmental observations about a particular dev machine (driver quirks, locally installed tooling, transient hardware state).
 - Keep README.md aimed at humans. Keep this file aimed at Claude.
 
