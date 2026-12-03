@@ -59,7 +59,7 @@ FetchContent_MakeAvailable(dylib)
 FetchContent_Declare(
     MikanCommon
     GIT_REPOSITORY "https://github.com/MikanXR/MikanCommon"
-    GIT_TAG        "1d709f03a78b63894e6c39c6cfd49a816e5eede0"
+    GIT_TAG        "294d37bd324ae23aabcaf8e188352540bf0e3cb5"
 )
 FetchContent_MakeAvailable(MikanCommon)
 include(${mikancommon_SOURCE_DIR}/cmake/MikanCommonSources.cmake)
