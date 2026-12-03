@@ -191,7 +191,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] MikanCommon, the sources shared with MikanTrack ([build.md](./reference/build.md)). The utility, core app, math, video interface, WMF and V4L2 sets compile in from it. The slices below are still duplicated in MikanTrack, and each needs a file-by-file merge of the two copies before it moves. MikanCommon's `docs/proposals/app-integration.md` has the detail.
 	- [ ] Automation: `AutomationProtocol`, `AutomationSocket`, `tools/automate.py`.
 	- [ ] OpenCV glue: `OpenCVFwd.h`, `MathOpenCV`, and `MathTypeConversion` once its VR device conversions are split out.
-	- [ ] `FrameTimer`.
 	- [ ] The calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged furthest.
 
 - [ ] Client API trust: MikanStudio issues a per-plugin token after an in-app approval, persisted and revocable in its UI, over the same JSON-RPC envelope. The editor's client API is loopback-only with no auth. Once the studio's flow has run for a while, decide whether the editor adopts it, so a streamer's rig is protected from anything on the machine that can open the socket.
