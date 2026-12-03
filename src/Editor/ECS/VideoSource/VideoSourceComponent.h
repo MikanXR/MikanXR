@@ -13,6 +13,7 @@
 #include "ProjectConfigConstants.h"
 #include "VideoDisplayConstants.h"
 
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>

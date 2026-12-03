@@ -157,7 +157,7 @@ MikanCommon ([MikanXR/MikanCommon](https://github.com/MikanXR/MikanCommon)) is f
 - `MIKAN_COMMON_UTILITY_SOURCES` into `MikanUtility`
 - `MIKAN_COMMON_COREAPP_SOURCES` and `MIKAN_COMMON_VIDEO_HEADERS` into `MikanCoreApp`
 - `MIKAN_COMMON_MATH_SOURCES` into `MikanMath`
-- `MIKAN_COMMON_APP_SOURCES` into `MikanEditor`
+- `MIKAN_COMMON_APP_SOURCES` into `MikanEditor`, with `MIKAN_COMMON_APP_NO_UNITY_SOURCES` kept out of its unity files
 - `MIKAN_COMMON_WMFVIDEO_SOURCES` into `MikanWMFVideo`
 - `MIKAN_COMMON_V4L2VIDEO_SOURCES` into `MikanV4L2Video`
 

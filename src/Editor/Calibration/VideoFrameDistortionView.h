@@ -5,6 +5,7 @@
 #include "OpenCVFwd.h"
 #include "MikanRendererFwd.h"
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>

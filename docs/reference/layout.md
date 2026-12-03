@@ -57,7 +57,7 @@ MikanXR/
 
 The editor/server application itself. All editor code compiles once into the `MikanEditor` OBJECT library; the `Mikan` (GUI, `AppCore/EntryPoint.cpp`) and `MikanCmd` (console, `AppCore/CmdEntryPoint.cpp`) executables both link it.
 
-- `AppCore`: entry points, top-level app object, `Version.h` (source of the project version string). The frame timer compiles in from MikanCommon.
+- `AppCore`: entry points, top-level app object, `Version.h` (source of the project version string). The frame timer compiles in from MikanCommon, as do the automation socket and protocol.
 - `AppStages`: top-level app state machine (menus, calibration flows, compositor stage)
 - `Asset`, `Project`, `Config`: persisted project/scene/asset state (Configuru-backed config files); `Asset` also holds the `ProjectAssetCatalog` behind the Assets panels, the shared tile and property-row widgets, and `Asset/Test` for the catalog test module (see [objects.md](./objects.md)); `Project` also holds the two on-load migrations (legacy graph and material layout, loose takes into captures) and `Project/Test`
 - `Capture`: the capture archive library (the ustar reader and writer, the manifest, the opened `Capture` with its member accessors, the guided flow's step machine, and the working directory packer) and its `Test/`, see [videosources.md](./videosources.md)
