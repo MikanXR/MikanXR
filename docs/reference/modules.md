@@ -127,7 +127,7 @@ All editor sources compile once into `add_library(MikanEditor OBJECT ...)`; `Mik
 
 Subdirectories (each is a source group, not a separate target):
 
-- `AppCore`: `App` (GUI app object, state machine over `AppStages`), `CmdApp` (headless commands and `-runTests`), entry points, settings config. The main loop's `FrameTimer` is MikanCommon's `APP` set, compiled into the editor ([build.md](./build.md)).
+- `AppCore`: `App` (GUI app object, state machine over `AppStages`), `CmdApp` (headless commands and `-runTests`), entry points, settings config. The main loop's `FrameTimer` is MikanCommon's `APP` set, compiled into the editor ([build.md](./build.md)), as are `AutomationSocket` and `AutomationProtocol`, which the automation server and the ARKit debug channel sit on.
 
 - `AppStages` holds the modal UI screens, one folder per stage: calibration flows (`MonoLensCalibration`, `AlignmentCalibration`, `AnchorTriangulation`, `PointCloudAlignment`, `StencilAlignment`, `AlignCameraByOriginMarker`, `AlignCameraByUtilityMarker`, `VRTrackingRecenter`), the ML capture tools (`SceneLightingCapture`, `DepthMeshCapture`), the occlusion mesh build (`OcclusionMeshBuild`), `MainMenu`, `Project`, settings and modal dialogs.
 

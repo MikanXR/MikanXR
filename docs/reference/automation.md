@@ -1,6 +1,6 @@
 # Automation server
 
-How to drive and inspect a running `Mikan.exe` over the automation server: a loopback TCP text channel for test scripts and AI tooling. It is deliberately separate from the websocket client API, which serves shipped client applications ([wire-protocol.md](./wire-protocol.md)), and it complements the headless `MikanCmd.exe` commands ([commands.md](./commands.md)), which cover code paths that need no running editor. The server lives in `src/Editor/Server/AutomationServer` over the line socket in `src/Editor/Interprocess/AutomationSocket`, pumped once per frame on the main thread from `MainWindow::update`, so commands run synchronously against editor state.
+How to drive and inspect a running `Mikan.exe` over the automation server: a loopback TCP text channel for test scripts and AI tooling. It is deliberately separate from the websocket client API, which serves shipped client applications ([wire-protocol.md](./wire-protocol.md)), and it complements the headless `MikanCmd.exe` commands ([commands.md](./commands.md)), which cover code paths that need no running editor. The server lives in `src/Editor/Server/AutomationServer`. The line socket under it (`AutomationSocket`) and the text protocol (`AutomationProtocol`) are MikanCommon's `APP` set, shared with MikanTrack and compiled into the editor ([build.md](./build.md)). The server is pumped once per frame on the main thread from `MainWindow::update`, so commands run synchronously against editor state.
 
 ---
 
