@@ -39,6 +39,9 @@ list(REMOVE_ITEM MIKAN_APP_CORE_SRC
     "${CMAKE_CURRENT_LIST_DIR}/AppCore/CmdEntryPoint.cpp")
 source_group("AppCore" FILES ${MIKAN_APP_CORE_SRC})
 
+# The application layer sources shared with MikanTrack
+source_group("MikanCommon" FILES ${MIKAN_COMMON_APP_SOURCES})
+
 # AppStages 
 ## Root
 file(GLOB MIKAN_APP_STAGES_ROOT_SRC
@@ -599,6 +602,7 @@ source_group("TinyFileDialogs" FILES ${TINYFILEDIALOGS_SOURCE})
 # Mikan Executable
 set(MIKAN_SRC
     ${MIKAN_APP_CORE_SRC}
+    ${MIKAN_COMMON_APP_SOURCES}
     ${MIKAN_APP_STAGES_SRC}
     ${MIKAN_ASSET_SRC}
     ${MIKAN_ASSET_IMPORT_SRC}
@@ -636,6 +640,7 @@ set(MIKAN_SRC
 
 list(APPEND MIKAN_INCL_DIRS
   ${CMAKE_CURRENT_LIST_DIR}/AppCore
+  ${MIKAN_COMMON_APP_INCLUDE_DIR}
   ${CMAKE_CURRENT_LIST_DIR}/AppStages
   ${CMAKE_CURRENT_LIST_DIR}/Asset
   ${CMAKE_CURRENT_LIST_DIR}/Asset/Import
