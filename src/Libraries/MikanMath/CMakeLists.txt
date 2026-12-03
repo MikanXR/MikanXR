@@ -17,8 +17,12 @@ file(GLOB MIKAN_MATH_SRC
 	${MIKAN_MATH_PRIVATE_SRC}
 )
 
+# The GLM helpers shared with MikanTrack
+list(APPEND MIKAN_MATH_SRC ${MIKAN_COMMON_MATH_SOURCES})
+
 source_group("Public" FILES ${MIKAN_MATH_HEADER})
 source_group("Private" FILES ${MIKAN_MATH_PRIVATE_SRC})
+source_group("MikanCommon" FILES ${MIKAN_COMMON_MATH_SOURCES})
 
 list(APPEND MIKAN_MATH_INCL_DIRS
 	${CMAKE_CURRENT_LIST_DIR}/Public
@@ -34,6 +38,8 @@ list(APPEND MIKAN_MATH_REQ_LIBS
 
 add_library(MikanMath SHARED ${MIKAN_MATH_SRC})
 target_include_directories(MikanMath PRIVATE ${MIKAN_MATH_INCL_DIRS})
+# Public, so every target that links MikanMath finds the shared headers
+target_include_directories(MikanMath PUBLIC ${MIKAN_COMMON_MATH_INCLUDE_DIR})
 target_link_libraries(MikanMath PRIVATE ${MIKAN_MATH_REQ_LIBS})
 target_compile_definitions(MikanMath PRIVATE MIKAN_MATH_EXPORTS)
 set_target_properties(MikanMath PROPERTIES FOLDER MikanLibraries)

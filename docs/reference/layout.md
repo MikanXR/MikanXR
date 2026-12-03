@@ -81,7 +81,7 @@ Each is a target of the same name, shared unless noted:
 - `MikanCoreApp`: module/device interfaces shared between the editor and plugins (`IMikanModule`, video/VR device interfaces). The logger, the thread helpers and the USB video device interfaces compile in from MikanCommon.
 - `MikanDMX`: DMX lighting control (`IDMXManager`, E1.31); static
 - `MikanGUI`: ImGui wrapper layer (`MkGui*` scoped helpers, styles)
-- `MikanMath`: math utilities and transforms (GLM-based)
+- `MikanMath`: math utilities and transforms (GLM-based). The scalar and GLM helpers and `Transform.h` compile in from MikanCommon.
 - `MikanOnnx`: ONNX Runtime wrapper with DirectML-first provider selection (`OnnxSession`); static
 - `MikanRenderer`: OpenGL rendering abstraction, the `IMk*` interfaces over shaders, meshes, framebuffers, and scenes
 - `MikanSerialization`: reflection-driven JSON/binary (de)serialization used by the wire protocol and configs
