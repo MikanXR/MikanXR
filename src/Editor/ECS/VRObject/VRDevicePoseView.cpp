@@ -1,6 +1,7 @@
 #include "CameraComponent.h"
 #include "MathGLM.h"
 #include "MathTypeConversion.h"
+#include "VRDeviceTypeConversion.h"
 #include "StageComponent.h"
 #include "StringUtils.h"
 #include "VRDeviceComponent.h"

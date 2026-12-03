@@ -158,10 +158,11 @@ MikanCommon ([MikanXR/MikanCommon](https://github.com/MikanXR/MikanCommon)) is f
 - `MIKAN_COMMON_COREAPP_SOURCES` and `MIKAN_COMMON_VIDEO_HEADERS` into `MikanCoreApp`
 - `MIKAN_COMMON_MATH_SOURCES` into `MikanMath`
 - `MIKAN_COMMON_APP_SOURCES` into `MikanEditor`, with `MIKAN_COMMON_APP_NO_UNITY_SOURCES` kept out of its unity files
+- `MIKAN_COMMON_OPENCV_SOURCES` into `MikanEditor`
 - `MIKAN_COMMON_WMFVIDEO_SOURCES` into `MikanWMFVideo`
 - `MIKAN_COMMON_V4L2VIDEO_SOURCES` into `MikanV4L2Video`
 
-`MikanUtility`, `MikanCoreApp` and `MikanMath` add the shared header folders as `PUBLIC` include directories, so a target that links one finds its shared headers with no path of its own. The `MATH` set compiles against this repo's GLM submodule. `MikanUtility` also defines `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, the two folder names `PathUtils.cpp` leaves to the application.
+`MikanUtility`, `MikanCoreApp` and `MikanMath` add the shared header folders as `PUBLIC` include directories, so a target that links one finds its shared headers with no path of its own. The `MATH` set compiles against this repo's GLM submodule. `MikanUtility` also defines `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, the two folder names `PathUtils.cpp` leaves to the application. The `OPENCV` set's converters name the Mikan math types, which it takes from MikanClientAPI's headers on the editor's include path. It reads the matrix types as column-major arrays and asserts their size at compile time.
 
 The fetch is pinned to a full commit SHA, and taking a MikanCommon change means moving that pin. To build against a local checkout instead, set the `MIKAN_COMMON_DIR` environment variable before running a `GenerateProjectFiles` script, which passes `-DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON`. The build tree keeps that cache entry until it is cleared with `cmake -UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON build`. The configure log prints `MikanCommon sources:` with the folder in use, which is `build/_deps/mikancommon-src` for the pin. A build made through the override is not a build of the pinned commit.
 

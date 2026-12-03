@@ -12,7 +12,7 @@ The math and coordinate conventions every subsystem assumes, in one place: math 
 
 - Wire/config math types live in `src/Libraries/MikanClientAPI/Public/MikanMathTypes.h`: `MikanVector3f/d`, `MikanQuatf/d`, `MikanRotator3f` (Euler), `MikanMatrix4f`, `MikanMatrix3d`, `MikanMatrix4x3d`, `MikanTransform` (scale, rotation quat, position). The matrix structs document their storage as column major in the header.
 
-- All conversions between GLM, OpenCV (`cv::Matx`, `cv::Vec`, `cv::Quatd`), Mikan wire types, and `VRDevicePose` are centralized in `src/Editor/Math/MathTypeConversion.h` (plus `src/Editor/OpenCV/MathOpenCV.h`). Do not hand-roll element copies elsewhere.
+- All conversions between GLM, OpenCV (`cv::Matx`, `cv::Vec`, `cv::Quatd`) and Mikan wire types are centralized in `MathTypeConversion.h` (plus `MathOpenCV.h`), which compile in from MikanCommon and are shared with MikanTrack. The `VRDevicePose` conversions are in `src/Editor/Math/VRDeviceTypeConversion.h`. Do not hand-roll element copies elsewhere.
 
 ## Matrix and multiplication conventions
 

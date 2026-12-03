@@ -7,6 +7,7 @@
 #include "MainWindow.h"
 #include "MathGLM.h"
 #include "MathTypeConversion.h"
+#include "VRDeviceTypeConversion.h"
 #include "MeshColliderComponent.h"
 #include "MkMaterialInstance.h"
 #include "MikanLineRenderer.h"
