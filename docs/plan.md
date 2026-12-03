@@ -192,7 +192,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Automation: `AutomationProtocol`, `AutomationSocket`, `tools/automate.py`.
 	- [ ] OpenCV glue: `OpenCVFwd.h`, `MathOpenCV`, and `MathTypeConversion` once its VR device conversions are split out.
 	- [ ] `FrameTimer`.
-	- [ ] The profiler macros: `MikanProfiler.h` and `MikanProfilerGpu.h` against MikanTrack's `Profiler.h` and `ProfilerGpu.h`, now that both wrap Tracy. The build flag names differ.
 	- [ ] The calibration pattern finders, `CameraMath` and `MonoLensDistortionCalibrator`, which have diverged furthest.
 
 - [ ] Client API trust: MikanStudio issues a per-plugin token after an in-app approval, persisted and revocable in its UI, over the same JSON-RPC envelope. The editor's client API is loopback-only with no auth. Once the studio's flow has run for a while, decide whether the editor adopts it, so a streamer's rig is protected from anything on the machine that can open the socket.

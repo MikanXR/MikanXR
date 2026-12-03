@@ -237,7 +237,7 @@ Launch with `-waitForProfiler` to block startup until a viewer connects, which i
 
 Run the app as administrator for context switches and sampled call stacks.
 
-Application code opens zones through the `MIKAN_PROFILE_*` macros in `MikanProfiler.h` (`MikanCoreApp`) and `MikanProfilerGpu.h` (`MikanRenderer`), never Tracy's own, and every macro is empty in a build without the client. A zone's name is a string literal, because the profiler keeps the pointer. Any target that links `MikanCoreApp` can open CPU zones, the plugins included, because the client is one shared library.
+Application code opens zones through the `MIKAN_PROFILE_*` macros in `MikanProfiler.h` (MikanCommon's `COREAPP` set, reached through `MikanCoreApp`) and `MikanProfilerGpu.h` (`MikanRenderer`), never Tracy's own, and every macro is empty in a build without the client. The CPU macros are shared with MikanTrack, so a change to one is a MikanCommon change. A zone's name is a string literal, because the profiler keeps the pointer. Any target that links `MikanCoreApp` can open CPU zones, the plugins included, because the client is one shared library.
 
 The client is built with Tracy's manual lifetime, so loading it starts nothing. The entry points of `Mikan` and `MikanCmd` start it with `MIKAN_PROFILE_STARTUP()` and stop it after the app is destroyed. The Chromium helper processes run the same executable and leave `main` through `CefExecuteProcess`, so in `Mikan` the start comes after that call. A client in every helper would put its threads in Chromium's Linux zygote, which then cannot fork the GPU process, and the editor exits at startup. Every macro records nothing in a process that never started the client, such as a helper, `unit_test_suite_cpp`, or a client test program.
 

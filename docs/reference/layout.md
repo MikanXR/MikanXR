@@ -78,7 +78,7 @@ Each is a target of the same name, shared unless noted:
 
 - `MikanClientAPI`: public request/response/event structs of the client API; Refureku-annotated wire contract
 - `MikanClientCore`: the low-level client core (C API, connection/transport types)
-- `MikanCoreApp`: module/device interfaces shared between the editor and plugins (`IMikanModule`, video/VR device interfaces). The logger, the thread helpers and the USB video device interfaces compile in from MikanCommon.
+- `MikanCoreApp`: module/device interfaces shared between the editor and plugins (`IMikanModule`, video/VR device interfaces). The logger, the thread helpers, the profiler macros and the USB video device interfaces compile in from MikanCommon.
 - `MikanDMX`: DMX lighting control (`IDMXManager`, E1.31); static
 - `MikanGUI`: ImGui wrapper layer (`MkGui*` scoped helpers, styles)
 - `MikanMath`: math utilities and transforms (GLM-based). The scalar and GLM helpers and `Transform.h` compile in from MikanCommon.
