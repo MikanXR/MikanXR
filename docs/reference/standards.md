@@ -62,7 +62,7 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 - Enums: `enum class`, frequently with a lowercase `e` prefix on the type name (`eVertexSemantic`, `eWindowAPI`, `eMkBlendEquation`); unprefixed names also occur (`SharedTextureType`). Sentinels `INVALID= -1` and `COUNT` are common; enumerator casing is otherwise mixed (lowercase in renderer enums, PascalCase elsewhere). Wire-protocol enums in `MikanClientAPI` are declared through the Refureku `ENUM()` macro.
 
-- Template parameters: lowercase `t_` snake case (`t_value_type`, `t_module_type`, `t_derived_class`). A few type aliases use the same style (`t_opengl_point3d_list` in `Editor/Math/CameraMath.h`).
+- Template parameters: lowercase `t_` snake case (`t_value_type`, `t_module_type`, `t_derived_class`). A few type aliases use the same style (`t_opengl_point3d_list` in MikanCommon's `CameraMath.h`).
 
 ---
 
