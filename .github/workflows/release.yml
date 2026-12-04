@@ -7,11 +7,21 @@ name: Release
 # A manual run is a dry run: it builds, tests, packages and uploads the same files as a
 # workflow artifact, but skips the tag check and the draft release, so it publishes
 # nothing. gh workflow run release.yml
+#
+# A release also regenerates the client API reference the project site carries, and opens a
+# pull request against the site repository that replaces it. That pull request is merged by
+# hand when the draft release is published. A manual run opens one only when asked to, as a
+# draft: gh workflow run release.yml -f site_pull_request=true
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      site_pull_request:
+        description: Open a draft pull request against the site repository with the regenerated client API reference
+        type: boolean
+        default: false
 
 # Needed by the draft-release step, which creates a release object on this repository.
 permissions:
@@ -427,6 +437,138 @@ jobs:
             dist/Mikan_*_Win64_symbols.zip
             dist/Mikan_*_Win64_Setup.exe
             dist/Mikan_*_Win64_ClientSDK.zip
+
+      # ---------------------------------------------------------------
+      # The client API reference, as the pages the project site carries.
+      # It comes last so that a reference that will not build leaves the
+      # release drafted and this job red, and never holds the release
+      # back. The pinned Doxygen it needs is in deps/, from
+      # InitialSetup_x64.bat. publish-api-docs below takes the artifact.
+      # ---------------------------------------------------------------
+      - name: Build the client API reference
+        shell: cmd
+        run: |
+          cmake --build build --target MikanApiDocs
+          if %ERRORLEVEL% NEQ 0 (
+            echo MikanApiDocs failed
+            exit /b 1
+          )
+
+      - name: Upload the client API reference
+        uses: actions/upload-artifact@v4
+        with:
+          name: MikanXR-ApiDocs
+          path: build/ApiDocs/site/api
+          if-no-files-found: error
+          retention-days: 14
+
+  # ---------------------------------------------------------------
+  # Opens a pull request against the site repository that replaces its
+  # client API reference with the one the release job generated. The
+  # site deploys on a push to its main branch, so nothing is published
+  # until that pull request is merged, and its own build is the check
+  # that the site accepts the pages.
+  #
+  # This repository's token cannot write to another repository. The
+  # mikanxr-docs GitHub App is installed on the site repository with
+  # contents and pull request write, and a token is minted from its id
+  # and private key for this job alone. A fork has neither, so only the
+  # MikanXR organization's runs get this far.
+  # ---------------------------------------------------------------
+  publish-api-docs:
+    needs: release
+    if: github.repository_owner == 'MikanXR' && (github.event_name == 'push' || inputs.site_pull_request)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      SITE_REPOSITORY: MikanXR/MikanXR.github.io
+      SITE_API_PATH: docs/mikanxr/reference/api
+
+    steps:
+      - name: Download the client API reference
+        uses: actions/download-artifact@v4
+        with:
+          name: MikanXR-ApiDocs
+          path: api
+
+      - name: Mint a token for the site repository
+        id: site-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.DOCS_APP_ID }}
+          private-key: ${{ secrets.DOCS_APP_PRIVATE_KEY }}
+          owner: MikanXR
+          repositories: MikanXR.github.io
+
+      - name: Checkout the site
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SITE_REPOSITORY }}
+          token: ${{ steps.site-token.outputs.token }}
+          path: site
+
+      # The folder is replaced whole, so a page the reference no longer
+      # has is removed. A rerun for the same tag pushes over its branch
+      # and leaves the pull request it already opened in place. A manual
+      # run's pull request is a draft, since it is not from a release.
+      - name: Open the site pull request
+        env:
+          GH_TOKEN: ${{ steps.site-token.outputs.token }}
+          APP_SLUG: ${{ steps.site-token.outputs.app-slug }}
+          IS_RELEASE: ${{ github.event_name == 'push' }}
+          SOURCE_LABEL: ${{ github.event_name == 'push' && github.ref_name || format('commit {0}', github.sha) }}
+          SITE_BRANCH: ${{ github.event_name == 'push' && format('api-reference-{0}', github.ref_name) || format('api-reference-dry-run-{0}', github.run_id) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          test -f api/index.mdx
+          rm -rf "site/${SITE_API_PATH}"
+          mkdir -p "site/${SITE_API_PATH}"
+          cp -r api/. "site/${SITE_API_PATH}/"
+
+          cd site
+          git add -A "${SITE_API_PATH}"
+          if git diff --cached --quiet; then
+            echo "The site already carries this reference, so there is nothing to propose"
+            exit 0
+          fi
+
+          bot_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+          git switch -c "${SITE_BRANCH}"
+          git commit -m "Client API reference from MikanXR ${SOURCE_LABEL}"
+          git push --force origin "${SITE_BRANCH}"
+
+          open_count=$(gh pr list --repo "${SITE_REPOSITORY}" --head "${SITE_BRANCH}" --state open --json number --jq length)
+          if [ "${open_count}" -ne 0 ]; then
+            echo "The pull request for ${SITE_BRANCH} is already open and now has this push"
+            exit 0
+          fi
+
+          draft_flag=""
+          merge_note="Merge this when the ${SOURCE_LABEL} release of MikanXR is published. Merging deploys the site."
+          if [ "${IS_RELEASE}" != "true" ]; then
+            draft_flag="--draft"
+            merge_note="This came from a manual run and not from a release, so it is a draft. Close it once it has been looked at."
+          fi
+
+          {
+            echo "Replaces \`${SITE_API_PATH}\` with the client API reference generated from MikanXR ${SOURCE_LABEL}."
+            echo
+            echo "Every file in that folder is generated by the \`MikanApiDocs\` target of MikanXR. Changes belong in the MikanXR sources, not here."
+            echo
+            echo "${merge_note}"
+            echo
+            echo "Generated by ${RUN_URL}"
+          } > "${RUNNER_TEMP}/site-pr-body.md"
+
+          gh pr create --repo "${SITE_REPOSITORY}" --base main --head "${SITE_BRANCH}" ${draft_flag} \
+            --title "Client API reference from MikanXR ${SOURCE_LABEL}" \
+            --body-file "${RUNNER_TEMP}/site-pr-body.md"
 
   # ---------------------------------------------------------------
   # The Linux release. It builds inside the steamrt4 SDK container,
