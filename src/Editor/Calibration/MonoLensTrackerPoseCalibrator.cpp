@@ -1,5 +1,5 @@
 #include "CalibrationRenderHelpers.h"
-#include "CalibrationPatternFinder_Charuco.h"
+#include "VideoFramePatternFinder.h"
 #include "CameraComponent.h"
 #include "CameraMath.h"
 #include "Colors.h"
@@ -93,7 +93,7 @@ MonoLensTrackerPoseCalibrator::MonoLensTrackerPoseCalibrator(CameraComponentPtr 
 	, m_matPuckPose_VRSystemSpace(matTrackingPuckPoseView)
 	, m_distortionView(distortionView)
 {
-	m_patternFinder= CalibrationPatternFinder_Charuco::createForCamera(cameraComponent, distortionView);
+	m_patternFinder= VideoFramePatternFinder::createCharucoForCamera(cameraComponent, distortionView);
 
 	frameWidth= distortionView->getFrameWidth();
 	frameHeight= distortionView->getFrameHeight();
@@ -110,7 +110,7 @@ MonoLensTrackerPoseCalibrator::MonoLensTrackerPoseCalibrator(CalibrationPatternF
 	, m_cameraPuckPose_VRSystemSpace(nullptr)
 	, m_matPuckPose_VRSystemSpace(nullptr)
 	, m_distortionView(nullptr)
-	, m_patternFinder(patternFinder)
+	, m_patternFinder(new VideoFramePatternFinder(patternFinder, nullptr))
 {
 	frameWidth= patternFinder->getFrameWidth();
 	frameHeight= patternFinder->getFrameHeight();

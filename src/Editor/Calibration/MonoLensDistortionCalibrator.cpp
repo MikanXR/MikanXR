@@ -1,5 +1,5 @@
 #include "CalibrationRenderHelpers.h"
-#include "CalibrationPatternFinder_Charuco.h"
+#include "VideoFramePatternFinder.h"
 #include "Colors.h"
 #include "Logger.h"
 #include "MathUtility.h"
@@ -43,7 +43,7 @@ struct MonoLensDistortionCalibrationState
 	MikanMonoIntrinsics outputCameraIntrinsics;
 	double reprojectionError= 0.0;
 
-	void init(CalibrationPatternFinder* patternFinder, VideoSourceComponentPtr videoSourceComponent, int patternCount)
+	void init(VideoFramePatternFinder* patternFinder, VideoSourceComponentPtr videoSourceComponent, int patternCount)
 	{
 		videoSourceComponent->getVideoPixelDimensions(frameWidth, frameHeight);
 		desiredPatternCount= patternCount;
@@ -80,7 +80,7 @@ MonoLensDistortionCalibrator::MonoLensDistortionCalibrator(MarkerObjectSystemPtr
 	: m_calibrationState(new MonoLensDistortionCalibrationState)
 	, m_distortionView(distortionView)
 {
-	m_patternFinder= CalibrationPatternFinder_Charuco::createFromMarkerSettings(
+	m_patternFinder= VideoFramePatternFinder::createCharucoFromMarkerSettings(
 		distortionView, *markerObjectSystem->getTypedDefinition());
 
 	frameWidth= distortionView->getFrameWidth();
@@ -149,7 +149,7 @@ void MonoLensDistortionCalibrator::computeCameraCalibration()
 {
 	assert(m_calibrationState->asyncComputeTask == nullptr);
 
-	CalibrationPatternFinder* patternFinder= m_patternFinder;
+	VideoFramePatternFinder* patternFinder= m_patternFinder;
 	MonoLensDistortionCalibrationState* calibrationState= m_calibrationState;
 
 	// Spin up a worker thread to compute the camera calibration.

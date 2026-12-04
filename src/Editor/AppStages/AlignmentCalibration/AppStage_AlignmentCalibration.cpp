@@ -6,7 +6,7 @@
 #include "AlignmentCalibration/GuiPanel_AlignmentCameraSettings.h"
 #include "ModalMessageBox/ModalDialog_MessageBox.h"
 #include "MkGuiScopedWindow.h"
-#include "CalibrationPatternFinder.h"
+#include "VideoFramePatternFinder.h"
 #include "CameraComponent.h"
 #include "Colors.h"
 #include "MkScene.h"

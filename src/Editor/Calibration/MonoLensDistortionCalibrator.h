@@ -16,7 +16,7 @@ public:
 								 class VideoFrameDistortionView* distortionView, int desiredBoardCount);
 	virtual ~MonoLensDistortionCalibrator();
 
-	inline class CalibrationPatternFinder* getPatternFinder() const { return m_patternFinder; }
+	inline class VideoFramePatternFinder* getPatternFinder() const { return m_patternFinder; }
 	void findNewCalibrationPattern(const float minSeperationDist);
 	bool captureLastFoundCalibrationPattern();
 
@@ -45,5 +45,5 @@ protected:
 	class VideoFrameDistortionView* m_distortionView;
 
 	// Calibration pattern being used
-	class CalibrationPatternFinder* m_patternFinder;
+	class VideoFramePatternFinder* m_patternFinder;
 };

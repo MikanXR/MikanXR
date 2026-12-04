@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ComponentFwd.h"
 #include "ITrackerPoseCalibrator.h"
 #include "MikanMathTypes.h"
 #include "ObjectSystemConfigFwd.h"
@@ -18,7 +19,7 @@ public:
 								  class VideoFrameDistortionView* distortionView, int desiredSampleCount);
 	virtual ~MonoLensTrackerPoseCalibrator();
 
-	inline class CalibrationPatternFinder* getPatternFinder() const { return m_patternFinder; }
+	inline class VideoFramePatternFinder* getPatternFinder() const { return m_patternFinder; }
 
 	bool getLastCameraPuckToApertureResults(CameraPuckToApertureResults& outResults) const;
 
@@ -60,5 +61,5 @@ protected:
 	class VideoFrameDistortionView* m_distortionView;
 
 	// Calibration pattern being used
-	class CalibrationPatternFinder* m_patternFinder;
+	class VideoFramePatternFinder* m_patternFinder;
 };

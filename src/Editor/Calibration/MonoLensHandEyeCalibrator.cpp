@@ -1,5 +1,5 @@
 #include "MonoLensHandEyeCalibrator.h"
-#include "CalibrationPatternFinder_Charuco.h"
+#include "VideoFramePatternFinder.h"
 #include "CalibrationRenderHelpers.h"
 #include "CameraComponent.h"
 #include "CameraMath.h"
@@ -130,7 +130,7 @@ MonoLensHandEyeCalibrator::MonoLensHandEyeCalibrator(CameraComponentPtr cameraCo
 	, m_distortionView(distortionView)
 {
 	// Views from varied angles rarely show every corner of the board, so take what is found
-	m_patternFinder= CalibrationPatternFinder_Charuco::createForCamera(cameraComponent, distortionView);
+	m_patternFinder= VideoFramePatternFinder::createCharucoForCamera(cameraComponent, distortionView);
 	m_patternFinder->acceptPartialBoards();
 
 	// Get the current camera intrinsics being used by the video source
