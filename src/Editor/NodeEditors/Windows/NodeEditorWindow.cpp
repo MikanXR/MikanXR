@@ -59,6 +59,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
+#include <cstring>
 #include <map>
 #include <typeinfo>
 

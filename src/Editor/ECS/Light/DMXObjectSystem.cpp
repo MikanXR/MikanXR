@@ -13,6 +13,8 @@
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
 
+#include <cstring>
+
 // Defined below, beside the setter they round-trip for
 static configuru::Config writeUniverseDestinationsToJSON(
 	const DMXObjectSystemDefinition::UniverseDestinationMap& destinations);

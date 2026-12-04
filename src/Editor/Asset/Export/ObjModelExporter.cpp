@@ -16,6 +16,7 @@
 
 #include <glm/ext/vector_float4.hpp>
 
+#include <cstring>
 #include <filesystem>
 
 #include "stdio.h"
