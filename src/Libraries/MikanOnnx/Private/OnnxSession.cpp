@@ -3,19 +3,8 @@
 #include <filesystem>
 #include <sstream>
 
-// The GPU execution provider is DirectML on Windows and CUDA on Linux. Elsewhere a session
-// runs on the CPU.
-#if defined(_WIN32)
-#include "dml_provider_factory.h"
-#elif defined(__linux__)
-#include "CudaDriverUtils.h"
-
-#include <dlfcn.h>
-#include <mutex>
-#include <stdexcept>
-#endif
-
 #include "Logger.h"
+#include "OnnxProviders.h"
 
 Ort::Env& OnnxSession::getSharedEnv()
 {
@@ -32,134 +21,9 @@ const Ort::MemoryInfo& OnnxSession::getCpuMemoryInfo()
 	return s_memoryInfo;
 }
 
-#if defined(_WIN32)
-namespace
-{
-const char* k_gpuProviderName= "DirectML";
+bool OnnxSession::isGpuProviderAvailable() { return OnnxProviders::isGpuProviderAvailable(); }
 
-void appendGpuProvider(Ort::SessionOptions& sessionOptions)
-{
-	// DirectML requires memory pattern optimization off and sequential execution
-	sessionOptions.DisableMemPattern();
-	sessionOptions.SetExecutionMode(ORT_SEQUENTIAL);
-	Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_DML(sessionOptions, 0));
-}
-} // namespace
-#elif defined(__linux__)
-namespace
-{
-const char* k_gpuProviderName= "CUDA";
-
-// The CUDA release the provider library and the NVIDIA libraries beside it are built for
-constexpr int k_requiredCudaDriverVersion= 12000;
-
-// The NVIDIA libraries the CUDA provider library names as its dependencies, each after
-// the ones it depends on itself
-const char* k_cudaLibraryNames[]= {
-	"libcudart.so.12",
-	"libnvrtc.so.12",
-	"libcublasLt.so.12",
-	"libcublas.so.12",
-	"libcurand.so.10",
-	"libcufft.so.11",
-	"libcudnn_graph.so.9",
-	"libcudnn_ops.so.9",
-	"libcudnn_cnn.so.9",
-	"libcudnn_adv.so.9",
-	"libcudnn_engines_precompiled.so.9",
-	"libcudnn_engines_runtime_compiled.so.9",
-	"libcudnn_heuristic.so.9",
-	"libcudnn.so.9",
-};
-
-// Loads the NVIDIA libraries that sit beside the ONNX Runtime library. The provider library
-// carries no run path, so the loader would look for them in the system folders alone, and
-// a library already loaded under the name it asks for is what it takes. A machine where
-// they are not beside the runtime is left to the system folders, and a machine with
-// neither fails when the provider is appended.
-void preloadCudaLibraries()
-{
-	static std::once_flag s_onceFlag;
-	std::call_once(s_onceFlag,
-				   []()
-				   {
-					   Dl_info runtimeInfo= {};
-					   if (dladdr(reinterpret_cast<const void*>(&OrtGetApiBase), &runtimeInfo) == 0
-						   || runtimeInfo.dli_fname == nullptr)
-						   return;
-
-					   const std::filesystem::path runtimeDirectory=
-						   std::filesystem::path(runtimeInfo.dli_fname).parent_path();
-					   for (const char* libraryName : k_cudaLibraryNames)
-					   {
-						   const std::filesystem::path libraryPath= runtimeDirectory / libraryName;
-						   std::error_code errorCode;
-						   if (!std::filesystem::exists(libraryPath, errorCode))
-							   continue;
-
-						   // Never closed: the provider keeps using it for the life of the process
-						   if (dlopen(libraryPath.c_str(), RTLD_NOW | RTLD_GLOBAL) == nullptr)
-						   {
-							   MIKAN_MT_LOG_WARNING("OnnxSession::preloadCudaLibraries")
-								   << "Unable to load " << libraryPath.string() << ": " << dlerror();
-						   }
-					   }
-				   });
-}
-
-void appendGpuProvider(Ort::SessionOptions& sessionOptions)
-{
-	// Asked first, since the provider library crashes as it loads on a machine that has
-	// the NVIDIA libraries and no NVIDIA driver under them
-	if (CudaDriverUtils::getInstalledCudaDriverVersion() < k_requiredCudaDriverVersion)
-		throw std::runtime_error("no NVIDIA driver that supports CUDA 12 is installed");
-
-	preloadCudaLibraries();
-
-	OrtCUDAProviderOptionsV2* cudaOptions= nullptr;
-	Ort::ThrowOnError(Ort::GetApi().CreateCUDAProviderOptions(&cudaOptions));
-	// The arena grows by what a request asks for, where the default doubles it, and the
-	// convolution search does not benchmark every algorithm with a workspace of its own.
-	// Both defaults spend device memory a small card does not have.
-	const char* optionKeys[]= {"arena_extend_strategy", "cudnn_conv_algo_search"};
-	const char* optionValues[]= {"kSameAsRequested", "HEURISTIC"};
-	OrtStatus* status= Ort::GetApi().UpdateCUDAProviderOptions(cudaOptions, optionKeys, optionValues, 2);
-	if (status == nullptr)
-		status= Ort::GetApi().SessionOptionsAppendExecutionProvider_CUDA_V2(sessionOptions, cudaOptions);
-	Ort::GetApi().ReleaseCUDAProviderOptions(cudaOptions);
-	Ort::ThrowOnError(status);
-}
-} // namespace
-#endif
-
-bool OnnxSession::isGpuProviderAvailable()
-{
-#if defined(_WIN32) || defined(__linux__)
-	try
-	{
-		Ort::SessionOptions sessionOptions;
-		appendGpuProvider(sessionOptions);
-		return true;
-	}
-	catch (const std::exception& e)
-	{
-		MIKAN_MT_LOG_WARNING("OnnxSession::isGpuProviderAvailable")
-			<< k_gpuProviderName << " unavailable: " << e.what();
-		return false;
-	}
-#else
-	return false;
-#endif
-}
-
-const char* OnnxSession::getGpuProviderName()
-{
-#if defined(_WIN32) || defined(__linux__)
-	return k_gpuProviderName;
-#else
-	return "none";
-#endif
-}
+const char* OnnxSession::getGpuProviderName() { return OnnxProviders::getGpuProviderName(); }
 
 bool OnnxSession::create(const std::string& modelPath, const std::string& preferredEp)
 {
@@ -170,26 +34,25 @@ bool OnnxSession::create(const std::string& modelPath, const std::string& prefer
 	m_session= nullptr;
 	m_activeEp= "none";
 
-#if defined(_WIN32) || defined(__linux__)
+	// A platform with no GPU provider throws from the append and takes the CPU session below
 	if (preferredEp == "gpu")
 	{
 		try
 		{
 			Ort::SessionOptions sessionOptions;
 			sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-			appendGpuProvider(sessionOptions);
+			OnnxProviders::appendGpuProvider(sessionOptions);
 
 			m_session= std::make_unique<Ort::Session>(getSharedEnv(), fsPath.c_str(), sessionOptions);
-			m_activeEp= k_gpuProviderName;
+			m_activeEp= OnnxProviders::getGpuProviderName();
 		}
 		catch (const std::exception& e)
 		{
-			MIKAN_MT_LOG_WARNING("OnnxSession::create") << k_gpuProviderName << " session failed for " << modelPath
-														<< " (" << e.what() << ") - falling back to CPU";
+			MIKAN_MT_LOG_WARNING("OnnxSession::create") << OnnxProviders::getGpuProviderName() << " session failed for "
+														<< modelPath << " (" << e.what() << ") - falling back to CPU";
 			m_session= nullptr;
 		}
 	}
-#endif
 
 	if (m_session == nullptr)
 	{
