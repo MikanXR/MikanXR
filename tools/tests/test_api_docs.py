@@ -385,7 +385,8 @@ class BuildTests(unittest.TestCase):
         typedoc.mkdir()
         (typedoc / "index.md").write_text("# client\n", encoding="utf-8")
         self.assertEqual(self.run_build(extra=["--typescript-md", str(typedoc)]), 0)
-        self.assertEqual(self.page("typescript/index.md"), "# client\n")
+        # They gain the front matter that keeps the site from offering to edit them
+        self.assertEqual(self.page("typescript/index.md"), "---\ncustom_edit_url: null\n---\n\n# client\n")
         self.assertIn("(./typescript/index.md)", self.page("index.mdx"))
 
 
