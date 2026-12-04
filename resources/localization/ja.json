@@ -2,8 +2,8 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1341,
-		"translatedCount": 868,
+		"stringCount": 1345,
+		"translatedCount": 867,
 		"reviewedCount": 1
 	},
 	"CEFTextureSourceComponent": {
@@ -473,17 +473,21 @@
 	"monoLensCalibration": {
 		"calibrationComplete": "キャリブレーション完了！",
 		"calibrationFailed": "キャリブレーションに失敗しました。サンプルを増やして再度お試しください。",
+		"captureProgressFmt": "Captured %d / %d boards (%d tilted / %d needed)",
 		"displayMode": "表示モード",
+		"droppedSamplesFmt": "Dropped %d captures that did not fit the rest. Capture replacements.",
 		"failedVideoStream": "エラー: ビデオストリームの開始に失敗しました。",
 		"grayscale": "グレースケール",
 		"holdBoardSteady": "キャリブレーションボードを様々な位置で静止させてください。スペースキーでサンプルを取得します。",
+		"holdSteadyFmt": "Hold steady... %d%%",
 		"no": "いいえ",
 		"normalBgr": "通常 (BGR)",
 		"patternDetectedFmt": "パターン検出: %s",
-		"patternStableFmt": "パターン安定: %s",
 		"processingCalibration": "キャリブレーション処理中...",
 		"reprojectionErrorFmt": "再投影誤差: %.4f",
 		"restart": "リスタート",
+		"tiltExplanation": "Enough flat captures. The remaining captures must show the board at an angle, or the focal length cannot be solved.",
+		"tiltPrompt": "Tilt the board toward or away from the camera",
 		"undistorted": "ディストーション補正済み",
 		"yes": "はい"
 	},
