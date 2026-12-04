@@ -51,6 +51,13 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] MikanStudio sets the package's Steam app id. It sets none, so a packaged run comes up under app 480
 	- [ ] The commissioned logo art replaces the placeholder in the private MikanXR/MikanBranding, tagged `v2`, and each app's pin moves to it
 
+- [ ] Client API reference on mikanxr.org, the remaining parts ([wire-protocol.md](./reference/wire-protocol.md#api-reference-pages)). The `MikanApiDocs` pipeline is in and builds the pages.
+	- [ ] Place a first generated tree at `docs/mikanxr/reference/api/` in `MikanXR/MikanXR.github.io` and confirm the site builds in both locales and its search finds a struct
+	- [ ] `release.yml` builds `MikanApiDocs` with the pinned Doxygen and opens a pull request against the site repo that replaces that folder. Needs a credential with contents and pull request write on the site repo, stored as a secret here
+	- [ ] Backfill the `///` descriptions module by module, plus XML doc comments on the C# client and TSDoc on the TypeScript client, then switch CI to `MikanApiDocsCheck`
+	- [ ] Link type names on the client class pages and the TypeDoc pages into the protocol pages
+	- [ ] A hand-written getting-started page per language on the site
+
 
 ## Later
 - [ ] Tracy profiler, the remaining parts ([debugging.md](./reference/debugging.md#profiling-tracy)). A Linux build with `MIKAN_TRACY=ON` compiles and passes both test suites, but no capture has been taken from one, so its GPU zones and its install rule are unexercised, and CI builds Linux without it. The `MikanDMX` send thread is unnamed, since that library links no `MikanCoreApp`.

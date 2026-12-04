@@ -141,6 +141,22 @@ IF %ERRORLEVEL% NEQ 0 (
 )
 del clang-format.whl
 
+:: Doxygen pinned to the release CI downloads for the API reference build. The renderer reads
+:: Doxygen's XML, which shifts between releases, so every machine runs the same one. The zip
+:: carries the DLLs the exe loads, so all of it is kept.
+echo "Downloading Doxygen 1.18.0..."
+curl -L https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.windows.x64.bin.zip --output doxygen.zip
+IF %ERRORLEVEL% NEQ 0 (
+  echo "Error downloading doxygen-1.18.0.windows.x64.bin.zip"
+  goto failure
+)
+%UNZIP_EXE% x doxygen.zip -odoxygen -y > nul
+IF %ERRORLEVEL% NEQ 0 (
+  echo "Error unzipping doxygen-1.18.0.windows.x64.bin.zip"
+  goto failure
+)
+del doxygen.zip
+
 :: Download pre-compiled libharu library (PDF generator)
 echo "Downloading libharu..."
 curl -L https://github.com/MikanXR/libharu/releases/download/2.4.5/libharu-2.4.5-static.zip --output libharu-2.4.5-static.zip

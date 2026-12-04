@@ -817,6 +817,7 @@ private:
 		return getCSharpType(fieldType);
 	}
 
+public:
 	static std::string getCSharpType(rfk::Type const& type)
 	{
 		rfk::Archetype const* archetype= type.getArchetype();
@@ -907,3 +908,5 @@ MikanClientLanguageGenPtr createCSharpClientGen(ClientCodeGenContext const& cont
 {
 	return std::make_unique<MikanClientCSharpGen>(context);
 }
+
+std::string getCSharpTypeSpelling(rfk::Type const& type) { return MikanClientCSharpGen::getCSharpType(type); }

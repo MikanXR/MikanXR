@@ -996,6 +996,7 @@ public:
 		return getTypeScriptType(fieldType);
 	}
 
+public:
 	static std::string getTypeScriptType(rfk::Type const& type)
 	{
 		rfk::Archetype const* archetype= type.getArchetype();
@@ -1109,4 +1110,9 @@ public:
 MikanClientLanguageGenPtr createTypeScriptClientGen(ClientCodeGenContext const& context)
 {
 	return std::make_unique<MikanClientTypeScriptGen>(context);
+}
+
+std::string getTypeScriptTypeSpelling(rfk::Type const& type)
+{
+	return MikanClientTypeScriptGen::getTypeScriptType(type);
 }

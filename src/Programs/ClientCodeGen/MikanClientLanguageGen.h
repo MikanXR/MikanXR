@@ -109,3 +109,9 @@ using MikanClientLanguageGenPtr= std::unique_ptr<MikanClientLanguageGen>;
 // One per language, each defined beside the generator it builds.
 MikanClientLanguageGenPtr createCSharpClientGen(ClientCodeGenContext const& context);
 MikanClientLanguageGenPtr createTypeScriptClientGen(ClientCodeGenContext const& context);
+MikanClientLanguageGenPtr createDocsClientGen(ClientCodeGenContext const& context);
+
+// How one language's bindings spell a reflected type. Each is defined beside the generator that
+// emits that language, so anything describing the bindings prints what they really hold.
+std::string getCSharpTypeSpelling(rfk::Type const& type);
+std::string getTypeScriptTypeSpelling(rfk::Type const& type);

@@ -43,6 +43,8 @@ MikanXR/
 
 - `tools/` mixes two unrelated things. `7zip/` and `Spout2/` are checked-in binaries the build depends on, and `GenerateProjectFiles_X64.bat` is the shared body of the root generate scripts. `GenerateProjectFiles_Linux.sh` is the Linux configure script, and `symbolize_minidump.sh` reads a Linux crash dump against the installed symbol files. `SetupDevEnvironment.bat` installs the machine-level development tools and the `.venv`, whose packages `requirements.txt` pins. The `*.py` scripts are developer-only: they export or fetch the ONNX checkpoints into `models/`, and they are the reference implementations the C++ ports are validated against. Neither ships with Mikan nor runs at runtime. See [scene-lighting.md](./scene-lighting.md) and [depth-proxy-mesh.md](./depth-proxy-mesh.md).
 
+- `docs/api/` holds the inputs of the client API reference build, not documentation: the docs config for `MikanClientCodeGen` and the two Doxygen config templates. `tools/api_docs.py` renders the pages and `tools/tests/` holds its tests. See [wire-protocol.md](./wire-protocol.md#api-reference-pages).
+
 - `models/` holds the ONNX checkpoints (`marigold/`, `moge2/`, roughly 8GB together). It is gitignored and `InitialSetup_x64.bat` does not create it; the tools above do.
 
 - `localization/` is a source tree, not a resource tree. It holds the language registry and one gettext catalog per translation, and nothing in it is installed. `resources/localization/` is the generated counterpart that ships and that the CDN serves: only `en.json` there is hand-authored. See [localization.md](./localization.md).
@@ -108,7 +110,7 @@ File video sources are not a plugin: they decode in-process through OpenCV's ffm
 
 ### src/Programs
 
-- `ClientCodeGen`: the `MikanClientCodeGen` executable; walks Refureku reflection metadata and emits C#/TypeScript bindings
+- `ClientCodeGen`: the `MikanClientCodeGen` executable; walks Refureku reflection metadata and emits C#/TypeScript bindings, and the JSON model the API reference is rendered from
 - `Tests/UnitTests`: `unit_test_suite_cpp` C++ unit test executable
 - `Tests/SharedTextureTest`: `MikanSharedTextureTest`, a headless sender and receiver on the shared texture library for checking the PipeWire transport (Linux)
 - `Tests/MikanClientTestCPP`: C++ client API test app (`DirectX/`, `OpenGL/`, and `Vulkan/` render backends, the last with its HLSL under `Vulkan/Shaders/`)
