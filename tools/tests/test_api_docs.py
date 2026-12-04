@@ -389,6 +389,16 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.page("typescript/index.md"), "---\ncustom_edit_url: null\n---\n\n# client\n")
         self.assertIn("(./typescript/index.md)", self.page("index.mdx"))
 
+    def test_no_file_carries_a_platform_line_ending(self):
+        typedoc = self.root / "typedoc"
+        typedoc.mkdir()
+        (typedoc / "index.md").write_bytes(b"# client\r\n")
+        self.assertEqual(self.run_build(extra=["--typescript-md", str(typedoc)]), 0)
+        files = [path for path in (self.root / "out").rglob("*") if path.is_file()]
+        self.assertGreater(len(files), 5)
+        for path in files:
+            self.assertNotIn(b"\r", path.read_bytes(), path.name)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -721,7 +721,9 @@ class ClientRenderer:
 def write_category(folder, label, position):
     folder.mkdir(parents=True, exist_ok=True)
     category = {"label": label, "position": position}
-    (folder / "_category_.json").write_text(json.dumps(category, indent=2) + "\n", encoding="utf-8")
+    # Every file of the tree is written with the same line ending on every platform, so the
+    # pages a Windows release builds do not differ from the site's copy by line endings alone
+    (folder / "_category_.json").write_text(json.dumps(category, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def write_pages(folder, pages):
@@ -803,7 +805,8 @@ def build(args):
         for page in (out / "typescript").rglob("*.md"):
             text = page.read_text(encoding="utf-8")
             if not text.startswith("---"):
-                page.write_text("---\ncustom_edit_url: null\n---\n\n" + text, encoding="utf-8", newline="\n")
+                text = "---\ncustom_edit_url: null\n---\n\n" + text
+            page.write_text(text, encoding="utf-8", newline="\n")
         write_category(out / "typescript", "TypeScript client", len(sections) + 1)
         index += "\n## TypeScript client\n\n- [TypeScript client](./typescript/index.md)\n"
     (out / "index.mdx").write_text(index, encoding="utf-8", newline="\n")
