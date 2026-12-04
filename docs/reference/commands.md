@@ -413,10 +413,18 @@ git tag v2026.09.14 && git push origin v2026.09.14
 
 `.github/workflows/release.yml` fails unless the tag matches the header. It builds Release with GStreamer on, runs both suites and the crash check, and drafts a GitHub release carrying the app zip, the setup exe, the symbols zip, and the client SDK zip. Publish the draft after checking the assets. Every published build keeps its symbols zip: a crash dump from that build cannot be read without it.
 
+The same run regenerates the client API reference and opens a pull request against `MikanXR/MikanXR.github.io` that replaces `docs/mikanxr/reference/api`. Merge that pull request when the draft is published: merging deploys the site.
+
 To try the release build without a tag, run it by hand. It builds, tests, and packages the same way, uploads the four files as the `MikanXR-Release` workflow artifact, and skips the tag check and the draft release:
 
 ```
 gh workflow run release.yml
+```
+
+A manual run leaves the site alone unless asked. This one also opens the site pull request, as a draft:
+
+```
+gh workflow run release.yml -f site_pull_request=true
 ```
 
 The test build runs on Visual Studio 2026. To check that Visual Studio 2022 still builds, run it by hand on the 2022 image:

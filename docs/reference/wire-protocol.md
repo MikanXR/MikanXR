@@ -113,6 +113,8 @@ Reflection knows every type and field and carries no comments, and the headers c
 
 A description is a `///` comment in the C++ header, and that one comment serves all three languages on the protocol pages. The renderer prints how many types, fields, enum values and client methods carry one, and writes the same numbers to `build/ApiDocs/coverage.json`.
 
+The site carries the reference of the latest release. A release run generates the pages and proposes them to the site repository as a pull request ([build.md](./build.md#ci-configuration)).
+
 ## Message flow over the websocket
 
 `src/Editor/Interprocess/WebsocketInterprocessMessageServer` hosts the socket (IXWebSocket, `ws://127.0.0.1`, port `8080`, protocol prefix `Mikan-`, all `#define`d in `InterprocessMessageServerInterface.h`). It binds loopback unless the "Allow connections from other machines" setting is on, the same setting and the same rule as the HTTP server, so a client on another machine (the phone) reaches both or neither. Toggling the setting restarts the websocket server through `MikanServer::restartMessageServers`, which drops every connected client; they reconnect as after an editor restart. The port is advertised as the `ws` key of the editor's DNS-SD TXT record ([videosources.md](./videosources.md)).
