@@ -3,6 +3,7 @@
 #include "CameraMath.h"
 #include "Capture.h"
 #include "FrameCoupledAlignment.h"
+#include "MarkerComponent.h"
 #include "MikanVideoSourceTypes.h"
 #include "PoseTrack.h"
 
@@ -96,8 +97,9 @@ bool solveWorldToStage(const cv::Mat& markerImage, const PoseTrackFrame& markerS
 									markerShotFrame.cy, intrinsics);
 
 	glm::dmat4 apertureToMarker;
-	if (!CalibrationPatternFinder_Aruco::estimateMarkerPoseInImage(grayscaleImage, intrinsics, originMarker,
-																   dictionaryType, apertureToMarker))
+	if (!CalibrationPatternFinder_Aruco::estimateMarkerPoseInImage(
+			grayscaleImage, intrinsics, originMarker->getLengthMM(), originMarker->getArucoId(), dictionaryType,
+			apertureToMarker))
 	{
 		outError= "the origin marker was not found in the marker image";
 		return false;

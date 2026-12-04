@@ -39,8 +39,9 @@ list(REMOVE_ITEM MIKAN_APP_CORE_SRC
     "${CMAKE_CURRENT_LIST_DIR}/AppCore/CmdEntryPoint.cpp")
 source_group("AppCore" FILES ${MIKAN_APP_CORE_SRC})
 
-# The application layer and OpenCV sources shared with MikanTrack
-source_group("MikanCommon" FILES ${MIKAN_COMMON_APP_SOURCES} ${MIKAN_COMMON_OPENCV_SOURCES})
+# The application layer, OpenCV and calibration sources shared with MikanTrack
+source_group("MikanCommon" FILES ${MIKAN_COMMON_APP_SOURCES} ${MIKAN_COMMON_OPENCV_SOURCES}
+                                 ${MIKAN_COMMON_CALIBRATION_SOURCES})
 
 # AppStages 
 ## Root
@@ -604,6 +605,7 @@ set(MIKAN_SRC
     ${MIKAN_APP_CORE_SRC}
     ${MIKAN_COMMON_APP_SOURCES}
     ${MIKAN_COMMON_OPENCV_SOURCES}
+    ${MIKAN_COMMON_CALIBRATION_SOURCES}
     ${MIKAN_APP_STAGES_SRC}
     ${MIKAN_ASSET_SRC}
     ${MIKAN_ASSET_IMPORT_SRC}
@@ -643,6 +645,7 @@ list(APPEND MIKAN_INCL_DIRS
   ${CMAKE_CURRENT_LIST_DIR}/AppCore
   ${MIKAN_COMMON_APP_INCLUDE_DIR}
   ${MIKAN_COMMON_OPENCV_INCLUDE_DIR}
+  ${MIKAN_COMMON_CALIBRATION_INCLUDE_DIR}
   ${CMAKE_CURRENT_LIST_DIR}/AppStages
   ${CMAKE_CURRENT_LIST_DIR}/Asset
   ${CMAKE_CURRENT_LIST_DIR}/Asset/Import

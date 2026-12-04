@@ -19,7 +19,7 @@ public:
 						   class VideoFrameDistortionView* distortionView, double maxDelaySeconds);
 	virtual ~TrackerDelayCalibrator();
 
-	class CalibrationPatternFinder* getPatternFinder() const;
+	class VideoFramePatternFinder* getPatternFinder() const;
 
 	void resetRecording();
 	// Records the newest tracking sample and the newest video frame, once each
@@ -53,7 +53,7 @@ private:
 	CameraComponentPtr m_cameraComponent;
 	VRDevicePoseViewPtr m_cameraPuckPose_VRSystemSpace;
 	class VideoFrameDistortionView* m_distortionView= nullptr;
-	class CalibrationPatternFinder_Charuco* m_patternFinder= nullptr;
+	class VideoFramePatternFinder* m_patternFinder= nullptr;
 
 	// Recording State
 	std::vector<TimedRotation> m_trackerRotations;

@@ -6,7 +6,7 @@
 #include "MkGuiDrawUtils.h"
 #include "MkGuiScopedWindow.h"
 
-#include "CalibrationPatternFinder_Aruco.h"
+#include "VideoFramePatternFinder.h"
 #include "CalibrationRenderHelpers.h"
 #include "CameraComponent.h"
 #include "IEditorWindow.h"
@@ -564,7 +564,9 @@ bool AppStage_DepthMeshCapture::tryDetectMarkerCorners(std::vector<cv::Point2f>&
 		// Detection + solvePnP against the calibrated intrinsics, exactly as
 		// the camera-alignment tools do. The transform comes back in Mikan
 		// camera space (metres), matching the geometry result's convention.
-		CalibrationPatternFinder_Aruco finder(m_currentSceneCameraComponent, m_monoDistortionView, markerDefinition);
+		std::unique_ptr<VideoFramePatternFinder> finderOwner(VideoFramePatternFinder::createForMarker(
+			m_currentSceneCameraComponent, m_monoDistortionView, markerDefinition));
+		VideoFramePatternFinder& finder= *finderOwner;
 
 		glm::dmat4 apertureToMarkerXform;
 		if (!finder.estimateNewCalibrationPatternPose(apertureToMarkerXform))

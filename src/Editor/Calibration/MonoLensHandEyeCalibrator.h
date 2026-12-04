@@ -36,7 +36,7 @@ public:
 							  class VideoFrameDistortionView* distortionView, int desiredSampleCount);
 	virtual ~MonoLensHandEyeCalibrator();
 
-	class CalibrationPatternFinder_Charuco* getPatternFinder() const { return m_patternFinder; }
+	class VideoFramePatternFinder* getPatternFinder() const { return m_patternFinder; }
 
 	int getCapturedSampleCount() const;
 	int getDesiredSampleCount() const;
@@ -85,5 +85,5 @@ private:
 	class VideoFrameDistortionView* m_distortionView= nullptr;
 
 	// Calibration pattern being used
-	class CalibrationPatternFinder_Charuco* m_patternFinder= nullptr;
+	class VideoFramePatternFinder* m_patternFinder= nullptr;
 };

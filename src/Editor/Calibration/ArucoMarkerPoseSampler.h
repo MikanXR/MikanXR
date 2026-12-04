@@ -21,7 +21,7 @@ public:
 						   int desiredSampleCount, MarkerDefinitionConstPtr markerDefinition);
 	virtual ~ArucoMarkerPoseSampler();
 
-	inline class CalibrationPatternFinder_Aruco* getPatternFinder() const { return m_markerFinder; }
+	inline class VideoFramePatternFinder* getPatternFinder() const { return m_markerFinder; }
 
 	bool hasFinishedSampling() const;
 	float getCalibrationProgress() const;
@@ -50,5 +50,5 @@ protected:
 	CameraComponentPtr m_calibrationCamera;
 
 	// Calibration pattern being used
-	class CalibrationPatternFinder_Aruco* m_markerFinder;
+	class VideoFramePatternFinder* m_markerFinder;
 };

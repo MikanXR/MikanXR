@@ -1,5 +1,5 @@
 #include "CalibrationRenderHelpers.h"
-#include "CalibrationPatternFinder_Aruco.h"
+#include "VideoFramePatternFinder.h"
 #include "CameraComponent.h"
 #include "CameraMath.h"
 #include "Colors.h"
@@ -71,7 +71,7 @@ ArucoMarkerPoseSampler::ArucoMarkerPoseSampler(CameraComponentPtr cameraComponen
 											   VideoFrameDistortionView* distortionView, int desiredSampleCount)
 	: m_calibrationState(new ArucoMarkerPoseSamplerState)
 	, m_calibrationCamera(cameraComponent)
-	, m_markerFinder(new CalibrationPatternFinder_Aruco(cameraComponent, distortionView))
+	, m_markerFinder(VideoFramePatternFinder::createForOriginMarker(cameraComponent, distortionView))
 {
 	frameWidth= distortionView->getFrameWidth();
 	frameHeight= distortionView->getFrameHeight();
@@ -85,7 +85,7 @@ ArucoMarkerPoseSampler::ArucoMarkerPoseSampler(CameraComponentPtr cameraComponen
 											   MarkerDefinitionConstPtr markerDefinition)
 	: m_calibrationState(new ArucoMarkerPoseSamplerState)
 	, m_calibrationCamera(cameraComponent)
-	, m_markerFinder(new CalibrationPatternFinder_Aruco(cameraComponent, distortionView, markerDefinition))
+	, m_markerFinder(VideoFramePatternFinder::createForMarker(cameraComponent, distortionView, markerDefinition))
 {
 	frameWidth= distortionView->getFrameWidth();
 	frameHeight= distortionView->getFrameHeight();

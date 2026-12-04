@@ -1,5 +1,5 @@
 #include "TrackerDelayCalibrator.h"
-#include "CalibrationPatternFinder_Charuco.h"
+#include "VideoFramePatternFinder.h"
 #include "CameraComponent.h"
 #include "MathTypeConversion.h"
 #include "VRDeviceTypeConversion.h"
@@ -20,7 +20,7 @@ TrackerDelayCalibrator::TrackerDelayCalibrator(CameraComponentPtr cameraComponen
 	, m_distortionView(distortionView)
 {
 	// A board swung through the frame rarely shows every corner, and its orientation is all that is read
-	m_patternFinder= CalibrationPatternFinder_Charuco::createForCamera(cameraComponent, distortionView);
+	m_patternFinder= VideoFramePatternFinder::createCharucoForCamera(cameraComponent, distortionView);
 	m_patternFinder->acceptPartialBoards();
 }
 
@@ -60,7 +60,7 @@ bool TrackerDelayCalibrator::fetchVideoRotation(TimedRotation& outRotation, doub
 	return true;
 }
 
-CalibrationPatternFinder* TrackerDelayCalibrator::getPatternFinder() const { return m_patternFinder; }
+VideoFramePatternFinder* TrackerDelayCalibrator::getPatternFinder() const { return m_patternFinder; }
 
 int TrackerDelayCalibrator::getDetectedCornerCount() const
 {
