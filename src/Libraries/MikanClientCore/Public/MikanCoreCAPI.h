@@ -69,7 +69,6 @@ Mikan_GetCameraPackDepthTextureResourcePtr(MikanContext context, MikanCameraID c
 
 /** \brief Initializes a connection to MikanXR.
  Starts connection process to MikanXR at the given address and port.
-	.
  \param host The address that MikanXR is running at, usually MIKANXR_DEFAULT_ADDRESS
  \param port The port that MikanXR is running at, usually MIKANXR_DEFAULT_PORT
  */
