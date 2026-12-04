@@ -24,7 +24,7 @@ Two further consumers of a calibrated frame share this directory but not this do
 
 ## Mono lens intrinsics
 
-`AppStage_MonoLensCalibration` drives `MonoLensDistortionCalibrator`, which compiles in from MikanCommon and is shared with MikanTrack. The stage builds it from the view's frame size and the ChArUco board the project's marker settings describe, and hands each frame's index, arrival time and raw grayscale buffer to `update()`. Capture is automatic, and nothing in the stage takes a sample by hand:
+`AppStage_MonoLensCalibration` drives `MonoLensDistortionCalibrator`, which compiles in from MikanCommon and is shared with MikanTrack. The stage builds it from the view's frame size and the ChArUco board the project's marker settings describe, and hands each frame's index, arrival time and raw grayscale buffer to `update()`. A `VideoFrameDistortionView` in calibration mode fills its grayscale buffers for every frame, whatever its display mode shows, since the calibrators search them. Capture is automatic, and nothing in the stage takes a sample by hand:
 
 - A board is captured once it is held still: its corners moved no more than 3 pixels on average against the detection 0.09 seconds earlier.
 
