@@ -3,45 +3,25 @@
 #include "imgui.h"
 #include "LocText.h"
 
-void GuiPanel_MonoLensCalibration::setCurrentImagePointsValid(bool valid)
+void GuiPanel_MonoLensCalibration::setCaptureCounts(int capturedCount, int desiredCount, int tiltedCount,
+													int tiltedNeededCount)
 {
-	if (m_areCurrentImagePointsStable && !valid)
-	{
-		setCurrentImagePointsStable(false);
-	}
-	m_areCurrentImagePointsValid= valid;
-}
-
-void GuiPanel_MonoLensCalibration::setCurrentImagePointsStable(bool stable)
-{
-	if (!stable)
-		m_imagePointsStabilityTimer= 0.f;
-
-	if (m_areCurrentImagePointsStable != stable)
-	{
-		m_areCurrentImagePointsStable= stable;
-		if (OnImagePointStabilityChangedEvent)
-			OnImagePointStabilityChangedEvent(m_areCurrentImagePointsStable);
-	}
-}
-
-void GuiPanel_MonoLensCalibration::updateImagePointStabilityTimer(float deltaTime)
-{
-	if (m_areCurrentImagePointsValid && !m_areCurrentImagePointsStable)
-	{
-		m_imagePointsStabilityTimer+= deltaTime;
-		if (m_imagePointsStabilityTimer >= k_imagePointStabilityDuration)
-		{
-			setCurrentImagePointsStable(true);
-		}
-	}
+	m_capturedCount= capturedCount;
+	m_desiredCount= desiredCount;
+	m_tiltedCount= tiltedCount;
+	m_tiltedNeededCount= tiltedNeededCount;
 }
 
 void GuiPanel_MonoLensCalibration::resetCalibrationState()
 {
 	m_calibrationPercent= 0.f;
 	m_reprojectionError= 0.f;
-	setCurrentImagePointsValid(false);
+	m_areCurrentImagePointsValid= false;
+	m_capturedCount= 0;
+	m_tiltedCount= 0;
+	m_stabilityFraction= 0.f;
+	m_wantsTiltedSample= false;
+	m_droppedSampleCount= 0;
 }
 
 void GuiPanel_MonoLensCalibration::onGui()
@@ -53,11 +33,22 @@ void GuiPanel_MonoLensCalibration::onGui()
 		ImGui::Text(locText("monoLensCalibration.patternDetectedFmt"), m_areCurrentImagePointsValid
 																		   ? locText("monoLensCalibration.yes")
 																		   : locText("monoLensCalibration.no"));
-		ImGui::Text(locText("monoLensCalibration.patternStableFmt"), m_areCurrentImagePointsStable
-																		 ? locText("monoLensCalibration.yes")
-																		 : locText("monoLensCalibration.no"));
+		ImGui::Text(locText("monoLensCalibration.captureProgressFmt"), m_capturedCount, m_desiredCount, m_tiltedCount,
+					m_tiltedNeededCount);
+		if (m_droppedSampleCount > 0)
+			ImGui::TextWrapped(locText("monoLensCalibration.droppedSamplesFmt"), m_droppedSampleCount);
 		ImGui::Spacing();
-		ImGui::TextUnformatted(locText("monoLensCalibration.holdBoardSteady"));
+		ImGui::TextWrapped("%s", locText("monoLensCalibration.holdBoardSteady"));
+		ImGui::Spacing();
+		if (m_wantsTiltedSample)
+		{
+			ImGui::TextWrapped("%s", locText("monoLensCalibration.tiltPrompt"));
+			ImGui::TextWrapped("%s", locText("monoLensCalibration.tiltExplanation"));
+		}
+		else if (m_areCurrentImagePointsValid)
+		{
+			ImGui::Text(locText("monoLensCalibration.holdSteadyFmt"), (int)(m_stabilityFraction * 100.f));
+		}
 		ImGui::Spacing();
 		ImGui::ProgressBar(m_calibrationPercent / 100.f);
 		ImGui::Spacing();

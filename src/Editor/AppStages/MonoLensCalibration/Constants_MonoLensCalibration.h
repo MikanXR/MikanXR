@@ -16,4 +16,3 @@ enum class eMonoLensCalibrationMenuState : int
 };
 
 #define DESIRED_CAPTURE_BOARD_COUNT 12
-#define BOARD_NEW_LOCATION_PIXEL_DIST 100

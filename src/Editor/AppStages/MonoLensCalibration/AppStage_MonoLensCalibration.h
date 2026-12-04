@@ -4,6 +4,7 @@
 #include "AppStage.h"
 #include "ComponentFwd.h"
 #include "Constants_MonoLensCalibration.h"
+#include "MikanVideoSourceTypes.h"
 #include "VideoDisplayConstants.h"
 #include <memory>
 
@@ -31,14 +32,11 @@ public:
 protected:
 	void setMenuState(eMonoLensCalibrationMenuState newState);
 	void setupMonoLensCalibrator();
-	void onCaptureKeyPressed();
-	bool tryCapture();
 
 	// Calibration Model UI Events
 	void onRestartEvent();
 	void onReturnEvent();
 	void onCancelEvent();
-	void onImagePointStabilityChangedEvent(bool areImagePointsStable);
 
 	// Camera Settings Model UI Events
 	void onVideoDisplayModeChanged(eVideoDisplayMode newDisplayMode);
@@ -47,9 +45,7 @@ protected:
 	virtual bool handleRemoteControlCommand(const std::string& command, const std::vector<std::string>& parameters,
 											std::vector<std::string>& outResults) override;
 	bool handleGetStateCommand(std::vector<std::string>& outResults);
-	bool handleGetImagePointStabilityCommand(std::vector<std::string>& outResults);
 	bool handleGetSamplesNeededCommand(std::vector<std::string>& outResults);
-	bool handleCaptureCommand(std::vector<std::string>& outResults);
 
 private:
 	class GuiPanel_MonoLensCalibration* m_calibrationPanel= nullptr;
@@ -58,5 +54,9 @@ private:
 	bool m_bypassCalibrationFlag= false;
 	VideoSourceComponentPtr m_videoSourceComponent;
 	class MonoLensDistortionCalibrator* m_monoLensCalibrator;
+	// Draws what the calibrator's finder found over the view. The calibrator owns the finder.
+	class VideoFramePatternFinder* m_patternOverlay= nullptr;
 	class VideoFrameDistortionView* m_monoDistortionView;
+	// The lens the video source had on entry, which a restart puts back on the view
+	MikanMonoIntrinsics m_originalIntrinsics;
 };

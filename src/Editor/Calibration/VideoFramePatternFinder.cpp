@@ -65,8 +65,9 @@ static void drawDetectedMarkers(IMkGraphicsContext* graphicsContext, float frame
 
 //-- VideoFramePatternFinder -----
 VideoFramePatternFinder::VideoFramePatternFinder(CalibrationPatternFinder* finder,
-												 VideoFrameDistortionView* distortionView)
+												 VideoFrameDistortionView* distortionView, bool bOwnsFinder)
 	: m_finder(finder)
+	, m_bOwnsFinder(bOwnsFinder)
 	, m_arucoFinder(dynamic_cast<CalibrationPatternFinder_Aruco*>(finder))
 	, m_charucoFinder(dynamic_cast<CalibrationPatternFinder_Charuco*>(finder))
 	, m_distortionView(distortionView)
@@ -74,7 +75,11 @@ VideoFramePatternFinder::VideoFramePatternFinder(CalibrationPatternFinder* finde
 	assert(m_finder != nullptr);
 }
 
-VideoFramePatternFinder::~VideoFramePatternFinder() { delete m_finder; }
+VideoFramePatternFinder::~VideoFramePatternFinder()
+{
+	if (m_bOwnsFinder)
+		delete m_finder;
+}
 
 VideoFramePatternFinder* VideoFramePatternFinder::createForOriginMarker(CameraComponentConstPtr cameraComponent,
 																		VideoFrameDistortionView* distortionView)

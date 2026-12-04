@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1341,
-		"translatedCount": 1341,
-		"reviewedCount": 1341
+		"stringCount": 1345,
+		"translatedCount": 1345,
+		"reviewedCount": 1345
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -473,17 +473,21 @@
 	"monoLensCalibration": {
 		"calibrationComplete": "Calibration complete!",
 		"calibrationFailed": "Calibration failed. Please try again with more samples.",
+		"captureProgressFmt": "Captured %d / %d boards (%d tilted / %d needed)",
 		"displayMode": "Display Mode",
+		"droppedSamplesFmt": "Dropped %d captures that did not fit the rest. Capture replacements.",
 		"failedVideoStream": "Error: Failed to start video stream.",
 		"grayscale": "Grayscale",
-		"holdBoardSteady": "Hold the calibration board steady in different positions. Press SPACE to sample.",
+		"holdBoardSteady": "Hold the calibration board still in different positions and at different angles. Each one is captured once the board is still.",
+		"holdSteadyFmt": "Hold steady... %d%%",
 		"no": "No",
 		"normalBgr": "Normal (BGR)",
 		"patternDetectedFmt": "Pattern Detected: %s",
-		"patternStableFmt": "Pattern Stable: %s",
 		"processingCalibration": "Processing calibration...",
 		"reprojectionErrorFmt": "Reprojection Error: %.4f",
 		"restart": "Restart",
+		"tiltExplanation": "Enough flat captures. The remaining captures must show the board at an angle, or the focal length cannot be solved.",
+		"tiltPrompt": "Tilt the board toward or away from the camera",
 		"undistorted": "Undistorted",
 		"yes": "Yes"
 	},

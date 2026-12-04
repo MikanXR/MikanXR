@@ -7,11 +7,13 @@
 #include "imgui.h"
 #include "MkGuiDrawUtils.h"
 #include "MkGuiScopedWindow.h"
-#include "InputManager.h"
 #include "MainWindow.h"
 #include "MarkerObjectSystem.h"
 #include "MonoLensDistortionCalibrator.h"
-#include "CalibrationPatternFinder.h"
+#include "CalibrationRenderHelpers.h"
+#include "Colors.h"
+#include "SteadyClock.h"
+#include "VideoFramePatternFinder.h"
 #include "VideoSourceComponent.h"
 #include "VideoFrameDistortionView.h"
 
@@ -51,11 +53,6 @@ void AppStage_MonoLensCalibration::enter()
 {
 	AppStage::enter();
 
-	// Bind to space bar to capture frames
-	// (Auto cleared on AppStage exit)
-	getOwnerWindow()->getInputManager()->fetchOrAddKeyBindings(MkKey::SPACE)->OnKeyPressed+=
-		MakeDelegate(this, &AppStage_MonoLensCalibration::onCaptureKeyPressed);
-
 	// Create the distortion view eagerly — it is the stream ownership token
 	m_monoDistortionView= new VideoFrameDistortionView(m_videoSourceComponent, eVideoFrameProcessorMode::CALIBRATION);
 
@@ -72,8 +69,6 @@ void AppStage_MonoLensCalibration::enter()
 		m_calibrationPanel->OnCancelEvent= [this]() { onCancelEvent(); };
 		m_calibrationPanel->OnRestartEvent= [this]() { onRestartEvent(); };
 		m_calibrationPanel->OnReturnEvent= [this]() { onReturnEvent(); };
-		m_calibrationPanel->OnImagePointStabilityChangedEvent= [this](bool bIsStable)
-		{ onImagePointStabilityChangedEvent(bIsStable); };
 
 		m_cameraSettingsPanel= addGuiPanel<GuiPanel_MonoCameraSettings>();
 		m_cameraSettingsPanel->OnVideoDisplayModeChanged= [this](eVideoDisplayMode mode)
@@ -87,7 +82,12 @@ void AppStage_MonoLensCalibration::exit()
 {
 	setMenuState(eMonoLensCalibrationMenuState::inactive);
 
-	// Free the calibrator
+	// Free the calibrator, after the overlay that borrows its finder
+	if (m_patternOverlay != nullptr)
+	{
+		delete m_patternOverlay;
+		m_patternOverlay= nullptr;
+	}
 	if (m_monoLensCalibrator != nullptr)
 	{
 		delete m_monoLensCalibrator;
@@ -144,21 +144,25 @@ void AppStage_MonoLensCalibration::update(float deltaSeconds)
 	{
 		assert(m_monoLensCalibrator != nullptr);
 
-		// Update calibration progress UI data binding
-		m_calibrationPanel->setCalibrationFraction(m_monoLensCalibrator->computeCalibrationProgress());
-
-		// Update image points valid flag UI data binding
-		m_calibrationPanel->setCurrentImagePointsValid(m_monoLensCalibrator->areCurrentImagePointsValid());
-
-		// Update the image point stability timer / flag
-		m_calibrationPanel->updateImagePointStabilityTimer(deltaSeconds);
-
 		// Update the video frame buffers
-		m_monoDistortionView->readAndProcessVideoFrame();
+		const int64_t frameIndex= m_monoDistortionView->readAndProcessVideoFrame();
 
-		// Update the chess board capture state
+		// Search the frame for the board, and capture it once it is held still in a new place.
+		// The calibrator reads a frame index it has seen before as no new frame.
 		assert(m_monoDistortionView->isGrayscaleUndistortDisabled());
-		m_monoLensCalibrator->findNewCalibrationPattern(BOARD_NEW_LOCATION_PIXEL_DIST);
+		const double arrivalSeconds= m_monoDistortionView->getProcessedFrameArrivalSeconds();
+		m_monoLensCalibrator->update(frameIndex, arrivalSeconds > 0.0 ? arrivalSeconds : getSteadyClockSeconds(),
+									 m_monoDistortionView->getGrayscaleSourceBuffer());
+
+		// Update the capture UI data bindings
+		m_calibrationPanel->setCalibrationFraction(m_monoLensCalibrator->computeCalibrationProgress());
+		m_calibrationPanel->setCurrentImagePointsValid(m_monoLensCalibrator->areCurrentImagePointsValid());
+		m_calibrationPanel->setCaptureCounts(
+			m_monoLensCalibrator->getCapturedSampleCount(), m_monoLensCalibrator->getDesiredPatternCount(),
+			m_monoLensCalibrator->getTiltedSampleCount(), MonoLensDistortionCalibrator::k_minTiltedSampleCount);
+		m_calibrationPanel->setStabilityFraction(m_monoLensCalibrator->getStabilityFraction());
+		m_calibrationPanel->setWantsTiltedSample(m_monoLensCalibrator->wantsTiltedSample());
+		m_calibrationPanel->setDroppedSampleCount(m_monoLensCalibrator->getDroppedSampleCount());
 
 		// See if we have gotten all the samples we require
 		if (m_monoLensCalibrator->hasSampledAllCalibrationPatterns())
@@ -176,7 +180,13 @@ void AppStage_MonoLensCalibration::update(float deltaSeconds)
 
 		if (m_monoLensCalibrator->getIsCameraCalibrationComplete())
 		{
-			if (m_monoLensCalibrator->getCameraCalibration(&new_mono_intrinsics))
+			if (m_monoLensCalibrator->wantsReplacementSamples())
+			{
+				// The solve dropped views that did not fit the rest, so go back for their replacements
+				m_monoLensCalibrator->resumeCapture();
+				setMenuState(eMonoLensCalibrationMenuState::capture);
+			}
+			else if (m_monoLensCalibrator->getCameraCalibration(&new_mono_intrinsics))
 			{
 				// Update the camera intrinsics for this camera
 				MikanVideoSourceIntrinsics cameraIntrinsics;
@@ -234,7 +244,17 @@ void AppStage_MonoLensCalibration::render(IMkViewportPtr targetViewport)
 	if (menuState == eMonoLensCalibrationMenuState::capture)
 	{
 		m_monoDistortionView->renderSelectedVideoBuffers();
-		m_monoLensCalibrator->renderCalibrationState();
+
+		// Draw the board in view, and the outlines of the boards captured so far
+		m_patternOverlay->renderCalibrationPattern2D();
+		const t_opencv_point2d_list& capturedQuads= m_monoLensCalibrator->getCapturedBoundingQuads();
+		if (!capturedQuads.empty())
+		{
+			drawQuadList2d(m_monoDistortionView->getGraphicsContext(), (float)m_monoDistortionView->getFrameWidth(),
+						   (float)m_monoDistortionView->getFrameHeight(),
+						   (const float*)capturedQuads.data(), // cv::point2f is just two floats
+						   (int)capturedQuads.size(), Colors::Yellow);
+		}
 	}
 	else if (menuState == eMonoLensCalibrationMenuState::testCalibration)
 	{
@@ -242,28 +262,37 @@ void AppStage_MonoLensCalibration::render(IMkViewportPtr targetViewport)
 	}
 }
 
-void AppStage_MonoLensCalibration::onCaptureKeyPressed() { tryCapture(); }
-
-bool AppStage_MonoLensCalibration::tryCapture()
-{
-	eMonoLensCalibrationMenuState menuState= m_calibrationPanel->getMenuState();
-
-	if (menuState == eMonoLensCalibrationMenuState::capture)
-	{
-		// Update the chess board capture state
-		if (m_monoLensCalibrator != nullptr)
-		{
-			return m_monoLensCalibrator->captureLastFoundCalibrationPattern();
-		}
-	}
-
-	return false;
-}
-
 void AppStage_MonoLensCalibration::setupMonoLensCalibrator()
 {
-	m_monoLensCalibrator= new MonoLensDistortionCalibrator(getSystemOfType<MarkerObjectSystem>(), m_monoDistortionView,
-														   DESIRED_CAPTURE_BOARD_COUNT);
+	// The board the project's marker settings describe
+	MarkerObjectSystemDefinitionConstPtr markerSettings=
+		getSystemOfType<MarkerObjectSystem>()->getTypedDefinitionConst();
+	CalibrationPatternDesc pattern;
+	pattern.type= eCalibrationPatternType::mode_charuco;
+	pattern.cols= markerSettings->getCharucoCols();
+	pattern.rows= markerSettings->getCharucoRows();
+	pattern.squareLengthMM= markerSettings->getCharucoSquareLengthMM();
+	pattern.markerLengthMM= markerSettings->getCharucoMarkerLengthMM();
+	pattern.dictionary= markerSettings->getCharucoDictionaryType();
+
+	m_monoLensCalibrator=
+		new MonoLensDistortionCalibrator(m_monoDistortionView->getFrameWidth(), m_monoDistortionView->getFrameHeight(),
+										 pattern, DESIRED_CAPTURE_BOARD_COUNT);
+	m_patternOverlay=
+		new VideoFramePatternFinder(m_monoLensCalibrator->getPatternFinder(), m_monoDistortionView, false);
+
+	// Remember the lens the video source came in with
+	MikanVideoSourceIntrinsics cameraIntrinsics;
+	m_videoSourceComponent->getCameraIntrinsics(cameraIntrinsics);
+	if (cameraIntrinsics.intrinsics_type == MikanIntrinsicsType::MONO_CAMERA_INTRINSICS)
+	{
+		m_originalIntrinsics= cameraIntrinsics.getMonoIntrinsics();
+	}
+	else
+	{
+		createDefautMonoIntrinsics(m_monoDistortionView->getFrameWidth(), m_monoDistortionView->getFrameHeight(),
+								   m_originalIntrinsics);
+	}
 
 	if (m_bypassCalibrationFlag)
 	{
@@ -307,7 +336,8 @@ void AppStage_MonoLensCalibration::onRestartEvent()
 	m_monoLensCalibrator->resetCalibrationState();
 
 	// Reset the distortion map back to the camera intrinsics we started with
-	m_monoLensCalibrator->resetDistortionView();
+	m_monoDistortionView->applyMonoCameraIntrinsics(&m_originalIntrinsics);
+	m_monoDistortionView->setVideoDisplayMode(eVideoDisplayMode::mode_bgr);
 
 	// Turn back off grayscale undistortion mode
 	m_monoDistortionView->setGrayscaleUndistortDisabled(false);
@@ -319,14 +349,6 @@ void AppStage_MonoLensCalibration::onRestartEvent()
 void AppStage_MonoLensCalibration::onReturnEvent() { m_ownerWindow->popAppState(); }
 
 void AppStage_MonoLensCalibration::onCancelEvent() { m_ownerWindow->popAppState(); }
-
-void AppStage_MonoLensCalibration::onImagePointStabilityChangedEvent(bool bIsStable)
-{
-	std::vector<std::string> parameters;
-	parameters.push_back(bIsStable ? "true" : "false");
-
-	sendRemoteControlEvent("image_point_stability_changed", parameters);
-}
 
 // Camera Settings Model UI Events
 void AppStage_MonoLensCalibration::onVideoDisplayModeChanged(eVideoDisplayMode newDisplayMode)
@@ -344,17 +366,9 @@ bool AppStage_MonoLensCalibration::handleRemoteControlCommand(const std::string&
 		{
 			return handleGetStateCommand(outResults);
 		}
-		else if (command == "get_image_point_stability")
-		{
-			return handleGetImagePointStabilityCommand(outResults);
-		}
 		else if (command == "get_samples_needed")
 		{
 			return handleGetSamplesNeededCommand(outResults);
-		}
-		else if (command == "capture")
-		{
-			return handleCaptureCommand(outResults);
 		}
 	}
 
@@ -371,35 +385,10 @@ bool AppStage_MonoLensCalibration::handleGetStateCommand(std::vector<std::string
 	return true;
 }
 
-bool AppStage_MonoLensCalibration::handleGetImagePointStabilityCommand(std::vector<std::string>& outResults)
-{
-	const bool bIsStable= m_monoLensCalibrator->getIsCameraCalibrationComplete();
-	outResults.push_back(bIsStable ? IRemoteControllable::k_true : IRemoteControllable::k_false);
-
-	return true;
-}
-
 bool AppStage_MonoLensCalibration::handleGetSamplesNeededCommand(std::vector<std::string>& outResults)
 {
 	const int samplesNeeded= m_monoLensCalibrator->getDesiredPatternCount();
 	outResults.push_back(std::to_string(samplesNeeded));
-
-	return true;
-}
-
-bool AppStage_MonoLensCalibration::handleCaptureCommand(std::vector<std::string>& outResults)
-{
-	if (tryCapture())
-	{
-		outResults.push_back(IRemoteControllable::k_success);
-	}
-	else
-	{
-		outResults.push_back(IRemoteControllable::k_failure);
-	}
-
-	float calibrationFraction= m_monoLensCalibrator->computeCalibrationProgress();
-	outResults.push_back(std::to_string(calibrationFraction));
 
 	return true;
 }

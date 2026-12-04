@@ -2464,10 +2464,22 @@ msgid "Calibration failed. Please try again with more samples."
 msgstr "キャリブレーションに失敗しました。サンプルを増やして再度お試しください。"
 
 #. Section: monoLensCalibration
+#, c-format
+msgctxt "monoLensCalibration.captureProgressFmt"
+msgid "Captured %d / %d boards (%d tilted / %d needed)"
+msgstr ""
+
+#. Section: monoLensCalibration
 #, fuzzy
 msgctxt "monoLensCalibration.displayMode"
 msgid "Display Mode"
 msgstr "表示モード"
+
+#. Section: monoLensCalibration
+#, c-format
+msgctxt "monoLensCalibration.droppedSamplesFmt"
+msgid "Dropped %d captures that did not fit the rest. Capture replacements."
+msgstr ""
 
 #. Section: monoLensCalibration
 #, fuzzy
@@ -2483,9 +2495,16 @@ msgstr "グレースケール"
 
 #. Section: monoLensCalibration
 #, fuzzy
+#| msgid "Hold the calibration board steady in different positions. Press SPACE to sample."
 msgctxt "monoLensCalibration.holdBoardSteady"
-msgid "Hold the calibration board steady in different positions. Press SPACE to sample."
+msgid "Hold the calibration board still in different positions and at different angles. Each one is captured once the board is still."
 msgstr "キャリブレーションボードを様々な位置で静止させてください。スペースキーでサンプルを取得します。"
+
+#. Section: monoLensCalibration
+#, c-format
+msgctxt "monoLensCalibration.holdSteadyFmt"
+msgid "Hold steady... %d%%"
+msgstr ""
 
 #. Section: monoLensCalibration
 #, fuzzy
@@ -2506,12 +2525,6 @@ msgid "Pattern Detected: %s"
 msgstr "パターン検出: %s"
 
 #. Section: monoLensCalibration
-#, fuzzy, c-format
-msgctxt "monoLensCalibration.patternStableFmt"
-msgid "Pattern Stable: %s"
-msgstr "パターン安定: %s"
-
-#. Section: monoLensCalibration
 #, fuzzy
 msgctxt "monoLensCalibration.processingCalibration"
 msgid "Processing calibration..."
@@ -2528,6 +2541,16 @@ msgstr "再投影誤差: %.4f"
 msgctxt "monoLensCalibration.restart"
 msgid "Restart"
 msgstr "リスタート"
+
+#. Section: monoLensCalibration
+msgctxt "monoLensCalibration.tiltExplanation"
+msgid "Enough flat captures. The remaining captures must show the board at an angle, or the focal length cannot be solved."
+msgstr ""
+
+#. Section: monoLensCalibration
+msgctxt "monoLensCalibration.tiltPrompt"
+msgid "Tilt the board toward or away from the camera"
+msgstr ""
 
 #. Section: monoLensCalibration
 #, fuzzy
@@ -7781,6 +7804,11 @@ msgstr "カメラを選択"
 #~ msgctxt "lightFixtureCalibration.verifyTriangulatedPosition"
 #~ msgid "Verify the triangulated fixture position looks correct in the viewport."
 #~ msgstr "三角測量されたフィクスチャーの位置がビューポート内で正しく見えるか確認してください。"
+
+#, fuzzy, c-format
+#~ msgctxt "monoLensCalibration.patternStableFmt"
+#~ msgid "Pattern Stable: %s"
+#~ msgstr "パターン安定: %s"
 
 #, fuzzy, c-format
 #~ msgctxt "nodeEditor.compositorOutputTitleFmt"

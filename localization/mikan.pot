@@ -2179,8 +2179,20 @@ msgid "Calibration failed. Please try again with more samples."
 msgstr ""
 
 #. Section: monoLensCalibration
+#, c-format
+msgctxt "monoLensCalibration.captureProgressFmt"
+msgid "Captured %d / %d boards (%d tilted / %d needed)"
+msgstr ""
+
+#. Section: monoLensCalibration
 msgctxt "monoLensCalibration.displayMode"
 msgid "Display Mode"
+msgstr ""
+
+#. Section: monoLensCalibration
+#, c-format
+msgctxt "monoLensCalibration.droppedSamplesFmt"
+msgid "Dropped %d captures that did not fit the rest. Capture replacements."
 msgstr ""
 
 #. Section: monoLensCalibration
@@ -2195,7 +2207,13 @@ msgstr ""
 
 #. Section: monoLensCalibration
 msgctxt "monoLensCalibration.holdBoardSteady"
-msgid "Hold the calibration board steady in different positions. Press SPACE to sample."
+msgid "Hold the calibration board still in different positions and at different angles. Each one is captured once the board is still."
+msgstr ""
+
+#. Section: monoLensCalibration
+#, c-format
+msgctxt "monoLensCalibration.holdSteadyFmt"
+msgid "Hold steady... %d%%"
 msgstr ""
 
 #. Section: monoLensCalibration
@@ -2215,12 +2233,6 @@ msgid "Pattern Detected: %s"
 msgstr ""
 
 #. Section: monoLensCalibration
-#, c-format
-msgctxt "monoLensCalibration.patternStableFmt"
-msgid "Pattern Stable: %s"
-msgstr ""
-
-#. Section: monoLensCalibration
 msgctxt "monoLensCalibration.processingCalibration"
 msgid "Processing calibration..."
 msgstr ""
@@ -2234,6 +2246,16 @@ msgstr ""
 #. Section: monoLensCalibration
 msgctxt "monoLensCalibration.restart"
 msgid "Restart"
+msgstr ""
+
+#. Section: monoLensCalibration
+msgctxt "monoLensCalibration.tiltExplanation"
+msgid "Enough flat captures. The remaining captures must show the board at an angle, or the focal length cannot be solved."
+msgstr ""
+
+#. Section: monoLensCalibration
+msgctxt "monoLensCalibration.tiltPrompt"
+msgid "Tilt the board toward or away from the camera"
 msgstr ""
 
 #. Section: monoLensCalibration

@@ -13,9 +13,11 @@
 class VideoFramePatternFinder
 {
 public:
-	// Takes ownership of the finder. A finder with no view is handed nothing and draws
-	// nothing, which suits a test finder that makes its own poses.
-	VideoFramePatternFinder(CalibrationPatternFinder* finder, class VideoFrameDistortionView* distortionView);
+	// Takes ownership of the finder unless told it is borrowed, as one that belongs to a
+	// calibrator is. A finder with no view is handed nothing and draws nothing, which suits
+	// a test finder that makes its own poses.
+	VideoFramePatternFinder(CalibrationPatternFinder* finder, class VideoFrameDistortionView* distortionView,
+							bool bOwnsFinder= true);
 	~VideoFramePatternFinder();
 
 	// A finder for the origin marker of the stage a camera belongs to
@@ -66,6 +68,7 @@ protected:
 	void feedGrayscaleFrame();
 
 	CalibrationPatternFinder* m_finder;
+	bool m_bOwnsFinder;
 	// The finder again when it is of that kind, null otherwise
 	class CalibrationPatternFinder_Aruco* m_arucoFinder;
 	class CalibrationPatternFinder_Charuco* m_charucoFinder;
