@@ -798,6 +798,12 @@ def build(args):
         if not typescript_md.is_dir():
             raise ApiDocsError("No TypeDoc output at " + str(typescript_md))
         shutil.copytree(typescript_md, out / "typescript")
+        # TypeDoc writes no front matter, and without it the site offers to edit these
+        # generated pages
+        for page in (out / "typescript").rglob("*.md"):
+            text = page.read_text(encoding="utf-8")
+            if not text.startswith("---"):
+                page.write_text("---\ncustom_edit_url: null\n---\n\n" + text, encoding="utf-8", newline="\n")
         write_category(out / "typescript", "TypeScript client", len(sections) + 1)
         index += "\n## TypeScript client\n\n- [TypeScript client](./typescript/index.md)\n"
     (out / "index.mdx").write_text(index, encoding="utf-8", newline="\n")
