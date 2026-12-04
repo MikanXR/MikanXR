@@ -606,6 +606,13 @@ void VideoFrameDistortionView::processVideoFrame(int64_t newFrameIndex)
 	// (This can happen on streaming video sources)
 	ensureFrameBufferSize(m_bgrSourceBufferWidth, m_bgrSourceBufferHeight);
 
+	// The calibrators search the grayscale buffers whatever the display mode is,
+	// so those are filled for every frame
+	if (m_cvProcessor)
+	{
+		m_cvProcessor->computeGrayscaleBuffers(*m_bgrSourceBuffer, *m_distortionMapX, *m_distortionMapY);
+	}
+
 	IMkTexturePtr writeTexture= acquireQueueWriteTexture(newFrameIndex);
 
 	// Update the video frame display texture
@@ -632,7 +639,7 @@ void VideoFrameDistortionView::processVideoFrame(int64_t newFrameIndex)
 			else if (m_cvProcessor && m_cvProcessor->getBGRUndistortBuffer())
 			{
 				// Apply undistortion to the video frame using OpenCV
-				m_cvProcessor->computeUndistortion(*m_bgrSourceBuffer, *m_distortionMapX, *m_distortionMapY);
+				m_cvProcessor->computeColorUndistortion(*m_bgrSourceBuffer, *m_distortionMapX, *m_distortionMapY);
 
 				// Copy the BGR OpenCV frame buffer to the output texture
 				copyOpenCVMatIntoGLTexture(*m_cvProcessor->getBGRUndistortBuffer(), writeTexture);
@@ -642,9 +649,6 @@ void VideoFrameDistortionView::processVideoFrame(int64_t newFrameIndex)
 		case eVideoDisplayMode::mode_grayscale:
 			if (m_cvProcessor && m_cvProcessor->getBGRGsDisplayBuffer())
 			{
-				// Apply undistortion to the video frame using OpenCV
-				m_cvProcessor->computeUndistortion(*m_bgrSourceBuffer, *m_distortionMapX, *m_distortionMapY);
-
 				// Copy the BGR-Grayscale OpenCV frame buffer to the output texture
 				copyOpenCVMatIntoGLTexture(*m_cvProcessor->getBGRGsDisplayBuffer(), writeTexture);
 			}
