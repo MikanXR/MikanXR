@@ -150,7 +150,7 @@ Subdirectories (each is a source group, not a separate target):
 
 - `Localization`: `LocalizationManager` (JSON string tables under `resources/localization`, one file per language, generated from the gettext catalogs in `localization/`), the `LocText.h` call-site helpers, the remote fetcher that overlays community translations from the CDN, and `LocDebugUI` (the show-keys mode and the ID Stack Tool item every View menu carries). See [localization.md](./localization.md).
 
-- `Math`: editor-side math helpers (`CameraMath`, `VRDeviceTypeConversion` from VR device poses to glm). `MathTypeConversion`, between glm, OpenCV and Mikan types, is MikanCommon's `OPENCV` set, compiled into the editor ([build.md](./build.md)).
+- `Math`: editor-side math helpers (`HandEyeMath`, `TemporalAlignmentMath`, `VRDeviceTypeConversion` from VR device poses to glm). `CameraMath` and `MathTypeConversion`, between glm, OpenCV and Mikan types, are MikanCommon's `OPENCV` set, compiled into the editor ([build.md](./build.md)).
 
 - `Models`: where the ML models come from. `ModelCatalog` is the table of what exists (required files, size, license, download source), `ModelRepository` answers where one is installed and whether it is complete, and `ModelDownloadTask` installs one on a worker thread. Nothing here knows about inference; the capture stages and `MikanCmd -fetchModels` are the callers. See [commands.md](./commands.md).
 

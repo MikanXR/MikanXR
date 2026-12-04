@@ -59,6 +59,9 @@ struct MonoLensDistortionCalibrationState
 		capturedPatternCount= 0;
 		quadList.clear();
 		imagePointsList.clear();
+		// The solve pairs each view's points with its ids, so the two lists
+		// have to empty together
+		imagePointIDList.clear();
 
 		// Reset the async task state
 		asyncComputeTask= nullptr;

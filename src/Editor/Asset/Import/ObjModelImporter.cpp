@@ -17,6 +17,8 @@
 
 #include <glm/ext/vector_float4.hpp>
 
+#include <cstring>
+
 namespace ObjUtils
 {
 class MaterialTriMeshData

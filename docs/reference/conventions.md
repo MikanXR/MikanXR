@@ -12,13 +12,13 @@ The math and coordinate conventions every subsystem assumes, in one place: math 
 
 - Wire/config math types live in `src/Libraries/MikanClientAPI/Public/MikanMathTypes.h`: `MikanVector3f/d`, `MikanQuatf/d`, `MikanRotator3f` (Euler), `MikanMatrix4f`, `MikanMatrix3d`, `MikanMatrix4x3d`, `MikanTransform` (scale, rotation quat, position). The matrix structs document their storage as column major in the header.
 
-- All conversions between GLM, OpenCV (`cv::Matx`, `cv::Vec`, `cv::Quatd`) and Mikan wire types are centralized in `MathTypeConversion.h` (plus `MathOpenCV.h`), which compile in from MikanCommon and are shared with MikanTrack. The `VRDevicePose` conversions are in `src/Editor/Math/VRDeviceTypeConversion.h`. Do not hand-roll element copies elsewhere.
+- All conversions between GLM, OpenCV (`cv::Matx`, `cv::Vec`, `cv::Quatd`) and Mikan wire types are centralized in `MathTypeConversion.h` (plus `MathOpenCV.h`), which compile in from MikanCommon and are shared with MikanTrack. The `VRDevicePose` conversions are in `src/Editor/Math/VRDeviceTypeConversion.h`. `CameraMath`, which the sections below name, compiles in from MikanCommon as well. Do not hand-roll element copies elsewhere.
 
 ## Matrix and multiplication conventions
 
 - GLM matrices are column major and indexed column-first (`m[col][row]`); vectors are column vectors, so transforms apply as `M * v` and chained transforms read right to left.
 
-- OpenCV `cv::Matx` is indexed row-first (`m(row, col)`). Every GLM/OpenCV crossing transposes element order; `convertOpenCVCameraRelativePoseToGLMMat` in `src/Editor/Math/CameraMath.cpp` spells this out ("GLM indexed by column first, OpenCV indexed by row first").
+- OpenCV `cv::Matx` is indexed row-first (`m(row, col)`). Every GLM/OpenCV crossing transposes element order; `convertOpenCVCameraRelativePoseToGLMMat` in `CameraMath.cpp` spells this out ("GLM indexed by column first, OpenCV indexed by row first").
 
 - Composition helpers in `MathGLM.h` use apply-order arguments: `glm_composite_xform(first, second)` returns `second * first` (apply `first`, then `second`), likewise `glm_composite_rotation`. `glm_relative_xform(parentWorldXform, childWorldXform)` returns `inverse(parent) * child`. Prefer these over raw `*` when order matters.
 
@@ -40,15 +40,14 @@ The math and coordinate conventions every subsystem assumes, in one place: math 
 
 A camera pose is a camera-to-world `glm::mat4` in the GL convention above (column 0 right, column 1 up, column 2 backward, column 3 position).
 
-- View matrix: `computeGLMCameraViewMatrix(poseXform)` in `src/Editor/Math/CameraMath.cpp` builds the inverse rigid transform directly from the pose columns (adapted from `glm::lookAt`). `CameraComponent::getApertureViewMatrix` feeds it `getStageSpaceAperturePose`.
+- View matrix: `computeGLMCameraViewMatrix(poseXform)` in `CameraMath.cpp` builds the inverse rigid transform directly from the pose columns (adapted from `glm::lookAt`). `CameraComponent::getApertureViewMatrix` feeds it `getStageSpaceAperturePose`.
 
 - Projection matrix: `computeOpenGLProjMatFromCameraIntrinsics` (`CameraMath.cpp`) converts a calibrated OpenCV camera matrix into a GL frustum by composing an NDC ortho matrix with the augmented intrinsic matrix (technique credited in-code to Gregson/Tabb/Simek). This is the single point where pixel-unit intrinsics become GL clip space. The principal point changes frame on the way through: OpenCV measures `cy` down from the image top, the NDC mapping puts y=0 at the viewport bottom, so that conversion uses `pixelHeight - cy`. `cx` needs no equivalent. The flip is invisible for a lens-calibrated camera, whose `cy` sits at the exact image center because calibration runs with `CALIB_FIX_PRINCIPAL_POINT`; it only shows up for a source that reports its own off-center principal point, where getting it wrong slides the whole CG overlay vertically.
 
-- OpenCV extrinsics from a GL pose: `computeOpenCVCameraExtrinsicMatrix` (`CameraMath.cpp`) inverts the stage-space aperture pose and transposes it into a row-major `cv::Matx34f`.
 
 ## OpenCV camera space vs OpenGL camera space
 
-OpenCV camera space is right handed with +Z forward and +Y down; OpenGL camera space is right handed with -Z forward and +Y up. The single conversion point for poses coming out of calibration is `convertOpenCVCameraRelativePoseToGLMMat` in `src/Editor/Math/CameraMath.cpp`: it converts mm to meters, negates the Y and Z rows of the rotation/translation ("(x, y, z) -> (x, -y, -z)"), transposes into column-major GLM, and post-multiplies a 180-degree rotation about X. Its callers are `CalibrationPatternFinder.cpp` and `StencilAligner.cpp` in `src/Editor/Calibration`, which is how every solvePnP result (camera-to-pattern, camera-to-stencil) enters GL space.
+OpenCV camera space is right handed with +Z forward and +Y down; OpenGL camera space is right handed with -Z forward and +Y up. The single conversion point for poses coming out of calibration is `convertOpenCVCameraRelativePoseToGLMMat` in `CameraMath.cpp`: it converts mm to meters, negates the Y and Z rows of the rotation/translation ("(x, y, z) -> (x, -y, -z)"), transposes into column-major GLM, and post-multiplies a 180-degree rotation about X. Its callers are `CalibrationPatternFinder.cpp`, `CalibrationPatternFinder_Aruco.cpp` and `StencilAligner.cpp` in `src/Editor/Calibration`, which is how every solvePnP result (camera-to-pattern, camera-to-marker, camera-to-stencil) enters GL space.
 
 The ML frame estimators cross the same boundary and have their own single point. Both ONNX models emit geometry in the OpenCV convention, and `MoGeInference::run` negates Y and Z once at its API boundary, so everything `MoGeInference::Result` exposes (points, normals) is already Mikan camera space with visible geometry at negative Z. Do not flip again downstream: the depth mesh generator, the OBJ writer, and the lighting fit all consume the converted values. Details in [depth-proxy-mesh.md](./depth-proxy-mesh.md).
 
@@ -70,7 +69,7 @@ A recovered lighting environment is a spherical function stored as 27 coefficien
 
 - `MikanMatrix3d` stores columns, not rows: `x`, `y`, `z` name the three column vectors and the digit is the row, so an OpenCV camera matrix lands as `x0 = fx`, `y1 = fy`, `z0 = cx`, `z1 = cy`. Populate one through `cv_mat33d_to_MikanMatrix3d` rather than by aggregate initialization, whose nine values read in declaration order and so transpose the matrix silently. A principal point written into `x2`/`y2` reads back as zero, which collapses `cv::remap` onto the image corner and leaves a nearly black undistorted frame.
 
-- Distortion model: OpenCV rational model, 8 coefficients `(k1, k2, p1, p2, k3, k4, k5, k6)`. Calibration runs `cv::calibrateCamera` with `CALIB_RATIONAL_MODEL + CALIB_ZERO_TANGENT_DIST + CALIB_FIX_K3/K4/K5 + CALIB_FIX_ASPECT_RATIO + CALIB_FIX_PRINCIPAL_POINT`, keeps the first 8 of OpenCV's 14 outputs, and stores them as a column vector (`cv_vec8_to_Mikan_distortion`; OpenCV's native row vector is transposed on the way in and back out via `Mikan_distortion_to_cv_vec8`).
+- Distortion model: OpenCV rational model, 8 coefficients `(k1, k2, p1, p2, k3, k4, k5, k6)`. Calibration runs `cv::calibrateCamera` with `CALIB_RATIONAL_MODEL + CALIB_ZERO_TANGENT_DIST + CALIB_FIX_K3/K4/K5/K6 + CALIB_FIX_ASPECT_RATIO + CALIB_FIX_PRINCIPAL_POINT`, so k1 and k2 are the only distortion terms it estimates. It keeps the first 8 of OpenCV's 14 outputs, and stores them as a column vector (`cv_vec8_to_Mikan_distortion`; OpenCV's native row vector is transposed on the way in and back out via `Mikan_distortion_to_cv_vec8`).
 
 - Pose solves against undistorted image points pass zeroed distortion coefficients to `cv::solvePnP` and `cv::solvePnPGeneric` (`computeOpenCVCameraRelativePatternTransform`, `computeOpenCVCameraRelativeSquareMarkerTransform`).
 
