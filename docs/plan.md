@@ -51,8 +51,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] MikanStudio sets the package's Steam app id. It sets none, so a packaged run comes up under app 480
 	- [ ] The commissioned logo art replaces the placeholder in the private MikanXR/MikanBranding, tagged `v2`, and each app's pin moves to it
 
-- [ ] Client API reference on mikanxr.org, the remaining parts ([wire-protocol.md](./reference/wire-protocol.md#api-reference-pages)). The `MikanApiDocs` pipeline is in, and a first tree built from `main` is live at mikanxr.org under Reference.
-	- [ ] Run `release.yml` once with `site_pull_request=true` and read the draft pull request it opens on the site repo. The `publish-api-docs` job is written and has not run, so the `mikanxr-docs` app's key has not minted a token yet
+- [ ] Client API reference on mikanxr.org, the remaining parts ([wire-protocol.md](./reference/wire-protocol.md#api-reference-pages)). The `MikanApiDocs` pipeline is in, and a first tree built from `main` is live at mikanxr.org under Reference, and a release opens the site pull request that replaces it.
 	- [ ] Backfill the `///` descriptions module by module, plus XML doc comments on the C# client and TSDoc on the TypeScript client, then switch CI to `MikanApiDocsCheck`
 	- [ ] Link type names on the client class pages and the TypeDoc pages into the protocol pages
 	- [ ] A hand-written getting-started page per language on the site
