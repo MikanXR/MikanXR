@@ -39,14 +39,17 @@ target_compile_definitions(MikanUtility PRIVATE
 	MIKAN_PROJECTS_FOLDER_NAME="MikanXR"
 	MIKAN_FONT_FOLDER_NAME="font")
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-  # winhttp backs HttpDownloader, bcrypt backs HashUtils::sha256File.
-  target_link_libraries(MikanUtility PRIVATE winhttp bcrypt)
+  # winhttp backs HttpDownloader.
+  target_link_libraries(MikanUtility PRIVATE winhttp)
 ELSE()
-  # libcurl backs HttpDownloader, OpenSSL's libcrypto backs HashUtils::sha256File.
+  # libcurl backs HttpDownloader. The shared HashUtils names OpenSSL's libcrypto
+  # in MIKAN_COMMON_UTILITY_LIBS, which needs the package found first.
   find_package(CURL REQUIRED)
   find_package(OpenSSL REQUIRED)
-  target_link_libraries(MikanUtility PRIVATE CURL::libcurl OpenSSL::Crypto)
+  target_link_libraries(MikanUtility PRIVATE CURL::libcurl)
 ENDIF()
+# What the shared utility sources link: bcrypt on Windows, libcrypto elsewhere
+target_link_libraries(MikanUtility PRIVATE ${MIKAN_COMMON_UTILITY_LIBS})
 target_compile_definitions(MikanUtility PRIVATE MIKAN_UTILITY_EXPORTS)
 set_target_properties(MikanUtility PROPERTIES FOLDER MikanLibraries)
 
