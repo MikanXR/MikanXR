@@ -229,6 +229,16 @@ jobs:
         if: steps.cache-deps.outputs.cache-hit != 'true'
         run: ./InitialSetup.sh
 
+      # The client API reference is rendered from Doxygen's XML, which
+      # shifts between releases, so this is the release InitialSetup_x64.bat
+      # pins and not the distro's. It goes where CMake looks first, after
+      # the cache step so a restored deps/ cannot hide it.
+      - name: Fetch pinned Doxygen
+        run: |
+          mkdir -p deps/doxygen
+          curl -fL --retry 5 https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz             | tar -xz --strip-components=1 -C deps/doxygen
+          deps/doxygen/bin/doxygen --version
+
       # ccache keeps its objects in a folder this cache carries from one
       # run to the next. The key is unique per run so every run saves,
       # and restore-keys picks up the newest earlier one.
@@ -287,6 +297,27 @@ jobs:
 
       - name: Run C# unit tests
         run: build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp
+
+      - name: Run the API reference renderer tests
+        run: python3 -I -m unittest discover -s tools/tests -b
+
+      # The pages are built from this job's own bindings generator, so a
+      # change that breaks the model, its join with the headers, or the
+      # renderer fails here and not at a release. The pages themselves are
+      # thrown away. How much of the API carries a description goes to the
+      # job summary.
+      - name: Build the client API reference
+        run: |
+          cmake --build build --target MikanApiDocs
+          python3 -I - >> "${GITHUB_STEP_SUMMARY}" <<'PY'
+          import json
+          totals = json.load(open("build/ApiDocs/coverage.json"))["totals"]
+          print("### Client API reference coverage")
+          print("| Kind | Described | Total |")
+          print("| --- | --- | --- |")
+          for kind, counts in totals.items():
+              print(f"| {kind} | {counts['documented']} | {counts['total']} |")
+          PY
 
       - name: Install
         run: cmake --install build

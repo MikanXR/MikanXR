@@ -42,6 +42,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 
 - Older files carry section banner comments like `//-- includes -----` and `//-- definitions -----` (e.g. `MikanServer.h`); newer files often omit them.
 
+- A description meant for the client API reference is a `///` comment before the declaration, or a trailing `///<` on a field or enum value, in the headers of `MIKAN_CLIENT_SDK_HEADERS`. A plain `//` comment there does not reach the reference. The hand-written C# client uses XML doc comments and the hand-written TypeScript client uses TSDoc.
+
 - Each DLL has an export header (`MikanAPIExport.h`, `MkRendererExport.h`, ...) defining `MIKAN_<NAME>_EXPORTS`-gated macros; exported free functions are declared with `MIKAN_<NAME>_FUNC(ReturnType)`.
 
 ---

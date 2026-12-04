@@ -343,6 +343,18 @@ All of these build and invoke `MikanClientCodeGen` with the matching `*CodeGenCo
 
 ---
 
+## Client API reference
+
+The reference pages for the project site are generated, never written by hand (see [wire-protocol.md](./wire-protocol.md#api-reference-pages)). The targets exist only where Doxygen was found at configure time, which `InitialSetup_x64.bat` arranges by putting the pinned release in `deps/doxygen`:
+
+```
+cmake --build build --target MikanApiDocs --config Release        # write build/ApiDocs/site/api and print the coverage report
+cmake --build build --target MikanApiDocsCheck --config Release   # the same, failing on anything without a description
+python -I -m unittest discover -s tools/tests -b                  # the renderer's own tests, no build needed
+```
+
+---
+
 ## AI usage badges
 
 The badges in `README.md` and the tables in `TOKEN_STATS.md` are rendered from `docs/ai-usage.json`, a committed ledger of per-session token counts:

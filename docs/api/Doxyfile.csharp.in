@@ -1,0 +1,23 @@
+# Reads the hand-written C# client and writes its declarations and descriptions as XML for
+# tools/api_docs.py. The generated protocol types are documented from the reflection model,
+# so Generated/ stays out.
+PROJECT_NAME           = "MikanXR C# Client"
+OUTPUT_DIRECTORY       = "@MIKAN_API_DOCS_DIR@/doxygen-csharp"
+INPUT                  = "@ROOT_DIR@/bindings/csharp"
+FILE_PATTERNS          = *.cs
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */Generated/* \
+                         */Tests/* \
+                         */bin/* \
+                         */obj/*
+
+GENERATE_XML           = YES
+XML_OUTPUT             = xml
+XML_PROGRAMLISTING     = NO
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO

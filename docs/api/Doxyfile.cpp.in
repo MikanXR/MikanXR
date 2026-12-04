@@ -1,0 +1,46 @@
+# Reads the client SDK headers and writes their declarations and descriptions as XML, which
+# tools/api_docs.py joins with the reflection model. No pages come out of Doxygen itself.
+PROJECT_NAME           = "MikanXR Client API"
+OUTPUT_DIRECTORY       = "@MIKAN_API_DOCS_DIR@/doxygen-cpp"
+INPUT                  = @MIKAN_API_DOCS_CPP_INPUT@
+RECURSIVE              = NO
+
+GENERATE_XML           = YES
+XML_OUTPUT             = xml
+XML_PROGRAMLISTING     = NO
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+
+# An undescribed type still has to reach the XML: the renderer takes each C++ spelling from
+# it and counts what has no description
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
+
+# The headers reach a client without reflection, so the reflection symbols stay undefined.
+# That hides every generated include and generated body. The annotation and export macros
+# are erased here rather than left to the headers' own stubs, since Doxygen reads each
+# header alone.
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+SEARCH_INCLUDES        = NO
+PREDEFINED             = "NAMESPACE(...)=" \
+                         "CLASS(...)=" \
+                         "STRUCT(...)=" \
+                         "ENUM(...)=" \
+                         "ENUMVALUE(...)=" \
+                         "ENUMVALUE_STRING(x)=" \
+                         "FIELD(...)=" \
+                         "VARIABLE(...)=" \
+                         "METHOD(...)=" \
+                         "FUNCTION(...)=" \
+                         "MIKAN_API=" \
+                         "MIKAN_API_FUNC(rval)=rval" \
+                         "MIKAN_CORE_API=" \
+                         "MIKAN_CORE_CAPI(rval)=rval" \
+                         "SERIALIZATION_API=" \
+                         "MIKAN_EXTERN_C=" \
+                         "MIKAN_CALL=" \
+                         "MIKAN_CALLBACK="

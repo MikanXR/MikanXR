@@ -91,6 +91,28 @@ The generated outputs are checked into git (`bindings/csharp/CMakeLists.txt` car
 
 ---
 
+## API reference pages
+
+The client API reference on the project site is generated from the same sources as the bindings, as Markdown pages for a Docusaurus docs folder. `cmake/ApiDocs.cmake` defines the `MikanApiDocs` target that runs the pipeline ([build.md](./build.md)).
+
+Reflection knows every type and field and carries no comments, and the headers carry the comments. So two sources are joined by name:
+
+- `MikanClientCodeGen` has a third generator, `docs` (`MikanClientDocsGen.cpp`, `docs/api/DocsCodeGenConfig.json`). It emits no source. It writes one `api-model.json` holding each module's enums and structs, whether a struct is a request, response, event or plain type, the response a request is answered with, the component and system names, each field's default, and the C# and TypeScript spelling of each field's type. The spellings come from `getCSharpTypeSpelling` and `getTypeScriptTypeSpelling`, which are the functions the two bindings generators emit with.
+
+- Doxygen reads `MIKAN_CLIENT_SDK_HEADERS` in XML mode (`docs/api/Doxyfile.cpp.in`) for the C++ spellings and the descriptions. The reflection symbols stay undefined and the annotation macros are erased through `PREDEFINED`, so it sees the headers as a client without reflection does.
+
+`tools/api_docs.py` joins the two and writes the pages. A struct, field, enum or enum value that the model names and the headers do not declare fails the run. The pages are laid out as follows:
+
+- `protocol/`: one page per feature area. Modules that share a name once the `Mikan` prefix and the `Types`, `Requests` or `Events` suffix are removed share a page (`MikanCameraTypes`, `MikanCameraRequests` and `MikanCameraEvents` are the Camera page). Each type appears once, with its declaration in a tab per language and one field table.
+
+- `cpp/`: every class the SDK headers declare that the model does not cover (`IMikanAPI`, `MikanResponseFuture`), and one page per header for its free functions (the core C API).
+
+- `csharp/`: the hand-written C# client, from a second Doxygen pass (`docs/api/Doxyfile.csharp.in`) that leaves `Generated/` out.
+
+- `typescript/`: the hand-written TypeScript client, from TypeDoc with `typedoc-plugin-markdown` (`bindings/typescript/typedoc.json`), which leaves `types/` out.
+
+A description is a `///` comment in the C++ header, and that one comment serves all three languages on the protocol pages. The renderer prints how many types, fields, enum values and client methods carry one, and writes the same numbers to `build/ApiDocs/coverage.json`.
+
 ## Message flow over the websocket
 
 `src/Editor/Interprocess/WebsocketInterprocessMessageServer` hosts the socket (IXWebSocket, `ws://127.0.0.1`, port `8080`, protocol prefix `Mikan-`, all `#define`d in `InterprocessMessageServerInterface.h`). It binds loopback unless the "Allow connections from other machines" setting is on, the same setting and the same rule as the HTTP server, so a client on another machine (the phone) reaches both or neither. Toggling the setting restarts the websocket server through `MikanServer::restartMessageServers`, which drops every connected client; they reconnect as after an editor restart. The port is advertised as the `ws` key of the editor's DNS-SD TXT record ([videosources.md](./videosources.md)).

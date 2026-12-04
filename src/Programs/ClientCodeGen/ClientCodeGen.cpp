@@ -22,7 +22,8 @@ using json= nlohmann::json;
 enum class TargetLanguage
 {
 	CSharp,
-	TypeScript
+	TypeScript,
+	Docs
 };
 
 // Walks the reflection database once, then hands the result to the generator for the language
@@ -90,7 +91,7 @@ protected:
 
 		if (argc < 2)
 		{
-			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Usage: MikanClientCodeGen <path to config.json>";
+			MIKAN_LOG_ERROR("MikanClientCodeGen") << "Usage: MikanClientCodeGen <path to config.json> [output path]";
 			success= false;
 		}
 
@@ -104,6 +105,13 @@ protected:
 		if (success)
 		{
 			success= parseConfig(configPath);
+		}
+
+		// A config checked into the source tree cannot name a folder in the build tree, so a
+		// caller that writes there passes the folder instead
+		if (success && argc >= 3)
+		{
+			m_outputPath= argv[2];
 		}
 
 		if (success)
@@ -144,6 +152,10 @@ protected:
 				else if (targetLang == "csharp")
 				{
 					m_targetLanguage= TargetLanguage::CSharp;
+				}
+				else if (targetLang == "docs")
+				{
+					m_targetLanguage= TargetLanguage::Docs;
 				}
 				else
 				{
@@ -194,6 +206,8 @@ protected:
 		{
 		case TargetLanguage::TypeScript:
 			return createTypeScriptClientGen(context);
+		case TargetLanguage::Docs:
+			return createDocsClientGen(context);
 		case TargetLanguage::CSharp:
 		default:
 			return createCSharpClientGen(context);
