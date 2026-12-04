@@ -7,8 +7,8 @@
 
 #include "onnxruntime_cxx_api.h"
 
-// Thin wrapper around Ort::Session with DirectML-first execution provider
-// selection and cached input/output metadata.
+// Thin wrapper around Ort::Session that tries the platform's GPU execution
+// provider first, with cached input/output metadata.
 //
 // Ported from MikanTrack (src/Vision/OnnxSession.h) - see NOTICE.md.
 //
@@ -26,9 +26,9 @@ public:
 	OnnxSession& operator=(const OnnxSession&)= delete;
 
 	// Loads the model at modelPath.
-	// preferredEp: "gpu" tries the platform's GPU execution provider on device
-	// 0 first, which is DirectML on Windows and CUDA on Linux, with the session
-	// options that provider requires; on ANY failure it logs and falls back to
+	// preferredEp: "gpu" tries the platform's GPU execution provider first,
+	// which is DirectML on the high-performance adapter on Windows and CUDA on
+	// Linux, with the session options that provider requires; on ANY failure it logs and falls back to
 	// a plain CPU session. Anything else ("cpu", empty) goes straight to CPU.
 	// Returns false if the model can't be loaded at all.
 	bool create(const std::string& modelPath, const std::string& preferredEp);

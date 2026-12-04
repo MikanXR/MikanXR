@@ -166,6 +166,7 @@ MikanCommon ([MikanXR/MikanCommon](https://github.com/MikanXR/MikanCommon)) is f
 - `MIKAN_COMMON_CALIBRATION_SOURCES` into `MikanEditor`, which reads `thirdparty/nlohmann_json` for the lens calibrator's capture set
 - `MIKAN_COMMON_WMFVIDEO_SOURCES` into `MikanWMFVideo`
 - `MIKAN_COMMON_V4L2VIDEO_SOURCES` into `MikanV4L2Video`
+- `MIKAN_COMMON_ONNX_SOURCES` into `MikanOnnx`, which links `MIKAN_COMMON_ONNX_LIBS`
 
 `MikanUtility`, `MikanCoreApp` and `MikanMath` add the shared header folders as `PUBLIC` include directories, so a target that links one finds its shared headers with no path of its own. The `MATH` set compiles against this repo's GLM submodule. `MikanUtility` also defines `MIKAN_PROJECTS_FOLDER_NAME` and `MIKAN_FONT_FOLDER_NAME`, the two folder names `PathUtils.cpp` leaves to the application, and links `MIKAN_COMMON_UTILITY_LIBS`, the library the set's `HashUtils` hashes through on each platform. The `OPENCV` set's converters and camera math name the Mikan math and intrinsics types, which it takes from MikanClientAPI's headers on the editor's include path. It reads the matrix types as column-major arrays and asserts their size at compile time.
 

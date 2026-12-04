@@ -84,7 +84,7 @@ Each is a target of the same name, shared unless noted:
 - `MikanDMX`: DMX lighting control (`IDMXManager`, E1.31); static
 - `MikanGUI`: ImGui wrapper layer (`MkGui*` scoped helpers, styles)
 - `MikanMath`: math utilities and transforms (GLM-based). The scalar and GLM helpers and `Transform.h` compile in from MikanCommon.
-- `MikanOnnx`: ONNX Runtime wrapper with DirectML-first provider selection (`OnnxSession`); static
+- `MikanOnnx`: ONNX Runtime wrapper that tries the platform's GPU provider first (`OnnxSession`); static
 - `MikanRenderer`: OpenGL rendering abstraction, the `IMk*` interfaces over shaders, meshes, framebuffers, and scenes
 - `MikanSerialization`: reflection-driven JSON/binary (de)serialization used by the wire protocol and configs
 - `MikanSharedTexture`: shared texture memory for out-of-band video frame delivery to clients
