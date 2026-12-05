@@ -73,6 +73,7 @@ cmake -UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON build
 The Linux release build, inside the Steam Linux Runtime SDK container (needs podman):
 
 ```
+git submodule update --init tools/steamrt                          # the container tooling, MikanXR/MikanSteamRT
 tools/steamrt/run.sh ./InitialSetup.sh --cuda                      # the container's own deps, under build-steamrt/
 tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_TRACY=OFF -DMIKAN_BUNDLE_RUNTIME=ON
 tools/steamrt/run.sh cmake --build build

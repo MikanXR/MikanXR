@@ -54,3 +54,6 @@
 [submodule "thirdparty/tracy"]
 	path = thirdparty/tracy
 	url = https://github.com/wolfpld/tracy.git
+[submodule "tools/steamrt"]
+	path = tools/steamrt
+	url = https://github.com/MikanXR/MikanSteamRT

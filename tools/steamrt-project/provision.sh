@@ -1,9 +1,10 @@
 #!/bin/sh
-# The additions the build needs over the steamrt4 SDK image, run once as root inside it by
-# the Dockerfile beside this file. Every package here is a build-time need. What the built
-# tree needs at run time and the Platform runtime lacks is bundled by the install step, not
-# installed here. The GStreamer plugin packages are the exception in kind: the runtime has
-# no GStreamer, so the install step copies the plugins it names out of these.
+# The additions the build needs over the steamrt4 SDK image, run once as root inside it
+# while tools/steamrt/run.sh builds the image. Every package here is a build-time need.
+# What the built tree needs at run time and the Platform runtime lacks is bundled by the
+# install step, not installed here. The GStreamer plugin packages are the exception in
+# kind: the runtime has no GStreamer, so the install step copies the plugins it names out
+# of these.
 
 set -eu
 

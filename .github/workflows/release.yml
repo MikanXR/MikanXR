@@ -614,10 +614,11 @@ jobs:
             exit 1
           fi
 
-      # The same submodule set the Windows job inits
+      # The same submodule set the Windows job inits, and the container tooling
       - name: Init required submodules
         run: |
           git submodule update --init --depth=1 \
+            tools/steamrt \
             thirdparty/openvr \
             thirdparty/glm \
             thirdparty/Configuru \
@@ -650,13 +651,14 @@ jobs:
 
       # The container's deps/ is a folder under build-steamrt/ on the
       # runner. It is keyed on what builds it: the setup script and the
-      # container definition.
+      # container definition, which is the shared tooling's pin and this
+      # repository's own additions to it.
       - name: Cache dependencies
         id: cache-deps
         uses: actions/cache@v4
         with:
           path: build-steamrt/deps
-          key: deps-steamrt4-${{ hashFiles('InitialSetup.sh', 'tools/steamrt/Dockerfile', 'tools/steamrt/provision.sh') }}
+          key: deps-steamrt4-${{ hashFiles('InitialSetup.sh', 'tools/steamrt/Dockerfile', 'tools/steamrt-project/provision.sh') }}
 
       # The first use of run.sh builds the container image
       - name: Fetch dependencies
