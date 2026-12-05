@@ -54,7 +54,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] MikanStudio's collab session off Steam, drafted in its repo's `docs/proposal-relay-backend.md`
 	- [ ] A MikanStudio release built without the steam backends, so the package carries no `steam_api64.dll`
 	- [ ] Upload to itch.io with butler from the Package action
-	- [ ] The commissioned logo art replaces the placeholder in the private MikanXR/MikanBranding, tagged `v2`, and each app's pin moves to it
 
 - [ ] Client API reference on mikanxr.org, the remaining parts ([wire-protocol.md](./reference/wire-protocol.md#api-reference-pages)). The `MikanApiDocs` pipeline is in, and a first tree built from `main` is live at mikanxr.org under Reference, and a release opens the site pull request that replaces it.
 	- [ ] Backfill the `///` descriptions module by module, plus XML doc comments on the C# client and TSDoc on the TypeScript client, then switch CI to `MikanApiDocsCheck`
