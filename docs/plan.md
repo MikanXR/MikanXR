@@ -50,6 +50,10 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Upload to Steam from the Package action, which builds the Windows package, the Linux package and the Linux NVIDIA tree from the pinned releases. Three depots: Windows, Linux, and the NVIDIA tree as an optional one. The Linux app's compatibility tool is Steam Linux Runtime 4.0, the one place the Linux package runs
 	- [ ] The Linux package by hand in Steam, as a non-Steam shortcut under Steam Linux Runtime 4.0: Launch All from the launcher's window, MikanStudio compositing through the packaged editor, and the Browse dialog. Driven so far through the launcher's drive inside the runtime, which starts and stops the three apps
 	- [ ] MikanStudio sets the package's Steam app id. It sets none, so a packaged run comes up under app 480
+- [ ] itch.io package, the release route while Steam's developer onboarding is pending. The Package action's tree needs no change, since no step of it is specific to Steam. Next:
+	- [ ] MikanStudio's collab session off Steam, drafted in its repo's `docs/proposal-relay-backend.md`
+	- [ ] A MikanStudio release built without the steam backends, so the package carries no `steam_api64.dll`
+	- [ ] Upload to itch.io with butler from the Package action
 	- [ ] The commissioned logo art replaces the placeholder in the private MikanXR/MikanBranding, tagged `v2`, and each app's pin moves to it
 
 - [ ] Client API reference on mikanxr.org, the remaining parts ([wire-protocol.md](./reference/wire-protocol.md#api-reference-pages)). The `MikanApiDocs` pipeline is in, and a first tree built from `main` is live at mikanxr.org under Reference, and a release opens the site pull request that replaces it.
