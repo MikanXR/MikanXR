@@ -1,9 +1,10 @@
 # LinuxRuntimeBundle.cmake
 #
 # Copies into the Linux install tree the libraries the editor needs and the Steam Linux
-# Runtime does not carry, so the tree runs inside the runtime on any distro. A release build
-# turns it on, from the steamrt4 SDK container, whose copies of these libraries are the ones
-# bundled:
+# Runtime does not carry, so the tree runs inside the runtime on any distro, and the ones
+# the runtime carries under a name an ordinary distro does not install, so the tree also
+# runs outside it. A release build turns it on, from the steamrt4 SDK container, whose
+# copies of these libraries are the ones bundled:
 #
 #   tools/GenerateProjectFiles_Linux.sh -DMIKAN_BUNDLE_RUNTIME=ON
 #
@@ -56,7 +57,10 @@ if(MIKAN_BUNDLE_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		libgsttag-1.0.so.0
 		liborc-0.4.so.0
 		# The software H.264 codec behind openh264dec and openh264enc
-		libopenh264.so.8)
+		libopenh264.so.8
+		# In the runtime, and under another version's name on Ubuntu and what derives
+		# from it: the JPEG decoder of the V4L2 video plugin and of OpenCV
+		libjpeg.so.62)
 
 	# GStreamer loads these by element name at run time: the elements the video sources and
 	# the RTP sender name in their pipelines, and what decodebin needs to get from an RTSP or

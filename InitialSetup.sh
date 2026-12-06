@@ -25,18 +25,10 @@ JOBS="$(nproc)"
 OPENCV_VERSION="4.10.0"
 FFMPEG_VERSION="7.1.1"
 ONNXRUNTIME_VERSION="1.20.1"
-# The CUDA and cuDNN releases the ONNX Runtime above was built against: CUDA 12 and cuDNN 9.
-# Each archive is named by its own component version within that CUDA release.
+# The CUDA and cuDNN releases the ONNX Runtime above was built against, CUDA 12 and cuDNN 9,
+# are pinned in MikanCommon, in the list its fetch script reads.
+MIKANCOMMON_RAW_URL="https://raw.githubusercontent.com/MikanXR/MikanCommon"
 CUDA_REDIST_URL="https://developer.download.nvidia.com/compute/cuda/redist"
-CUDNN_REDIST_URL="https://developer.download.nvidia.com/compute/cudnn/redist"
-CUDA_RUNTIME_ARCHIVES=(
-	"${CUDA_REDIST_URL}/cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-12.4.127-archive.tar.xz"
-	"${CUDA_REDIST_URL}/cuda_nvrtc/linux-x86_64/cuda_nvrtc-linux-x86_64-12.4.127-archive.tar.xz"
-	"${CUDA_REDIST_URL}/libcublas/linux-x86_64/libcublas-linux-x86_64-12.4.5.8-archive.tar.xz"
-	"${CUDA_REDIST_URL}/libcufft/linux-x86_64/libcufft-linux-x86_64-11.2.1.3-archive.tar.xz"
-	"${CUDA_REDIST_URL}/libcurand/linux-x86_64/libcurand-linux-x86_64-10.3.5.147-archive.tar.xz"
-	"${CUDNN_REDIST_URL}/cudnn/linux-x86_64/cudnn-linux-x86_64-9.5.1.17_cuda12-archive.tar.xz"
-)
 # The CUDA release whose driver API headers MikanARKitVideo's hardware decode tier compiles
 # against. It calls a form of cuCtxCreate that arrived in CUDA 13, the same minimum the
 # Windows build asks of an installed Toolkit.
@@ -225,23 +217,37 @@ if [[ ! -f "${ONNXRUNTIME_LIB_DIR}/libonnxruntime_providers_cuda.so" ]]; then
 	ln -s libonnxruntime.so "${ONNXRUNTIME_LIB_DIR}/libonnxruntime.so.1"
 fi
 
-# The NVIDIA libraries the CUDA provider loads, from NVIDIA's redistributable archives,
-# beside the provider library, which is where the session looks for them. Only the
-# libraries are kept, under the names the loader asks for, with each archive's license.
-if [[ "${DO_CUDA}" -eq 1 && ! -f "${ONNXRUNTIME_LIB_DIR}/libcudnn.so.9" ]]; then
-	mkdir -p cuda-runtime-src onnxruntime/nvidia-licenses
-	for archive_url in "${CUDA_RUNTIME_ARCHIVES[@]}"; do
-		archive_name="$(basename "${archive_url}" .tar.xz)"
-		download "${archive_url}" cuda-runtime.tar.xz
-		tar -xJf cuda-runtime.tar.xz -C cuda-runtime-src --wildcards '*/lib/*.so*' '*/LICENSE'
-		rm cuda-runtime.tar.xz
-		cp "cuda-runtime-src/${archive_name}/LICENSE" "onnxruntime/nvidia-licenses/${archive_name}.txt"
-	done
-	# The unversioned names are for linking, which nothing here does
-	find cuda-runtime-src -name '*.so' -delete
-	find cuda-runtime-src -path '*/stubs/*' -delete
-	mv cuda-runtime-src/*/lib/*.so.* "${ONNXRUNTIME_LIB_DIR}/"
-	rm -rf cuda-runtime-src
+# The NVIDIA libraries the CUDA provider loads, beside the provider library, which is
+# where a run from the install tree looks for them. MikanCommon holds the list of the
+# archives they come from and the script that fetches them. Both are read at the commit
+# cmake/ThirdParty.cmake pins, so the libraries are the ones the preload the build compiles
+# asks for, and a release ships the same two files. The provider library is here already,
+# from the GPU package above, so the list's line for that package is left out.
+if [[ "${DO_CUDA}" -eq 1 ]]; then
+	MIKANCOMMON_COMMIT="$(sed -n '/GIT_REPOSITORY.*MikanXR\/MikanCommon/{n;s/.*"\([0-9a-f]\{40\}\)".*/\1/p}' "${ROOT_DIR}/cmake/ThirdParty.cmake")"
+	if [[ -z "${MIKANCOMMON_COMMIT}" ]]; then
+		echo "No MikanCommon commit is pinned in cmake/ThirdParty.cmake" >&2
+		exit 1
+	fi
+	if [[ "$(cat nvidia-runtime/COMMIT 2> /dev/null)" != "${MIKANCOMMON_COMMIT}" ]]; then
+		rm -rf nvidia-runtime
+		mkdir nvidia-runtime
+		for file in fetch-nvidia.sh runtime.txt; do
+			download "${MIKANCOMMON_RAW_URL}/${MIKANCOMMON_COMMIT}/nvidia/${file}" "nvidia-runtime/${file}"
+		done
+		chmod +x nvidia-runtime/fetch-nvidia.sh
+		echo "${MIKANCOMMON_COMMIT}" > nvidia-runtime/COMMIT
+	fi
+	# The list the libraries in place were fetched from is kept beside them, so a list that
+	# has changed since fetches them again
+	if ! cmp -s nvidia-runtime/runtime.txt onnxruntime/nvidia-runtime.txt; then
+		rm -rf onnxruntime/nvidia-licenses
+		rm -f "${ONNXRUNTIME_LIB_DIR}"/libcu*.so* "${ONNXRUNTIME_LIB_DIR}"/libnv*.so*
+		grep -v '\.nupkg$' nvidia-runtime/runtime.txt > nvidia-runtime/nvidia-only.txt
+		nvidia-runtime/fetch-nvidia.sh nvidia-runtime/nvidia-only.txt "${ONNXRUNTIME_LIB_DIR}" onnxruntime/nvidia-licenses
+		rm nvidia-runtime/nvidia-only.txt
+		cp nvidia-runtime/runtime.txt onnxruntime/nvidia-runtime.txt
+	fi
 fi
 
 # The CUDA driver API headers, from NVIDIA's redistributable archive of the CUDA runtime.

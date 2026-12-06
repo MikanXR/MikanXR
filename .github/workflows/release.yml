@@ -663,7 +663,7 @@ jobs:
       # The first use of run.sh builds the container image
       - name: Fetch dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'
-        run: tools/steamrt/run.sh ./InitialSetup.sh --cuda
+        run: tools/steamrt/run.sh ./InitialSetup.sh
 
       - name: Generate project files
         run: >
@@ -703,7 +703,7 @@ jobs:
       - name: Package
         run: >
           tools/steamrt/run.sh cmake --build build --target
-          PACKAGE_APP PACKAGE_APP_CUDA PACKAGE_SYMBOLS PACKAGE_CLIENT_SDK
+          PACKAGE_APP PACKAGE_SYMBOLS PACKAGE_CLIENT_SDK
 
       - name: Upload release artifacts
         if: always()
@@ -712,7 +712,6 @@ jobs:
           name: MikanXR-Release-Linux
           path: |
             build-steamrt/dist/Mikan_*_Linux64.tar.gz
-            build-steamrt/dist/Mikan_*_Linux64_cuda.tar.gz
             build-steamrt/dist/Mikan_*_Linux64_symbols.tar.gz
             build-steamrt/dist/Mikan_*_Linux64_ClientSDK.tar.gz
           if-no-files-found: ignore
@@ -728,6 +727,5 @@ jobs:
           generate_release_notes: true
           files: |
             build-steamrt/dist/Mikan_*_Linux64.tar.gz
-            build-steamrt/dist/Mikan_*_Linux64_cuda.tar.gz
             build-steamrt/dist/Mikan_*_Linux64_symbols.tar.gz
             build-steamrt/dist/Mikan_*_Linux64_ClientSDK.tar.gz
