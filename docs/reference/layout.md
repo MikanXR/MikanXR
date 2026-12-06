@@ -67,7 +67,7 @@ The editor/server application itself. All editor code compiles once into the `Mi
 - `Calibration`: camera/mixed-reality calibration algorithms (OpenCV-based), see [calibration.md](./calibration.md). The calibration pattern finders compile in from MikanCommon; also the ONNX-backed frame estimators behind [scene-lighting.md](./scene-lighting.md) and [depth-proxy-mesh.md](./depth-proxy-mesh.md)
 - `ECS`: entity/component scene representation (see [objects.md](./objects.md))
 - `Delegates`, `Events`: callback/event plumbing
-- `Interprocess`: websocket/http message servers, shared-texture reader
+- `Interprocess`: client message server and its websocket transport, http message server, shared-texture reader
 - `Server`: `MikanServer` and per-domain RPC request handlers (see [wire-protocol.md](./wire-protocol.md))
 - `Localization`, `Math`, `OpenCV`: support code. The OpenCV forward declarations, averages, type converters and camera math compile in from MikanCommon.
 - `Models`: the catalog, install locations and downloader for the ML capture models, which no build ships (see [commands.md](./commands.md))

@@ -125,6 +125,10 @@ bool RenderTargetClientState::allocateRenderTargetTextures(MikanCameraID cameraI
 														   const MikanRenderTargetDescriptor& desc)
 {
 	SharedTextureReadAccessor* readAccessor= getOrAllocateRenderTargetAccessor(cameraId, desc);
+	if (readAccessor != nullptr)
+	{
+		readAccessor->setReceiverFactory(m_owner->getTextureReceiverFactory());
+	}
 
 	// This will free any existing render target
 	if (readAccessor != nullptr && readAccessor->initialize(&desc))

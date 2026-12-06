@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <functional>
 #include <stdint.h>
 #include <memory>
 #include <string>
@@ -10,12 +11,24 @@
 class IMkTexture;
 typedef std::shared_ptr<IMkTexture> IMkTexturePtr;
 
+class ISharedTextureReceiver;
+using ISharedTextureReceiverPtr= std::shared_ptr<ISharedTextureReceiver>;
+enum class SharedColorBufferType : int;
+
+/// Makes the receiver for one of a client's buffers, given the sender name the accessor
+/// derived for that buffer and the buffer type its frames arrive as. Empty when none can be made.
+using SharedTextureReceiverFactory=
+	std::function<ISharedTextureReceiverPtr(const std::string& senderName, SharedColorBufferType bufferType)>;
+
 class SharedTextureReadAccessor
 {
 public:
 	SharedTextureReadAccessor(const std::string& senderPrefix, MikanCameraID cameraId);
 	~SharedTextureReadAccessor();
 
+	/// Where the next initialize gets its receivers. When set, the client's buffers are read
+	/// only through it, whatever graphics API the client names, with no Spout fallback.
+	void setReceiverFactory(const SharedTextureReceiverFactory& factory) { m_receiverFactory= factory; }
 	bool initialize(const MikanRenderTargetDescriptor* descriptor);
 	void dispose();
 	void setColorTexture(IMkTexturePtr texture) { m_colorTexture= texture; }
@@ -53,6 +66,7 @@ private:
 	IMkTexturePtr m_colorTexture;
 	IMkTexturePtr m_depthTexture;
 	IMkTexturePtr m_shadowTexture;
+	SharedTextureReceiverFactory m_receiverFactory;
 	struct RenderTargetReaderImpl* m_readerImpl;
 
 	// The published frame whose buffers have not all arrived yet

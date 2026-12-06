@@ -64,6 +64,7 @@
 #include "ScriptHttpRouteTests.h"
 #include "ScriptVariablePersistenceTests.h"
 #include "ServiceAdvertiserTests.h"
+#include "SharedTextureReceiverFactoryTests.h"
 #include "TsdfVolumeTests.h"
 #include "VideoRecordingTests.h"
 #include "TrackingDelayTests.h"
@@ -159,6 +160,7 @@ bool run_all_editor_unit_tests()
 	success&= run_script_http_route_tests();
 	success&= run_script_variable_persistence_tests();
 	success&= run_service_advertiser_tests();
+	success&= run_shared_texture_receiver_factory_tests();
 	success&= run_tsdf_volume_unit_tests();
 	success&= run_video_recording_tests();
 	success&= run_vr_device_pose_hold_tests();

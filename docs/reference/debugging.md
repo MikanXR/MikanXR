@@ -261,7 +261,7 @@ The GPU timer queries belong to one GL context, the main window's, which `MainWi
 
 - **Lua errors.** Every script failure is logged with its Lua traceback and opens the script error dialog in the editor, where an entry with a resolved file and line opens the code editor there. A load error (a file that fails to run, defines no `ScriptBehavior` class, or throws in `init`) disposes the whole script state; a trigger, HTTP trigger, message, sequence, or coroutine error leaves it running. Details in [scripting.md](./scripting.md).
 
-- **Websocket server.** `WebsocketInterprocessMessageServer` logs listen errors and malformed/unroutable requests at warning level. There is no full per-message wire log. The `MikanXR/IXWebSocket` fork leaves the server-side send non-blocking: upstream flushes on the caller's thread through the same select interrupt the connection's poll thread waits on, which once wedged a connection sending a fragmented frame. Model geometry, the payload that used to trip it, now travels over HTTP.
+- **Websocket server.** `WebsocketClientMessageTransport` logs listen errors, and `InterprocessMessageServerMux` logs malformed, unroutable and refused requests, at warning level. There is no full per-message wire log. The `MikanXR/IXWebSocket` fork leaves the server-side send non-blocking: upstream flushes on the caller's thread through the same select interrupt the connection's poll thread waits on, which once wedged a connection sending a fragmented frame. Model geometry, the payload that used to trip it, now travels over HTTP.
 
 - **GL state stack debug.** `App::tickWindows` has a static `bDebugPrintStack` flag that, when flipped in a debugger, makes `MkStateStack` print state push/pop activity for one frame.
 
