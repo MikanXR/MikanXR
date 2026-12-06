@@ -3,6 +3,7 @@
 //-- includes -----
 #include "CommonConfigFwd.h"
 #include "InterprocessMessageServerInterface.h"
+#include "InterprocessMessageServerMux.h"
 #include "ScriptingFwd.h"
 #include "MikanAPITypes.h"
 #include "MikanClientTypes.h"
@@ -38,6 +39,8 @@ public:
 	ProjectManagerPtr getProjectManager() const;
 	ProjectConfigPtr getProjectConfig() const;
 	inline class IInterprocessMessageServer* getMessageServer() { return m_messageServer; }
+	// The client message server, for adding a transport before startup
+	inline class InterprocessMessageServerMux* getMessageServerMux() { return m_messageServer; }
 	inline class HttpInterprocessMessageServer* getHttpMessageServer() { return m_httpMessageServer; }
 
 	// Stops and restarts the HTTP server on the port and bind scope the app settings hold,
@@ -106,7 +109,7 @@ private:
 	static MikanServer* m_instance;
 	class MainWindow* m_ownerWindow= nullptr;
 
-	class IInterprocessMessageServer* m_messageServer;
+	class InterprocessMessageServerMux* m_messageServer;
 	class HttpInterprocessMessageServer* m_httpMessageServer;
 
 	class AssetUploadRequestHandler* m_assetUploadRequestHandler;

@@ -1,7 +1,5 @@
-#include "WebsocketInterprocessMessageServer.h"
-#include "JsonRpc.h"
+#include "WebsocketClientMessageTransport.h"
 #include "Logger.h"
-#include "ServerResponseHelpers.h"
 #include "StringUtils.h"
 #include "ThreadUtils.h"
 #include "Version.h"
@@ -29,9 +27,9 @@ using WebSocketPtr= std::shared_ptr<ix::WebSocket>;
 class WebSocketClientConnection : public ix::ConnectionState
 {
 public:
-	WebSocketClientConnection(WebsocketInterprocessMessageServer* ownerMessageServer)
+	WebSocketClientConnection(WebsocketClientMessageTransport* ownerTransport)
 		: ix::ConnectionState()
-		, m_ownerMessageServer(ownerMessageServer)
+		, m_ownerTransport(ownerTransport)
 		, m_socketEventQueue(std::make_shared<LockFreeMessageQueue>())
 		, m_requestQueue(std::make_shared<LockFreeMessageQueue>())
 	{
@@ -169,38 +167,33 @@ public:
 	}
 
 private:
-	WebsocketInterprocessMessageServer* m_ownerMessageServer= nullptr;
+	WebsocketClientMessageTransport* m_ownerTransport= nullptr;
 	LockFreeMessageQueuePtr m_socketEventQueue;
 	LockFreeMessageQueuePtr m_requestQueue;
 	WebSocketWeakPtr m_websocket;
 };
 
-//-- WebsocketInterprocessMessageServer -----
-WebsocketInterprocessMessageServer::WebsocketInterprocessMessageServer()
+//-- WebsocketClientMessageTransport -----
+WebsocketClientMessageTransport::WebsocketClientMessageTransport()
 	: m_server(nullptr)
 {
 }
 
-WebsocketInterprocessMessageServer::~WebsocketInterprocessMessageServer()
-{
-	WebsocketInterprocessMessageServer::dispose();
-}
+WebsocketClientMessageTransport::~WebsocketClientMessageTransport() { WebsocketClientMessageTransport::dispose(); }
 
-bool WebsocketInterprocessMessageServer::initialize(bool bAllowRemote)
+bool WebsocketClientMessageTransport::initialize(bool bAllowRemote)
 {
 	bool bSuccess= true;
 
-	m_bAllowRemote= bAllowRemote;
-
 	if (!ix::initNetSystem())
 	{
-		MIKAN_LOG_WARNING("WebsocketInterprocessMessageServer::initialize()") << "Failed to initialize net system";
+		MIKAN_LOG_WARNING("WebsocketClientMessageTransport::initialize()") << "Failed to initialize net system";
 		bSuccess= false;
 	}
 
 	if (bSuccess)
 	{
-		WebsocketInterprocessMessageServer* ownerMessageServer= this;
+		WebsocketClientMessageTransport* ownerTransport= this;
 
 		// Loopback unless the app settings open the server to the LAN. Each connection
 		// pings the client on an interval and closes itself when no pong comes back by
@@ -214,11 +207,11 @@ bool WebsocketInterprocessMessageServer::initialize(bool bAllowRemote)
 			ix::SocketServer::kDefaultMaxConnections, ix::WebSocketServer::kDefaultHandShakeTimeoutSecs,
 			ix::SocketServer::kDefaultAddressFamily, k_pingIntervalSeconds);
 
-		auto connectionStateFactory= [ownerMessageServer]() -> WebSocketClientConnectionPtr
-		{ return std::make_shared<WebSocketClientConnection>(ownerMessageServer); };
+		auto connectionStateFactory= [ownerTransport]() -> WebSocketClientConnectionPtr
+		{ return std::make_shared<WebSocketClientConnection>(ownerTransport); };
 
 		auto clientConnectCallback=
-			[ownerMessageServer](WebSocketWeakPtr webSocketWeakPtr, ConnectionStatePtr connectionState)
+			[ownerTransport](WebSocketWeakPtr webSocketWeakPtr, ConnectionStatePtr connectionState)
 		{
 			WebSocketPtr webSocket= webSocketWeakPtr.lock();
 			if (!webSocket)
@@ -248,9 +241,9 @@ bool WebsocketInterprocessMessageServer::initialize(bool bAllowRemote)
 
 			// Add the connection to the list of connections
 			{
-				std::lock_guard<std::mutex> lock(ownerMessageServer->m_connectionsMutex);
+				std::lock_guard<std::mutex> lock(ownerTransport->m_connectionsMutex);
 
-				ownerMessageServer->m_connections.push_back(clientConnectionState);
+				ownerTransport->m_connections.push_back(clientConnectionState);
 			}
 		};
 
@@ -262,13 +255,13 @@ bool WebsocketInterprocessMessageServer::initialize(bool bAllowRemote)
 		if (result.first)
 		{
 			m_server->start();
-			MIKAN_LOG_INFO("WebsocketInterprocessMessageServer::initialize()")
+			MIKAN_LOG_INFO("WebsocketClientMessageTransport::initialize()")
 				<< "Listening on " << host << ":" << WEBSOCKET_SERVER_PORT_NUMBER
 				<< (bAllowRemote ? "" : " (loopback only)");
 		}
 		else
 		{
-			MIKAN_LOG_INFO("WebsocketInterprocessMessageServer::initialize()") << "Listen error: " << result.second;
+			MIKAN_LOG_INFO("WebsocketClientMessageTransport::initialize()") << "Listen error: " << result.second;
 			bSuccess= false;
 		}
 	}
@@ -276,7 +269,7 @@ bool WebsocketInterprocessMessageServer::initialize(bool bAllowRemote)
 	return bSuccess;
 }
 
-void WebsocketInterprocessMessageServer::dispose()
+void WebsocketClientMessageTransport::dispose()
 {
 	if (m_server)
 	{
@@ -285,7 +278,7 @@ void WebsocketInterprocessMessageServer::dispose()
 		getConnectionList(connections);
 
 		// Disconnect all clients
-		for (WebSocketClientConnectionPtr connection : m_connections)
+		for (WebSocketClientConnectionPtr connection : connections)
 		{
 			connection->disconnect();
 		}
@@ -305,28 +298,7 @@ void WebsocketInterprocessMessageServer::dispose()
 	ix::uninitNetSystem();
 }
 
-void WebsocketInterprocessMessageServer::setSocketEventHandler(const std::string& eventType, SocketEventHandler handler)
-{
-	m_socketEventHandlers[eventType]= handler;
-}
-
-void WebsocketInterprocessMessageServer::setRequestHandler(const std::string& method, RequestHandler handler)
-{
-	m_requestHandlers[method]= handler;
-}
-
-std::vector<std::string> WebsocketInterprocessMessageServer::getRequestHandlerNames() const
-{
-	std::vector<std::string> names;
-	for (const auto& handler_it : m_requestHandlers)
-	{
-		names.push_back(handler_it.first);
-	}
-
-	return names;
-}
-
-void WebsocketInterprocessMessageServer::getConnectionList(std::vector<WebSocketClientConnectionPtr>& outConnections)
+void WebsocketClientMessageTransport::getConnectionList(std::vector<WebSocketClientConnectionPtr>& outConnections) const
 {
 	std::lock_guard<std::mutex> lock(m_connectionsMutex);
 
@@ -339,7 +311,7 @@ void WebsocketInterprocessMessageServer::getConnectionList(std::vector<WebSocket
 	}
 }
 
-WebSocketClientConnectionPtr WebsocketInterprocessMessageServer::findConnection(const std::string& connectionId)
+WebSocketClientConnectionPtr WebsocketClientMessageTransport::findConnection(const std::string& connectionId) const
 {
 	std::lock_guard<std::mutex> lock(m_connectionsMutex);
 
@@ -354,8 +326,12 @@ WebSocketClientConnectionPtr WebsocketInterprocessMessageServer::findConnection(
 	return nullptr;
 }
 
-void WebsocketInterprocessMessageServer::sendMessageToClient(const std::string& connectionId,
-															 const std::string& message)
+bool WebsocketClientMessageTransport::ownsConnection(const std::string& connectionId) const
+{
+	return findConnection(connectionId) != nullptr;
+}
+
+void WebsocketClientMessageTransport::sendMessageToClient(const std::string& connectionId, const std::string& message)
 {
 	WebSocketClientConnectionPtr connection= findConnection(connectionId);
 
@@ -366,7 +342,7 @@ void WebsocketInterprocessMessageServer::sendMessageToClient(const std::string& 
 	}
 }
 
-void WebsocketInterprocessMessageServer::sendMessageToAllClients(const std::string& message)
+void WebsocketClientMessageTransport::sendMessageToAllClients(const std::string& message)
 {
 	if (message.empty())
 	{
@@ -382,7 +358,7 @@ void WebsocketInterprocessMessageServer::sendMessageToAllClients(const std::stri
 	}
 }
 
-void WebsocketInterprocessMessageServer::processSocketEvents()
+void WebsocketClientMessageTransport::pollSocketEvents(std::vector<ClientSocketEvent>& outEvents)
 {
 	std::vector<WebSocketClientConnectionPtr> connections;
 	getConnectionList(connections);
@@ -405,22 +381,15 @@ void WebsocketInterprocessMessageServer::processSocketEvents()
 			std::string eventType= eventArgs[0];
 			eventArgs.erase(eventArgs.begin());
 
-			// Fine the handler for this event type
-			auto handler_it= m_socketEventHandlers.find(eventType);
-			if (handler_it != m_socketEventHandlers.end())
-			{
-				// NOTE: Connection ID here is a unique ID for the websocket connection on the server
-				// and is not the same as the client ID that the client sends to identify itself
-				const std::string connectionId= connection->getId();
-
-				ClientSocketEvent socketEvent= {connectionId, eventType, eventArgs};
-				handler_it->second(socketEvent);
-			}
+			// NOTE: Connection ID here is a unique ID for the websocket connection on the server
+			// and is not the same as the client ID that the client sends to identify itself
+			ClientSocketEvent socketEvent= {connection->getId(), eventType, eventArgs};
+			outEvents.push_back(socketEvent);
 		}
 	}
 }
 
-void WebsocketInterprocessMessageServer::processRequests()
+void WebsocketClientMessageTransport::pollRequestFrames(std::vector<ClientRequestFrame>& outFrames)
 {
 	std::vector<WebSocketClientConnectionPtr> connections;
 	getConnectionList(connections);
@@ -440,89 +409,8 @@ void WebsocketInterprocessMessageServer::processRequests()
 		std::string inRequestString;
 		while (connection->getRequestQueue()->try_dequeue(inRequestString))
 		{
-			processRequest(connection, inRequestString);
+			ClientRequestFrame requestFrame= {connection->getId(), inRequestString};
+			outFrames.push_back(requestFrame);
 		}
 	}
-}
-
-void WebsocketInterprocessMessageServer::processRequest(const WebSocketClientConnectionPtr& connection,
-														const std::string& requestString)
-{
-	// NOTE: Connection ID here is a unique ID for the websocket connection on the server
-	// and is not the same as the client ID that the client sends to identify itself
-	const std::string reply= dispatchRequestFrame(m_requestHandlers, connection->getId(), requestString);
-
-	if (!reply.empty())
-	{
-		connection->sendText(reply);
-	}
-}
-
-std::string WebsocketInterprocessMessageServer::dispatchRequestFrame(
-	const std::map<std::string, RequestHandler>& requestHandlers, const std::string& connectionId,
-	const std::string& requestFrame)
-{
-	JsonRpcFrame frame;
-	switch (JsonRpc::parseIncoming(requestFrame, frame))
-	{
-	case eJsonRpcFrameKind::request:
-	case eJsonRpcFrameKind::notification:
-		break;
-	case eJsonRpcFrameKind::response:
-	{
-		// The server sends no requests, so there is nothing a response could answer
-		MIKAN_LOG_WARNING("processRequest") << "Dropped a response frame: " << requestFrame;
-		return std::string();
-	}
-	default:
-	{
-		// An unreadable frame is answered even without an id, since it cannot be known to be a
-		// notification. The data carries a resultCode like every other error.
-		MIKAN_LOG_WARNING("processRequest")
-			<< "Invalid JSON-RPC frame (" << frame.error.message << "): " << requestFrame;
-		frame.error.data= makeMikanJsonRpcError(MikanAPIResult::MalformedParameters).data;
-		return JsonRpc::formatError(frame.errorId, frame.error);
-	}
-	}
-
-	const JsonRpcRequest& rpcRequest= frame.request;
-
-	ClientRequest request;
-	request.connectionId= connectionId;
-	request.method= rpcRequest.method;
-	request.requestId= rpcRequest.id;
-
-	ClientResponse response;
-	auto handler_it= requestHandlers.find(rpcRequest.method);
-	if (handler_it == requestHandlers.end())
-	{
-		writeSimpleJsonResponse(request.requestId, MikanAPIResult::UnknownFunction, response);
-		return response.utf8String;
-	}
-
-	// Params are by name. An empty array is what a client sends for a method with no params.
-	if (rpcRequest.params.is_object())
-	{
-		request.utf8RequestString= rpcRequest.params.dump();
-	}
-	else if (rpcRequest.params.empty())
-	{
-		request.utf8RequestString= "{}";
-	}
-	else
-	{
-		MIKAN_LOG_WARNING("processRequest") << rpcRequest.method << " was sent positional params";
-		writeSimpleJsonResponse(request.requestId, MikanAPIResult::MalformedParameters, response);
-		return response.utf8String;
-	}
-
-	handler_it->second(request, response);
-
-	if (!rpcRequest.isNotification() && response.utf8String.empty())
-	{
-		MIKAN_LOG_WARNING("processRequest")
-			<< "Request handler for " << rpcRequest.method << " returned empty response, but response expected!";
-	}
-
-	return response.utf8String;
 }

@@ -30,7 +30,7 @@
 #include "TextureSourceRequestHandler.h"
 #include "VideoSourceRequestHandler.h"
 #include "Version.h"
-#include "WebsocketInterprocessMessageServer.h"
+#include "WebsocketClientMessageTransport.h"
 #include "HttpInterprocessMessageServer.h"
 #include "IRtpVideoSender.h"
 
@@ -53,7 +53,7 @@ using namespace std::placeholders;
 MikanServer* MikanServer::m_instance= nullptr;
 
 MikanServer::MikanServer()
-	: m_messageServer(new WebsocketInterprocessMessageServer())
+	: m_messageServer(new InterprocessMessageServerMux())
 	, m_httpMessageServer(new HttpInterprocessMessageServer())
 	, m_assetUploadRequestHandler(new AssetUploadRequestHandler(this))
 	, m_compositorRequestHandler(new CompositorRequestHandler(this))
@@ -69,6 +69,8 @@ MikanServer::MikanServer()
 	, m_textureSourceRequestHandler(new TextureSourceRequestHandler(this))
 	, m_videoSourceRequestHandler(new VideoSourceRequestHandler(this))
 {
+	m_messageServer->addTransport(std::make_shared<WebsocketClientMessageTransport>());
+
 	m_instance= this;
 }
 

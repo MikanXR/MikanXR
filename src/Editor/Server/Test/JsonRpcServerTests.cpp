@@ -6,12 +6,14 @@
 #include "MikanRemoteControlRequests.h"
 #include "OpenRpcDocument.h"
 #include "ServerResponseHelpers.h"
-#include "WebsocketInterprocessMessageServer.h"
+#include "InterprocessMessageServerMux.h"
 
 #include "ixwebsocket/IXHttpClient.h"
 
 #include <functional>
 #include <map>
+#include <memory>
+#include <set>
 #include <stdio.h>
 #include <string>
 #include <thread>
@@ -63,12 +65,69 @@ struct StubHandlers
 
 	json dispatch(const std::string& frame)
 	{
-		const std::string reply=
-			WebsocketInterprocessMessageServer::dispatchRequestFrame(handlers, "connection", frame);
+		const std::string reply= InterprocessMessageServerMux::dispatchRequestFrame(handlers, "connection", frame);
 
 		return reply.empty() ? json() : json::parse(reply, nullptr, false);
 	}
+
+	void registerWith(InterprocessMessageServerMux& mux) const
+	{
+		for (const auto& handler_it : handlers)
+		{
+			mux.setRequestHandler(handler_it.first, handler_it.second);
+		}
+	}
 };
+
+// A transport with one connection, fed and read by the test instead of a socket
+struct FakeClientMessageTransport : public IClientMessageTransport
+{
+	std::string connectionId;
+	std::set<std::string> refusedMethods;
+	std::vector<ClientSocketEvent> pendingEvents;
+	std::vector<ClientRequestFrame> pendingFrames;
+	std::vector<ClientRequestFrame> sentMessages;
+	std::vector<std::string> broadcastMessages;
+
+	explicit FakeClientMessageTransport(const std::string& inConnectionId)
+		: connectionId(inConnectionId)
+	{
+	}
+
+	bool initialize(bool bAllowRemote) override { return true; }
+	void dispose() override {}
+
+	void pollSocketEvents(std::vector<ClientSocketEvent>& outEvents) override
+	{
+		outEvents.insert(outEvents.end(), pendingEvents.begin(), pendingEvents.end());
+		pendingEvents.clear();
+	}
+
+	void pollRequestFrames(std::vector<ClientRequestFrame>& outFrames) override
+	{
+		outFrames.insert(outFrames.end(), pendingFrames.begin(), pendingFrames.end());
+		pendingFrames.clear();
+	}
+
+	bool ownsConnection(const std::string& inConnectionId) const override { return inConnectionId == connectionId; }
+
+	void sendMessageToClient(const std::string& inConnectionId, const std::string& message) override
+	{
+		sentMessages.push_back({inConnectionId, message});
+	}
+
+	void sendMessageToAllClients(const std::string& message) override { broadcastMessages.push_back(message); }
+
+	bool isMethodAllowed(const std::string& inConnectionId, const std::string& method) const override
+	{
+		return refusedMethods.count(method) == 0;
+	}
+
+	void receive(const std::string& frame) { pendingFrames.push_back({connectionId, frame}); }
+};
+using FakeClientMessageTransportPtr= std::shared_ptr<FakeClientMessageTransport>;
+
+json parseSent(const ClientRequestFrame& sent) { return json::parse(sent.frame, nullptr, false); }
 
 // A member of a JSON object, or null when the node is not an object or has no such member, so a
 // missing reply fails a check instead of throwing
@@ -174,6 +233,10 @@ bool run_jsonrpc_server_tests()
 	UNIT_TEST_MODULE_CALL_TEST(jsonrpc_server_test_event_notification);
 	UNIT_TEST_MODULE_CALL_TEST(jsonrpc_server_test_openrpc_document);
 	UNIT_TEST_MODULE_CALL_TEST(jsonrpc_server_test_openrpc_route);
+	UNIT_TEST_MODULE_CALL_TEST(jsonrpc_server_test_mux_replies_by_transport);
+	UNIT_TEST_MODULE_CALL_TEST(jsonrpc_server_test_mux_send_routing);
+	UNIT_TEST_MODULE_CALL_TEST(jsonrpc_server_test_mux_refused_method);
+	UNIT_TEST_MODULE_CALL_TEST(jsonrpc_server_test_mux_socket_events);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -424,6 +487,163 @@ bool jsonrpc_server_test_openrpc_route()
 
 	server.removeBackgroundRouteHandler(OpenRpcDocument::k_routePath);
 	server.dispose();
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool jsonrpc_server_test_mux_replies_by_transport()
+{
+	UNIT_TEST_BEGIN("the mux answers each transport's requests through that transport")
+
+	StubHandlers stub;
+	InterprocessMessageServerMux mux;
+	stub.registerWith(mux);
+
+	FakeClientMessageTransportPtr transportA= std::make_shared<FakeClientMessageTransport>("connection-a");
+	FakeClientMessageTransportPtr transportB= std::make_shared<FakeClientMessageTransport>("connection-b");
+	mux.addTransport(transportA);
+	mux.addTransport(transportB);
+	success&= jsonRpcServerCheck(mux.initialize(false), "the mux initializes");
+
+	transportA->receive(R"({"jsonrpc":"2.0","method":"PopAppStage","params":{},"id":1})");
+	transportB->receive(R"({"jsonrpc":"2.0","method":"GetCameraProperties","params":{},"id":2})");
+	mux.processRequests();
+
+	const bool bOneReplyEach= transportA->sentMessages.size() == 1 && transportB->sentMessages.size() == 1;
+	success&= jsonRpcServerCheck(bOneReplyEach, "each transport sent one reply");
+	if (bOneReplyEach)
+	{
+		success&= jsonRpcServerCheck(transportA->sentMessages[0].connectionId == "connection-a",
+									 "transport A's reply goes to its connection");
+		success&= jsonRpcServerCheck(valueAt(parseSent(transportA->sentMessages[0]), "id") == 1
+										 && parseSent(transportA->sentMessages[0]).contains("result"),
+									 "transport A gets the answer to its request");
+		success&= jsonRpcServerCheck(transportB->sentMessages[0].connectionId == "connection-b",
+									 "transport B's reply goes to its connection");
+		success&= jsonRpcServerCheck(valueAt(parseSent(transportB->sentMessages[0]), "id") == 2
+										 && parseSent(transportB->sentMessages[0]).contains("error"),
+									 "transport B gets the answer to its request");
+	}
+
+	// Polling again finds nothing new, so nothing more is sent
+	mux.processRequests();
+	success&= jsonRpcServerCheck(transportA->sentMessages.size() == 1 && transportB->sentMessages.size() == 1,
+								 "a drained frame is not answered twice");
+
+	mux.dispose();
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool jsonrpc_server_test_mux_send_routing()
+{
+	UNIT_TEST_BEGIN("the mux sends to the transport owning the connection, and broadcasts to all")
+
+	InterprocessMessageServerMux mux;
+	FakeClientMessageTransportPtr transportA= std::make_shared<FakeClientMessageTransport>("connection-a");
+	FakeClientMessageTransportPtr transportB= std::make_shared<FakeClientMessageTransport>("connection-b");
+	mux.addTransport(transportA);
+	mux.addTransport(transportB);
+
+	mux.sendMessageToClient("connection-b", "to-b");
+	success&= jsonRpcServerCheck(transportA->sentMessages.empty(), "transport A sent nothing");
+	success&= jsonRpcServerCheck(transportB->sentMessages.size() == 1 && transportB->sentMessages[0].frame == "to-b"
+									 && transportB->sentMessages[0].connectionId == "connection-b",
+								 "transport B sent the message to its connection");
+
+	mux.sendMessageToClient("no-such-connection", "lost");
+	success&= jsonRpcServerCheck(transportA->sentMessages.empty() && transportB->sentMessages.size() == 1,
+								 "an unknown connection sends nothing");
+
+	mux.sendMessageToAllClients("to-all");
+	success&= jsonRpcServerCheck(transportA->broadcastMessages.size() == 1 && transportB->broadcastMessages.size() == 1,
+								 "a broadcast reaches every transport");
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool jsonrpc_server_test_mux_refused_method()
+{
+	UNIT_TEST_BEGIN("a method the transport refuses never reaches its handler")
+
+	StubHandlers stub;
+	InterprocessMessageServerMux mux;
+	stub.registerWith(mux);
+
+	FakeClientMessageTransportPtr transport= std::make_shared<FakeClientMessageTransport>("connection-a");
+	transport->refusedMethods.insert("MikanRemoteControlCommand");
+	mux.addTransport(transport);
+
+	transport->receive(
+		R"({"jsonrpc":"2.0","method":"MikanRemoteControlCommand","params":{"command":"go","parameters":[]},"id":7})");
+	mux.processRequests();
+
+	success&= jsonRpcServerCheck(stub.remoteControlCalls == 0, "the handler did not run for the request");
+	if (jsonRpcServerCheck(transport->sentMessages.size() == 1, "the request is answered"))
+	{
+		const json reply= parseSent(transport->sentMessages[0]);
+		success&= jsonRpcServerCheck(valueAt(reply, "id") == 7, "the error carries the id");
+		success&= jsonRpcServerCheck(reply.contains("error") && !reply.contains("result"), "the reply is an error");
+		success&= jsonRpcServerCheck(reply.contains("error") && reply["error"].contains("data")
+										 && valueAt(reply["error"]["data"], "resultCode") == "UnknownFunction",
+									 "a refused method is answered as an unknown one");
+	}
+	else
+	{
+		success= false;
+	}
+
+	transport->receive(
+		R"({"jsonrpc":"2.0","method":"MikanRemoteControlCommand","params":{"command":"go","parameters":[]}})");
+	mux.processRequests();
+
+	success&= jsonRpcServerCheck(stub.remoteControlCalls == 0, "the handler did not run for the notification");
+	success&= jsonRpcServerCheck(transport->sentMessages.size() == 1, "the notification is not answered");
+
+	// A method the transport allows still reaches its handler
+	transport->receive(R"({"jsonrpc":"2.0","method":"PopAppStage","params":{},"id":8})");
+	mux.processRequests();
+	success&= jsonRpcServerCheck(transport->sentMessages.size() == 2
+									 && parseSent(transport->sentMessages[1]).contains("result"),
+								 "an allowed method is answered by its handler");
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool jsonrpc_server_test_mux_socket_events()
+{
+	UNIT_TEST_BEGIN("socket events from every transport reach the handler for their type")
+
+	InterprocessMessageServerMux mux;
+	FakeClientMessageTransportPtr transportA= std::make_shared<FakeClientMessageTransport>("connection-a");
+	FakeClientMessageTransportPtr transportB= std::make_shared<FakeClientMessageTransport>("connection-b");
+	mux.addTransport(transportA);
+	mux.addTransport(transportB);
+
+	std::vector<ClientSocketEvent> connects;
+	std::vector<ClientSocketEvent> disconnects;
+	mux.setSocketEventHandler(WEBSOCKET_CONNECT_EVENT,
+							  [&connects](const ClientSocketEvent& event) { connects.push_back(event); });
+	mux.setSocketEventHandler(WEBSOCKET_DISCONNECT_EVENT,
+							  [&disconnects](const ClientSocketEvent& event) { disconnects.push_back(event); });
+
+	transportA->pendingEvents.push_back({"connection-a", WEBSOCKET_CONNECT_EVENT, {"Mikan-1"}});
+	transportB->pendingEvents.push_back({"connection-b", WEBSOCKET_CONNECT_EVENT, {""}});
+	transportB->pendingEvents.push_back({"connection-b", WEBSOCKET_DISCONNECT_EVENT, {"1000", "bye"}});
+	transportB->pendingEvents.push_back({"connection-b", "unhandled", {}});
+	mux.processSocketEvents();
+
+	success&= jsonRpcServerCheck(connects.size() == 2, "both connects reached the handler");
+	if (connects.size() == 2)
+	{
+		success&= jsonRpcServerCheck(connects[0].connectionId == "connection-a"
+										 && connects[0].eventArgs == std::vector<std::string>({"Mikan-1"}),
+									 "transport A's connect keeps its connection and arguments");
+		success&= jsonRpcServerCheck(connects[1].connectionId == "connection-b", "transport B's connect arrived");
+	}
+	success&= jsonRpcServerCheck(disconnects.size() == 1 && disconnects[0].connectionId == "connection-b"
+									 && disconnects[0].eventArgs.size() == 2,
+								 "transport B's disconnect reached its handler");
 
 	UNIT_TEST_COMPLETE()
 }
