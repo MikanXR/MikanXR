@@ -35,7 +35,7 @@ On Linux (Ubuntu 24.04), one script does both halves:
 ./InitialSetup.sh
 ```
 
-The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Adding `--cuda` to either also downloads the NVIDIA libraries ONNX Runtime's CUDA provider loads, about 1.8 GB, without which inference runs on the CPU. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV and Breakpad from source.
+The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Adding `--cuda` to either also downloads the NVIDIA libraries ONNX Runtime's CUDA provider loads, about 1.8 GB, without which inference runs on the CPU. A release needs none of them, since its archive leaves them out and ships the script that fetches them. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV and Breakpad from source.
 
 ```
 git submodule update --init --recursive
@@ -74,13 +74,13 @@ The Linux release build, inside the Steam Linux Runtime SDK container (needs pod
 
 ```
 git submodule update --init tools/steamrt                          # the container tooling, MikanXR/MikanSteamRT
-tools/steamrt/run.sh ./InitialSetup.sh --cuda                      # the container's own deps, under build-steamrt/
+tools/steamrt/run.sh ./InitialSetup.sh                             # the container's own deps, under build-steamrt/
 tools/steamrt/run.sh tools/GenerateProjectFiles_Linux.sh -DMIKAN_WITH_GSTREAMER=ON -DMIKAN_TRACY=OFF -DMIKAN_BUNDLE_RUNTIME=ON
 tools/steamrt/run.sh cmake --build build
 tools/steamrt/run.sh cmake --install build                         # build-steamrt/dist/Linux64
 MIKAN_STEAMRT_IMAGE=platform tools/steamrt/run.sh tools/steamrt/check_platform.sh
 MIKAN_STEAMRT_IMAGE=platform tools/steamrt/run.sh dist/Linux64/mikancmd.sh -runTests
-tools/steamrt/run.sh cmake --build build --target PACKAGE_APP PACKAGE_APP_CUDA PACKAGE_SYMBOLS PACKAGE_CLIENT_SDK
+tools/steamrt/run.sh cmake --build build --target PACKAGE_APP PACKAGE_SYMBOLS PACKAGE_CLIENT_SDK
 tools/steamrt/run.sh bash                                          # a shell in the container
 ```
 

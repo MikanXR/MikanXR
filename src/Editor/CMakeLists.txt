@@ -1107,7 +1107,9 @@ ELSE() #Linux/Darwin
         PATTERN "pkgconfig" EXCLUDE)
   endif()
   # ONNX Runtime with its CUDA provider, and the NVIDIA libraries that provider loads when
-  # InitialSetup.sh --cuda fetched them into the same folder, with their licenses
+  # InitialSetup.sh --cuda fetched them into the same folder, with their licenses. The
+  # install tree then runs on an NVIDIA card as it is. The release archive leaves the
+  # provider and those libraries out.
   install(DIRECTORY "${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/"
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH}
       FILES_MATCHING PATTERN "*.so*")

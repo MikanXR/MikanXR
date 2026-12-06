@@ -25,6 +25,14 @@ Only the entries relevant to in-process ML inference are listed; the rest of
   The package ships every architecture (~350MB); `InitialSetup_x64.bat` keeps only
   `bin/x64-win` and deletes the rest.
 
+## Binary dependencies on Linux
+
+Only the entries relevant to in-process ML inference and to the bundled JPEG decoder are listed.
+
+- **ONNX Runtime (GPU)** 1.20.1, MIT, the NuGet package `microsoft.ml.onnxruntime.gpu.linux` extracted to `deps/onnxruntime` by `InitialSetup.sh`. The release archive carries its runtime library and leaves its CUDA provider library out.
+- **NVIDIA CUDA runtime, NVRTC, cuBLAS, cuFFT and cuRAND** 12.4, and **cuDNN** 9.5.1, under the NVIDIA license each redistributable archive carries. No release archive carries them. `InitialSetup.sh --cuda` places them beside the ONNX Runtime library for a run from the install tree, and the release archive's `fetch-nvidia.sh` downloads them, with the ONNX Runtime CUDA provider library, on the machine it is run on, from NVIDIA's own site and nuget.org, and leaves NVIDIA's license texts in `nvidia-licenses`.
+- **libjpeg-turbo**, the IJG license and the BSD 3-Clause license, the `libjpeg.so.62` of the Steam Linux Runtime 4.0 SDK, which a release build bundles into the install tree.
+
 ## Source dependencies under thirdparty/
 
 Only the entry for the profiler is listed. The rest of `thirdparty/` predates this file.
