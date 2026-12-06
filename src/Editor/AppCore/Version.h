@@ -8,7 +8,7 @@
 // The release workflow refuses a tag that does not read "v" + this string.
 #define MIKAN_RELEASE_VERSION_YEAR "2026"
 #define MIKAN_RELEASE_VERSION_MONTH "12"
-#define MIKAN_RELEASE_VERSION_DAY "04"
+#define MIKAN_RELEASE_VERSION_DAY "05"
 #define MIKAN_RELEASE_VERSION_REVISION ""
 
 /// "YYYY.MM.DD" or "YYYY.MM.DD.N"
