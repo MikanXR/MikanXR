@@ -124,27 +124,44 @@ bool RenderTargetClientState::hasAllocatedRenderTarget(MikanCameraID cameraId) c
 bool RenderTargetClientState::allocateRenderTargetTextures(MikanCameraID cameraId,
 														   const MikanRenderTargetDescriptor& desc)
 {
+	const bool bIsNewAccessor= getRenderTargetReadAccessor(cameraId) == nullptr;
+
 	SharedTextureReadAccessor* readAccessor= getOrAllocateRenderTargetAccessor(cameraId, desc);
-	if (readAccessor != nullptr)
+	if (readAccessor == nullptr)
 	{
-		readAccessor->setReceiverFactory(m_owner->getTextureReceiverFactory());
+		return false;
 	}
+
+	readAccessor->setReceiverFactory(m_owner->getTextureReceiverFactory());
 
 	// This will free any existing render target
-	if (readAccessor != nullptr && readAccessor->initialize(&desc))
+	if (!readAccessor->initialize(&desc))
 	{
-		auto* cameraRequestHandler= MikanServer::getInstance()->getCameraRequestHandler();
-
-		if (cameraRequestHandler->OnClientRenderTargetAllocated)
+		// The failed accessor is removed, so the client is not taken to hold a render target it does
+		// not have, and a later allocate starts from a new one. No listener was told of an accessor
+		// made for this request, so it goes quietly. One from an earlier allocation was announced,
+		// and initialize has already let go of its reader, so its listeners are told it is released.
+		if (bIsNewAccessor)
 		{
-			cameraRequestHandler->OnClientRenderTargetAllocated(m_owner->getClientId(), m_owner->getMikanClientInfo(),
-																readAccessor);
+			m_renderTargetReadAccessorCameraMap.erase(cameraId);
+		}
+		else
+		{
+			disposeRenderTargetAccessor(cameraId);
 		}
 
-		return true;
+		return false;
 	}
 
-	return false;
+	auto* cameraRequestHandler= MikanServer::getInstance()->getCameraRequestHandler();
+
+	if (cameraRequestHandler->OnClientRenderTargetAllocated)
+	{
+		cameraRequestHandler->OnClientRenderTargetAllocated(m_owner->getClientId(), m_owner->getMikanClientInfo(),
+															readAccessor);
+	}
+
+	return true;
 }
 
 bool RenderTargetClientState::readRenderTargetTextures(MikanCameraID cameraId, const int64_t newFrameIndex)

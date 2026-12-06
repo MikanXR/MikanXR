@@ -42,6 +42,7 @@
 #include "MkWindowEvent.h"
 #include "PathUtils.h"
 #include "ProjectManager.h"
+#include "RemoteClientService.h"
 #include "ServiceAdvertiser.h"
 #include "OpenCVManager.h"
 #include "LuaDebugServer.h"
@@ -88,6 +89,7 @@ MainWindow::MainWindow(App* ownerApp)
 	, m_mikanServer(new MikanServer())
 	, m_automationServer(new AutomationServer())
 	, m_arkitDebugChannel(new ARKitDebugChannel())
+	, m_remoteClientService(new RemoteClientService())
 	, m_serviceAdvertiser(new ServiceAdvertiser())
 	, m_transactionHistory(new TransactionHistory())
 	, m_clientSourceManager(new ClientSourceManager(DEFAULT_VIDEO_FRAME_QUEUE_SIZE))
@@ -106,6 +108,10 @@ MainWindow::MainWindow(App* ownerApp)
 	m_mkWindowContext= createMkWindowContext(m_ownerApp->getWindowManager(), m_graphicsContext);
 	m_modelResourceManager=
 		MikanModelResourceManagerUniquePtr(new MikanModelResourceManager(getGraphicsContext().get()));
+
+	// Remote client connections join the websocket ones, so the transport is added before the
+	// server starts its transports
+	m_mikanServer->getMessageServerMux()->addTransport(m_remoteClientService->getMessageTransport());
 
 	m_appStageFactory.addAppStageConstructor<AppStage_AlignmentCalibration>();
 	m_appStageFactory.addAppStageConstructor<AppStage_AlignCameraByUtilityMarker>();
@@ -145,6 +151,7 @@ MainWindow::~MainWindow()
 	delete m_inputManager;
 	delete m_transactionHistory;
 	delete m_serviceAdvertiser;
+	delete m_remoteClientService;
 	delete m_arkitDebugChannel;
 	delete m_automationServer;
 	delete m_mikanServer;
@@ -356,6 +363,14 @@ bool MainWindow::startup()
 
 	if (success)
 	{
+		// The plugin loads on first use, so nothing is loaded until a remote client is invited.
+		// The `remote` namespace registers either way, so `remote status` can say why it is unavailable.
+		m_remoteClientService->startup();
+		m_remoteClientService->registerAutomationCommands(m_automationServer);
+	}
+
+	if (success)
+	{
 		// Advertises the HTTP server and the ARKit base ports on the LAN, so the
 		// phone app finds the editor without a typed address. It follows the
 		// HTTP server's remote access setting and is idle while that is off.
@@ -396,6 +411,9 @@ bool MainWindow::startup()
 void MainWindow::update(float deltaSeconds)
 {
 	MkGuiScopedUpdate mkScopedCtx(*m_guiContext);
+
+	// Feed the remote clients' connections and messages to the server ahead of its tick
+	m_remoteClientService->update();
 
 	// Poll rendered frames from client connections
 	m_mikanServer->update();
@@ -767,6 +785,10 @@ void MainWindow::shutdown()
 
 	assert(m_automationServer != nullptr);
 	m_automationServer->shutdown();
+
+	// Closes the remote clients' invitations and unloads their plugin, whose host nothing may outlive
+	assert(m_remoteClientService != nullptr);
+	m_remoteClientService->shutdown();
 
 	assert(m_mikanServer != nullptr);
 	m_mikanServer->shutdown();

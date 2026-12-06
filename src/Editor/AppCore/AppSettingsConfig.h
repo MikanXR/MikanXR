@@ -91,6 +91,16 @@ public:
 	inline int getARKitDebugChannelPort() const { return m_arkitDebugChannelPort; }
 	void setARKitDebugChannelPort(int port);
 
+	// The relay remote client invitations open their lobbies on
+	static const std::string k_remoteClientRelayUrlPropertyId;
+	inline const std::string& getRemoteClientRelayUrl() const { return m_remoteClientRelayUrl; }
+	void setRemoteClientRelayUrl(const std::string& relayUrl);
+
+	// The most a remote client's video may use
+	static const std::string k_remoteClientMaxBitrateKbpsPropertyId;
+	inline int getRemoteClientMaxBitrateKbps() const { return m_remoteClientMaxBitrateKbps; }
+	void setRemoteClientMaxBitrateKbps(int bitrateKbps);
+
 	// The prefix a new component of the class is named with ("CAM" gives
 	// "CAM_1096"). An empty prefix names it by its class instead.
 	static const std::string k_componentNamePrefixesPropertyId;
@@ -121,6 +131,8 @@ protected:
 	// so it stays off until asked for
 	bool m_bARKitDebugChannelEnabled= false;
 	int m_arkitDebugChannelPort= 21121;
+	std::string m_remoteClientRelayUrl= "wss://relay.mikanxr.org";
+	int m_remoteClientMaxBitrateKbps= 8000;
 	// Only the prefixes that differ from the built-in defaults, keyed by
 	// component class name. An entry holding "" is a deliberate class-name
 	// fallback, which is not the same as no entry.

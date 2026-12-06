@@ -62,6 +62,7 @@
 #ifdef MIKAN_REMOTE_CLIENT_ENABLED
 #include "RemoteClientModuleTests.h"
 #endif
+#include "RemoteClientServiceTests.h"
 #include "ScriptContextTests.h"
 #include "ScriptEditorCommandTests.h"
 #include "ScriptHttpRouteTests.h"
@@ -161,6 +162,7 @@ bool run_all_editor_unit_tests()
 #ifdef MIKAN_REMOTE_CLIENT_ENABLED
 	success&= run_remote_client_module_tests();
 #endif
+	success&= run_remote_client_service_tests();
 	success&= run_script_context_tests();
 	success&= run_script_editor_command_tests();
 	success&= run_script_http_route_tests();

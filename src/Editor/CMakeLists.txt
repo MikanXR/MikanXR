@@ -795,6 +795,8 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SharedTexture
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutLogRelay.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+# Carries windows.h for the computer name
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/RemoteClientService.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 # The editor tests stay out of the unity build: their anonymous namespace helpers repeat
 # names from one test file to the next and would collide in a shared translation unit.

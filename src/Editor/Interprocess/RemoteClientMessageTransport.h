@@ -1,0 +1,56 @@
+#pragma once
+
+#include "ClientMessageTransport.h"
+#include "IRemoteClientHost.h"
+#include "RemoteVideoTextureReceiver.h"
+
+#include <set>
+#include <string>
+#include <vector>
+
+// The connections of remote clients, one per invitation from the moment it is connected until
+// it ends or is closed. The remote client service feeds it what the host reports, on the main
+// thread ahead of the server's tick. Its connections do not depend on the websocket server, so
+// initialize and dispose leave them alone.
+class RemoteClientMessageTransport : public IClientMessageTransport
+{
+public:
+	RemoteClientMessageTransport(RemoteClientHostHolderPtr hostHolder);
+	virtual ~RemoteClientMessageTransport();
+
+	// remote-<invitation id>
+	static std::string makeConnectionId(RemoteClientInvitationId invitationId);
+	static bool parseConnectionId(const std::string& connectionId, RemoteClientInvitationId& outInvitationId);
+
+	// Raises the connect event of the invitation's connection
+	void onInvitationConnected(RemoteClientInvitationId invitationId);
+	// Raises the disconnect event of the invitation's connection, if it is connected, and drops
+	// its requests not yet handed out
+	void onInvitationDisconnected(RemoteClientInvitationId invitationId, const std::string& reason);
+	// Queues one request frame from a connected invitation. Anything else is dropped.
+	void onMessageReceived(RemoteClientInvitationId invitationId, const std::string& message);
+	bool isInvitationConnected(RemoteClientInvitationId invitationId) const;
+
+	bool initialize(bool bAllowRemote) override { return true; }
+	void dispose() override {}
+
+	void pollSocketEvents(std::vector<ClientSocketEvent>& outEvents) override;
+	void pollRequestFrames(std::vector<ClientRequestFrame>& outFrames) override;
+
+	bool ownsConnection(const std::string& connectionId) const override;
+	void sendMessageToClient(const std::string& connectionId, const std::string& message) override;
+	void sendMessageToAllClients(const std::string& message) override;
+
+	// Only what a remote client needs to join and send its pictures
+	bool isMethodAllowed(const std::string& connectionId, const std::string& method) const override;
+
+private:
+	// Gives each connected invitation's connection state the factory for its color buffer
+	void bindTextureReceiverFactories();
+
+	RemoteClientHostHolderPtr m_hostHolder;
+	std::set<RemoteClientInvitationId> m_connectedInvitations;
+	std::vector<ClientSocketEvent> m_pendingSocketEvents;
+	std::vector<ClientRequestFrame> m_pendingRequestFrames;
+};
+using RemoteClientMessageTransportPtr= std::shared_ptr<RemoteClientMessageTransport>;
