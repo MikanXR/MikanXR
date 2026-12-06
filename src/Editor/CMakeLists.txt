@@ -582,6 +582,12 @@ file(GLOB MIKAN_SERVER_TEST_SRC
     "${CMAKE_CURRENT_LIST_DIR}/Server/Test/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Server/Test/*.h"
 )
+# The remote client module's tests load the plugin, which only an enabled build has
+if(NOT MIKAN_REMOTE_CLIENT_ENABLED)
+  list(REMOVE_ITEM MIKAN_SERVER_TEST_SRC
+      "${CMAKE_CURRENT_LIST_DIR}/Server/Test/RemoteClientModuleTests.cpp"
+      "${CMAKE_CURRENT_LIST_DIR}/Server/Test/RemoteClientModuleTests.h")
+endif()
 ## Project/Test
 file(GLOB MIKAN_PROJECT_TEST_SRC
     "${CMAKE_CURRENT_LIST_DIR}/Project/Test/*.cpp"
@@ -827,6 +833,10 @@ target_compile_definitions(MikanEditor PUBLIC JSON_DISABLE_ENUM_SERIALIZATION=1)
 if(MIKAN_ARKIT_CUDA_ENABLED AND WIN32)
   target_compile_definitions(MikanEditor PRIVATE MIKAN_ARKIT_CUDA_VERSION=${CUDA_TOOLKIT_VERSION})
 endif()
+# Whether MikanRemoteClient is built, which decides whether its tests are run
+if(MIKAN_REMOTE_CLIENT_ENABLED)
+  target_compile_definitions(MikanEditor PRIVATE MIKAN_REMOTE_CLIENT_ENABLED)
+endif()
 set_target_properties(MikanEditor PROPERTIES FOLDER MikanLibraries)
 
 # GUI application (WinMain entry point)
@@ -955,6 +965,16 @@ function(copy_mikan_runtime_deps mikan_target)
       TARGET ${mikan_target} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:MikanARKitVideo>/MikanARKitVideo.dll $<TARGET_FILE_DIR:${mikan_target}>)
   endif()
+  if(MIKAN_REMOTE_CLIENT_ENABLED)
+    add_custom_command(
+      TARGET ${mikan_target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:MikanRemoteClient>/MikanRemoteClient.dll $<TARGET_FILE_DIR:${mikan_target}>)
+    add_custom_command(
+      TARGET ${mikan_target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy
+      "${LIBDATACHANNEL_SHARED_LIBRARIES}"
+      $<TARGET_FILE_DIR:${mikan_target}>)
+  endif()
   add_custom_command(
     TARGET ${mikan_target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:MikanSteamVR>/MikanSteamVR.dll $<TARGET_FILE_DIR:${mikan_target}>)
@@ -1061,6 +1081,12 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 
   install(FILES "${SPOUT2_SHARED_LIBRARIES}"
       DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+
+  # MikanRemoteClient.dll imports datachannel.dll at load
+  if(MIKAN_REMOTE_CLIENT_ENABLED)
+    install(FILES "${LIBDATACHANNEL_SHARED_LIBRARIES}"
+        DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  endif()
       
   # Mikan.exe and MikanCmd.exe import onnxruntime.dll at load, and it loads DirectML.dll
   install(FILES ${ONNXRUNTIME_SHARED_LIBRARIES}

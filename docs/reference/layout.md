@@ -35,7 +35,7 @@ MikanXR/
 └── docs/                               # documentation, including this reference set
 ```
 
-- `deps/` holds prebuilt downloads (SDL2, OpenCV, GLEW, Spout2, the Tracy viewer under `tracy/`, libharu, CEF, nuget.exe, the DirectX Shader Compiler under `dxc/`, the pinned clang-format under `clang-format/`). It is recreated from scratch by `InitialSetup_x64.bat`; never edit it by hand. GStreamer is the exception: its MSIs install system-wide rather than into `deps/`.
+- `deps/` holds prebuilt downloads (SDL2, OpenCV, GLEW, Spout2, libdatachannel under `libdatachannel/libdatachannel-v0.25.0-windows-x64/`, the Tracy viewer under `tracy/`, libharu, CEF, nuget.exe, the DirectX Shader Compiler under `dxc/`, the pinned clang-format under `clang-format/`). It is recreated from scratch by `InitialSetup_x64.bat`; never edit it by hand. GStreamer is the exception: its MSIs install system-wide rather than into `deps/`.
 
 - `thirdparty/` holds git submodules (see `.gitmodules`: `openvr`, `glm`, `Configuru`, `stb`, `fast-cpp-csv-parser`, `LuaBridge3`, `imgui`, `imgui-node-editor`, `ImGuizmo`, `fast_obj`, `IXWebSocket`, `readerwriterqueue`, `nlohmann_json`, `Vulkan-Headers`, `volk`, `Refureku`, `cgltf`, `tracy`) plus vendored non-submodule dirs (`lua` prebuilt binaries, `lrdb`, `tinyfiledialogs`, and `glad`, the generated OpenGL loader Linux uses). `thirdparty/CMakeLists.txt` builds `fast_obj_lib`, `ixwebsocket`, `glad` on Linux, and CEF's `libcef_dll_wrapper`; the rest are consumed header-only or as source lists from `cmake/ThirdParty.cmake`. `Refureku` is the exception on both counts: it carries a nested `Kodgen` submodule of its own, and `cmake/ThirdParty.cmake` builds it rather than `thirdparty/CMakeLists.txt` ([build.md](./build.md)).
 
@@ -102,6 +102,7 @@ Optional backends, each built as a separate `SHARED` DLL and copied next to the 
 - `MikanWMFVideo`: USB webcam video source via Windows Media Foundation (Windows only). The folder holds the module entry points, and the capture backend compiles in from MikanCommon.
 - `MikanV4L2Video`: USB webcam video source via V4L2 (Linux only), split the same way
 - `MikanGStreamerVideo`: GStreamer-based network video source (built only when GStreamer is enabled, see `MIKAN_WITH_GSTREAMER`)
+- `MikanRemoteClient`: remote clients over the MikanTap libraries and libdatachannel (Windows only, gated behind `MIKAN_WITH_REMOTE_CLIENT`)
 - `MikanSteamVR`: SteamVR/OpenVR tracking device integration
 
 - `MikanARKitVideo`: iOS ARKit network video source (RTP video + pose, CUDA-GL interop), gated behind `MIKAN_WITH_ARKIT_VIDEO`, which needs a CUDA Toolkit on top of GStreamer on Windows and GStreamer alone on Linux
@@ -131,7 +132,7 @@ Client-side binding packages consumed by external applications. Generated portio
 
 ## Build outputs and generated trees (never hand-edit)
 
-- `build/`: everything under it, including `build/RfkGenerated` (Refureku reflection output) and `build/_deps/mikancommon-src` (the fetched MikanCommon sources, changed in the MikanCommon repo and never here)
+- `build/`: everything under it, including `build/RfkGenerated` (Refureku reflection output) and `build/_deps/mikancommon-src` and `build/_deps/mikantap-src` (the fetched MikanCommon and MikanTap sources, changed in their own repos and never here)
 - `deps/`: recreated by `InitialSetup_x64.bat`
 - `dist/`: populated by the `INSTALL` target and the installer
 - `bindings/csharp/Generated`, `bindings/typescript/types`, `bindings/typescript/dist`

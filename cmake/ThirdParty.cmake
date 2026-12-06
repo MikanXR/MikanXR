@@ -598,6 +598,63 @@ if (WIN32)
   set (SPOUT2_SHARED_LIBRARIES ${SPOUT2_SDK_DIR}/SpoutLibrary.dll)
 endif()
 
+# Remote clients: the MikanRemoteClient plugin, which reaches clients on other machines through
+# the MikanTap libraries over libdatachannel. AUTO builds it on Windows when the libdatachannel
+# package InitialSetup_x64.bat unpacks is under deps/, ON makes a missing package or another
+# platform a configure error, and OFF skips it. MIKAN_REMOTE_CLIENT_ENABLED is the resolved
+# answer everything downstream reads: MIKAN_WITH_REMOTE_CLIENT itself holds the string AUTO,
+# which if() reads as true.
+set(MIKAN_WITH_REMOTE_CLIENT AUTO CACHE STRING "Build the remote client plugin: AUTO, ON or OFF")
+set_property(CACHE MIKAN_WITH_REMOTE_CLIENT PROPERTY STRINGS AUTO ON OFF)
+
+set(LIBDATACHANNEL_DIR ${ROOT_DIR}/deps/libdatachannel/libdatachannel-v0.25.0-windows-x64)
+set(LIBDATACHANNEL_CONFIG_DIR ${LIBDATACHANNEL_DIR}/lib/cmake/LibDataChannel)
+set(MIKAN_REMOTE_CLIENT_ENABLED OFF)
+if(MIKAN_WITH_REMOTE_CLIENT STREQUAL "AUTO")
+  if(NOT WIN32)
+    MESSAGE(STATUS "Not building MikanRemoteClient - the remote client plugin is Windows only")
+  elseif(NOT EXISTS "${LIBDATACHANNEL_CONFIG_DIR}/LibDataChannelConfig.cmake")
+    MESSAGE(STATUS "libdatachannel not found in ${LIBDATACHANNEL_DIR} - building without MikanRemoteClient (fetch it with InitialSetup_x64.bat)")
+  else()
+    set(MIKAN_REMOTE_CLIENT_ENABLED ON)
+  endif()
+elseif(MIKAN_WITH_REMOTE_CLIENT)
+  if(NOT WIN32)
+    MESSAGE(FATAL_ERROR "MIKAN_WITH_REMOTE_CLIENT=ON, but the remote client plugin is Windows only")
+  elseif(NOT EXISTS "${LIBDATACHANNEL_CONFIG_DIR}/LibDataChannelConfig.cmake")
+    MESSAGE(FATAL_ERROR "MIKAN_WITH_REMOTE_CLIENT=ON, but libdatachannel was not found in ${LIBDATACHANNEL_DIR}. Run InitialSetup_x64.bat.")
+  endif()
+  set(MIKAN_REMOTE_CLIENT_ENABLED ON)
+else()
+  MESSAGE(STATUS "Not building MikanRemoteClient - disabled (MIKAN_WITH_REMOTE_CLIENT=OFF)")
+endif()
+
+if(MIKAN_REMOTE_CLIENT_ENABLED)
+  # The package ships a Release build only, which every configuration uses
+  find_package(LibDataChannel REQUIRED CONFIG PATHS ${LIBDATACHANNEL_CONFIG_DIR} NO_DEFAULT_PATH)
+  set (LIBDATACHANNEL_SHARED_LIBRARIES ${LIBDATACHANNEL_DIR}/bin/datachannel.dll)
+
+  # MikanTap provides the link and picture layers. Only its libraries are wanted, built against
+  # the package found above, which it takes in place of looking for its own. The editor only
+  # decodes, so the encoder header folder points where no header is and the NVIDIA encoder
+  # builds to a stub. The pin is a full commit, so a build is reproducible. Setting
+  # FETCHCONTENT_SOURCE_DIR_MIKANTAP builds against a local checkout in its place, and the
+  # status line below shows which was used.
+  set(MIKANTAP_BUILD_TOOLS OFF)
+  set(MIKANTAP_BUILD_TESTS OFF)
+  set(MIKANTAP_LIBDATACHANNEL_DIR ${LIBDATACHANNEL_CONFIG_DIR})
+  set(MIKANTAP_NVENC_INCLUDE_DIR ${CMAKE_BINARY_DIR}/mikantap-no-nvenc)
+  FetchContent_Declare(
+      MikanTap
+      GIT_REPOSITORY "https://github.com/MikanXR/MikanTap"
+      GIT_TAG        "887e131910000fde99cd3a34e46640d33fb3f70a"
+  )
+  FetchContent_MakeAvailable(MikanTap)
+  # The unity build is the editor's choice and MikanTap's sources are not written for it
+  set_target_properties(mikantap_transport mikantap_codec PROPERTIES UNITY_BUILD OFF FOLDER ThirdParty/MikanTap)
+  MESSAGE(STATUS "Building MikanRemoteClient against MikanTap sources: ${mikantap_SOURCE_DIR}")
+endif()
+
 # ONNX Runtime, from NuGet packages: the DirectML package on Windows, fetched by
 # InitialSetup_x64.bat, and the GPU package on Linux, fetched by InitialSetup.sh.
 # MikanOnnx runs the depth, matte, and lighting models through it in-process.

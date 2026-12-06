@@ -8,6 +8,11 @@ if(MIKAN_WITH_ARKIT_VIDEO)
   MESSAGE(STATUS "Stepping into MikanARKitVideo")
   add_subdirectory(MikanARKitVideo)
 endif()
+# MikanRemoteClient additionally needs libdatachannel and MikanTap - see cmake/ThirdParty.cmake.
+if(MIKAN_REMOTE_CLIENT_ENABLED)
+  MESSAGE(STATUS "Stepping into MikanRemoteClient")
+  add_subdirectory(MikanRemoteClient)
+endif()
 MESSAGE(STATUS "Stepping into MikanSteamVR")
 add_subdirectory(MikanSteamVR)
 # Media Foundation is the Windows USB camera backend. Without the plugin the editor reports

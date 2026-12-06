@@ -59,6 +59,9 @@
 #include "ProjectAssetCatalogTests.h"
 #include "ProjectPipelineModelTests.h"
 #include "PropertyNotificationGuardTests.h"
+#ifdef MIKAN_REMOTE_CLIENT_ENABLED
+#include "RemoteClientModuleTests.h"
+#endif
 #include "ScriptContextTests.h"
 #include "ScriptEditorCommandTests.h"
 #include "ScriptHttpRouteTests.h"
@@ -155,6 +158,9 @@ bool run_all_editor_unit_tests()
 	success&= run_project_asset_catalog_tests();
 	success&= run_project_pipeline_model_tests();
 	success&= run_property_notification_guard_tests();
+#ifdef MIKAN_REMOTE_CLIENT_ENABLED
+	success&= run_remote_client_module_tests();
+#endif
 	success&= run_script_context_tests();
 	success&= run_script_editor_command_tests();
 	success&= run_script_http_route_tests();
