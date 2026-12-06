@@ -303,6 +303,15 @@ The editor reads these nodes through `ISharedTextureReceiver` (`SharedTextureRec
 
 - **A publish ahead of its buffers waits.** `readRenderTargetTextures` returns false and holds the frame pending. `CameraRequestHandler::readPendingRenderTargets`, called at the start of each `MikanServer::update`, reads it once the buffers are in and fires `OnClientRenderTargetUpdated` then. A pending frame is dropped when the next publish arrives or after 100 ms, and what did arrive for it is let go, so color and depth never come from different frames.
 
+A connection may bring its own receivers, for a transport that delivers a client's frames itself rather than through a local sender. `MikanClientConnectionState::setTextureReceiverFactory` takes a `SharedTextureReceiverFactory` (`SharedTextureReader.h`), which makes an `ISharedTextureReceiver` from the sender name the accessor derives for a buffer and that buffer's type. It is empty for a local client, which reads as described above. `RenderTargetClientState::allocateRenderTargetTextures` hands the connection's factory to its accessor before `initialize`. When one is set, the accessor:
+
+- reads the client's buffers only through the factory's receivers, whatever graphics API the descriptor names, `UNKNOWN` included
+- asks the factory for a color receiver, and for depth and shadow receivers only when the descriptor allocates those buffers
+- fails `initialize` when the factory gives no receiver, with no Spout fallback, since such a connection has no local sender
+- matches, holds, and drops frames by the rules above
+
+The factory lives in the editor alone. The wire protocol and the client's requests are unchanged.
+
 The editor's own output goes out through the same OpenGL writer, with two differences it states in its `SharedTextureDescriptor`. `bListedAsSource` gives the node the media role `Production`, where a client's nodes carry `Game`. Every sender is a plain video output stream (`Stream/Output/Video`), and the role is what obs-pwvideo goes by when it offers streams to pick from, so OBS lists the editor's output and not a client's render targets. `bTopRowFirst` says the composited frame is already stored top row first, so the writer does not turn it over. The output publishes each frame it writes with a running count as the frame index, since nothing pairs its frames.
 
 `PipeWireVulkanTextureWriter` is the Vulkan writer there, taking the same `MikanVulkanDeviceInterface` and `MikanVulkanTexture` as on Windows.

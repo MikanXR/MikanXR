@@ -5,6 +5,7 @@
 #include "MikanClientTypes.h"
 #include "MikanPropertyTypes.h"
 #include "MikanTypeFwd.h"
+#include "SharedTextureReader.h"
 
 #include <map>
 #include <set>
@@ -54,6 +55,11 @@ public:
 	void clearReturnFeed(MikanCompositorID compositorId) { m_returnFeeds.erase(compositorId); }
 	const std::map<MikanCompositorID, RtpDestination>& getReturnFeeds() const { return m_returnFeeds; }
 
+	// Where this connection's render target textures come from in place of a local sender,
+	// for a transport that delivers the client's frames itself. Empty for a local client.
+	void setTextureReceiverFactory(const SharedTextureReceiverFactory& factory) { m_textureReceiverFactory= factory; }
+	const SharedTextureReceiverFactory& getTextureReceiverFactory() const { return m_textureReceiverFactory; }
+
 private:
 	class MikanServer* m_ownerServer;
 	std::string m_connectionId;
@@ -62,4 +68,5 @@ private:
 	PropertyNotifyDatabasePtr m_propertyNotifyDatabase;
 	std::set<MikanVideoSourceID> m_alignmentWatches;
 	std::map<MikanCompositorID, RtpDestination> m_returnFeeds;
+	SharedTextureReceiverFactory m_textureReceiverFactory;
 };

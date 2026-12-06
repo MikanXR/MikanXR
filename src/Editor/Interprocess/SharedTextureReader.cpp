@@ -265,40 +265,25 @@ public:
 	{
 	}
 
-	bool init(const MikanRenderTargetDescriptor* descriptor)
+	bool init(const MikanRenderTargetDescriptor* descriptor, const SharedTextureReceiverFactory& receiverFactory)
 	{
-		const SharedTextureLogCallback logCallback= [](SharedTextureLogLevel level, const std::string& message)
-		{
-			if (level == SharedTextureLogLevel::error)
-			{
-				MIKAN_LOG_ERROR("ReceiverTextureReader") << message;
-			}
-			else
-			{
-				MIKAN_LOG_INFO("ReceiverTextureReader") << message;
-			}
-		};
-
-		m_colorReceiver=
-			createSharedTextureReceiver(m_parentAccessor->getColorSenderName(),
-										toSharedColorBufferType(descriptor->color_buffer_type), logCallback);
+		m_colorReceiver= receiverFactory(m_parentAccessor->getColorSenderName(),
+										 toSharedColorBufferType(descriptor->color_buffer_type));
 		if (m_colorReceiver == nullptr)
 			return false;
 
 		if (descriptor->depth_buffer_type != MikanDepthBuffer_NODEPTH)
 		{
 			// Depth is packed into 8-bit RGBA whatever type the client rendered it as
-			m_depthReceiver= createSharedTextureReceiver(m_parentAccessor->getDepthSenderName(),
-														 SharedColorBufferType::RGBA32, logCallback);
+			m_depthReceiver= receiverFactory(m_parentAccessor->getDepthSenderName(), SharedColorBufferType::RGBA32);
 			if (m_depthReceiver == nullptr)
 				return false;
 		}
 
 		if (descriptor->shadow_buffer_type != MikanShadowBuffer_NOSHADOW)
 		{
-			m_shadowReceiver= createSharedTextureReceiver(
-				m_parentAccessor->getShadowSenderName(),
-				toSharedShadowAsColorBufferType(descriptor->shadow_buffer_type), logCallback);
+			m_shadowReceiver= receiverFactory(m_parentAccessor->getShadowSenderName(),
+											  toSharedShadowAsColorBufferType(descriptor->shadow_buffer_type));
 			if (m_shadowReceiver == nullptr)
 				return false;
 		}
@@ -390,15 +375,11 @@ private:
 // How long a published frame waits for the last of its buffers before it is dropped
 static const std::chrono::milliseconds k_pendingFrameDeadline(100);
 
+// The one reader initialize created, if any. The other stays null.
 struct RenderTargetReaderImpl
 {
-	union
-	{
-		SpoutTextureReader* spoutTextureReader;
-	} readerApi;
-	// Set in place of the Spout reader where the shared texture library has receivers
+	SpoutTextureReader* spoutTextureReader= nullptr;
 	ReceiverTextureReader* receiverTextureReader= nullptr;
-	MikanClientGraphicsApi graphicsAPI;
 };
 
 SharedTextureReadAccessor::SharedTextureReadAccessor(const std::string& senderPrefix, MikanCameraID cameraId)
@@ -411,8 +392,6 @@ SharedTextureReadAccessor::SharedTextureReadAccessor(const std::string& senderPr
 	, m_readerImpl(new RenderTargetReaderImpl)
 {
 	m_descriptor= MikanRenderTargetDescriptor();
-	m_readerImpl->readerApi.spoutTextureReader= nullptr;
-	m_readerImpl->graphicsAPI= MikanClientGraphicsApi_UNKNOWN;
 }
 
 SharedTextureReadAccessor::~SharedTextureReadAccessor()
@@ -420,6 +399,25 @@ SharedTextureReadAccessor::~SharedTextureReadAccessor()
 	dispose();
 	delete m_readerImpl;
 	m_readerImpl= nullptr;
+}
+
+// The receivers of the transport this build ships for local clients
+static ISharedTextureReceiverPtr createLocalSharedTextureReceiver(const std::string& senderName,
+																  SharedColorBufferType bufferType)
+{
+	const SharedTextureLogCallback logCallback= [](SharedTextureLogLevel level, const std::string& message)
+	{
+		if (level == SharedTextureLogLevel::error)
+		{
+			MIKAN_LOG_ERROR("ReceiverTextureReader") << message;
+		}
+		else
+		{
+			MIKAN_LOG_INFO("ReceiverTextureReader") << message;
+		}
+	};
+
+	return createSharedTextureReceiver(senderName, bufferType, logCallback);
 }
 
 // Every client API whose frames arrive as Spout senders. The reader opens a sender by name, so
@@ -475,15 +473,30 @@ bool SharedTextureReadAccessor::initialize(const MikanRenderTargetDescriptor* de
 		m_shadowSenderName= "";
 	}
 
+	// A connection that brings its own receivers has no local sender to fall back to
+	if (m_receiverFactory)
+	{
+		ReceiverTextureReader* receiverTextureReader= new ReceiverTextureReader(this);
+		if (!receiverTextureReader->init(descriptor, m_receiverFactory))
+		{
+			MIKAN_LOG_ERROR("SharedTextureReadAccessor")
+				<< "The connection's receiver factory gave no receiver for a buffer of: " << m_colorSenderName;
+			delete receiverTextureReader;
+			return false;
+		}
+
+		m_readerImpl->receiverTextureReader= receiverTextureReader;
+		return true;
+	}
+
 	// Allocate a reader implementation. The library's receivers are tried first: where they
 	// exist, there is no Spout to open the senders through.
 	if (isSpoutBackedGraphicsApi(descriptor->graphicsAPI))
 	{
 		ReceiverTextureReader* receiverTextureReader= new ReceiverTextureReader(this);
-		if (receiverTextureReader->init(descriptor))
+		if (receiverTextureReader->init(descriptor, createLocalSharedTextureReceiver))
 		{
 			m_readerImpl->receiverTextureReader= receiverTextureReader;
-			m_readerImpl->graphicsAPI= descriptor->graphicsAPI;
 			return true;
 		}
 		delete receiverTextureReader;
@@ -491,10 +504,9 @@ bool SharedTextureReadAccessor::initialize(const MikanRenderTargetDescriptor* de
 
 	if (isSpoutBackedGraphicsApi(descriptor->graphicsAPI))
 	{
-		m_readerImpl->readerApi.spoutTextureReader= new SpoutTextureReader(this);
-		m_readerImpl->graphicsAPI= descriptor->graphicsAPI;
+		m_readerImpl->spoutTextureReader= new SpoutTextureReader(this);
 
-		bSuccess= m_readerImpl->readerApi.spoutTextureReader->init(descriptor);
+		bSuccess= m_readerImpl->spoutTextureReader->init(descriptor);
 	}
 
 	return bSuccess;
@@ -507,17 +519,13 @@ void SharedTextureReadAccessor::dispose()
 	m_readerImpl->receiverTextureReader= nullptr;
 	m_bHasPendingFrame= false;
 
-	if (isSpoutBackedGraphicsApi(m_readerImpl->graphicsAPI))
+	if (m_readerImpl->spoutTextureReader != nullptr)
 	{
-		if (m_readerImpl->readerApi.spoutTextureReader != nullptr)
-		{
-			m_readerImpl->readerApi.spoutTextureReader->dispose();
-			delete m_readerImpl->readerApi.spoutTextureReader;
-			m_readerImpl->readerApi.spoutTextureReader= nullptr;
-		}
+		m_readerImpl->spoutTextureReader->dispose();
+		delete m_readerImpl->spoutTextureReader;
+		m_readerImpl->spoutTextureReader= nullptr;
 	}
 
-	m_readerImpl->graphicsAPI= MikanClientGraphicsApi_UNKNOWN;
 	m_descriptor= {};
 }
 
@@ -548,15 +556,11 @@ bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameI
 		return false;
 	}
 
-	if (isSpoutBackedGraphicsApi(m_readerImpl->graphicsAPI))
+	if (SpoutTextureReader* spoutTextureReader= m_readerImpl->spoutTextureReader)
 	{
 		m_lastFrameRenderedIndex= newFrameIndex;
 
-		if (m_readerImpl->readerApi.spoutTextureReader != nullptr
-			&& m_readerImpl->readerApi.spoutTextureReader->readRenderTargetTexture())
-		{
-			bSuccess= true;
-		}
+		bSuccess= spoutTextureReader->readRenderTargetTexture();
 	}
 
 	return bSuccess;
