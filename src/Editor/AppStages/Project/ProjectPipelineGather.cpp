@@ -42,6 +42,7 @@
 #include "SceneObjectSystem.h"
 #include "SharedTextureReader.h"
 #include "SpoutOutputComponent.h"
+#include "RemoteSpoutTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
 #include "StageComponent.h"
 #include "TextureSourceQueries.h"
@@ -80,6 +81,38 @@ void setPresentComponent(PipelineNode& node, const MikanComponent* component)
 }
 
 // The function a double-click on the node runs, on the component it runs on
+// Where a remote source stands, as the one fact its status rule reads
+ePipelineRemoteSourceVariant getRemoteSourceVariant(const RemoteSpoutTextureSourceComponent& remoteSource)
+{
+	if (!remoteSource.hasInvitation())
+	{
+		return ePipelineRemoteSourceVariant::notInvited;
+	}
+
+	const RemoteClientStatus& status= remoteSource.getInvitationStatus();
+	switch (status.state)
+	{
+	case eRemoteClientState::opening:
+	case eRemoteClientState::waitingForClient:
+		return ePipelineRemoteSourceVariant::waitingForClient;
+	case eRemoteClientState::clientWaiting:
+		return ePipelineRemoteSourceVariant::clientWaiting;
+	case eRemoteClientState::connecting:
+		return ePipelineRemoteSourceVariant::connecting;
+	case eRemoteClientState::connected:
+		if (!remoteSource.getIsReceiving())
+		{
+			return ePipelineRemoteSourceVariant::noPicture;
+		}
+		return status.bIsLinkTooSlow ? ePipelineRemoteSourceVariant::linkTooSlow
+									 : ePipelineRemoteSourceVariant::receiving;
+	case eRemoteClientState::ended:
+		break;
+	}
+
+	return ePipelineRemoteSourceVariant::ended;
+}
+
 void setNodeTool(PipelineNode& node, const std::string& functionId, const MikanComponent* component)
 {
 	if (component == nullptr)
@@ -563,6 +596,17 @@ void gatherTextureSources(ProjectManagerPtr projectManager, ClientSourceManager*
 			member.facts.variant= (int)(cefSource->getBrowserIsLoading() ? ePipelineBrowserVariant::loading
 																		 : ePipelineBrowserVariant::ready);
 			setNodeTool(member, TextureSourceComponent::k_showTextureSourceSettingsFunctionId, cefSource.get());
+		}
+		else if (auto remoteSource= std::dynamic_pointer_cast<RemoteSpoutTextureSourceComponent>(textureSource))
+		{
+			const int memberIndex=
+				addNode(snapshot, memberId, ePipelineNodeKind::member, ePipelineBox::remoteSpoutTextureSource,
+						ePipelineStage::compositor, sourcesIndex);
+			PipelineNode& member= snapshot.nodes[memberIndex];
+			setPresentComponent(member, remoteSource.get());
+			member.facts.bHasSignal= remoteSource->hasInvitation();
+			member.facts.bActive= remoteSource->getIsReceiving();
+			member.facts.variant= (int)getRemoteSourceVariant(*remoteSource);
 		}
 		else
 		{

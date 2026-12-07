@@ -77,6 +77,7 @@ enum class ePipelineBox : int
 	firstClientTextureSource,
 	spoutTextureSource,
 	cefTextureSource,
+	remoteSpoutTextureSource,
 	unresolvedTextureSource,
 	stencils,
 	stencil,
@@ -159,6 +160,21 @@ enum class ePipelineBrowserVariant : int
 {
 	ready= 0,
 	loading,
+};
+// Where a remote source stands, from no invitation to pictures arriving
+enum class ePipelineRemoteSourceVariant : int
+{
+	notInvited= 0,
+	waitingForClient,
+	// A client has joined and a person has yet to accept it
+	clientWaiting,
+	connecting,
+	// Connected, and no picture has arrived yet
+	noPicture,
+	// Pictures arrive, over a link too slow to be of use
+	linkTooSlow,
+	receiving,
+	ended,
 };
 
 // A localization key and the numbers its format takes, or a literal name. A

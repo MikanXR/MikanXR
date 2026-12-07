@@ -4195,6 +4195,41 @@ msgid "Not used by the compositor graph"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.reasonRemoteClientWaiting"
+msgid "A client is waiting to be accepted"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteConnecting"
+msgid "The connection is being set up"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteEnded"
+msgid "The client has gone. Invite again"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteLinkTooSlow"
+msgid "The link is too slow to carry the picture"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteNoPicture"
+msgid "Connected, and no picture has arrived yet"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteNotInvited"
+msgid "No invitation is open. Press Invite in the source's panel"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteWaitingForClient"
+msgid "Nobody has joined with the lobby code yet"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.reasonRuntimeFailed"
 msgid "SteamVR failed to start"
 msgstr ""
@@ -4311,6 +4346,11 @@ msgid "disabled"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.valueEnded"
+msgid "ended"
+msgstr ""
+
+#. Section: pipeline
 #, c-format
 msgctxt "pipeline.valueErrorsFmt"
 msgid "%.0f errors"
@@ -4378,6 +4418,11 @@ msgid "not captured"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.valueNotInvited"
+msgid "not invited"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.valueNotRecentered"
 msgid "not recentered"
 msgstr ""
@@ -4406,6 +4451,11 @@ msgstr ""
 #. Section: pipeline
 msgctxt "pipeline.valueReceiving"
 msgid "receiving"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.valueSlow"
+msgid "slow"
 msgstr ""
 
 #. Section: pipeline

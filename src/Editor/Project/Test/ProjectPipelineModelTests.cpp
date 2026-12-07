@@ -244,6 +244,7 @@ bool isComponentLabeledBox(ePipelineBox box)
 	case ePipelineBox::clientTextureSource:
 	case ePipelineBox::spoutTextureSource:
 	case ePipelineBox::cefTextureSource:
+	case ePipelineBox::remoteSpoutTextureSource:
 	case ePipelineBox::stencil:
 	case ePipelineBox::shape:
 	case ePipelineBox::spoutOutput:
@@ -575,6 +576,32 @@ bool project_pipeline_model_test_texture_sources()
 							  "pipeline.reasonBrowserLoading");
 	sources.nodes[cefIndex].facts.variant= (int)ePipelineBrowserVariant::ready;
 	success&= expectOwnStatus(sources, "cef", ePipelineState::running, "pipeline.valueReady", "");
+
+	// A remote source names what it waits on at each step short of pictures arriving
+	const int remoteIndex= addTestNode(sources, "remote", ePipelineNodeKind::member,
+									   ePipelineBox::remoteSpoutTextureSource, ePipelineStage::compositor, nullptr, 3);
+	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueNotInvited",
+							  "pipeline.reasonRemoteNotInvited");
+	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::waitingForClient;
+	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueWaiting",
+							  "pipeline.reasonRemoteWaitingForClient");
+	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::clientWaiting;
+	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueWaiting",
+							  "pipeline.reasonRemoteClientWaiting");
+	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::connecting;
+	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueWaiting",
+							  "pipeline.reasonRemoteConnecting");
+	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::noPicture;
+	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueWaiting",
+							  "pipeline.reasonRemoteNoPicture");
+	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::linkTooSlow;
+	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueSlow",
+							  "pipeline.reasonRemoteLinkTooSlow");
+	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::ended;
+	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueEnded",
+							  "pipeline.reasonRemoteEnded");
+	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::receiving;
+	success&= expectOwnStatus(sources, "remote", ePipelineState::running, "pipeline.valueReceiving", "");
 
 	addTestNode(sources, "firstclient", ePipelineNodeKind::member, ePipelineBox::firstClientTextureSource,
 				ePipelineStage::compositor, nullptr);

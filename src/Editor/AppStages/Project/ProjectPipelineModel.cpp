@@ -225,6 +225,35 @@ PipelineStatus computePresentStatus(const PipelineNode& node)
 							  makeKeyText("pipeline.reasonBrowserLoading"));
 		}
 		return makeStatus(ePipelineState::running, makeKeyText("pipeline.valueReady"));
+	case ePipelineBox::remoteSpoutTextureSource:
+		// Each step short of pictures arriving names what it waits on
+		switch ((ePipelineRemoteSourceVariant)facts.variant)
+		{
+		case ePipelineRemoteSourceVariant::notInvited:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueNotInvited"),
+							  makeKeyText("pipeline.reasonRemoteNotInvited"));
+		case ePipelineRemoteSourceVariant::waitingForClient:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueWaiting"),
+							  makeKeyText("pipeline.reasonRemoteWaitingForClient"));
+		case ePipelineRemoteSourceVariant::clientWaiting:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueWaiting"),
+							  makeKeyText("pipeline.reasonRemoteClientWaiting"));
+		case ePipelineRemoteSourceVariant::connecting:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueWaiting"),
+							  makeKeyText("pipeline.reasonRemoteConnecting"));
+		case ePipelineRemoteSourceVariant::noPicture:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueWaiting"),
+							  makeKeyText("pipeline.reasonRemoteNoPicture"));
+		case ePipelineRemoteSourceVariant::linkTooSlow:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueSlow"),
+							  makeKeyText("pipeline.reasonRemoteLinkTooSlow"));
+		case ePipelineRemoteSourceVariant::ended:
+			return makeStatus(ePipelineState::degraded, makeKeyText("pipeline.valueEnded"),
+							  makeKeyText("pipeline.reasonRemoteEnded"));
+		case ePipelineRemoteSourceVariant::receiving:
+			break;
+		}
+		return makeStatus(ePipelineState::running, makeKeyText("pipeline.valueReceiving"));
 	case ePipelineBox::unresolvedTextureSource:
 		return makeStatus(ePipelineState::notConfigured, makeKeyText("pipeline.valueMissing"),
 						  makeKeyText("pipeline.reasonUnresolvedTextureSource"));
