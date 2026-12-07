@@ -49,6 +49,7 @@
 #include "Project/GuiPanel_HttpTriggers.h"
 #include "Project/GuiPanel_Pipeline.h"
 #include "Project/GuiPanel_ProjectSettings.h"
+#include "Project/GuiPanel_RemoteClients.h"
 #include "Project/GuiPanel_SceneList.h"
 #include "Project/GuiPanel_SceneView.h"
 #include "Shared/GuiPanel_DMXObjectSystem.h"
@@ -221,6 +222,8 @@ void AppStage_Project::enter()
 		m_httpTriggersPanel= addGuiPanel<GuiPanel_HttpTriggers>();
 		m_httpTriggersPanel->init(m_projectGuiPanelContext);
 
+		m_remoteClientsPanel= addGuiPanel<GuiPanel_RemoteClients>();
+
 		// The pipeline strip subscribes to the outliner's selection, so it is
 		// added ahead of the outliner to be disposed while the outliner still exists
 		m_pipelinePanel= addGuiPanel<GuiPanel_Pipeline>();
@@ -325,6 +328,7 @@ void AppStage_Project::exit()
 	m_projectOutlinerPanel= nullptr;
 	m_projectSettingsPanel= nullptr;
 	m_httpTriggersPanel= nullptr;
+	m_remoteClientsPanel= nullptr;
 	m_sceneListPanel= nullptr;
 	m_compositorOutputPanel= nullptr;
 	m_assetsPanel= nullptr;
@@ -395,6 +399,13 @@ void AppStage_Project::update(float deltaSeconds)
 
 	// Update the timing dependent state for the project GuiPanels
 	m_projectGuiPanelContext->update(deltaSeconds);
+
+	// A remote client waiting to be accepted is asked about whether or not its
+	// panel is open
+	if (m_remoteClientsPanel != nullptr)
+	{
+		m_remoteClientsPanel->update();
+	}
 
 	// The outliner's selected node kind picks the viewport view and filter
 	if (m_projectOutlinerPanel != nullptr)
@@ -488,6 +499,16 @@ void AppStage_Project::onGui()
 		if (httpTriggersWindow)
 		{
 			m_httpTriggersPanel->onGui();
+		}
+	}
+
+	// The remote client window
+	if (m_bRemoteClientsPanelVisible && m_remoteClientsPanel != nullptr)
+	{
+		MkGuiScopedWindow remoteClientsWindow(locWindowTitle("windows.remoteClients"), &m_bRemoteClientsPanelVisible);
+		if (remoteClientsWindow)
+		{
+			m_remoteClientsPanel->onGui();
 		}
 	}
 
@@ -596,6 +617,7 @@ void AppStage_Project::onMenuBarGui()
 		ImGui::MenuItem(locLabel("project.panelProject"), nullptr, &m_bOutlinerVisible);
 		ImGui::MenuItem(locLabel("project.panelSettings"), nullptr, &m_bSettingsPanelVisible);
 		ImGui::MenuItem(locLabel("project.panelHttpTriggers"), nullptr, &m_bHttpTriggersPanelVisible);
+		ImGui::MenuItem(locLabel("project.panelRemoteClients"), nullptr, &m_bRemoteClientsPanelVisible);
 		ImGui::MenuItem(locLabel("project.panelScenes"), nullptr, &m_bSceneListVisible);
 		ImGui::MenuItem(locLabel("project.panelCompositorOutput"), nullptr, &m_bCompositorOutputVisible);
 		ImGui::MenuItem(locLabel("project.panelAssets"), nullptr, &m_bAssetsPanelVisible);
@@ -612,6 +634,7 @@ void AppStage_Project::onMenuBarGui()
 			m_bOutlinerVisible= true;
 			m_bSettingsPanelVisible= true;
 			m_bHttpTriggersPanelVisible= true;
+			m_bRemoteClientsPanelVisible= true;
 			m_bSceneListVisible= true;
 			m_bCompositorOutputVisible= true;
 			m_bAssetsPanelVisible= true;
@@ -684,6 +707,7 @@ void AppStage_Project::onBuildDefaultDockLayout(unsigned int dockspaceId)
 	MkGui::dockBuilderDockWindow(locWindowTitle("windows.project"), rightId);
 	MkGui::dockBuilderDockWindow(locWindowTitle("windows.projectSettings"), rightId);
 	MkGui::dockBuilderDockWindow(locWindowTitle("windows.httpTriggers"), rightId);
+	MkGui::dockBuilderDockWindow(locWindowTitle("windows.remoteClients"), rightId);
 	MkGui::dockBuilderDockWindow(locWindowTitle("windows.dmx"), rightId);
 	MkGui::dockBuilderDockWindow(locWindowTitle("windows.compositorOutput"), compositorOutputId);
 	MkGui::dockBuilderDockWindow(locWindowTitle("windows.scenes"), scenesId);

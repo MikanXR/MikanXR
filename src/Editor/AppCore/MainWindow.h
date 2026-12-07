@@ -45,6 +45,7 @@ public:
 	virtual class InputManager* getInputManager() const override { return m_inputManager; }
 	virtual ProjectManagerPtr getProjectManager() const override { return m_projectManager; }
 	virtual class ProjectAssetCatalog* getAssetCatalog() const override { return m_assetCatalog; }
+	virtual class RemoteClientService* getRemoteClientService() const override { return m_remoteClientService; }
 	virtual class OpenCVManager* getOpenCVManager() const override { return m_openCVManager; }
 	virtual class IMkFontManager* getFontManager() const override { return m_fontManager.get(); }
 	class AutomationServer* getAutomationServer() const { return m_automationServer; }
@@ -101,6 +102,7 @@ private:
 	// Automation text command server
 	class AutomationServer* m_automationServer= nullptr;
 	class ARKitDebugChannel* m_arkitDebugChannel= nullptr;
+	class RemoteClientService* m_remoteClientService= nullptr;
 	class ServiceAdvertiser* m_serviceAdvertiser= nullptr;
 
 	// Editor transaction recording and undo/redo

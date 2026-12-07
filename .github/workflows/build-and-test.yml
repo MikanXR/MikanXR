@@ -675,7 +675,19 @@ jobs:
       # per-target. MikanCmd depends on Mikan (add_dependencies), so
       # the full editor object library is compiled once here and reused
       # by the other targets through the shared output directory.
+      # MikanRemoteClient is named on its own so the plugin cannot drop
+      # out of the build unnoticed: AUTO enables it here, since the deps
+      # step fetches libdatachannel, and this step fails if it did not.
       # ---------------------------------------------------------------
+      - name: Build MikanRemoteClient
+        shell: cmd
+        run: |
+          cmake --build build --target MikanRemoteClient --parallel
+          if %ERRORLEVEL% NEQ 0 (
+            echo MikanRemoteClient build failed
+            exit /b 1
+          )
+
       - name: Build MikanCmd
         shell: cmd
         run: |

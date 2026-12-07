@@ -97,6 +97,36 @@ IF %ERRORLEVEL% NEQ 0 (
   goto failure
 )
 
+:: libdatachannel's prebuilt MSVC package, with its TLS library inside the DLL, which the
+:: remote client plugin's MikanTap libraries link. The build looks for it in
+:: deps\libdatachannel\libdatachannel-v0.25.0-windows-x64. An archive with its files at the top
+:: level unpacks straight into that folder. One that wraps them in a folder of its own is
+:: unpacked a level up, so the wrapper becomes that folder.
+echo "Downloading libdatachannel 0.25.0..."
+curl -L https://github.com/paullouisageneau/libdatachannel/releases/download/v0.25.0/libdatachannel-v0.25.0-windows-x64.zip --output libdatachannel-v0.25.0-windows-x64.zip
+IF %ERRORLEVEL% NEQ 0 (
+  echo "Error downloading libdatachannel-v0.25.0-windows-x64.zip"
+  goto failure
+)
+%UNZIP_EXE% x libdatachannel-v0.25.0-windows-x64.zip -olibdatachannel\libdatachannel-v0.25.0-windows-x64 -y > nul
+IF %ERRORLEVEL% NEQ 0 (
+  echo "Error unzipping libdatachannel-v0.25.0-windows-x64.zip"
+  goto failure
+)
+IF NOT EXIST libdatachannel\libdatachannel-v0.25.0-windows-x64\lib\cmake\LibDataChannel (
+  rmdir /s /q libdatachannel\libdatachannel-v0.25.0-windows-x64
+  %UNZIP_EXE% x libdatachannel-v0.25.0-windows-x64.zip -olibdatachannel -y > nul
+  IF ERRORLEVEL 1 (
+    echo "Error unzipping libdatachannel-v0.25.0-windows-x64.zip"
+    goto failure
+  )
+)
+IF NOT EXIST libdatachannel\libdatachannel-v0.25.0-windows-x64\lib\cmake\LibDataChannel (
+  echo "libdatachannel-v0.25.0-windows-x64.zip did not unpack to libdatachannel\libdatachannel-v0.25.0-windows-x64"
+  goto failure
+)
+del libdatachannel-v0.25.0-windows-x64.zip
+
 :: The Tracy profiler's viewer, the same version as the client source under thirdparty\tracy,
 :: which the two must be
 echo "Downloading Tracy 0.15.0 viewer..."

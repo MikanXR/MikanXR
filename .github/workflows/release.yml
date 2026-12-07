@@ -250,9 +250,11 @@ jobs:
           test -f "$CUDA_PATH/lib/x64/cuda.lib" || { echo "cuda.lib missing from $CUDA_PATH"; exit 1; }
 
       # ---------------------------------------------------------------
-      # Same configure as the build-and-test workflow, with two
+      # Same configure as the build-and-test workflow, with three
       # differences: GStreamer is ON because a release ships its video
-      # plugins, and CEF_DEBUG_INFO_FLAG is not passed because
+      # plugins, the remote client plugin is ON so a missing libdatachannel
+      # fails the configure instead of shipping without it, and
+      # CEF_DEBUG_INFO_FLAG is not passed because
       # thirdparty/CMakeLists.txt now sets it. CMAKE_RUNTIME_OUTPUT_
       # DIRECTORY still flattens the binaries into build\bin so the test
       # steps below find them where CI does.
@@ -282,6 +284,7 @@ jobs:
             -DSDL2_IMAGE_INCLUDE_DIR="%DEPS_ROOT_PATH%\SDL2_image-2.8.8\include" ^
             -DNUGET_PATH="%DEPS_ROOT_PATH%" ^
             -DMIKAN_WITH_GSTREAMER=ON ^
+            -DMIKAN_WITH_REMOTE_CLIENT=ON ^
             -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="%GITHUB_WORKSPACE%\build\bin" ^
             -DCMAKE_C_COMPILER_LAUNCHER=sccache ^
             -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ^

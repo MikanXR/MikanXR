@@ -1,0 +1,141 @@
+#pragma once
+
+#include "IMikanModule.h"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+// Remote clients: clients on other machines whose messages and pictures reach
+// the editor over a peer connection set up through a relay lobby, in place of the
+// websocket and a shared texture. The module that implements this owns the
+// networking and the video decoding. The editor sees messages as text and
+// pictures as RGBA bytes.
+//
+// Each remote client has an invitation: a lobby the editor opens, whose code the
+// person at the other end types to join. One invitation serves one client.
+//
+// Every call is made from the editor's main thread. The implementation owns
+// whatever threads it starts and calls nothing back: the editor asks.
+
+using RemoteClientInvitationId= int;
+constexpr RemoteClientInvitationId k_invalidRemoteClientInvitationId= -1;
+
+enum class eRemoteClientState
+{
+	// The lobby is being created
+	opening,
+	// The lobby is open and its code can be given out
+	waitingForClient,
+	// A client has joined and waits to be accepted or rejected
+	clientWaiting,
+	// Accepted, and the connection is being set up
+	connecting,
+	connected,
+	// Over. RemoteClientStatus::endReason says why. The invitation stays readable
+	// until it is closed.
+	ended,
+};
+
+struct RemoteClientSettings
+{
+	// The relay lobbies are opened on, such as wss://relay.mikanxr.org
+	std::string relayUrl;
+	// Take only a relayed path. For testing the relay.
+	bool bForceRelay= false;
+	// The most the client's video may use
+	int maxBitrateKbps= 8000;
+	// What the client sees this editor called
+	std::string hostName;
+};
+
+struct RemoteClientStatus
+{
+	eRemoteClientState state= eRemoteClientState::opening;
+	std::string endReason;
+	// The code the client joins with. Empty until the lobby is open.
+	std::string lobbyCode;
+	// What the client called itself. Empty until one has joined.
+	std::string clientName;
+	// True when the stream crosses a relay, false on a direct path
+	bool bIsRelayed= false;
+	std::string remoteAddress;
+	double roundTripMs= 0.0;
+	int targetBitrateKbps= 0;
+	int actualBitrateKbps= 0;
+	// True while the bitrate sits at its floor, so the link is too slow to use
+	bool bIsLinkTooSlow= false;
+	uint32_t pictureWidth= 0;
+	uint32_t pictureHeight= 0;
+	uint64_t framesReceived= 0;
+	// Frames that could not be shown: damaged, missing, or waiting on a keyframe
+	uint64_t framesUnshowable= 0;
+	double decodeMs= 0.0;
+};
+
+enum class eRemoteClientEventType
+{
+	// The status changed. Read it with getStatus.
+	statusChanged,
+	// The client sent one message. RemoteClientEvent::message holds it.
+	messageReceived,
+};
+
+struct RemoteClientEvent
+{
+	RemoteClientInvitationId invitationId= k_invalidRemoteClientInvitationId;
+	eRemoteClientEventType type= eRemoteClientEventType::statusChanged;
+	std::string message;
+};
+
+// One picture from a remote client: 8-bit RGBA, first row at the top, rows
+// packed with no padding, color sRGB-encoded, alpha as the client sent it
+struct RemoteClientPicture
+{
+	std::vector<uint8_t> pixels;
+	uint32_t width= 0;
+	uint32_t height= 0;
+	uint32_t frameIndex= 0;
+};
+
+class IRemoteClientHost
+{
+public:
+	virtual ~IRemoteClientHost() {}
+
+	// Opens a lobby for one client. Its code arrives in the status once the
+	// lobby is open.
+	virtual RemoteClientInvitationId openInvitation(const RemoteClientSettings& settings)= 0;
+	// Ends the invitation, and its client's connection if it has one, and forgets it
+	virtual void closeInvitation(RemoteClientInvitationId invitationId)= 0;
+
+	// Answers a client in the clientWaiting state. Nothing of a client is taken
+	// until it is accepted.
+	virtual void acceptClient(RemoteClientInvitationId invitationId)= 0;
+	virtual void rejectClient(RemoteClientInvitationId invitationId, const std::string& reason)= 0;
+
+	// Appends what happened since the last call, oldest first
+	virtual void pollEvents(std::vector<RemoteClientEvent>& outEvents)= 0;
+
+	virtual bool getStatus(RemoteClientInvitationId invitationId, RemoteClientStatus& outStatus) const= 0;
+
+	// False unless the client is connected
+	virtual bool sendMessage(RemoteClientInvitationId invitationId, const std::string& message)= 0;
+
+	// Copies out the newest picture when it is newer than lastFrameIndex, or
+	// whatever is newest with bHasLastFrameIndex false. False, with outPicture
+	// untouched, when there is none. Only a picture that arrived whole is ever
+	// given: the last good one stands while the stream recovers from a loss.
+	virtual bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex,
+								   uint32_t lastFrameIndex, RemoteClientPicture& outPicture)= 0;
+};
+using IRemoteClientHostPtr= std::shared_ptr<IRemoteClientHost>;
+
+class IRemoteClientModule : public IMikanModule
+{
+public:
+	IRemoteClientModule()= default;
+
+	virtual IRemoteClientHostPtr createRemoteClientHost()= 0;
+};
