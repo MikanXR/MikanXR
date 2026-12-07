@@ -212,7 +212,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The picture is copied into its texture from memory on the main thread, after a decode and an unpack in memory. Decoding on the GPU and unpacking the atlas in a shader would remove both copies.
 	- [ ] MikanTap encodes with NVIDIA's own API on NVIDIA cards and through Media Foundation elsewhere. AMD's encoder follows bitrate requests there once opened peak constrained, which the tap now does. The software encoder still follows them poorly, and AMD's and Intel's own encoder APIs are untested.
 	- [ ] A Remote Spout source's invitation lasts one session, so a returning collaborator is given a new lobby code. Opening the invitation again when the project loads, or a code that outlives a session, would spare that.
-	- [ ] MikanTap's window as dockable panels, with the picture a panel that pulls out into its own window.
 	- [ ] MikanTap has no release, so a collaborator has to build it.
 	- [ ] The bitrate controller's thresholds are tuned against an emulated slow link and have not met a real one with capacity to spare.
 - [ ] The websocket transport never drops a closed connection from its list: `WebsocketClientMessageTransport` clears `m_connections` only in `dispose`, so each closed connection stays, with its queues, until the server restarts. Remove a connection once its disconnect event has been delivered.
