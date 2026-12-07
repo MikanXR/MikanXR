@@ -72,7 +72,7 @@ The client's picture crosses the link as H.264. The frame is an atlas twice the 
 
 - After a lost or damaged frame the decoder goes on returning pictures that are wrong, with no sign that they are. The plugin therefore gives the editor only pictures that arrived whole, and the last good one stands until the stream has recovered at a keyframe.
 
-- The client publishes with frame index -1, the free-running index. `RemoteVideoTextureReceiver` answers every frame index alike: it holds the newest picture the plugin has, and copies it into the client's color texture when `SharedTextureReadAccessor` reads.
+- The client publishes with frame index -1, the free-running index. `RemoteVideoTextureReceiver` answers every frame index alike: it holds the newest picture the plugin has, and copies it into the client's color texture when `SharedTextureReadAccessor` reads. The texture is resized to each picture before the copy, so a client may change its picture's size at any time.
 
 - The factory gives a receiver for the connection's color sender name only. A remote client that asks for depth or shadow fails its allocation.
 

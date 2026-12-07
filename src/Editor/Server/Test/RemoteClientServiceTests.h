@@ -13,4 +13,6 @@
 //   - the texture receiver takes the newest picture, holds it until discarded, and answers
 //     false everywhere once its invitation is closed. Its copy into a texture needs GL and is
 //     not covered here.
+//   - each request frame the MikanTap app sends parses as JSON-RPC, names a method the remote
+//     transport allows, and reads strictly into its request struct with the fields it carries
 bool run_remote_client_service_tests();

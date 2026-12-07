@@ -1,8 +1,13 @@
 #include "RemoteClientServiceTests.h"
 #include "unit_test.h"
 
+#include "CameraComponent.h"
+#include "CameraObjectSystem.h"
 #include "InterprocessMessageServerMux.h"
+#include "JsonRpc.h"
+#include "MikanCameraRequests.h"
 #include "MikanClientRequests.h"
+#include "MikanPropertyRequests.h"
 #include "RemoteClientMessageTransport.h"
 #include "RemoteClientService.h"
 #include "RemoteVideoTextureReceiver.h"
@@ -191,6 +196,41 @@ std::string makeRequestFrame(int requestId, const std::string& method)
 }
 
 bool containsText(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+// The frames the MikanTap app sends, byte for byte. A change that breaks one of these cases
+// breaks every tap already deployed.
+const std::string k_tapInitClientFrame=
+	R"({"jsonrpc":"2.0","method":"InitClientRequest","params":{"clientInfo":{"clientId":"MikanTap-Studio","engineName":"Spout2","engineVersion":"2.007h","applicationName":"MikanTap","applicationVersion":"1","xrDeviceName":"","graphicsAPI":"UNKNOWN","supportsRGB24":false,"supportsRGBA32":true,"supportsBGRA32":false,"supportsDepth":false}},"id":1})";
+const std::string k_tapGetComponentListFrame=
+	R"({"jsonrpc":"2.0","method":"GetComponentListRequest","params":{"ownerSystem":"CameraObjectSystem","componentClassName":"CameraComponent"},"id":2})";
+const std::string k_tapGetCameraPropertiesFrame=
+	R"({"jsonrpc":"2.0","method":"GetCameraProperties","params":{"camera_id":0},"id":3})";
+const std::string k_tapAllocateFrame=
+	R"({"jsonrpc":"2.0","method":"AllocateCameraRenderTargetTextures","params":{"camera_id":0,"descriptor":{"color_buffer_type":"RGBA32","depth_buffer_type":"NODEPTH","shadow_buffer_type":"NOSHADOW","width":1280,"height":720,"aux_width":0,"aux_height":0,"graphicsAPI":"UNKNOWN"}},"id":4})";
+const std::string k_tapPublishFrame=
+	R"({"jsonrpc":"2.0","method":"PublishCameraRenderTargetTextures","params":{"camera_id":0,"frame_index":-1},"id":5})";
+const std::string k_tapFreeFrame=
+	R"({"jsonrpc":"2.0","method":"FreeCameraRenderTargetTextures","params":{"camera_id":0},"id":6})";
+const std::string k_tapDisposeClientFrame=
+	R"({"jsonrpc":"2.0","method":"DisposeClientRequest","params":{"clientId":"MikanTap-Studio"},"id":7})";
+
+// Reads a tap frame as the server does: the JSON-RPC envelope, the remote transport's allowed
+// set, and the request struct's strict deserializer over the params
+template <typename t_request>
+bool readTapFrame(const std::string& frameText, int expectedId, t_request& outRequest)
+{
+	JsonRpcFrame frame;
+	bool bRead= UNIT_TEST_CHECK(JsonRpc::parseIncoming(frameText, frame) == eJsonRpcFrameKind::request);
+	bRead&= UNIT_TEST_CHECK(frame.request.method == t_request::staticGetArchetype().getName());
+	bRead&= UNIT_TEST_CHECK(frame.request.id.has_value() && *frame.request.id == expectedId);
+
+	RemoteClientService service(std::make_shared<FakeRemoteClientHost>());
+	bRead&= UNIT_TEST_CHECK(service.getMessageTransport()->isMethodAllowed("remote-1", frame.request.method));
+
+	bRead&= UNIT_TEST_CHECK(frame.request.params.is_object());
+	bRead&= UNIT_TEST_CHECK(readTypedRequest(frame.request.params.dump(), outRequest));
+	return bRead;
+}
 } // namespace
 
 bool remote_client_service_test_connect_event()
@@ -432,6 +472,94 @@ bool remote_client_service_test_texture_receiver()
 	UNIT_TEST_COMPLETE()
 }
 
+bool remote_client_service_test_tap_init_client()
+{
+	UNIT_TEST_BEGIN("MikanTap's InitClientRequest frame reads into its request")
+
+	InitClientRequest request;
+	success&= UNIT_TEST_CHECK(readTapFrame(k_tapInitClientFrame, 1, request));
+	success&= UNIT_TEST_CHECK(std::string(request.clientInfo.clientId.getUtf8Value()) == "MikanTap-Studio");
+	success&= UNIT_TEST_CHECK(request.clientInfo.supportsRGBA32);
+	success&= UNIT_TEST_CHECK(!request.clientInfo.supportsDepth);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_tap_get_component_list()
+{
+	UNIT_TEST_BEGIN("MikanTap's GetComponentListRequest frame names the camera system and component")
+
+	GetComponentListRequest request;
+	success&= UNIT_TEST_CHECK(readTapFrame(k_tapGetComponentListFrame, 2, request));
+	success&=
+		UNIT_TEST_CHECK(std::string(request.ownerSystem.getUtf8Value()) == CameraObjectSystem::k_objectSystemClassName);
+	success&= UNIT_TEST_CHECK(std::string(request.componentClassName.getUtf8Value())
+							  == CameraComponent::k_componentClassName);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_tap_get_camera_properties()
+{
+	UNIT_TEST_BEGIN("MikanTap's GetCameraProperties frame reads into its request")
+
+	GetCameraProperties request;
+	success&= UNIT_TEST_CHECK(readTapFrame(k_tapGetCameraPropertiesFrame, 3, request));
+	success&= UNIT_TEST_CHECK(request.camera_id == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_tap_allocate()
+{
+	UNIT_TEST_BEGIN("MikanTap's AllocateCameraRenderTargetTextures frame reads into its request")
+
+	AllocateCameraRenderTargetTextures request;
+	success&= UNIT_TEST_CHECK(readTapFrame(k_tapAllocateFrame, 4, request));
+	success&= UNIT_TEST_CHECK(request.camera_id == 0);
+	success&= UNIT_TEST_CHECK(request.descriptor.color_buffer_type == MikanColorBuffer_RGBA32);
+	success&= UNIT_TEST_CHECK(request.descriptor.depth_buffer_type == MikanDepthBuffer_NODEPTH);
+	success&= UNIT_TEST_CHECK(request.descriptor.shadow_buffer_type == MikanShadowBuffer_NOSHADOW);
+	success&= UNIT_TEST_CHECK(request.descriptor.width == 1280);
+	success&= UNIT_TEST_CHECK(request.descriptor.height == 720);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_tap_publish()
+{
+	UNIT_TEST_BEGIN("MikanTap's PublishCameraRenderTargetTextures frame reads into its request")
+
+	PublishCameraRenderTargetTextures request;
+	success&= UNIT_TEST_CHECK(readTapFrame(k_tapPublishFrame, 5, request));
+	success&= UNIT_TEST_CHECK(request.camera_id == 0);
+	success&= UNIT_TEST_CHECK(request.frame_index == -1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_tap_free()
+{
+	UNIT_TEST_BEGIN("MikanTap's FreeCameraRenderTargetTextures frame reads into its request")
+
+	FreeCameraRenderTargetTextures request;
+	success&= UNIT_TEST_CHECK(readTapFrame(k_tapFreeFrame, 6, request));
+	success&= UNIT_TEST_CHECK(request.camera_id == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_tap_dispose_client()
+{
+	UNIT_TEST_BEGIN("MikanTap's DisposeClientRequest frame reads into its request")
+
+	DisposeClientRequest request;
+	success&= UNIT_TEST_CHECK(readTapFrame(k_tapDisposeClientFrame, 7, request));
+	success&= UNIT_TEST_CHECK(std::string(request.clientId.getUtf8Value()) == "MikanTap-Studio");
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_remote_client_service_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("remote_client_service")
@@ -443,5 +571,12 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_close_connected);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_unavailable);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_texture_receiver);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_init_client);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_get_component_list);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_get_camera_properties);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_allocate);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_publish);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_free);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_dispose_client);
 	UNIT_TEST_MODULE_END()
 }
