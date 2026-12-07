@@ -47,7 +47,7 @@ const std::string* k_trackingVolumeTypeStrings= g_TrackingVolumeTypeStrings;
 const std::string g_trackingRuntimeStrings[(int)eTrackingRuntime::COUNT]= {"SteamVR"};
 const std::string* k_trackingRuntimeStrings= g_trackingRuntimeStrings;
 
-const char* g_szTextureSourceTypeStrings[(int)eTextureSourceType::COUNT]= {"client", "spout", "cef"};
+const char* g_szTextureSourceTypeStrings[(int)eTextureSourceType::COUNT]= {"client", "spout", "cef", "remote_spout"};
 const std::string g_textureSourceTypeStrings[(int)eTextureSourceType::COUNT]= {
 	g_szTextureSourceTypeStrings[0], g_szTextureSourceTypeStrings[1], g_szTextureSourceTypeStrings[2]};
 extern const char** k_szTextureSourceTypeStrings= g_szTextureSourceTypeStrings;

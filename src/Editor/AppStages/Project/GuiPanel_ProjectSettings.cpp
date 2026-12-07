@@ -462,6 +462,28 @@ void GuiPanel_ProjectSettings::onGui()
 		}
 	}
 
+	// -- Remote Clients ----
+	if (MkGui::drawPropertySheetHeader(m_defaultGuiStyle, locText("projectSettings.sectionRemoteClients")))
+	{
+		// Read when an invitation is opened, so an edit reaches the next one. It commits
+		// on Enter rather than per keystroke.
+		auto appSettings= App::getInstance()->getAppSettings();
+
+		char relayUrl[512];
+		strncpy(relayUrl, appSettings->getRemoteClientRelayUrl().c_str(), sizeof(relayUrl) - 1);
+		relayUrl[sizeof(relayUrl) - 1]= '\0';
+		if (ImGui::InputText(locLabel("remoteClients.relayUrl"), relayUrl, sizeof(relayUrl),
+							 ImGuiInputTextFlags_EnterReturnsTrue))
+		{
+			const std::string newRelayUrl= relayUrl;
+			addDeferredGuiEvent([appSettings, newRelayUrl]() { appSettings->setRemoteClientRelayUrl(newRelayUrl); });
+		}
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("%s", locText("remoteClients.settingsApplyLater"));
+		}
+	}
+
 	// -- Component Naming ----
 	if (MkGui::drawPropertySheetHeader(m_defaultGuiStyle, locText("projectSettings.sectionComponentNaming")))
 	{

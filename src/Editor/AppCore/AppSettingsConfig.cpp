@@ -27,7 +27,6 @@ const std::string AppSettingsConfig::k_editBundledResourcesPropertyId= "editBund
 const std::string AppSettingsConfig::k_arkitDebugChannelEnabledPropertyId= "arkitDebugChannelEnabled";
 const std::string AppSettingsConfig::k_arkitDebugChannelPortPropertyId= "arkitDebugChannelPort";
 const std::string AppSettingsConfig::k_remoteClientRelayUrlPropertyId= "remoteClientRelayUrl";
-const std::string AppSettingsConfig::k_remoteClientMaxBitrateKbpsPropertyId= "remoteClientMaxBitrateKbps";
 const std::string AppSettingsConfig::k_componentNamePrefixesPropertyId= "componentNamePrefixes";
 
 AppSettingsConfig::AppSettingsConfig(const std::string& fnamebase)
@@ -51,7 +50,6 @@ configuru::Config AppSettingsConfig::writeToJSON()
 	pt[k_arkitDebugChannelEnabledPropertyId]= m_bARKitDebugChannelEnabled;
 	pt[k_arkitDebugChannelPortPropertyId]= m_arkitDebugChannelPort;
 	pt[k_remoteClientRelayUrlPropertyId]= m_remoteClientRelayUrl;
-	pt[k_remoteClientMaxBitrateKbpsPropertyId]= m_remoteClientMaxBitrateKbps;
 	writeStdMap(pt, k_componentNamePrefixesPropertyId, m_componentNamePrefixes);
 
 	return pt;
@@ -88,7 +86,6 @@ void AppSettingsConfig::readFromJSON(const configuru::Config& pt)
 	m_bARKitDebugChannelEnabled= pt.get_or<bool>(k_arkitDebugChannelEnabledPropertyId, m_bARKitDebugChannelEnabled);
 	m_arkitDebugChannelPort= pt.get_or<int>(k_arkitDebugChannelPortPropertyId, m_arkitDebugChannelPort);
 	m_remoteClientRelayUrl= pt.get_or<std::string>(k_remoteClientRelayUrlPropertyId, m_remoteClientRelayUrl);
-	m_remoteClientMaxBitrateKbps= pt.get_or<int>(k_remoteClientMaxBitrateKbpsPropertyId, m_remoteClientMaxBitrateKbps);
 	readStdMap(pt, k_componentNamePrefixesPropertyId, m_componentNamePrefixes);
 }
 
@@ -217,15 +214,6 @@ void AppSettingsConfig::setRemoteClientRelayUrl(const std::string& relayUrl)
 	{
 		m_remoteClientRelayUrl= relayUrl;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_remoteClientRelayUrlPropertyId));
-	}
-}
-
-void AppSettingsConfig::setRemoteClientMaxBitrateKbps(int bitrateKbps)
-{
-	if (m_remoteClientMaxBitrateKbps != bitrateKbps)
-	{
-		m_remoteClientMaxBitrateKbps= bitrateKbps;
-		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_remoteClientMaxBitrateKbpsPropertyId));
 	}
 }
 

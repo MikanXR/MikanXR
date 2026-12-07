@@ -1,19 +1,16 @@
 #include "RemoteClientServiceTests.h"
 #include "unit_test.h"
 
-#include "CameraComponent.h"
-#include "CameraObjectSystem.h"
 #include "InterprocessMessageServerMux.h"
-#include "JsonRpc.h"
-#include "MikanCameraRequests.h"
 #include "MikanClientRequests.h"
-#include "MikanPropertyRequests.h"
+#include "RemoteClientInvitation.h"
 #include "RemoteClientMessageTransport.h"
 #include "RemoteClientService.h"
 #include "RemoteVideoTextureReceiver.h"
 #include "ServerResponseHelpers.h"
 #include "Version.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
@@ -35,6 +32,7 @@ public:
 
 	RemoteClientInvitationId openInvitation(const RemoteClientSettings& settings) override
 	{
+		lastSettings= settings;
 		const RemoteClientInvitationId invitationId= m_nextInvitationId++;
 		m_invitations[invitationId]= Invitation();
 		return invitationId;
@@ -130,6 +128,7 @@ public:
 
 	std::vector<RemoteClientInvitationId> closedInvitationIds;
 	std::map<RemoteClientInvitationId, std::string> rejectReasons;
+	RemoteClientSettings lastSettings;
 
 private:
 	RemoteClientInvitationId m_nextInvitationId= 1;
@@ -139,6 +138,25 @@ private:
 using FakeRemoteClientHostPtr= std::shared_ptr<FakeRemoteClientHost>;
 
 const std::string k_refusedMethod= "RemoteClientServiceTestRefusedRequest";
+
+RemoteClientInvitationRequest makeClientRequest()
+{
+	RemoteClientInvitationRequest request;
+	request.kind= eRemoteClientInvitationKind::client;
+	return request;
+}
+
+RemoteClientInvitationRequest makePictureRequest()
+{
+	RemoteClientInvitationRequest request;
+	request.kind= eRemoteClientInvitationKind::picture;
+	return request;
+}
+
+bool containsId(const std::vector<RemoteClientInvitationId>& ids, RemoteClientInvitationId id)
+{
+	return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
 
 // A service over a fake host, its transport in a real client message server with stub handlers
 // that record what reached them
@@ -191,7 +209,7 @@ struct ServiceHarness
 	RemoteClientInvitationId openConnectedInvitation()
 	{
 		std::string error;
-		const RemoteClientInvitationId invitationId= service.openInvitation(false, error);
+		const RemoteClientInvitationId invitationId= service.openInvitation(makeClientRequest(), error);
 		host->setState(invitationId, eRemoteClientState::connected);
 		tick();
 		return invitationId;
@@ -206,40 +224,6 @@ std::string makeRequestFrame(int requestId, const std::string& method)
 
 bool containsText(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
-// The frames the MikanTap app sends, byte for byte. A change that breaks one of these cases
-// breaks every tap already deployed.
-const std::string k_tapInitClientFrame=
-	R"({"jsonrpc":"2.0","method":"InitClientRequest","params":{"clientInfo":{"clientId":"MikanTap-Studio","engineName":"Spout2","engineVersion":"2.007h","applicationName":"MikanTap","applicationVersion":"1","xrDeviceName":"","graphicsAPI":"UNKNOWN","supportsRGB24":false,"supportsRGBA32":true,"supportsBGRA32":false,"supportsDepth":false}},"id":1})";
-const std::string k_tapGetComponentListFrame=
-	R"({"jsonrpc":"2.0","method":"GetComponentListRequest","params":{"ownerSystem":"CameraObjectSystem","componentClassName":"CameraComponent"},"id":2})";
-const std::string k_tapGetCameraPropertiesFrame=
-	R"({"jsonrpc":"2.0","method":"GetCameraProperties","params":{"camera_id":0},"id":3})";
-const std::string k_tapAllocateFrame=
-	R"({"jsonrpc":"2.0","method":"AllocateCameraRenderTargetTextures","params":{"camera_id":0,"descriptor":{"color_buffer_type":"RGBA32","depth_buffer_type":"NODEPTH","shadow_buffer_type":"NOSHADOW","width":1280,"height":720,"aux_width":0,"aux_height":0,"graphicsAPI":"UNKNOWN"}},"id":4})";
-const std::string k_tapPublishFrame=
-	R"({"jsonrpc":"2.0","method":"PublishCameraRenderTargetTextures","params":{"camera_id":0,"frame_index":-1},"id":5})";
-const std::string k_tapFreeFrame=
-	R"({"jsonrpc":"2.0","method":"FreeCameraRenderTargetTextures","params":{"camera_id":0},"id":6})";
-const std::string k_tapDisposeClientFrame=
-	R"({"jsonrpc":"2.0","method":"DisposeClientRequest","params":{"clientId":"MikanTap-Studio"},"id":7})";
-
-// Reads a tap frame as the server does: the JSON-RPC envelope, the remote transport's allowed
-// set, and the request struct's strict deserializer over the params
-template <typename t_request>
-bool readTapFrame(const std::string& frameText, int expectedId, t_request& outRequest)
-{
-	JsonRpcFrame frame;
-	bool bRead= UNIT_TEST_CHECK(JsonRpc::parseIncoming(frameText, frame) == eJsonRpcFrameKind::request);
-	bRead&= UNIT_TEST_CHECK(frame.request.method == t_request::staticGetArchetype().getName());
-	bRead&= UNIT_TEST_CHECK(frame.request.id.has_value() && *frame.request.id == expectedId);
-
-	RemoteClientService service(std::make_shared<FakeRemoteClientHost>());
-	bRead&= UNIT_TEST_CHECK(service.getMessageTransport()->isMethodAllowed("remote-1", frame.request.method));
-
-	bRead&= UNIT_TEST_CHECK(frame.request.params.is_object());
-	bRead&= UNIT_TEST_CHECK(readTypedRequest(frame.request.params.dump(), outRequest));
-	return bRead;
-}
 } // namespace
 
 bool remote_client_service_test_connect_event()
@@ -248,7 +232,7 @@ bool remote_client_service_test_connect_event()
 
 	ServiceHarness harness;
 	std::string error;
-	const RemoteClientInvitationId invitationId= harness.service.openInvitation(false, error);
+	const RemoteClientInvitationId invitationId= harness.service.openInvitation(makeClientRequest(), error);
 	success&= UNIT_TEST_CHECK(invitationId != k_invalidRemoteClientInvitationId);
 
 	// A state short of connected raises nothing
@@ -333,7 +317,7 @@ bool remote_client_service_test_unconnected_message_dropped()
 
 	ServiceHarness harness;
 	std::string error;
-	const RemoteClientInvitationId invitationId= harness.service.openInvitation(false, error);
+	const RemoteClientInvitationId invitationId= harness.service.openInvitation(makeClientRequest(), error);
 	harness.host->setState(invitationId, eRemoteClientState::connecting);
 	harness.host->receiveMessage(invitationId, makeRequestFrame(3, InitClientRequest::staticGetArchetype().getName()));
 	harness.tick();
@@ -420,7 +404,7 @@ bool remote_client_service_test_unavailable()
 	success&= UNIT_TEST_CHECK(!reason.empty());
 
 	std::string error;
-	success&= UNIT_TEST_CHECK(service.openInvitation(false, error) == k_invalidRemoteClientInvitationId);
+	success&= UNIT_TEST_CHECK(service.openInvitation(makeClientRequest(), error) == k_invalidRemoteClientInvitationId);
 	success&= UNIT_TEST_CHECK(error == reason);
 	success&= UNIT_TEST_CHECK(service.getInvitationIds().empty());
 
@@ -434,7 +418,7 @@ bool remote_client_service_test_name_in_use()
 	ServiceHarness harness;
 	std::string error;
 
-	const RemoteClientInvitationId firstId= harness.service.openInvitation(false, error);
+	const RemoteClientInvitationId firstId= harness.service.openInvitation(makeClientRequest(), error);
 	harness.host->setClientName(firstId, "Jasper");
 	harness.host->setState(firstId, eRemoteClientState::clientWaiting);
 	harness.tick();
@@ -446,7 +430,7 @@ bool remote_client_service_test_name_in_use()
 	harness.host->setState(firstId, eRemoteClientState::connected);
 	harness.tick();
 
-	const RemoteClientInvitationId secondId= harness.service.openInvitation(false, error);
+	const RemoteClientInvitationId secondId= harness.service.openInvitation(makeClientRequest(), error);
 	harness.host->setClientName(secondId, "Jasper");
 	harness.host->setState(secondId, eRemoteClientState::clientWaiting);
 	harness.tick();
@@ -461,7 +445,7 @@ bool remote_client_service_test_name_in_use()
 	success&= UNIT_TEST_CHECK(!harness.service.isClientAwaitingAnswer(secondId));
 
 	// Another name is not turned away
-	const RemoteClientInvitationId thirdId= harness.service.openInvitation(false, error);
+	const RemoteClientInvitationId thirdId= harness.service.openInvitation(makeClientRequest(), error);
 	harness.host->setClientName(thirdId, "Mochi");
 	harness.host->setState(thirdId, eRemoteClientState::clientWaiting);
 	harness.tick();
@@ -473,7 +457,7 @@ bool remote_client_service_test_name_in_use()
 	harness.host->setState(firstId, eRemoteClientState::ended, "the other end closed the link");
 	harness.tick();
 
-	const RemoteClientInvitationId fourthId= harness.service.openInvitation(false, error);
+	const RemoteClientInvitationId fourthId= harness.service.openInvitation(makeClientRequest(), error);
 	harness.host->setClientName(fourthId, "Jasper");
 	harness.host->setState(fourthId, eRemoteClientState::clientWaiting);
 	harness.tick();
@@ -538,90 +522,204 @@ bool remote_client_service_test_texture_receiver()
 	UNIT_TEST_COMPLETE()
 }
 
-bool remote_client_service_test_tap_init_client()
+bool remote_client_service_test_picture_invitation()
 {
-	UNIT_TEST_BEGIN("MikanTap's InitClientRequest frame reads into its request")
+	UNIT_TEST_BEGIN("a picture invitation raises no client connection and its messages are dropped")
 
-	InitClientRequest request;
-	success&= UNIT_TEST_CHECK(readTapFrame(k_tapInitClientFrame, 1, request));
-	success&= UNIT_TEST_CHECK(std::string(request.clientInfo.clientId.getUtf8Value()) == "MikanTap-Studio");
-	success&= UNIT_TEST_CHECK(request.clientInfo.supportsRGBA32);
-	success&= UNIT_TEST_CHECK(!request.clientInfo.supportsDepth);
+	ServiceHarness harness;
+	std::string error;
+	const RemoteClientInvitationId invitationId= harness.service.openInvitation(makePictureRequest(), error);
+	success&= UNIT_TEST_CHECK(invitationId != k_invalidRemoteClientInvitationId);
+
+	harness.host->setState(invitationId, eRemoteClientState::connected);
+	harness.tick();
+	success&= UNIT_TEST_CHECK(harness.connectEvents.empty());
+	success&= UNIT_TEST_CHECK(
+		!harness.service.getMessageTransport()->ownsConnection("remote-" + std::to_string(invitationId)));
+
+	harness.host->receiveMessage(invitationId, makeRequestFrame(7, InitClientRequest::staticGetArchetype().getName()));
+	harness.tick();
+	success&= UNIT_TEST_CHECK(harness.initRequests.empty());
+	success&= UNIT_TEST_CHECK(harness.host->getSentMessages(invitationId).empty());
+
+	harness.host->setState(invitationId, eRemoteClientState::ended, "the other end closed the link");
+	harness.tick();
+	success&= UNIT_TEST_CHECK(harness.disconnectEvents.empty());
 
 	UNIT_TEST_COMPLETE()
 }
 
-bool remote_client_service_test_tap_get_component_list()
+bool remote_client_service_test_picture_names()
 {
-	UNIT_TEST_BEGIN("MikanTap's GetComponentListRequest frame names the camera system and component")
+	UNIT_TEST_BEGIN("a picture invitation takes no part in the unique name rule")
 
-	GetComponentListRequest request;
-	success&= UNIT_TEST_CHECK(readTapFrame(k_tapGetComponentListFrame, 2, request));
-	success&=
-		UNIT_TEST_CHECK(std::string(request.ownerSystem.getUtf8Value()) == CameraObjectSystem::k_objectSystemClassName);
-	success&= UNIT_TEST_CHECK(std::string(request.componentClassName.getUtf8Value())
-							  == CameraComponent::k_componentClassName);
+	ServiceHarness harness;
+	std::string error;
+
+	// Two picture clients of one name both wait for a person's answer
+	const RemoteClientInvitationId firstPictureId= harness.service.openInvitation(makePictureRequest(), error);
+	harness.host->setClientName(firstPictureId, "Jasper");
+	harness.host->setState(firstPictureId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	const RemoteClientInvitationId secondPictureId= harness.service.openInvitation(makePictureRequest(), error);
+	harness.host->setClientName(secondPictureId, "Jasper");
+	harness.host->setState(secondPictureId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	success&= UNIT_TEST_CHECK(harness.host->rejectReasons.empty());
+	success&= UNIT_TEST_CHECK(harness.service.isClientAwaitingAnswer(firstPictureId));
+	success&= UNIT_TEST_CHECK(harness.service.isClientAwaitingAnswer(secondPictureId));
+
+	// A Mikan client of that name is not turned away on their account
+	const RemoteClientInvitationId clientId= harness.service.openInvitation(makeClientRequest(), error);
+	harness.host->setClientName(clientId, "Jasper");
+	harness.host->setState(clientId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	success&= UNIT_TEST_CHECK(harness.host->rejectReasons.empty());
+	success&= UNIT_TEST_CHECK(harness.service.isClientAwaitingAnswer(clientId));
+
+	// And a picture client is not turned away on account of a connected Mikan client
+	harness.host->setState(clientId, eRemoteClientState::connected);
+	harness.tick();
+
+	const RemoteClientInvitationId thirdPictureId= harness.service.openInvitation(makePictureRequest(), error);
+	harness.host->setClientName(thirdPictureId, "Jasper");
+	harness.host->setState(thirdPictureId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	success&= UNIT_TEST_CHECK(harness.host->rejectReasons.empty());
+	success&= UNIT_TEST_CHECK(harness.service.isClientAwaitingAnswer(thirdPictureId));
 
 	UNIT_TEST_COMPLETE()
 }
 
-bool remote_client_service_test_tap_get_camera_properties()
+bool remote_client_service_test_request_settings()
 {
-	UNIT_TEST_BEGIN("MikanTap's GetCameraProperties frame reads into its request")
+	UNIT_TEST_BEGIN("an invitation's bitrate and relay choice reach the host")
 
-	GetCameraProperties request;
-	success&= UNIT_TEST_CHECK(readTapFrame(k_tapGetCameraPropertiesFrame, 3, request));
-	success&= UNIT_TEST_CHECK(request.camera_id == 0);
+	ServiceHarness harness;
+	std::string error;
+
+	RemoteClientInvitationRequest request= makePictureRequest();
+	request.maxBitrateKbps= 1234;
+	request.bForceRelay= true;
+	success&= UNIT_TEST_CHECK(harness.service.openInvitation(request, error) != k_invalidRemoteClientInvitationId);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.maxBitrateKbps == 1234);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.bForceRelay);
+
+	request.maxBitrateKbps= 600;
+	request.bForceRelay= false;
+	success&= UNIT_TEST_CHECK(harness.service.openInvitation(request, error) != k_invalidRemoteClientInvitationId);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.maxBitrateKbps == 600);
+	success&= UNIT_TEST_CHECK(!harness.host->lastSettings.bForceRelay);
 
 	UNIT_TEST_COMPLETE()
 }
 
-bool remote_client_service_test_tap_allocate()
+bool remote_client_service_test_picture_passthrough()
 {
-	UNIT_TEST_BEGIN("MikanTap's AllocateCameraRenderTargetTextures frame reads into its request")
+	UNIT_TEST_BEGIN("the service hands out an open invitation's newest picture")
 
-	AllocateCameraRenderTargetTextures request;
-	success&= UNIT_TEST_CHECK(readTapFrame(k_tapAllocateFrame, 4, request));
-	success&= UNIT_TEST_CHECK(request.camera_id == 0);
-	success&= UNIT_TEST_CHECK(request.descriptor.color_buffer_type == MikanColorBuffer_RGBA32);
-	success&= UNIT_TEST_CHECK(request.descriptor.depth_buffer_type == MikanDepthBuffer_NODEPTH);
-	success&= UNIT_TEST_CHECK(request.descriptor.shadow_buffer_type == MikanShadowBuffer_NOSHADOW);
-	success&= UNIT_TEST_CHECK(request.descriptor.width == 1280);
-	success&= UNIT_TEST_CHECK(request.descriptor.height == 720);
+	ServiceHarness harness;
+	std::string error;
+	const RemoteClientInvitationId invitationId= harness.service.openInvitation(makePictureRequest(), error);
+	harness.host->setState(invitationId, eRemoteClientState::connected);
+	harness.tick();
+
+	RemoteClientPicture picture;
+	success&= UNIT_TEST_CHECK(!harness.service.takeNewestPicture(invitationId, false, 0, picture));
+
+	harness.host->setPicture(invitationId, 4, 2, 9);
+	success&= UNIT_TEST_CHECK(harness.service.takeNewestPicture(invitationId, false, 0, picture));
+	success&= UNIT_TEST_CHECK(picture.width == 4 && picture.height == 2 && picture.frameIndex == 9);
+	success&= UNIT_TEST_CHECK(!harness.service.takeNewestPicture(invitationId, true, 9, picture));
+
+	success&= UNIT_TEST_CHECK(harness.service.closeInvitation(invitationId, error));
+	success&= UNIT_TEST_CHECK(!harness.service.takeNewestPicture(invitationId, false, 0, picture));
 
 	UNIT_TEST_COMPLETE()
 }
 
-bool remote_client_service_test_tap_publish()
+bool remote_client_service_test_invitation_holder()
 {
-	UNIT_TEST_BEGIN("MikanTap's PublishCameraRenderTargetTextures frame reads into its request")
+	UNIT_TEST_BEGIN("an invitation holder walks its invitation from open to closed")
 
-	PublishCameraRenderTargetTextures request;
-	success&= UNIT_TEST_CHECK(readTapFrame(k_tapPublishFrame, 5, request));
-	success&= UNIT_TEST_CHECK(request.camera_id == 0);
-	success&= UNIT_TEST_CHECK(request.frame_index == -1);
+	ServiceHarness harness;
+	RemoteClientInvitation invitation;
 
-	UNIT_TEST_COMPLETE()
-}
+	// With no service there is nothing to open, and the holder says why
+	success&= UNIT_TEST_CHECK(!invitation.open(nullptr, makePictureRequest()));
+	success&= UNIT_TEST_CHECK(!invitation.hasInvitation());
+	success&= UNIT_TEST_CHECK(!invitation.getLastError().empty());
 
-bool remote_client_service_test_tap_free()
-{
-	UNIT_TEST_BEGIN("MikanTap's FreeCameraRenderTargetTextures frame reads into its request")
+	success&= UNIT_TEST_CHECK(invitation.open(&harness.service, makePictureRequest()));
+	success&= UNIT_TEST_CHECK(invitation.hasInvitation());
+	success&= UNIT_TEST_CHECK(invitation.getLastError().empty());
+	const RemoteClientInvitationId firstId= invitation.getInvitationId();
 
-	FreeCameraRenderTargetTextures request;
-	success&= UNIT_TEST_CHECK(readTapFrame(k_tapFreeFrame, 6, request));
-	success&= UNIT_TEST_CHECK(request.camera_id == 0);
+	harness.host->setState(firstId, eRemoteClientState::waitingForClient);
+	harness.tick();
+	invitation.refresh();
+	success&= UNIT_TEST_CHECK(invitation.getStatus().state == eRemoteClientState::waitingForClient);
+	success&= UNIT_TEST_CHECK(!invitation.isClientAwaitingAnswer());
+	success&= UNIT_TEST_CHECK(!invitation.accept());
 
-	UNIT_TEST_COMPLETE()
-}
+	harness.host->setClientName(firstId, "Jasper");
+	harness.host->setState(firstId, eRemoteClientState::clientWaiting);
+	harness.tick();
+	invitation.refresh();
+	success&= UNIT_TEST_CHECK(invitation.getStatus().clientName == "Jasper");
+	success&= UNIT_TEST_CHECK(invitation.isClientAwaitingAnswer());
+	success&= UNIT_TEST_CHECK(invitation.accept());
 
-bool remote_client_service_test_tap_dispose_client()
-{
-	UNIT_TEST_BEGIN("MikanTap's DisposeClientRequest frame reads into its request")
+	// A picture is taken once, and only a newer one after it
+	harness.host->setState(firstId, eRemoteClientState::connected);
+	harness.host->setPicture(firstId, 4, 2, 3);
+	harness.tick();
+	invitation.refresh();
 
-	DisposeClientRequest request;
-	success&= UNIT_TEST_CHECK(readTapFrame(k_tapDisposeClientFrame, 7, request));
-	success&= UNIT_TEST_CHECK(std::string(request.clientId.getUtf8Value()) == "MikanTap-Studio");
+	RemoteClientPicture picture;
+	success&= UNIT_TEST_CHECK(invitation.takeNewestPicture(picture));
+	success&= UNIT_TEST_CHECK(picture.frameIndex == 3);
+	success&= UNIT_TEST_CHECK(!invitation.takeNewestPicture(picture));
+	harness.host->setPicture(firstId, 4, 2, 4);
+	success&= UNIT_TEST_CHECK(invitation.takeNewestPicture(picture));
+	success&= UNIT_TEST_CHECK(picture.frameIndex == 4);
+
+	// Opening again closes the invitation held before
+	harness.host->setState(firstId, eRemoteClientState::ended, "the other end closed the link");
+	harness.tick();
+	invitation.refresh();
+	success&= UNIT_TEST_CHECK(invitation.getStatus().state == eRemoteClientState::ended);
+
+	success&= UNIT_TEST_CHECK(invitation.open(&harness.service, makePictureRequest()));
+	const RemoteClientInvitationId secondId= invitation.getInvitationId();
+	success&= UNIT_TEST_CHECK(secondId != firstId);
+	success&= UNIT_TEST_CHECK(containsId(harness.host->closedInvitationIds, firstId));
+	success&= UNIT_TEST_CHECK(!invitation.takeNewestPicture(picture));
+
+	invitation.close();
+	success&= UNIT_TEST_CHECK(!invitation.hasInvitation());
+	success&= UNIT_TEST_CHECK(containsId(harness.host->closedInvitationIds, secondId));
+	success&= UNIT_TEST_CHECK(invitation.getStatus().lobbyCode.empty());
+
+	// An invitation the service closes itself is forgotten at the next refresh
+	success&= UNIT_TEST_CHECK(invitation.open(&harness.service, makePictureRequest()));
+	std::string error;
+	success&= UNIT_TEST_CHECK(harness.service.closeInvitation(invitation.getInvitationId(), error));
+	invitation.refresh();
+	success&= UNIT_TEST_CHECK(!invitation.hasInvitation());
+
+	// Letting a holder go closes its invitation
+	RemoteClientInvitationId scopedId= k_invalidRemoteClientInvitationId;
+	{
+		RemoteClientInvitation scopedInvitation;
+		success&= UNIT_TEST_CHECK(scopedInvitation.open(&harness.service, makePictureRequest()));
+		scopedId= scopedInvitation.getInvitationId();
+	}
+	success&= UNIT_TEST_CHECK(containsId(harness.host->closedInvitationIds, scopedId));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -638,12 +736,10 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_unavailable);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_name_in_use);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_texture_receiver);
-	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_init_client);
-	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_get_component_list);
-	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_get_camera_properties);
-	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_allocate);
-	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_publish);
-	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_free);
-	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_dispose_client);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_invitation);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_names);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_request_settings);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_passthrough);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_invitation_holder);
 	UNIT_TEST_MODULE_END()
 }

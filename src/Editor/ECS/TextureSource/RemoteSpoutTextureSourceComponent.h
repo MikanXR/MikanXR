@@ -1,0 +1,124 @@
+#pragma once
+
+#include "IRemoteClientHost.h"
+#include "TextureSourceComponent.h"
+
+#include <memory>
+
+class RemoteClientInvitation;
+class RemoteClientService;
+
+class RemoteSpoutTextureSourceDefinition : public TextureSourceDefinition
+{
+public:
+	RemoteSpoutTextureSourceDefinition();
+	RemoteSpoutTextureSourceDefinition(MikanTextureSourceID TextureSourceId);
+
+	virtual configuru::Config writeToJSON();
+	virtual void readFromJSON(const configuru::Config& pt);
+
+	static constexpr int k_minBitrateKbps= 300;
+	static constexpr int k_maxBitrateKbps= 50000;
+
+	// The most the client's video may use. Read when an invitation is opened.
+	static const std::string k_maxBitrateKbpsPropertyId;
+	inline int getMaxBitrateKbps() const { return m_maxBitrateKbps; }
+	void setMaxBitrateKbps(int bitrateKbps);
+
+	// Take only a relayed path. For testing the relay. Read when an invitation is opened.
+	static const std::string k_forceRelayPropertyId;
+	inline bool getForceRelay() const { return m_bForceRelay; }
+	void setForceRelay(bool bForceRelay);
+
+private:
+	int m_maxBitrateKbps= 8000;
+	bool m_bForceRelay= false;
+};
+
+// A Spout sender on another machine, sent by MikanTap. The component holds one invitation on
+// the remote client service: a person at the other machine joins it with its lobby code and
+// is accepted here. While that client is connected its newest picture is this source's
+// texture. The invitation is not saved with the project, so each session opens its own.
+class RemoteSpoutTextureSourceComponent : public TextureSourceComponent
+{
+public:
+	RemoteSpoutTextureSourceComponent(MikanObjectWeakPtr owner);
+	virtual ~RemoteSpoutTextureSourceComponent();
+
+	inline RemoteSpoutTextureSourceDefinitionPtr getRemoteSpoutTextureSourceDefinition() const
+	{
+		return std::static_pointer_cast<RemoteSpoutTextureSourceDefinition>(m_definition);
+	}
+	virtual void update(float deltaSeconds) override;
+	virtual void dispose() override;
+
+	inline static const std::string k_componentClassName= "RemoteSpoutTextureSourceComponent";
+	virtual std::string getComponentClassName() const override { return k_componentClassName; }
+
+	// -- The invitation ----
+	// Opens an invitation, closing an ended one first. False while one is still open, or when
+	// none could be opened, which getInvitationError then explains.
+	bool openInvitation();
+	// Answer the client that waits on the invitation. False when none does.
+	bool acceptClient();
+	bool rejectClient();
+	// Ends the invitation and its client's connection
+	void closeInvitation();
+
+	bool hasInvitation() const;
+	// The invitation's status as of this tick. A default status when there is none.
+	const RemoteClientStatus& getInvitationStatus() const;
+	bool isClientAwaitingAnswer() const;
+	// Why the last invitation could not be opened. Empty after one that could.
+	const std::string& getInvitationError() const;
+	// The state as a property value: "none" with no invitation, else the service's name for it
+	std::string getInvitationStateName() const;
+	// True, with the reason, when remote clients are known to be unavailable to this
+	// component. Never loads the plugin.
+	bool isRemoteClientServiceUnavailable(std::string& outReason) const;
+	// A picture has arrived and is this source's texture
+	inline bool getIsReceiving() const { return m_colorTexture != nullptr; }
+
+	// Texture Source Interface
+	virtual IMkTexturePtr getClientColorSourceTexture(MikanCameraID cameraId,
+													  eTextureSourceColorType textureSourceColorType,
+													  int64_t frameIndex= -1) const override;
+
+	// -- IPropertyInterface ----
+	static const std::string k_invitationStatePropertyId;
+	static const std::string k_lobbyCodePropertyId;
+	static const std::string k_clientNamePropertyId;
+	static const std::string k_endReasonPropertyId;
+	static const std::string k_invitationErrorPropertyId;
+	static const std::string k_isRelayedPropertyId;
+	static const std::string k_isLinkTooSlowPropertyId;
+	static const std::string k_roundTripMsPropertyId;
+	static const std::string k_targetBitrateKbpsPropertyId;
+	static const std::string k_actualBitrateKbpsPropertyId;
+	static const std::string k_pictureWidthPropertyId;
+	static const std::string k_pictureHeightPropertyId;
+	static const std::string k_framesReceivedPropertyId;
+	static const std::string k_framesUnshowablePropertyId;
+
+	static void getPropertyDescriptors(std::vector<PropertyDescriptorConstPtr>& outDescriptors);
+	virtual bool getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const override;
+	virtual bool setPropertyValue(const std::string& propertyName, const MikanVariant& inValue) override;
+
+	// -- IFunctionInterface ----
+	static const std::string k_openInvitationFunctionId;
+	static const std::string k_acceptClientFunctionId;
+	static const std::string k_rejectClientFunctionId;
+	static const std::string k_closeInvitationFunctionId;
+
+	static void getFunctionDescriptors(std::vector<FunctionDescriptorConstPtr>& outDescriptors);
+	virtual bool invokeFunction(const std::string& functionName) override;
+
+private:
+	RemoteClientService* getRemoteClientService() const;
+	void freeColorTexture();
+
+	std::unique_ptr<RemoteClientInvitation> m_invitation;
+	// The picture taken from the invitation, whose buffer the next take reuses
+	RemoteClientPicture m_stagingPicture;
+	IMkTexturePtr m_colorTexture;
+};

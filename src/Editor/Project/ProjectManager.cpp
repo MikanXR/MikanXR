@@ -28,6 +28,7 @@
 #include "SpoutOutputSystem.h"
 #include "SpoutTextureSourceSystem.h"
 #include "CEFTextureSourceSystem.h"
+#include "RemoteSpoutTextureSourceSystem.h"
 #include "BoxShapeSystem.h"
 #include "BoxStencilSystem.h"
 #include "ModelShapeSystem.h"
@@ -73,6 +74,7 @@ bool ProjectManager::startup(MainWindow* mainWindow)
 	addSystem<ClientTextureSourceSystem>();
 	addSystem<SpoutTextureSourceSystem>();
 	addSystem<CEFTextureSourceSystem>();
+	addSystem<RemoteSpoutTextureSourceSystem>();
 	addSystem<NetworkVideoSourceSystem>();
 	addSystem<USBVideoSourceSystem>();
 	addSystem<ARKitVideoSourceSystem>();

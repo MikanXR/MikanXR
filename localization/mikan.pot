@@ -4195,6 +4195,41 @@ msgid "Not used by the compositor graph"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.reasonRemoteClientWaiting"
+msgid "A client is waiting to be accepted"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteConnecting"
+msgid "The connection is being set up"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteEnded"
+msgid "The client has gone. Invite again"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteLinkTooSlow"
+msgid "The link is too slow to carry the picture"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteNoPicture"
+msgid "Connected, and no picture has arrived yet"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteNotInvited"
+msgid "No invitation is open. Press Invite in the source's panel"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.reasonRemoteWaitingForClient"
+msgid "Nobody has joined with the lobby code yet"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.reasonRuntimeFailed"
 msgid "SteamVR failed to start"
 msgstr ""
@@ -4311,6 +4346,11 @@ msgid "disabled"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.valueEnded"
+msgid "ended"
+msgstr ""
+
+#. Section: pipeline
 #, c-format
 msgctxt "pipeline.valueErrorsFmt"
 msgid "%.0f errors"
@@ -4378,6 +4418,11 @@ msgid "not captured"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.valueNotInvited"
+msgid "not invited"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.valueNotRecentered"
 msgid "not recentered"
 msgstr ""
@@ -4406,6 +4451,11 @@ msgstr ""
 #. Section: pipeline
 msgctxt "pipeline.valueReceiving"
 msgid "receiving"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.valueSlow"
+msgid "slow"
 msgstr ""
 
 #. Section: pipeline
@@ -4830,6 +4880,11 @@ msgid "Add RTP Output"
 msgstr ""
 
 #. Section: project
+msgctxt "project.outlinerAddRemoteSpoutSource"
+msgid "Add Remote Spout Texture Source"
+msgstr ""
+
+#. Section: project
 msgctxt "project.outlinerAddScene"
 msgid "Add Scene"
 msgstr ""
@@ -4979,11 +5034,6 @@ msgstr ""
 #. Section: project
 msgctxt "project.panelProject"
 msgid "Project"
-msgstr ""
-
-#. Section: project
-msgctxt "project.panelRemoteClients"
-msgid "Remote Clients"
 msgstr ""
 
 #. Section: project
@@ -5296,6 +5346,11 @@ msgstr ""
 #. Section: projectSettings
 msgctxt "projectSettings.sectionMarker"
 msgid "Marker"
+msgstr ""
+
+#. Section: projectSettings
+msgctxt "projectSettings.sectionRemoteClients"
+msgid "Remote Clients"
 msgstr ""
 
 #. Section: projectSettings
@@ -5698,6 +5753,11 @@ msgstr ""
 #. Section: properties
 msgctxt "properties.lumens_per_watt"
 msgid "Lumens per Watt"
+msgstr ""
+
+#. Section: properties
+msgctxt "properties.max_bitrate_kbps"
+msgid "Maximum Bitrate (kbps)"
 msgstr ""
 
 #. Section: properties
@@ -6228,11 +6288,6 @@ msgid "Close"
 msgstr ""
 
 #. Section: remoteClients
-msgctxt "remoteClients.connectedHint"
-msgid "A connected remote client appears as a client like any other. To show it, add a Client Texture Source and point a color node at it."
-msgstr ""
-
-#. Section: remoteClients
 msgctxt "remoteClients.copyCode"
 msgid "Copy the code"
 msgstr ""
@@ -6247,12 +6302,6 @@ msgstr ""
 #, c-format
 msgctxt "remoteClients.framesFmt"
 msgid "%llu received, %llu unshowable"
-msgstr ""
-
-#. Section: remoteClients
-#, c-format
-msgctxt "remoteClients.invitationHeaderFmt"
-msgid "%s (%s)"
 msgstr ""
 
 #. Section: remoteClients
@@ -6312,11 +6361,6 @@ msgid "Link too slow"
 msgstr ""
 
 #. Section: remoteClients
-msgctxt "remoteClients.maxBitrate"
-msgid "Maximum Bitrate (kbps)"
-msgstr ""
-
-#. Section: remoteClients
 msgctxt "remoteClients.noService"
 msgid "Remote clients are not available in this window."
 msgstr ""
@@ -6354,11 +6398,6 @@ msgid "%.0f ms"
 msgstr ""
 
 #. Section: remoteClients
-msgctxt "remoteClients.sectionSettings"
-msgid "Settings"
-msgstr ""
-
-#. Section: remoteClients
 msgctxt "remoteClients.settingsApplyLater"
 msgid "Applies to invitations opened afterwards"
 msgstr ""
@@ -6381,6 +6420,11 @@ msgstr ""
 #. Section: remoteClients
 msgctxt "remoteClients.stateEnded"
 msgid "Ended"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.stateNone"
+msgid "Not invited"
 msgstr ""
 
 #. Section: remoteClients
@@ -7107,11 +7151,6 @@ msgstr ""
 #. Section: windows
 msgctxt "windows.projectSettings"
 msgid "Settings"
-msgstr ""
-
-#. Section: windows
-msgctxt "windows.remoteClients"
-msgid "Remote Clients"
 msgstr ""
 
 #. Section: windows

@@ -193,19 +193,17 @@ Tracking has no namespace of its own. The generic commands read it:
 
 ### Remote clients (remote)
 
-Opens and answers the invitations remote clients join through the `MikanRemoteClient` plugin ([wire-protocol.md](./wire-protocol.md)). The plugin loads the first time one of these commands needs it, so `remote status` is what reports a build without it or a plugin that failed to load.
+`remote status` replies whether remote clients are available, the reason when they are not, the relay URL, and how many invitations are open. The `MikanRemoteClient` plugin loads the first time it is needed, so this is what reports a build without it or a plugin that failed to load ([remote-clients.md](./remote-clients.md)).
 
-- `remote status` replies whether remote clients are available, the reason when they are not, the relay URL, and how many invitations are open
+Invitations belong to Remote Spout texture sources, which the generic commands drive:
 
-- `remote invite [force_relay]` opens an invitation and replies with its id. The lobby code is not known yet, so the reply says to read it with `remote list`. `force_relay` takes only a relayed path, for testing the relay.
+- `component create RemoteSpoutTextureSourceSystem RemoteSpoutTextureSourceComponent` adds a source and replies its id
+- `function invoke RemoteSpoutTextureSourceSystem <id> open_invitation` opens its invitation, and `property get ... <id> lobby_code` reads the code a moment later
+- `property get ... <id> invitation_state` replies `none`, `opening`, `waitingForClient`, `clientWaiting`, `connecting`, `connected` or `ended`
+- `function invoke ... <id> accept_client` and `reject_client` answer the client that waits, and `close_invitation` ends the invitation
+- `property set ... <id> max_bitrate_kbps <n>` and `force_relay true` apply to the next invitation the source opens
 
-- `remote list` replies one line per invitation, `<id> state=<state> lobby=<code> client=<name> path=direct|relayed target_kbps=<n> actual_kbps=<n> rtt_ms=<ms> picture=<w>x<h> frames=<n> unshowable=<n>`, with `end_reason=<reason>` added once it has ended. Text values are quoted, and `-` when empty.
-
-- `remote accept <id>` and `remote reject <id> [reason...]` answer the client waiting on an invitation
-
-- `remote close <id>` ends an invitation and its client's connection, and forgets it
-
-The relay is `remoteClientRelayUrl` in `AppSettingsConfig` (default `wss://relay.mikanxr.org`), and the most a client's video may use is `remoteClientMaxBitrateKbps` (default 8000). A connected invitation is a client connection, `remote-<id>`, so once its client allocates a render target `client stats` lists it like any other.
+The other live values are read the same way: `client_name`, `end_reason`, `invitation_error`, `is_relayed`, `is_link_too_slow`, `round_trip_ms`, `target_bitrate_kbps`, `actual_bitrate_kbps`, `picture_width`, `picture_height`, `frames_received` and `frames_unshowable`.
 
 ### Pipeline status (pipeline)
 

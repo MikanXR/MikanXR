@@ -204,14 +204,14 @@ The living plan: what is in flight now, what comes next, and the open questions.
 
 - [ ] Remote clients, what the first version leaves out ([remote-clients.md](./reference/remote-clients.md)):
 	- [ ] Receiving on Linux. The plugin decodes with the Microsoft H.264 decoder and uses a prebuilt Windows libdatachannel. Linux needs a decode path, GStreamer being the one the editor already has, and a libdatachannel build.
-	- [ ] Client mode: a Mikan client on the other machine connects to MikanTap as it would to the editor, and its depth and shadow cross in the atlas beside its color. Needs a depth encoding that survives the codec and a wider set of allowed methods.
+	- [ ] Client mode: a Mikan client on the other machine connects to MikanTap as it would to the editor, and its depth and shadow cross in the atlas beside its color. Needs a depth encoding that survives the codec and a wider set of allowed methods. Its source is `RemoteClientTextureSourceComponent`, which opens a `client` invitation. Like a local client, the remote client takes its camera from the active compositor through the frame events, so one client serves several scenes and cameras. The tests that pin a tap's request frames return with it.
 	- [ ] A tracked camera. A remote client is free-running, so its pictures are not paired with video frames. The frame tag already in the stream carries a frame index, and the video queue would have to cover the link's round trip.
 	- [ ] Which events a remote connection receives. The allowed set limits requests only, so every event the editor publishes goes over the link, the new frame event of a frame-synced camera among them.
 	- [ ] `MikanConnectedEvent` carries an `httpPort` that means nothing to a client on another machine.
 	- [ ] The question about a waiting client is asked by the project stage, so a client that joins while another stage is on top, a calibration flow for one, waits unasked until the project stage returns. Asking from `MainWindow` would cover every stage.
 	- [ ] The picture is copied into its texture from memory on the main thread, after a decode and an unpack in memory. Decoding on the GPU and unpacking the atlas in a shader would remove both copies.
 	- [ ] MikanTap encodes with NVIDIA's own API on NVIDIA cards and through Media Foundation elsewhere. AMD's encoder follows bitrate requests there once opened peak constrained, which the tap now does. The software encoder still follows them poorly, and AMD's and Intel's own encoder APIs are untested.
-	- [ ] A remote client as a kind of client texture source of its own, so it can be pointed at any camera. Today the tap takes the first camera in the project and a Client Texture Source is added by hand. The design is open in the MikanPlans node.
+	- [ ] A Remote Spout source's invitation lasts one session, so a returning collaborator is given a new lobby code. Opening the invitation again when the project loads, or a code that outlives a session, would spare that.
 	- [ ] MikanTap's window as dockable panels, with the picture a panel that pulls out into its own window.
 	- [ ] MikanTap has no release, so a collaborator has to build it.
 	- [ ] The bitrate controller's thresholds are tuned against an emulated slow link and have not met a real one with capacity to spare.

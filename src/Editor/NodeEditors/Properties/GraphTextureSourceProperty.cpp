@@ -14,9 +14,11 @@
 #include "Nodes/TextureSourceNode.h"
 
 #include "CEFTextureSourceComponent.h"
+#include "RemoteSpoutTextureSourceComponent.h"
 #include "ClientTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
 #include "CEFTextureSourceSystem.h"
+#include "RemoteSpoutTextureSourceSystem.h"
 #include "ClientTextureSourceSystem.h"
 #include "SpoutTextureSourceSystem.h"
 #include "TextureSourceQueries.h"
@@ -45,6 +47,22 @@ public:
 			auto cefTextureSourceSystem= ownerGraph->getObjectSystemOfType<CEFTextureSourceSystem>();
 			for (auto it= cefTextureSourceSystem->getComponentMap().begin();
 				 it != cefTextureSourceSystem->getComponentMap().end(); it++)
+			{
+				auto textureSourcePtr= it->second.lock();
+				if (textureSourcePtr == textureSourceComponent)
+				{
+					textureSourceSourceIndex= listIndex;
+				}
+				comboEntries.push_back({textureSourcePtr, textureSourcePtr->getName()});
+				listIndex++;
+			}
+		}
+		break;
+		case eTextureSourceType::remoteSpout:
+		{
+			auto remoteSpoutTextureSourceSystem= ownerGraph->getObjectSystemOfType<RemoteSpoutTextureSourceSystem>();
+			for (auto it= remoteSpoutTextureSourceSystem->getComponentMap().begin();
+				 it != remoteSpoutTextureSourceSystem->getComponentMap().end(); it++)
 			{
 				auto textureSourcePtr= it->second.lock();
 				if (textureSourcePtr == textureSourceComponent)
@@ -164,6 +182,15 @@ bool GraphTextureSourceProperty::loadFromConfig(GraphPropertyConfigConstPtr prop
 				setTextureSourceComponent(
 					cefTextureSourceSystem->getTypedComponentByName(textureSourcePropConfig->textureSourceName));
 				m_textureSourceType= eTextureSourceType::cef;
+			}
+			break;
+			case eTextureSourceType::remoteSpout:
+			{
+				auto remoteSpoutTextureSourceSystem=
+					getOwnerGraph()->getObjectSystemOfType<RemoteSpoutTextureSourceSystem>();
+				setTextureSourceComponent(remoteSpoutTextureSourceSystem->getTypedComponentByName(
+					textureSourcePropConfig->textureSourceName));
+				m_textureSourceType= eTextureSourceType::remoteSpout;
 			}
 			break;
 			case eTextureSourceType::client:

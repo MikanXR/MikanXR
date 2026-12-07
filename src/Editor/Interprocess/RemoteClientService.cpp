@@ -11,9 +11,7 @@
 #endif
 
 #include <algorithm>
-#include <cstdlib>
 #include <functional>
-#include <sstream>
 
 namespace
 {
@@ -34,43 +32,6 @@ std::string getEditorHostName()
 	return "MikanXR";
 }
 
-const char* getStateName(eRemoteClientState state)
-{
-	switch (state)
-	{
-	case eRemoteClientState::opening:
-		return "opening";
-	case eRemoteClientState::waitingForClient:
-		return "waitingForClient";
-	case eRemoteClientState::clientWaiting:
-		return "clientWaiting";
-	case eRemoteClientState::connecting:
-		return "connecting";
-	case eRemoteClientState::connected:
-		return "connected";
-	case eRemoteClientState::ended:
-		return "ended";
-	}
-
-	return "unknown";
-}
-
-bool parseInvitationId(const std::string& text, RemoteClientInvitationId& outInvitationId)
-{
-	const char* idText= text.c_str();
-	char* idEnd= nullptr;
-	const long invitationId= std::strtol(idText, &idEnd, 10);
-	if (text.empty() || *idEnd != '\0')
-	{
-		return false;
-	}
-
-	outInvitationId= (RemoteClientInvitationId)invitationId;
-	return true;
-}
-
-// A text value of a list line, quoted since it may hold spaces, or - when empty
-std::string quoteListValue(const std::string& value) { return value.empty() ? std::string("-") : "\"" + value + "\""; }
 } // namespace
 
 // ---- RemoteClientService ---------------------------------------------------
@@ -122,7 +83,11 @@ void RemoteClientService::update()
 			updateConnection(host, event.invitationId);
 			break;
 		case eRemoteClientEventType::messageReceived:
-			m_transport->onMessageReceived(event.invitationId, event.message);
+			// Only a Mikan client has anything to say to the request handlers
+			if (isClientInvitation(event.invitationId))
+			{
+				m_transport->onMessageReceived(event.invitationId, event.message);
+			}
 			break;
 		}
 	}
@@ -208,7 +173,8 @@ bool RemoteClientService::isKnownUnavailable(std::string& outReason) const
 	return true;
 }
 
-RemoteClientInvitationId RemoteClientService::openInvitation(bool bForceRelay, std::string& outError)
+RemoteClientInvitationId RemoteClientService::openInvitation(const RemoteClientInvitationRequest& request,
+															 std::string& outError)
 {
 	IRemoteClientHostPtr host= getHost(outError);
 	if (host == nullptr)
@@ -217,7 +183,8 @@ RemoteClientInvitationId RemoteClientService::openInvitation(bool bForceRelay, s
 	}
 
 	RemoteClientSettings settings;
-	settings.bForceRelay= bForceRelay;
+	settings.bForceRelay= request.bForceRelay;
+	settings.maxBitrateKbps= request.maxBitrateKbps;
 	settings.hostName= getEditorHostName();
 
 	App* app= App::getInstance();
@@ -225,7 +192,6 @@ RemoteClientInvitationId RemoteClientService::openInvitation(bool bForceRelay, s
 	if (appSettings != nullptr)
 	{
 		settings.relayUrl= appSettings->getRemoteClientRelayUrl();
-		settings.maxBitrateKbps= appSettings->getRemoteClientMaxBitrateKbps();
 	}
 
 	const RemoteClientInvitationId invitationId= host->openInvitation(settings);
@@ -236,6 +202,7 @@ RemoteClientInvitationId RemoteClientService::openInvitation(bool bForceRelay, s
 	}
 
 	m_invitationIds.push_back(invitationId);
+	m_invitationKinds[invitationId]= request.kind;
 	return invitationId;
 }
 
@@ -273,6 +240,7 @@ bool RemoteClientService::closeInvitation(RemoteClientInvitationId invitationId,
 	m_hostHolder->host->closeInvitation(invitationId);
 	m_invitationIds.erase(std::remove(m_invitationIds.begin(), m_invitationIds.end(), invitationId),
 						  m_invitationIds.end());
+	m_invitationKinds.erase(invitationId);
 	m_refusedInvitationIds.erase(invitationId);
 	return true;
 }
@@ -281,6 +249,40 @@ bool RemoteClientService::getStatus(RemoteClientInvitationId invitationId, Remot
 {
 	return isOpenInvitation(invitationId) && m_hostHolder->host != nullptr
 		   && m_hostHolder->host->getStatus(invitationId, outStatus);
+}
+
+bool RemoteClientService::takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex,
+											uint32_t lastFrameIndex, RemoteClientPicture& outPicture)
+{
+	return isOpenInvitation(invitationId) && m_hostHolder->host != nullptr
+		   && m_hostHolder->host->takeNewestPicture(invitationId, bHasLastFrameIndex, lastFrameIndex, outPicture);
+}
+
+const char* RemoteClientService::getStateName(eRemoteClientState state)
+{
+	switch (state)
+	{
+	case eRemoteClientState::opening:
+		return "opening";
+	case eRemoteClientState::waitingForClient:
+		return "waitingForClient";
+	case eRemoteClientState::clientWaiting:
+		return "clientWaiting";
+	case eRemoteClientState::connecting:
+		return "connecting";
+	case eRemoteClientState::connected:
+		return "connected";
+	case eRemoteClientState::ended:
+		return "ended";
+	}
+
+	return "unknown";
+}
+
+bool RemoteClientService::isClientInvitation(RemoteClientInvitationId invitationId) const
+{
+	auto it= m_invitationKinds.find(invitationId);
+	return it != m_invitationKinds.end() && it->second == eRemoteClientInvitationKind::client;
 }
 
 bool RemoteClientService::isOpenInvitation(RemoteClientInvitationId invitationId) const
@@ -306,6 +308,13 @@ bool RemoteClientService::checkOpenInvitation(RemoteClientInvitationId invitatio
 
 void RemoteClientService::updateConnection(const IRemoteClientHostPtr& host, RemoteClientInvitationId invitationId)
 {
+	// A picture invitation has no client connection, and its client holds no client id
+	// for a name to collide on
+	if (!isClientInvitation(invitationId))
+	{
+		return;
+	}
+
 	RemoteClientStatus status;
 	const bool bHasStatus= host->getStatus(invitationId, status);
 	const bool bIsConnected= bHasStatus && status.state == eRemoteClientState::connected;
@@ -338,7 +347,7 @@ void RemoteClientService::rejectClientIfNameInUse(const IRemoteClientHostPtr& ho
 	for (RemoteClientInvitationId otherId : m_invitationIds)
 	{
 		RemoteClientStatus otherStatus;
-		if (otherId == invitationId || m_refusedInvitationIds.count(otherId) != 0
+		if (otherId == invitationId || !isClientInvitation(otherId) || m_refusedInvitationIds.count(otherId) != 0
 			|| !host->getStatus(otherId, otherStatus) || otherStatus.clientName != status.clientName)
 		{
 			continue;
@@ -371,10 +380,7 @@ void RemoteClientService::registerAutomationCommands(AutomationServer* automatio
 {
 	using namespace std::placeholders;
 
-	automationServer->registerCommandNamespace("remote",
-											   {"remote status", "remote invite [force_relay]", "remote list",
-												"remote accept <id>", "remote reject <id> [reason...]",
-												"remote close <id>"},
+	automationServer->registerCommandNamespace("remote", {"remote status"},
 											   std::bind(&RemoteClientService::handleRemoteCommand, this, _1, _2, _3));
 }
 
@@ -383,7 +389,7 @@ bool RemoteClientService::handleRemoteCommand(const std::vector<std::string>& ar
 {
 	if (args.empty())
 	{
-		outError= "usage: remote status|invite|list|accept|reject|close";
+		outError= "usage: remote status";
 		return false;
 	}
 
@@ -406,88 +412,6 @@ bool RemoteClientService::handleRemoteCommand(const std::vector<std::string>& ar
 						   + (appSettings != nullptr ? appSettings->getRemoteClientRelayUrl() : std::string()));
 		outLines.push_back("invitations " + std::to_string(m_invitationIds.size()));
 		return true;
-	}
-
-	if (verb == "invite")
-	{
-		bool bForceRelay= false;
-		if (args.size() == 2 && args[1] == "force_relay")
-		{
-			bForceRelay= true;
-		}
-		else if (args.size() != 1)
-		{
-			outError= "usage: remote invite [force_relay]";
-			return false;
-		}
-
-		const RemoteClientInvitationId invitationId= openInvitation(bForceRelay, outError);
-		if (invitationId == k_invalidRemoteClientInvitationId)
-		{
-			return false;
-		}
-
-		outLines.push_back("invitation " + std::to_string(invitationId)
-						   + " opening: its lobby code arrives once the lobby is open, read it with remote list");
-		return true;
-	}
-
-	if (verb == "list")
-	{
-		for (RemoteClientInvitationId invitationId : m_invitationIds)
-		{
-			RemoteClientStatus status;
-			if (!getStatus(invitationId, status))
-			{
-				continue;
-			}
-
-			std::stringstream ss;
-			ss << invitationId << " state=" << getStateName(status.state)
-			   << " lobby=" << quoteListValue(status.lobbyCode) << " client=" << quoteListValue(status.clientName)
-			   << " path=" << (status.bIsRelayed ? "relayed" : "direct") << " target_kbps=" << status.targetBitrateKbps
-			   << " actual_kbps=" << status.actualBitrateKbps << " rtt_ms=" << status.roundTripMs
-			   << " picture=" << status.pictureWidth << "x" << status.pictureHeight
-			   << " frames=" << status.framesReceived << " unshowable=" << status.framesUnshowable;
-			if (status.state == eRemoteClientState::ended)
-			{
-				ss << " end_reason=" << quoteListValue(status.endReason);
-			}
-			outLines.push_back(ss.str());
-		}
-		return true;
-	}
-
-	if (verb == "accept" || verb == "reject" || verb == "close")
-	{
-		RemoteClientInvitationId invitationId= k_invalidRemoteClientInvitationId;
-		const bool bTakesReason= verb == "reject";
-		if (args.size() < 2 || (!bTakesReason && args.size() != 2) || !parseInvitationId(args[1], invitationId))
-		{
-			outError= "usage: remote " + verb + (bTakesReason ? " <id> [reason...]" : " <id>");
-			return false;
-		}
-
-		bool bSuccess= false;
-		if (verb == "accept")
-		{
-			bSuccess= acceptClient(invitationId, outError);
-		}
-		else if (verb == "reject")
-		{
-			std::string reason;
-			for (size_t argIndex= 2; argIndex < args.size(); ++argIndex)
-			{
-				reason+= (argIndex > 2 ? " " : "") + args[argIndex];
-			}
-			bSuccess= rejectClient(invitationId, reason, outError);
-		}
-		else
-		{
-			bSuccess= closeInvitation(invitationId, outError);
-		}
-
-		return bSuccess;
 	}
 
 	outError= "unknown verb '" + verb + "'";

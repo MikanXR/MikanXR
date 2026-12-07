@@ -1,8 +1,8 @@
 # Remote clients
 
-A remote client is a client on another machine. Its messages and its pictures reach the editor over a peer connection in place of the websocket and a shared texture. The first kind is MikanTap in Spout mode: a person on another PC points MikanTap at a transparent Spout2 sender, and it appears in the editor as a client with a color buffer and no depth or shadow.
+A remote client is a sender on another machine whose pictures reach the editor over a peer connection. The one kind built is MikanTap in Spout mode: a person on another PC points MikanTap at a transparent Spout2 sender, and its picture is the texture of a Remote Spout Texture Source in the editor, with color and alpha and no depth or shadow.
 
-Nothing in `MikanClientAPI` or `MikanClientCore` changes for a remote client. It speaks the same JSON-RPC as a websocket client, and the editor's request handlers cannot tell the two apart.
+Nothing in `MikanClientAPI` or `MikanClientCore` changes for a remote client.
 
 ---
 
@@ -14,21 +14,21 @@ Nothing in `MikanClientAPI` or `MikanClientCore` changes for a remote client. It
 
 - **`MikanRemoteClient`** (`src/Plugins/MikanRemoteClient`) is the optional plugin that owns the networking and the video decoding. It implements `IRemoteClientHost` (`MikanCoreApp`) over the MikanTap libraries and libdatachannel. The editor links neither.
 
-- **`RemoteClientService`** (`src/Editor/Interprocess`) is the app-level service `MainWindow` owns. It loads the plugin on first use, opens and answers invitations, and feeds the two classes below once a frame.
+- **`RemoteClientService`** (`src/Editor/Interprocess`) is the app-level service `MainWindow` owns. It loads the plugin on first use and opens, answers and closes invitations for whoever asks.
 
-- **`RemoteClientMessageTransport`** is a transport under `InterprocessMessageServerMux`. It turns a connected invitation into a client connection.
+- **`RemoteClientInvitation`** (`src/Editor/Interprocess`) holds one invitation on the service for its owner: open, accept, reject, close, the status, and the newest picture. Letting it go closes the invitation.
 
-- **`RemoteVideoTextureReceiver`** is the `ISharedTextureReceiver` a remote connection's render target reads from.
+- **`RemoteSpoutTextureSourceComponent`** (`src/Editor/ECS/TextureSource`) is the texture source. It owns one invitation and a texture, and copies each picture into it.
+
+- **`RemoteClientMessageTransport`** and **`RemoteVideoTextureReceiver`** carry a remote Mikan client, which nothing opens yet. See [A remote Mikan client](#a-remote-mikan-client).
 
 ## Invitations
 
 Each remote client has an invitation: one relay lobby, with one code, for one client. `IRemoteClientHost.h` names the states an invitation moves through.
 
-- The editor opens an invitation and the plugin creates its lobby. The code arrives in the invitation's status a moment later.
+- The service opens an invitation and the plugin creates its lobby. The code arrives in the invitation's status a moment later.
 
-- A client that joins waits in `clientWaiting`. Nothing of it is taken until the editor accepts it. A rejected client is told the reason.
-
-- A client's name becomes its client id, `MikanTap-<name>`, which the editor's client sources are keyed by. A client that joins under a name another invitation's client already holds, waiting or connected, is turned away by `RemoteClientService` with the reason, and nobody is asked about it. `InitClientRequest` also answers `AlreadyConnected` to any connection that asks for a client id another connection holds.
+- A client that joins waits in `clientWaiting`. Nothing of it is taken until a person accepts it. A rejected client is told the reason.
 
 - An accepted client connects, directly where the two networks allow it and through the relay's TURN servers where they do not.
 
@@ -36,35 +36,45 @@ Each remote client has an invitation: one relay lobby, with one code, for one cl
 
 Closing an invitation never blocks the main thread. The plugin tears the connection down on a thread of its own.
 
-## From invitation to client connection
+An invitation has a kind, `eRemoteClientInvitationKind`, given when it is opened:
 
-`RemoteClientService::update` runs first in `MainWindow::update`, ahead of `MikanServer::update`. It polls the plugin's events and hands them to the transport, which the mux then drains in the same frame.
+- **`picture`**: the client sends pictures and nothing else. It raises no client connection, and anything it sends on the message channel is dropped. A Remote Spout source opens this kind.
 
-- When an invitation reaches `connected`, the transport raises the connect socket event for the connection id `remote-<invitation id>`, with the same `Mikan-<version>` argument a websocket handshake gives. `MikanServer` creates the connection's `MikanClientConnectionState` in its connect handler, as for any client.
+- **`client`**: the client is a Mikan client. Once connected it is a client connection. Nothing opens this kind yet.
 
-- Later in that same `MikanServer::update`, before it hands out the connection's first request, the transport sets the connection's texture receiver factory.
+## The Remote Spout texture source
 
-- Each message the client sends becomes one request frame. Replies and events go back through the plugin.
+A Remote Spout Texture Source is added from the Sources folder like a Spout or CEF source, and wired into a compositor graph with a color node. Like every texture source it names no camera: the compositor that reads it passes its own, and this source ignores it. One source therefore serves any scene.
 
-- When a connected invitation ends or is closed, the transport raises the disconnect event, and `MikanServer` tears the client down as it does for a closed websocket.
+- **The invitation belongs to the source.** `open_invitation` opens one, `accept_client` and `reject_client` answer the client that waits on it, and `close_invitation` ends it. An invitation serves one client, so an ended one is replaced by opening again. The invitation is not saved with the project, and each session opens its own.
 
-The transport's `initialize` and `dispose` do nothing to invitations, so a remote client stays connected when the allow-remote setting restarts the websocket server.
+- **The picture.** `RemoteClientService::update` runs first in `MainWindow::update`, and the texture source systems tick ahead of the compositor. Each tick a connected source takes the newest picture the plugin holds and copies it into the texture it owns, reallocating when the picture's size changes. The texture is freed whenever the client is not connected, so the color node's fallback draws before a client arrives and after it leaves.
 
-## What a remote connection may call
+- **Saved properties.** `max_bitrate_kbps` is the most the client's video may use, 300 to 50000 with a default of 8000. `force_relay` takes only a relayed path, for testing the relay, and is not shown in the panel. Both are read when an invitation is opened.
 
-A remote connection reaches only the requests Spout mode needs. Any other method is answered `UnknownFunction` and logged, without reaching its handler.
+- **Live properties.** The invitation as it stands this tick is readable through read-only properties, which undo ignores:
+	- `invitation_state` (`none` with no invitation)
+	- `lobby_code`
+	- `client_name`
+	- `end_reason`
+	- `invitation_error`
+	- `is_relayed`
+	- `is_link_too_slow`
+	- `round_trip_ms`
+	- `target_bitrate_kbps`
+	- `actual_bitrate_kbps`
+	- `picture_width`
+	- `picture_height`
+	- `frames_received`
+	- `frames_unshowable`
 
-- `InitClientRequest`
-- `DisposeClientRequest`
-- `GetComponentListRequest`
-- `GetCameraProperties`
-- `AllocateCameraRenderTargetTextures`
-- `PublishCameraRenderTargetTextures`
-- `FreeCameraRenderTargetTextures`
+Every property the source adds is hidden from the client API, and the component keeps the base `MikanTextureSourceValues` struct, so a client application sees a texture source with a name and nothing more.
 
-The set is built from the request structs' reflected names in `RemoteClientMessageTransport`. It limits requests only: every event the editor publishes to its clients goes to a remote client too.
+The source's panel (`GuiPanel_RemoteSpoutTextureSourceComponent`) shows the saved bitrate, then the invitation as name and value rows: the lobby code with a copy button, the state, the client's name, and while the client is connected the path, bitrate, round trip, picture size and frame counts, with a mark when the link is too slow. Its buttons follow the state: Invite with no invitation or an ended one, Accept and Reject while a client waits, and Close whenever an invitation exists. When the service is known to be unavailable the panel shows the reason with Invite disabled. It asks without loading the plugin, so drawing the panel does not load it.
 
-This is a limit on what an accepted client can do, and not authentication. Who may connect is decided by a person accepting each invitation.
+## The accept question
+
+A client that reaches `clientWaiting` raises a question with its name and lobby code, once for each invitation. `RemoteClientAcceptPrompt`, which the project stage ticks each frame, asks it whatever panel is open. A rejected client is sent a fixed English reason, since it is read on the other machine. The question closes itself when the invitation leaves `clientWaiting` by any other route: the source's buttons, an automation command, or the client leaving.
 
 ## Pictures
 
@@ -74,11 +84,9 @@ The client's picture crosses the link as H.264. The frame is an atlas twice the 
 
 - After a lost or damaged frame the decoder goes on returning pictures that are wrong, with no sign that they are. The plugin therefore gives the editor only pictures that arrived whole, and the last good one stands until the stream has recovered at a keyframe.
 
-- The client publishes with frame index -1, the free-running index. `RemoteVideoTextureReceiver` answers every frame index alike: it holds the newest picture the plugin has, and copies it into the client's color texture when `SharedTextureReadAccessor` reads. The texture is resized to each picture before the copy, so a client may change its picture's size at any time.
+- The first row at the top is the row order every source texture has ([conventions.md](./conventions.md)), so the picture is copied in as it arrives and a color node shows it upright with `vertical_flip` off, as for a Spout source.
 
-- The factory gives a receiver for the connection's color sender name only. A remote client that asks for depth or shadow fails its allocation.
-
-From there the picture is an ordinary client color texture. The person at the editor adds a Client Texture Source, sets its client to the remote client's id, and points a color node at it, as for any client ([compositor.md](./compositor.md)). The color node's alpha mode says whether the alpha is straight or premultiplied.
+- The color node's alpha mode says whether the alpha is straight or premultiplied ([compositor.md](./compositor.md)).
 
 ## Bitrate and loss
 
@@ -92,16 +100,32 @@ The MikanTap libraries hold the stream to what the link can carry and repair wha
 
 ## Settings and commands
 
-- `remoteClientRelayUrl` in `AppSettingsConfig` is the relay invitations are opened on. The default is `wss://relay.mikanxr.org`. It is edited in the Remote Clients panel.
-- `remoteClientMaxBitrateKbps` is the most one client's video may use. The default is 8000. It is edited in the Remote Clients panel, between 300 and 50000.
-- Both settings apply to invitations opened afterwards.
-- The `remote` automation namespace opens, lists, accepts, rejects and closes invitations ([automation.md](./automation.md)).
+- `remoteClientRelayUrl` in `AppSettingsConfig` is the relay invitations are opened on. The default is `wss://relay.mikanxr.org`. It is edited in the Remote Clients section of the Project Settings panel, and applies to invitations opened afterwards.
 
-## The panel
+- A source's maximum bitrate is its own saved property, as above.
 
-The Remote Clients panel of the project stage (`GuiPanel_RemoteClients`) is the GUI over `RemoteClientService`. It is laid out as the component panels are, in groups of name and value rows, since an editor seldom has more than a few remote clients. A Settings group holds the two settings, an Invite button follows it, and each invitation is a group named for its client and lobby code. The group shows the code, state and client name, then the path, bitrate, round trip, picture size and frame counts while the client is connected, with a mark when the link is too slow. When the service is known to be unavailable, the panel shows the reason and nothing else. It asks the service without loading the plugin, so drawing the panel does not load it.
+- Automation drives a source with the generic component commands, and `remote status` reports whether the plugin is available ([automation.md](./automation.md)).
 
-A client that reaches `clientWaiting` raises a question with its name and lobby code, once per invitation. The project stage asks it each frame, whatever panel is open. A rejected client is sent a fixed English reason, since it is read on the other machine. The group's Accept and Reject buttons are the second route to the same answer. The question closes itself when the invitation leaves `clientWaiting` by any other route: its group's buttons, an automation command, or the client leaving.
+## A remote Mikan client
+
+MikanTap's client mode, where a Mikan client on the other machine connects to the tap as it would to the editor, is not built. The editor's side of it is, and stays under test, reached by an invitation of the `client` kind.
+
+- When such an invitation reaches `connected`, `RemoteClientMessageTransport`, a transport under `InterprocessMessageServerMux`, raises the connect socket event for the connection id `remote-<invitation id>`, with the same `Mikan-<version>` argument a websocket handshake gives. `MikanServer` creates the connection's `MikanClientConnectionState` in its connect handler, as for any client. Each message the client sends becomes one request frame, and replies and events go back through the plugin. When the invitation ends or is closed, the transport raises the disconnect event.
+
+- The transport sets the connection's texture receiver factory, which gives a `RemoteVideoTextureReceiver` for the connection's color sender name. That receiver copies the newest picture into the client's color render target.
+
+- The connection reaches only an allowed set of requests, built from the request structs' reflected names in `RemoteClientMessageTransport`. Any other method is answered `UnknownFunction` and logged, without reaching its handler. The set limits requests only: every event the editor publishes goes to the connection too. It is a limit on what an accepted client can do, and not authentication.
+	- `InitClientRequest`
+	- `DisposeClientRequest`
+	- `GetComponentListRequest`
+	- `GetCameraProperties`
+	- `AllocateCameraRenderTargetTextures`
+	- `PublishCameraRenderTargetTextures`
+	- `FreeCameraRenderTargetTextures`
+
+- A client's name becomes its client id, which the editor's client sources are keyed by. A client that joins a `client` invitation under a name another `client` invitation's client already holds, waiting or connected, is turned away by `RemoteClientService` with the reason, and nobody is asked about it. `InitClientRequest` also answers `AlreadyConnected` to any connection that asks for a client id another connection holds.
+
+The source that will open these invitations is `RemoteClientTextureSourceComponent`. Like a local client, a remote client will take its camera from the active compositor through the frame events, so one remote client can serve several scenes and cameras.
 
 ## Build
 
@@ -110,6 +134,7 @@ A client that reaches `clientWaiting` raises a question with its name and lobby 
 ## Limits
 
 - The editor receives on Windows only. The plugin decodes with the Microsoft H.264 decoder.
-- A remote client has color and alpha only, in 8 bits, up to 2048 pixels wide.
-- A remote client is free-running. Its pictures are not paired with the editor's video frames, so it suits a camera that does not move.
+- A remote Spout source has color and alpha only, in 8 bits, up to 2048 pixels wide.
+- Its pictures are free-running. They are not paired with the editor's video frames.
 - The picture is copied into its texture on the main thread, from memory.
+- An invitation lasts one session, so a returning collaborator is given a new lobby code.

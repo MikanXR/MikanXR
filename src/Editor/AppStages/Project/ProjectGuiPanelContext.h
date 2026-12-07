@@ -29,6 +29,7 @@ class GuiPanel_RGBSpotLightComponent;
 class GuiPanel_SceneComponent;
 class GuiPanel_ScriptComponent;
 class GuiPanel_CEFTextureSourceComponent;
+class GuiPanel_RemoteSpoutTextureSourceComponent;
 class GuiPanel_RTPOutputComponent;
 class GuiPanel_SpoutOutputComponent;
 class GuiPanel_SpoutTextureSourceComponent;
@@ -87,6 +88,10 @@ public:
 	inline GuiPanel_SpoutOutputComponent* getSpoutOutputPanel() const { return m_spoutOutputPanel; }
 	inline GuiPanel_RTPOutputComponent* getRTPOutputPanel() const { return m_rtpOutputPanel; }
 	inline GuiPanel_CEFTextureSourceComponent* getCEFTextureSourcePanel() const { return m_cefTextureSourcePanel; }
+	inline GuiPanel_RemoteSpoutTextureSourceComponent* getRemoteSpoutTextureSourcePanel() const
+	{
+		return m_remoteSpoutTextureSourcePanel;
+	}
 	inline GuiPanel_SpoutTextureSourceComponent* getSpoutTextureSourcePanel() const
 	{
 		return m_spoutTextureSourcePanel;
@@ -130,6 +135,7 @@ private:
 	GuiPanel_SpoutOutputComponent* m_spoutOutputPanel= nullptr;
 	GuiPanel_RTPOutputComponent* m_rtpOutputPanel= nullptr;
 	GuiPanel_CEFTextureSourceComponent* m_cefTextureSourcePanel= nullptr;
+	GuiPanel_RemoteSpoutTextureSourceComponent* m_remoteSpoutTextureSourcePanel= nullptr;
 	GuiPanel_SpoutTextureSourceComponent* m_spoutTextureSourcePanel= nullptr;
 	GuiPanel_StageComponent* m_stagePanel= nullptr;
 	GuiPanel_TrackingMountComponent* m_trackingMountPanel= nullptr;

@@ -4,16 +4,37 @@
 #include "RemoteClientMessageTransport.h"
 #include "RemoteVideoTextureReceiver.h"
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
-/// Remote clients: clients on other machines that reach the editor through the
+/// What the client of an invitation is to the editor
+enum class eRemoteClientInvitationKind
+{
+	/// Pictures only. The client is no Mikan client: it raises no client connection, and
+	/// whatever it sends on the message channel is dropped.
+	picture,
+	/// A Mikan client. Once connected it is a client connection that reaches the request
+	/// handlers a websocket client reaches.
+	client,
+};
+
+struct RemoteClientInvitationRequest
+{
+	eRemoteClientInvitationKind kind= eRemoteClientInvitationKind::picture;
+	/// The most the client's video may use
+	int maxBitrateKbps= 8000;
+	/// Take only a relayed path. For testing the relay.
+	bool bForceRelay= false;
+};
+
+/// Remote clients: senders on other machines that reach the editor through the
 /// MikanRemoteClient plugin rather than the websocket and a shared texture.
 ///
 /// The service owns the plugin's host and the invitations opened on it. Each frame it
 /// polls the host and feeds the message transport, which raises a connection for every
-/// connected invitation to the same request handlers a websocket client reaches.
+/// connected invitation of the client kind.
 ///
 /// The plugin is loaded the first time it is needed, so an editor that never invites a
 /// remote client never loads it. When the plugin was not built or fails to load, the
@@ -53,7 +74,7 @@ public:
 
 	/// Opens an invitation on the relay the app settings name. The invalid id, with
 	/// outError set, on failure.
-	RemoteClientInvitationId openInvitation(bool bForceRelay, std::string& outError);
+	RemoteClientInvitationId openInvitation(const RemoteClientInvitationRequest& request, std::string& outError);
 	bool acceptClient(RemoteClientInvitationId invitationId, std::string& outError);
 	bool rejectClient(RemoteClientInvitationId invitationId, const std::string& reason, std::string& outError);
 	/// Ends the invitation and its client's connection, and forgets it
@@ -62,6 +83,11 @@ public:
 	/// The invitations opened and not yet closed, ended ones included, oldest first
 	const std::vector<RemoteClientInvitationId>& getInvitationIds() const { return m_invitationIds; }
 	bool getStatus(RemoteClientInvitationId invitationId, RemoteClientStatus& outStatus) const;
+	/// The newest picture of an open invitation's client, as IRemoteClientHost gives it
+	bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex, uint32_t lastFrameIndex,
+						   RemoteClientPicture& outPicture);
+	/// The name a state goes by in automation replies and property values
+	static const char* getStateName(eRemoteClientState state);
 	/// True while a client waits on this invitation for a person's answer. False for a client
 	/// the service turned away itself, whose ended state has yet to arrive from the host.
 	bool isClientAwaitingAnswer(RemoteClientInvitationId invitationId) const;
@@ -70,6 +96,7 @@ private:
 	// The host, loading the plugin if this is its first use. Empty when unavailable.
 	IRemoteClientHostPtr getHost(std::string& outReason);
 	bool isOpenInvitation(RemoteClientInvitationId invitationId) const;
+	bool isClientInvitation(RemoteClientInvitationId invitationId) const;
 	bool checkOpenInvitation(RemoteClientInvitationId invitationId, std::string& outError);
 	// Raises or ends the invitation's connection to match its status
 	void updateConnection(const IRemoteClientHostPtr& host, RemoteClientInvitationId invitationId);
@@ -93,6 +120,7 @@ private:
 	std::string m_unavailableReason;
 
 	std::vector<RemoteClientInvitationId> m_invitationIds;
+	std::map<RemoteClientInvitationId, eRemoteClientInvitationKind> m_invitationKinds;
 	// The invitations whose waiting client the service turned away, until each is closed
 	std::set<RemoteClientInvitationId> m_refusedInvitationIds;
 };

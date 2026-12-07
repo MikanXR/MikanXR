@@ -33,6 +33,7 @@
 #include "SpoutOutputSystem.h"
 #include "SpoutTextureSourceSystem.h"
 #include "CEFTextureSourceSystem.h"
+#include "RemoteSpoutTextureSourceSystem.h"
 #include "StringUtils.h"
 #include "SinglecastDelegate.h"
 #include "TrackingMountObjectSystem.h"
@@ -84,6 +85,8 @@ ProjectConfig::ProjectConfig(const std::string& fnamebase)
 	spoutConfig=
 		addTypedDefinition<SpoutTextureSourceSystemDefinition, SpoutTextureSourceSystem>(persistentIDAllocator);
 	cefConfig= addTypedDefinition<CEFTextureSourceSystemDefinition, CEFTextureSourceSystem>(persistentIDAllocator);
+	remoteSpoutConfig= addTypedDefinition<RemoteSpoutTextureSourceSystemDefinition, RemoteSpoutTextureSourceSystem>(
+		persistentIDAllocator);
 	trackingMountSystemConfig=
 		addTypedDefinition<TrackingMountObjectSystemDefinition, TrackingMountObjectSystem>(persistentIDAllocator);
 	networkVideoSourceSystemConfig=
