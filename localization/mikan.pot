@@ -4982,6 +4982,11 @@ msgid "Project"
 msgstr ""
 
 #. Section: project
+msgctxt "project.panelRemoteClients"
+msgid "Remote Clients"
+msgstr ""
+
+#. Section: project
 msgctxt "project.panelScene"
 msgid "Scene"
 msgstr ""
@@ -6195,6 +6200,199 @@ msgctxt "propertyValues.vr_space"
 msgid "VR Space"
 msgstr ""
 
+#. Section: remoteClients
+msgctxt "remoteClients.accept"
+msgid "Accept"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.acceptQuestionFmt"
+msgid "%s wants to connect as a remote client with lobby code %s. Accept it?"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.acceptTitle"
+msgid "Remote Client"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.bitrateFmt"
+msgid "%d / %d kbps"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.close"
+msgid "Close"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnBitrate"
+msgid "Bitrate"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnClient"
+msgid "Client"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnCode"
+msgid "Code"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnFrames"
+msgid "Frames"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnPath"
+msgid "Path"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnPicture"
+msgid "Picture"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnRoundTrip"
+msgid "Round Trip"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.columnState"
+msgid "State"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.connectedHint"
+msgid "A connected remote client appears as a client like any other. To show it, add a Client Texture Source and point a color node at it."
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.copyCode"
+msgid "Copy the code"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.endReasonFmt"
+msgid "(%s)"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.framesFmt"
+msgid "%llu received, %llu unshowable"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.invite"
+msgid "Invite"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.inviteFailedFmt"
+msgid "Could not open an invitation: %s"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.linkTooSlow"
+msgid "Link too slow"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.maxBitrate"
+msgid "Maximum Bitrate (kbps)"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.noService"
+msgid "Remote clients are not available in this window."
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.pathDirect"
+msgid "Direct"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.pathRelayed"
+msgid "Relayed"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.pictureSizeFmt"
+msgid "%u x %u"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.reject"
+msgid "Reject"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.relayUrl"
+msgid "Relay URL"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.roundTripFmt"
+msgid "%.0f ms"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.settingsApplyLater"
+msgid "Applies to invitations opened afterwards"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.stateClientWaiting"
+msgid "Client waiting"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.stateConnected"
+msgid "Connected"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.stateConnecting"
+msgid "Connecting"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.stateEnded"
+msgid "Ended"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.stateOpening"
+msgid "Opening"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.stateWaitingForClient"
+msgid "Waiting for client"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.unavailableFmt"
+msgid "Remote clients are unavailable: %s"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.unnamedClient"
+msgid "An unnamed client"
+msgstr ""
+
 #. Section: sceneLightingCapture
 #, c-format
 msgctxt "sceneLightingCapture.ambientFmt"
@@ -6898,6 +7096,11 @@ msgstr ""
 #. Section: windows
 msgctxt "windows.projectSettings"
 msgid "Settings"
+msgstr ""
+
+#. Section: windows
+msgctxt "windows.remoteClients"
+msgid "Remote Clients"
 msgstr ""
 
 #. Section: windows

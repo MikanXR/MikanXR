@@ -46,6 +46,9 @@ public:
 	void registerAutomationCommands(class AutomationServer* automationServer);
 
 	bool isAvailable(std::string& outReason);
+	/// True, with the reason, once the service is known to be unavailable. Never loads the
+	/// plugin, so it is false while the plugin may still load.
+	bool isKnownUnavailable(std::string& outReason) const;
 
 	/// Opens an invitation on the relay the app settings name. The invalid id, with
 	/// outError set, on failure.

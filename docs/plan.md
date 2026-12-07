@@ -208,6 +208,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A tracked camera. A remote client is free-running, so its pictures are not paired with video frames. The frame tag already in the stream carries a frame index, and the video queue would have to cover the link's round trip.
 	- [ ] Which events a remote connection receives. The allowed set limits requests only, so every event the editor publishes goes over the link, the new frame event of a frame-synced camera among them.
 	- [ ] `MikanConnectedEvent` carries an `httpPort` that means nothing to a client on another machine.
+	- [ ] The question about a waiting client is asked by the project stage, so a client that joins while another stage is on top, a calibration flow for one, waits unasked until the project stage returns. Asking from `MainWindow` would cover every stage.
 	- [ ] The picture is copied into its texture from memory on the main thread, after a decode and an unpack in memory. Decoding on the GPU and unpacking the atlas in a shader would remove both copies.
 	- [ ] MikanTap encodes with NVIDIA's own API on NVIDIA cards and through Media Foundation elsewhere, where the AMD and software encoders follow bitrate requests poorly. AMD's and Intel's own encoder APIs are untested.
 	- [ ] The bitrate controller's thresholds are tuned against an emulated slow link and have not met a real one with capacity to spare.

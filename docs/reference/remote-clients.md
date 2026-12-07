@@ -90,9 +90,16 @@ The MikanTap libraries hold the stream to what the link can carry and repair wha
 
 ## Settings and commands
 
-- `remoteClientRelayUrl` in `AppSettingsConfig` is the relay invitations are opened on. The default is `wss://relay.mikanxr.org`.
-- `remoteClientMaxBitrateKbps` is the most one client's video may use. The default is 8000.
+- `remoteClientRelayUrl` in `AppSettingsConfig` is the relay invitations are opened on. The default is `wss://relay.mikanxr.org`. It is edited in the Remote Clients panel.
+- `remoteClientMaxBitrateKbps` is the most one client's video may use. The default is 8000. It is edited in the Remote Clients panel, between 300 and 50000.
+- Both settings apply to invitations opened afterwards.
 - The `remote` automation namespace opens, lists, accepts, rejects and closes invitations ([automation.md](./automation.md)).
+
+## The panel
+
+The Remote Clients panel of the project stage (`GuiPanel_RemoteClients`) is the GUI over `RemoteClientService`. It holds the two settings, an Invite button, and a table with one row per invitation: its lobby code, state, client name, path, bitrate, round trip, picture size and frame counts, and a mark when the link is too slow. When the service is known to be unavailable, the panel shows the reason and nothing else. It asks the service without loading the plugin, so drawing the panel does not load it.
+
+A client that reaches `clientWaiting` raises a question with its name and lobby code, once per invitation. The project stage asks it each frame, whatever panel is open. A rejected client is sent a fixed English reason, since it is read on the other machine. The row's Accept and Reject buttons are the second route to the same answer.
 
 ## Build
 

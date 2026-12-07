@@ -197,6 +197,17 @@ IRemoteClientHostPtr RemoteClientService::getHost(std::string& outReason)
 
 bool RemoteClientService::isAvailable(std::string& outReason) { return getHost(outReason) != nullptr; }
 
+bool RemoteClientService::isKnownUnavailable(std::string& outReason) const
+{
+	if (m_hostHolder->host != nullptr || m_bCanLoadModule)
+	{
+		return false;
+	}
+
+	outReason= m_unavailableReason;
+	return true;
+}
+
 RemoteClientInvitationId RemoteClientService::openInvitation(bool bForceRelay, std::string& outError)
 {
 	IRemoteClientHostPtr host= getHost(outError);
