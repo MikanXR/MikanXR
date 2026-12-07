@@ -28,6 +28,8 @@ Each remote client has an invitation: one relay lobby, with one code, for one cl
 
 - A client that joins waits in `clientWaiting`. Nothing of it is taken until the editor accepts it. A rejected client is told the reason.
 
+- A client's name becomes its client id, `MikanTap-<name>`, which the editor's client sources are keyed by. A client that joins under a name another invitation's client already holds, waiting or connected, is turned away by `RemoteClientService` with the reason, and nobody is asked about it. `InitClientRequest` also answers `AlreadyConnected` to any connection that asks for a client id another connection holds.
+
 - An accepted client connects, directly where the two networks allow it and through the relay's TURN servers where they do not.
 
 - An invitation that ends stays readable, with its reason, until it is closed.

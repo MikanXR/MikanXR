@@ -4,6 +4,7 @@
 #include "RemoteClientMessageTransport.h"
 #include "RemoteVideoTextureReceiver.h"
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,9 @@ public:
 	/// The invitations opened and not yet closed, ended ones included, oldest first
 	const std::vector<RemoteClientInvitationId>& getInvitationIds() const { return m_invitationIds; }
 	bool getStatus(RemoteClientInvitationId invitationId, RemoteClientStatus& outStatus) const;
+	/// True while a client waits on this invitation for a person's answer. False for a client
+	/// the service turned away itself, whose ended state has yet to arrive from the host.
+	bool isClientAwaitingAnswer(RemoteClientInvitationId invitationId) const;
 
 private:
 	// The host, loading the plugin if this is its first use. Empty when unavailable.
@@ -69,6 +73,10 @@ private:
 	bool checkOpenInvitation(RemoteClientInvitationId invitationId, std::string& outError);
 	// Raises or ends the invitation's connection to match its status
 	void updateConnection(const IRemoteClientHostPtr& host, RemoteClientInvitationId invitationId);
+	// Turns away a client that waits under a name another invitation's client already holds.
+	// A client's name becomes its client id, which the editor's client sources are keyed by.
+	void rejectClientIfNameInUse(const IRemoteClientHostPtr& host, RemoteClientInvitationId invitationId,
+								 const RemoteClientStatus& status);
 
 	// ---- Automation surface ----
 	bool handleRemoteCommand(const std::vector<std::string>& args, std::vector<std::string>& outLines,
@@ -85,4 +93,6 @@ private:
 	std::string m_unavailableReason;
 
 	std::vector<RemoteClientInvitationId> m_invitationIds;
+	// The invitations whose waiting client the service turned away, until each is closed
+	std::set<RemoteClientInvitationId> m_refusedInvitationIds;
 };

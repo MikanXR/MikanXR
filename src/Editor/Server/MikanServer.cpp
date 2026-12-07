@@ -531,6 +531,20 @@ void MikanServer::initClientHandler(const ClientRequest& request, ClientResponse
 	{
 		MikanClientConnectionStatePtr connectionState= connection_it->second;
 
+		// A client id names a client's sources, so two connections cannot hold one
+		for (const auto& [otherConnectionId, otherConnectionState] : m_clientConnections)
+		{
+			if (otherConnectionId != connectionId && otherConnectionState->isClientInfoValid()
+				&& strcmp(otherConnectionState->getClientId(), clientId) == 0)
+			{
+				MIKAN_LOG_ERROR("initClientHandler")
+					<< "Client (connectionId: " << connectionId << ", clientId: " << clientId
+					<< ") is already connected as connection " << otherConnectionId;
+				writeSimpleJsonResponse(request.requestId, MikanAPIResult::AlreadyConnected, response);
+				return;
+			}
+		}
+
 		MIKAN_LOG_INFO("e") << "Client (connectionId: " << connectionId << ", clientId: " << clientId
 							<< ") allocated client info";
 
@@ -541,8 +555,8 @@ void MikanServer::initClientHandler(const ClientRequest& request, ClientResponse
 	else
 	{
 		MIKAN_LOG_ERROR("initClientHandler")
-			<< "Client (connectionId: " << connectionId << ", clientId: " << clientId << ") already connected";
-		writeSimpleJsonResponse(request.requestId, MikanAPIResult::AlreadyConnected, response);
+			<< "Client (connectionId: " << connectionId << ", clientId: " << clientId << ") has no connection state";
+		writeSimpleJsonResponse(request.requestId, MikanAPIResult::UnknownClient, response);
 	}
 }
 
