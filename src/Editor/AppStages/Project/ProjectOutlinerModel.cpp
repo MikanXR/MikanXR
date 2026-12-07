@@ -11,7 +11,9 @@
 #include "CameraComponent.h"
 #include "CameraObjectSystem.h"
 #include "CEFTextureSourceComponent.h"
+#include "RemoteSpoutTextureSourceComponent.h"
 #include "CEFTextureSourceSystem.h"
+#include "RemoteSpoutTextureSourceSystem.h"
 #include "ClientTextureSourceComponent.h"
 #include "ClientTextureSourceSystem.h"
 #include "CompositorComponent.h"
@@ -90,6 +92,8 @@ static const char* pickNodeIcon(eOutlinerNodeKind kind, const std::string& compo
 		return ICON_FK_SHARE_ALT;
 	if (componentClassName == CEFTextureSourceComponent::k_componentClassName)
 		return ICON_FK_CHROME;
+	if (componentClassName == RemoteSpoutTextureSourceComponent::k_componentClassName)
+		return ICON_FK_RSS;
 
 	// Outputs
 	if (componentClassName == SpoutOutputComponent::k_componentClassName)
@@ -285,6 +289,9 @@ void ProjectOutlinerModel::rebuild(ProjectManagerPtr projectManager)
 							 { addComponentNode(sourcesFolder, eOutlinerNodeKind::textureSource, comp); });
 	if (auto sys= projectManager->getSystemOfType<CEFTextureSourceSystem>())
 		sys->visitComponents([&](CEFTextureSourceComponentPtr comp)
+							 { addComponentNode(sourcesFolder, eOutlinerNodeKind::textureSource, comp); });
+	if (auto sys= projectManager->getSystemOfType<RemoteSpoutTextureSourceSystem>())
+		sys->visitComponents([&](RemoteSpoutTextureSourceComponentPtr comp)
 							 { addComponentNode(sourcesFolder, eOutlinerNodeKind::textureSource, comp); });
 
 	// Markers

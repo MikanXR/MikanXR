@@ -6,6 +6,7 @@
 #include "BoxStencilComponent.h"
 #include "CameraComponent.h"
 #include "CEFTextureSourceComponent.h"
+#include "RemoteSpoutTextureSourceComponent.h"
 #include "ClientTextureSourceComponent.h"
 #include "CommonConfig.h"
 #include "CompositorComponent.h"
@@ -48,6 +49,7 @@
 #include "Shared/GuiPanel_FileVideoSourceComponent.h"
 #include "Shared/GuiPanel_CameraComponent.h"
 #include "Shared/GuiPanel_CEFTextureSourceComponent.h"
+#include "Shared/GuiPanel_RemoteSpoutTextureSourceComponent.h"
 #include "Shared/GuiPanel_ClientTextureSourceComponent.h"
 #include "Shared/GuiPanel_CompositorComponent.h"
 #include "Shared/GuiPanel_DMXFixtureGroupComponent.h"
@@ -436,6 +438,9 @@ void GuiPanel_ProjectOutliner::drawSelectedNodeActions(ProjectOutlinerNodePtr se
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addSpoutTextureSource(pm); });
 		if (drawAddButton("outlinerAddCEFSource", ICON_FK_CHROME, "project.outlinerAddCEFSource"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addCEFTextureSource(pm); });
+		if (drawAddButton("outlinerAddRemoteSpoutSource", ICON_FK_RSS, "project.outlinerAddRemoteSpoutSource"))
+			deferAddAction([](ProjectManagerPtr pm)
+						   { return ProjectOutlinerActions::addRemoteSpoutTextureSource(pm); });
 		break;
 	case eOutlinerNodeKind::folderMarkers:
 		if (drawAddButton("outlinerAddMarker", ICON_FK_QRCODE, "project.outlinerAddMarker"))
@@ -779,6 +784,8 @@ GuiPanel_MikanComponent* GuiPanel_ProjectOutliner::getPanelForComponentClass(
 		return m_context->getSpoutTextureSourcePanel();
 	if (componentClassName == CEFTextureSourceComponent::k_componentClassName)
 		return m_context->getCEFTextureSourcePanel();
+	if (componentClassName == RemoteSpoutTextureSourceComponent::k_componentClassName)
+		return m_context->getRemoteSpoutTextureSourcePanel();
 	if (componentClassName == MarkerComponent::k_componentClassName)
 		return m_context->getMarkerPanel();
 	if (componentClassName == VRTrackingVolumeComponent::k_componentClassName)
@@ -840,6 +847,7 @@ void GuiPanel_ProjectOutliner::clearComponentPanels()
 	m_context->getClientTextureSourcePanel()->setComponent(nullptr);
 	m_context->getSpoutTextureSourcePanel()->setComponent(nullptr);
 	m_context->getCEFTextureSourcePanel()->setComponent(nullptr);
+	m_context->getRemoteSpoutTextureSourcePanel()->setComponent(nullptr);
 	m_context->getMarkerPanel()->setComponent(nullptr);
 	m_context->getVRTrackingVolumePanel()->setComponent(nullptr);
 	m_context->getMarkerTrackingVolumePanel()->setComponent(nullptr);

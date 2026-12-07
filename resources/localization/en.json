@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1381,
-		"translatedCount": 1381,
-		"reviewedCount": 1381
+		"stringCount": 1384,
+		"translatedCount": 1384,
+		"reviewedCount": 1384
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1007,6 +1007,7 @@
 		"outlinerAddQuadShape": "Add Quad Shape",
 		"outlinerAddQuadStencil": "Add Quad Stencil",
 		"outlinerAddRTPOutput": "Add RTP Output",
+		"outlinerAddRemoteSpoutSource": "Add Remote Spout Texture Source",
 		"outlinerAddScene": "Add Scene",
 		"outlinerAddScript": "Add Script",
 		"outlinerAddSequence": "Add Sequence",
@@ -1179,6 +1180,7 @@
 		"length_mm": "Length (mm)",
 		"loop": "Loop",
 		"lumens_per_watt": "Lumens per Watt",
+		"max_bitrate_kbps": "Maximum Bitrate (kbps)",
 		"max_wattage": "Max Wattage (W)",
 		"media_path": "Media",
 		"model_path": "Model Path",
@@ -1314,6 +1316,7 @@
 		"stateConnected": "Connected",
 		"stateConnecting": "Connecting",
 		"stateEnded": "Ended",
+		"stateNone": "Not invited",
 		"stateOpening": "Opening",
 		"stateWaitingForClient": "Waiting for client",
 		"unavailableFmt": "Remote clients are unavailable: %s",

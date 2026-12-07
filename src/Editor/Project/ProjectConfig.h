@@ -67,6 +67,7 @@ public:
 	RTPOutputSystemDefinitionPtr rtpOutputSystemDefinition;
 	SpoutTextureSourceSystemDefinitionPtr spoutConfig;
 	CEFTextureSourceSystemDefinitionPtr cefConfig;
+	RemoteSpoutTextureSourceSystemDefinitionPtr remoteSpoutConfig;
 	StageObjectSystemDefinitionPtr stageConfig;
 	TrackingMountObjectSystemDefinitionPtr trackingMountSystemConfig;
 	NetworkVideoSourceSystemDefinitionPtr networkVideoSourceSystemConfig;

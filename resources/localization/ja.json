@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1381,
+		"stringCount": 1384,
 		"translatedCount": 867,
 		"reviewedCount": 1
 	},
@@ -1007,6 +1007,7 @@
 		"outlinerAddQuadShape": "クアッドシェイプを追加",
 		"outlinerAddQuadStencil": "クアッドステンシルを追加",
 		"outlinerAddRTPOutput": "Add RTP Output",
+		"outlinerAddRemoteSpoutSource": "Add Remote Spout Texture Source",
 		"outlinerAddScene": "シーンを追加",
 		"outlinerAddScript": "スクリプトを追加",
 		"outlinerAddSequence": "シーケンスを追加",
@@ -1179,6 +1180,7 @@
 		"length_mm": "長さ (mm)",
 		"loop": "ループ",
 		"lumens_per_watt": "Lumens per Watt",
+		"max_bitrate_kbps": "Maximum Bitrate (kbps)",
 		"max_wattage": "Max Wattage (W)",
 		"media_path": "Media",
 		"model_path": "モデルのパス",
@@ -1314,6 +1316,7 @@
 		"stateConnected": "Connected",
 		"stateConnecting": "Connecting",
 		"stateEnded": "Ended",
+		"stateNone": "Not invited",
 		"stateOpening": "Opening",
 		"stateWaitingForClient": "Waiting for client",
 		"unavailableFmt": "Remote clients are unavailable: %s",

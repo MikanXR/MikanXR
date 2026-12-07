@@ -171,10 +171,20 @@ using CEFTextureSourceDefinitionPtr= std::shared_ptr<CEFTextureSourceDefinition>
 using CEFTextureSourceDefinitionConstPtr= std::shared_ptr<const CEFTextureSourceDefinition>;
 using CEFTextureSourceDefinitionWeakPtr= std::weak_ptr<CEFTextureSourceDefinition>;
 
+class RemoteSpoutTextureSourceDefinition;
+using RemoteSpoutTextureSourceDefinitionPtr= std::shared_ptr<RemoteSpoutTextureSourceDefinition>;
+using RemoteSpoutTextureSourceDefinitionConstPtr= std::shared_ptr<const RemoteSpoutTextureSourceDefinition>;
+using RemoteSpoutTextureSourceDefinitionWeakPtr= std::weak_ptr<RemoteSpoutTextureSourceDefinition>;
+
 class CEFTextureSourceComponent;
 using CEFTextureSourceComponentPtr= std::shared_ptr<CEFTextureSourceComponent>;
 using CEFTextureSourceComponentConstPtr= std::shared_ptr<const CEFTextureSourceComponent>;
 using CEFTextureSourceComponentWeakPtr= std::weak_ptr<CEFTextureSourceComponent>;
+
+class RemoteSpoutTextureSourceComponent;
+using RemoteSpoutTextureSourceComponentPtr= std::shared_ptr<RemoteSpoutTextureSourceComponent>;
+using RemoteSpoutTextureSourceComponentConstPtr= std::shared_ptr<const RemoteSpoutTextureSourceComponent>;
+using RemoteSpoutTextureSourceComponentWeakPtr= std::weak_ptr<RemoteSpoutTextureSourceComponent>;
 
 class TextureSourceDefinition;
 using TextureSourceDefinitionPtr= std::shared_ptr<TextureSourceDefinition>;
