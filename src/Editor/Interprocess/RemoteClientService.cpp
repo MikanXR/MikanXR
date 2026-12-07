@@ -273,6 +273,7 @@ bool RemoteClientService::closeInvitation(RemoteClientInvitationId invitationId,
 	m_hostHolder->host->closeInvitation(invitationId);
 	m_invitationIds.erase(std::remove(m_invitationIds.begin(), m_invitationIds.end(), invitationId),
 						  m_invitationIds.end());
+	m_refusedInvitationIds.erase(invitationId);
 	return true;
 }
 
@@ -309,6 +310,11 @@ void RemoteClientService::updateConnection(const IRemoteClientHostPtr& host, Rem
 	const bool bHasStatus= host->getStatus(invitationId, status);
 	const bool bIsConnected= bHasStatus && status.state == eRemoteClientState::connected;
 
+	if (bHasStatus && status.state == eRemoteClientState::clientWaiting)
+	{
+		rejectClientIfNameInUse(host, invitationId, status);
+	}
+
 	if (bIsConnected && !m_transport->isInvitationConnected(invitationId))
 	{
 		m_transport->onInvitationConnected(invitationId);
@@ -318,6 +324,45 @@ void RemoteClientService::updateConnection(const IRemoteClientHostPtr& host, Rem
 		const std::string reason= bHasStatus && !status.endReason.empty() ? status.endReason : "the connection ended";
 		m_transport->onInvitationDisconnected(invitationId, reason);
 	}
+}
+
+void RemoteClientService::rejectClientIfNameInUse(const IRemoteClientHostPtr& host,
+												  RemoteClientInvitationId invitationId,
+												  const RemoteClientStatus& status)
+{
+	if (status.clientName.empty() || m_refusedInvitationIds.count(invitationId) != 0)
+	{
+		return;
+	}
+
+	for (RemoteClientInvitationId otherId : m_invitationIds)
+	{
+		RemoteClientStatus otherStatus;
+		if (otherId == invitationId || m_refusedInvitationIds.count(otherId) != 0
+			|| !host->getStatus(otherId, otherStatus) || otherStatus.clientName != status.clientName)
+		{
+			continue;
+		}
+
+		// The other client got there first, whether it is connected or still waiting
+		if (otherStatus.state == eRemoteClientState::clientWaiting
+			|| otherStatus.state == eRemoteClientState::connecting
+			|| otherStatus.state == eRemoteClientState::connected)
+		{
+			// Read on the other machine, so it stays untranslated like any other protocol text
+			m_refusedInvitationIds.insert(invitationId);
+			host->rejectClient(invitationId, "Another client named \"" + status.clientName
+												 + "\" is already connected to this editor. Choose another name.");
+			return;
+		}
+	}
+}
+
+bool RemoteClientService::isClientAwaitingAnswer(RemoteClientInvitationId invitationId) const
+{
+	RemoteClientStatus status;
+	return m_refusedInvitationIds.count(invitationId) == 0 && getStatus(invitationId, status)
+		   && status.state == eRemoteClientState::clientWaiting;
 }
 
 // ---- Automation surface ----------------------------------------------------

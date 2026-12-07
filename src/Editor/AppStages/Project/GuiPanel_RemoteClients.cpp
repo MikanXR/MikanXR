@@ -123,7 +123,7 @@ void GuiPanel_RemoteClients::update()
 		if (!service->getStatus(invitationId, status))
 			continue;
 
-		if (status.state == eRemoteClientState::clientWaiting
+		if (service->isClientAwaitingAnswer(invitationId)
 			&& m_promptedInvitationIds.find(invitationId) == m_promptedInvitationIds.end())
 		{
 			promptForClient(service, invitationId, status);
@@ -297,7 +297,7 @@ void GuiPanel_RemoteClients::drawInvitation(RemoteClientService* service, Remote
 
 	// A failed call means the invitation ended or was closed meanwhile, which the
 	// group then shows
-	if (status.state == eRemoteClientState::clientWaiting)
+	if (service->isClientAwaitingAnswer(invitationId))
 	{
 		if (ImGui::Button(locLabel("remoteClients.accept")))
 		{
@@ -363,11 +363,7 @@ void GuiPanel_RemoteClients::promptForClient(RemoteClientService* service, Remot
 					service->rejectClient(invitationId, k_rejectReason, error);
 				});
 		},
-		[service, invitationId]()
-		{
-			RemoteClientStatus status;
-			return service->getStatus(invitationId, status) && status.state == eRemoteClientState::clientWaiting;
-		});
+		[service, invitationId]() { return service->isClientAwaitingAnswer(invitationId); });
 
 	if (bQuestionShown)
 	{

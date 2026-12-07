@@ -49,7 +49,10 @@ public:
 	}
 
 	void acceptClient(RemoteClientInvitationId invitationId) override {}
-	void rejectClient(RemoteClientInvitationId invitationId, const std::string& reason) override {}
+	void rejectClient(RemoteClientInvitationId invitationId, const std::string& reason) override
+	{
+		rejectReasons[invitationId]= reason;
+	}
 
 	void pollEvents(std::vector<RemoteClientEvent>& outEvents) override
 	{
@@ -100,6 +103,11 @@ public:
 		m_pendingEvents.push_back({invitationId, eRemoteClientEventType::statusChanged, ""});
 	}
 
+	void setClientName(RemoteClientInvitationId invitationId, const std::string& clientName)
+	{
+		m_invitations[invitationId].status.clientName= clientName;
+	}
+
 	void receiveMessage(RemoteClientInvitationId invitationId, const std::string& message)
 	{
 		m_pendingEvents.push_back({invitationId, eRemoteClientEventType::messageReceived, message});
@@ -121,6 +129,7 @@ public:
 	}
 
 	std::vector<RemoteClientInvitationId> closedInvitationIds;
+	std::map<RemoteClientInvitationId, std::string> rejectReasons;
 
 private:
 	RemoteClientInvitationId m_nextInvitationId= 1;
@@ -418,6 +427,63 @@ bool remote_client_service_test_unavailable()
 	UNIT_TEST_COMPLETE()
 }
 
+bool remote_client_service_test_name_in_use()
+{
+	UNIT_TEST_BEGIN("a client waiting under a name another client holds is turned away")
+
+	ServiceHarness harness;
+	std::string error;
+
+	const RemoteClientInvitationId firstId= harness.service.openInvitation(false, error);
+	harness.host->setClientName(firstId, "Jasper");
+	harness.host->setState(firstId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	// The first of a name waits for a person's answer
+	success&= UNIT_TEST_CHECK(harness.host->rejectReasons.empty());
+	success&= UNIT_TEST_CHECK(harness.service.isClientAwaitingAnswer(firstId));
+
+	harness.host->setState(firstId, eRemoteClientState::connected);
+	harness.tick();
+
+	const RemoteClientInvitationId secondId= harness.service.openInvitation(false, error);
+	harness.host->setClientName(secondId, "Jasper");
+	harness.host->setState(secondId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	// The second is told why, and nobody is asked about it, though the host still reports
+	// it as waiting
+	success&= UNIT_TEST_CHECK(harness.host->rejectReasons.count(secondId) == 1);
+	if (harness.host->rejectReasons.count(secondId) == 1)
+	{
+		success&= UNIT_TEST_CHECK(containsText(harness.host->rejectReasons[secondId], "Jasper"));
+	}
+	success&= UNIT_TEST_CHECK(!harness.service.isClientAwaitingAnswer(secondId));
+
+	// Another name is not turned away
+	const RemoteClientInvitationId thirdId= harness.service.openInvitation(false, error);
+	harness.host->setClientName(thirdId, "Mochi");
+	harness.host->setState(thirdId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	success&= UNIT_TEST_CHECK(harness.host->rejectReasons.count(thirdId) == 0);
+	success&= UNIT_TEST_CHECK(harness.service.isClientAwaitingAnswer(thirdId));
+
+	// Once the holder of the name has gone, the name is free again
+	harness.host->setState(firstId, eRemoteClientState::ended, "the other end closed the link");
+	harness.tick();
+
+	const RemoteClientInvitationId fourthId= harness.service.openInvitation(false, error);
+	harness.host->setClientName(fourthId, "Jasper");
+	harness.host->setState(fourthId, eRemoteClientState::clientWaiting);
+	harness.tick();
+
+	success&= UNIT_TEST_CHECK(harness.host->rejectReasons.count(fourthId) == 0);
+	success&= UNIT_TEST_CHECK(harness.service.isClientAwaitingAnswer(fourthId));
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool remote_client_service_test_texture_receiver()
 {
 	UNIT_TEST_BEGIN("the texture receiver holds the newest picture until it is let go")
@@ -570,6 +636,7 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_ended_disconnect);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_close_connected);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_unavailable);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_name_in_use);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_texture_receiver);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_init_client);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_tap_get_component_list);
