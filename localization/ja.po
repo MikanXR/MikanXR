@@ -5530,11 +5530,6 @@ msgid "Project"
 msgstr "プロジェクト"
 
 #. Section: project
-msgctxt "project.panelRemoteClients"
-msgid "Remote Clients"
-msgstr ""
-
-#. Section: project
 msgctxt "project.panelScene"
 msgid "Scene"
 msgstr ""
@@ -5891,6 +5886,11 @@ msgstr "ログ"
 msgctxt "projectSettings.sectionMarker"
 msgid "Marker"
 msgstr "マーカー"
+
+#. Section: projectSettings
+msgctxt "projectSettings.sectionRemoteClients"
+msgid "Remote Clients"
+msgstr ""
 
 #. Section: projectSettings
 #, fuzzy
@@ -6961,11 +6961,6 @@ msgid "Close"
 msgstr ""
 
 #. Section: remoteClients
-msgctxt "remoteClients.connectedHint"
-msgid "A connected remote client appears as a client like any other. To show it, add a Client Texture Source and point a color node at it."
-msgstr ""
-
-#. Section: remoteClients
 msgctxt "remoteClients.copyCode"
 msgid "Copy the code"
 msgstr ""
@@ -6980,12 +6975,6 @@ msgstr ""
 #, c-format
 msgctxt "remoteClients.framesFmt"
 msgid "%llu received, %llu unshowable"
-msgstr ""
-
-#. Section: remoteClients
-#, c-format
-msgctxt "remoteClients.invitationHeaderFmt"
-msgid "%s (%s)"
 msgstr ""
 
 #. Section: remoteClients
@@ -7045,11 +7034,6 @@ msgid "Link too slow"
 msgstr ""
 
 #. Section: remoteClients
-msgctxt "remoteClients.maxBitrate"
-msgid "Maximum Bitrate (kbps)"
-msgstr ""
-
-#. Section: remoteClients
 msgctxt "remoteClients.noService"
 msgid "Remote clients are not available in this window."
 msgstr ""
@@ -7084,11 +7068,6 @@ msgstr ""
 #, c-format
 msgctxt "remoteClients.roundTripFmt"
 msgid "%.0f ms"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.sectionSettings"
-msgid "Settings"
 msgstr ""
 
 #. Section: remoteClients
@@ -7916,11 +7895,6 @@ msgstr "プロジェクト"
 msgctxt "windows.projectSettings"
 msgid "Settings"
 msgstr "設定"
-
-#. Section: windows
-msgctxt "windows.remoteClients"
-msgid "Remote Clients"
-msgstr ""
 
 #. Section: windows
 msgctxt "windows.scene"

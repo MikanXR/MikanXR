@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1386,
-		"translatedCount": 1386,
-		"reviewedCount": 1386
+		"stringCount": 1381,
+		"translatedCount": 1381,
+		"reviewedCount": 1381
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1037,7 +1037,6 @@
 		"panelHttpTriggers": "HTTP Triggers",
 		"panelPipeline": "Pipeline",
 		"panelProject": "Project",
-		"panelRemoteClients": "Remote Clients",
 		"panelScene": "Scene",
 		"panelScenes": "Scenes",
 		"panelSettings": "Settings",
@@ -1098,6 +1097,7 @@
 		"sectionLocalization": "Localization",
 		"sectionLogging": "Logging",
 		"sectionMarker": "Marker",
+		"sectionRemoteClients": "Remote Clients",
 		"sectionRendering": "Rendering",
 		"sectionScripting": "Scripting",
 		"sectionTracking": "Tracking",
@@ -1288,11 +1288,9 @@
 		"acceptTitle": "Remote Client",
 		"bitrateFmt": "%d / %d kbps",
 		"close": "Close",
-		"connectedHint": "A connected remote client appears as a client like any other. To show it, add a Client Texture Source and point a color node at it.",
 		"copyCode": "Copy the code",
 		"endReasonFmt": "(%s)",
 		"framesFmt": "%llu received, %llu unshowable",
-		"invitationHeaderFmt": "%s (%s)",
 		"invite": "Invite",
 		"inviteFailedFmt": "Could not open an invitation: %s",
 		"labelBitrate": "Bitrate",
@@ -1304,7 +1302,6 @@
 		"labelRoundTrip": "Round Trip",
 		"labelState": "State",
 		"linkTooSlow": "Link too slow",
-		"maxBitrate": "Maximum Bitrate (kbps)",
 		"noService": "Remote clients are not available in this window.",
 		"pathDirect": "Direct",
 		"pathRelayed": "Relayed",
@@ -1312,7 +1309,6 @@
 		"reject": "Reject",
 		"relayUrl": "Relay URL",
 		"roundTripFmt": "%.0f ms",
-		"sectionSettings": "Settings",
 		"settingsApplyLater": "Applies to invitations opened afterwards",
 		"stateClientWaiting": "Client waiting",
 		"stateConnected": "Connected",
@@ -1475,7 +1471,6 @@
 		"pipeline": "Pipeline",
 		"project": "Project",
 		"projectSettings": "Settings",
-		"remoteClients": "Remote Clients",
 		"scene": "Scene",
 		"scenes": "Scenes",
 		"selectCamera": "Select Camera"

@@ -149,7 +149,7 @@ protected:
 	class GuiPanel_ProjectOutliner* m_projectOutlinerPanel= nullptr;
 	class GuiPanel_ProjectSettings* m_projectSettingsPanel= nullptr;
 	class GuiPanel_HttpTriggers* m_httpTriggersPanel= nullptr;
-	class GuiPanel_RemoteClients* m_remoteClientsPanel= nullptr;
+	std::unique_ptr<class RemoteClientAcceptPrompt> m_remoteClientAcceptPrompt;
 	class GuiPanel_SceneList* m_sceneListPanel= nullptr;
 	class GuiPanel_CompositorOutput* m_compositorOutputPanel= nullptr;
 	class GuiPanel_Assets* m_assetsPanel= nullptr;
@@ -160,7 +160,6 @@ protected:
 	bool m_bOutlinerVisible= true;
 	bool m_bSettingsPanelVisible= true;
 	bool m_bHttpTriggersPanelVisible= true;
-	bool m_bRemoteClientsPanelVisible= true;
 	bool m_bSceneListVisible= true;
 	bool m_bCompositorOutputVisible= true;
 	bool m_bAssetsPanelVisible= true;
