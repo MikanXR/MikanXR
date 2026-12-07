@@ -97,9 +97,9 @@ The MikanTap libraries hold the stream to what the link can carry and repair wha
 
 ## The panel
 
-The Remote Clients panel of the project stage (`GuiPanel_RemoteClients`) is the GUI over `RemoteClientService`. It holds the two settings, an Invite button, and a table with one row per invitation: its lobby code, state, client name, path, bitrate, round trip, picture size and frame counts, and a mark when the link is too slow. When the service is known to be unavailable, the panel shows the reason and nothing else. It asks the service without loading the plugin, so drawing the panel does not load it.
+The Remote Clients panel of the project stage (`GuiPanel_RemoteClients`) is the GUI over `RemoteClientService`. It is laid out as the component panels are, in groups of name and value rows, since an editor seldom has more than a few remote clients. A Settings group holds the two settings, an Invite button follows it, and each invitation is a group named for its client and lobby code. The group shows the code, state and client name, then the path, bitrate, round trip, picture size and frame counts while the client is connected, with a mark when the link is too slow. When the service is known to be unavailable, the panel shows the reason and nothing else. It asks the service without loading the plugin, so drawing the panel does not load it.
 
-A client that reaches `clientWaiting` raises a question with its name and lobby code, once per invitation. The project stage asks it each frame, whatever panel is open. A rejected client is sent a fixed English reason, since it is read on the other machine. The row's Accept and Reject buttons are the second route to the same answer. The question closes itself when the invitation leaves `clientWaiting` by any other route: its row, an automation command, or the client leaving.
+A client that reaches `clientWaiting` raises a question with its name and lobby code, once per invitation. The project stage asks it each frame, whatever panel is open. A rejected client is sent a fixed English reason, since it is read on the other machine. The group's Accept and Reject buttons are the second route to the same answer. The question closes itself when the invitation leaves `clientWaiting` by any other route: its group's buttons, an automation command, or the client leaving.
 
 ## Build
 

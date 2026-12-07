@@ -6228,46 +6228,6 @@ msgid "Close"
 msgstr ""
 
 #. Section: remoteClients
-msgctxt "remoteClients.columnBitrate"
-msgid "Bitrate"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.columnClient"
-msgid "Client"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.columnCode"
-msgid "Code"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.columnFrames"
-msgid "Frames"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.columnPath"
-msgid "Path"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.columnPicture"
-msgid "Picture"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.columnRoundTrip"
-msgid "Round Trip"
-msgstr ""
-
-#. Section: remoteClients
-msgctxt "remoteClients.columnState"
-msgid "State"
-msgstr ""
-
-#. Section: remoteClients
 msgctxt "remoteClients.connectedHint"
 msgid "A connected remote client appears as a client like any other. To show it, add a Client Texture Source and point a color node at it."
 msgstr ""
@@ -6290,6 +6250,12 @@ msgid "%llu received, %llu unshowable"
 msgstr ""
 
 #. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.invitationHeaderFmt"
+msgid "%s (%s)"
+msgstr ""
+
+#. Section: remoteClients
 msgctxt "remoteClients.invite"
 msgid "Invite"
 msgstr ""
@@ -6298,6 +6264,46 @@ msgstr ""
 #, c-format
 msgctxt "remoteClients.inviteFailedFmt"
 msgid "Could not open an invitation: %s"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelBitrate"
+msgid "Bitrate"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelClient"
+msgid "Client"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelCode"
+msgid "Code"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelFrames"
+msgid "Frames"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelPath"
+msgid "Path"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelPicture"
+msgid "Picture"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelRoundTrip"
+msgid "Round Trip"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelState"
+msgid "State"
 msgstr ""
 
 #. Section: remoteClients
@@ -6345,6 +6351,11 @@ msgstr ""
 #, c-format
 msgctxt "remoteClients.roundTripFmt"
 msgid "%.0f ms"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.sectionSettings"
+msgid "Settings"
 msgstr ""
 
 #. Section: remoteClients

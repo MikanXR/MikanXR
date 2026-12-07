@@ -6,6 +6,8 @@
 #include "IEditorWindow.h"
 #include "LocText.h"
 #include "ModalConfirm/ModalDialog_Confirm.h"
+#include "MkGuiDrawUtils.h"
+#include "MkGuiStyleManager.h"
 #include "RemoteClientService.h"
 
 #include "imgui.h"
@@ -45,6 +47,14 @@ const char* getStateText(eRemoteClientState state)
 
 	return "";
 }
+
+// Moves the cursor to the value column of a name and value row, and returns the
+// width a field there should fill
+float beginValueColumn(MkGuiStyleConstPtr style)
+{
+	ImGui::SameLine((float)style->getLabelWidth());
+	return std::max((float)style->getValueWidth(), ImGui::GetContentRegionAvail().x);
+}
 } // namespace
 
 RemoteClientService* GuiPanel_RemoteClients::getRemoteClientService() const
@@ -71,8 +81,12 @@ void GuiPanel_RemoteClients::onGui()
 		return;
 	}
 
+	if (m_guiStyle == nullptr)
+	{
+		m_guiStyle= getGuiStyleManager()->getStyle("default_component_panel");
+	}
+
 	drawSettings();
-	ImGui::Separator();
 
 	if (ImGui::Button(locLabel("remoteClients.invite")))
 	{
@@ -93,7 +107,7 @@ void GuiPanel_RemoteClients::onGui()
 		ImGui::TextWrapped(locText("remoteClients.inviteFailedFmt"), m_inviteError.c_str());
 	}
 
-	drawInvitationTable(service);
+	drawInvitations(service);
 }
 
 void GuiPanel_RemoteClients::update()
@@ -132,6 +146,9 @@ void GuiPanel_RemoteClients::update()
 
 void GuiPanel_RemoteClients::drawSettings()
 {
+	if (!MkGui::drawPropertySheetHeader(m_guiStyle, locText("remoteClients.sectionSettings")))
+		return;
+
 	// Both settings apply to invitations opened afterwards, and commit on Enter
 	// rather than per keystroke
 	AppSettingsConfigPtr appSettings= App::getInstance()->getAppSettings();
@@ -139,8 +156,10 @@ void GuiPanel_RemoteClients::drawSettings()
 	char relayUrl[k_relayUrlBufferSize];
 	strncpy(relayUrl, appSettings->getRemoteClientRelayUrl().c_str(), k_relayUrlBufferSize - 1);
 	relayUrl[k_relayUrlBufferSize - 1]= '\0';
-	if (ImGui::InputText(locLabel("remoteClients.relayUrl"), relayUrl, k_relayUrlBufferSize,
-						 ImGuiInputTextFlags_EnterReturnsTrue))
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted(locText("remoteClients.relayUrl"));
+	ImGui::SetNextItemWidth(beginValueColumn(m_guiStyle));
+	if (ImGui::InputText("##relayUrl", relayUrl, k_relayUrlBufferSize, ImGuiInputTextFlags_EnterReturnsTrue))
 	{
 		const std::string newRelayUrl= relayUrl;
 		addDeferredGuiEvent([appSettings, newRelayUrl]() { appSettings->setRemoteClientRelayUrl(newRelayUrl); });
@@ -151,8 +170,10 @@ void GuiPanel_RemoteClients::drawSettings()
 	}
 
 	int maxBitrateKbps= appSettings->getRemoteClientMaxBitrateKbps();
-	if (ImGui::InputInt(locLabel("remoteClients.maxBitrate"), &maxBitrateKbps, 100, 1000,
-						ImGuiInputTextFlags_EnterReturnsTrue))
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted(locText("remoteClients.maxBitrate"));
+	ImGui::SetNextItemWidth(beginValueColumn(m_guiStyle));
+	if (ImGui::InputInt("##maxBitrate", &maxBitrateKbps, 100, 1000, ImGuiInputTextFlags_EnterReturnsTrue))
 	{
 		maxBitrateKbps= std::clamp(maxBitrateKbps, k_minBitrateKbps, k_maxBitrateKbps);
 		addDeferredGuiEvent([appSettings, maxBitrateKbps]()
@@ -164,28 +185,10 @@ void GuiPanel_RemoteClients::drawSettings()
 	}
 }
 
-void GuiPanel_RemoteClients::drawInvitationTable(RemoteClientService* service)
+void GuiPanel_RemoteClients::drawInvitations(RemoteClientService* service)
 {
 	// A copy, since a deferred close removes from the list
 	const std::vector<RemoteClientInvitationId> invitationIds= service->getInvitationIds();
-	if (invitationIds.empty())
-		return;
-
-	const ImGuiTableFlags tableFlags=
-		ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit;
-	if (!ImGui::BeginTable("remote_invitations", 9, tableFlags))
-		return;
-
-	ImGui::TableSetupColumn(locText("remoteClients.columnCode"));
-	ImGui::TableSetupColumn(locText("remoteClients.columnState"));
-	ImGui::TableSetupColumn(locText("remoteClients.columnClient"));
-	ImGui::TableSetupColumn(locText("remoteClients.columnPath"));
-	ImGui::TableSetupColumn(locText("remoteClients.columnBitrate"));
-	ImGui::TableSetupColumn(locText("remoteClients.columnRoundTrip"));
-	ImGui::TableSetupColumn(locText("remoteClients.columnPicture"));
-	ImGui::TableSetupColumn(locText("remoteClients.columnFrames"));
-	ImGui::TableSetupColumn("##actions");
-	ImGui::TableHeadersRow();
 
 	bool bAnyConnected= false;
 	for (RemoteClientInvitationId invitationId : invitationIds)
@@ -195,10 +198,8 @@ void GuiPanel_RemoteClients::drawInvitationTable(RemoteClientService* service)
 			continue;
 
 		bAnyConnected|= status.state == eRemoteClientState::connected;
-		drawInvitationRow(service, invitationId, status);
+		drawInvitation(service, invitationId, status);
 	}
-
-	ImGui::EndTable();
 
 	if (bAnyConnected)
 	{
@@ -206,17 +207,33 @@ void GuiPanel_RemoteClients::drawInvitationTable(RemoteClientService* service)
 	}
 }
 
-void GuiPanel_RemoteClients::drawInvitationRow(RemoteClientService* service, RemoteClientInvitationId invitationId,
-											   const RemoteClientStatus& status)
+void GuiPanel_RemoteClients::drawInvitation(RemoteClientService* service, RemoteClientInvitationId invitationId,
+											const RemoteClientStatus& status)
 {
 	const bool bIsConnected= status.state == eRemoteClientState::connected;
 
-	ImGui::TableNextRow();
+	// The group is named for what is known of it so far: the client, else the
+	// code, else the state. The part after ### keeps it open as that name changes.
+	std::string headerText;
+	if (!status.clientName.empty())
+	{
+		headerText= locFormat("remoteClients.invitationHeaderFmt", status.clientName.c_str(), status.lobbyCode.c_str());
+	}
+	else
+	{
+		headerText= status.lobbyCode.empty() ? getStateText(status.state) : status.lobbyCode;
+	}
+	headerText+= "###remote_invitation_" + std::to_string(invitationId);
+
+	if (!MkGui::drawPropertySheetHeader(m_guiStyle, headerText))
+		return;
+
 	ImGui::PushID(invitationId);
 
-	ImGui::TableSetColumnIndex(0);
 	if (!status.lobbyCode.empty())
 	{
+		ImGui::TextUnformatted(locText("remoteClients.labelCode"));
+		beginValueColumn(m_guiStyle);
 		ImGui::TextUnformatted(status.lobbyCode.c_str());
 		ImGui::SameLine();
 		if (ImGui::SmallButton(ICON_FK_FILES_O))
@@ -229,7 +246,8 @@ void GuiPanel_RemoteClients::drawInvitationRow(RemoteClientService* service, Rem
 		}
 	}
 
-	ImGui::TableSetColumnIndex(1);
+	ImGui::TextUnformatted(locText("remoteClients.labelState"));
+	beginValueColumn(m_guiStyle);
 	ImGui::TextUnformatted(getStateText(status.state));
 	if (status.state == eRemoteClientState::ended && !status.endReason.empty())
 	{
@@ -237,19 +255,20 @@ void GuiPanel_RemoteClients::drawInvitationRow(RemoteClientService* service, Rem
 		ImGui::TextDisabled(locText("remoteClients.endReasonFmt"), status.endReason.c_str());
 	}
 
-	ImGui::TableSetColumnIndex(2);
-	ImGui::TextUnformatted(status.clientName.c_str());
-
-	ImGui::TableSetColumnIndex(3);
-	if (bIsConnected)
+	if (!status.clientName.empty())
 	{
-		ImGui::TextUnformatted(status.bIsRelayed ? locText("remoteClients.pathRelayed")
-												 : locText("remoteClients.pathDirect"));
+		MkGui::drawStaticTextProperty(m_guiStyle, locText("remoteClients.labelClient"), status.clientName);
 	}
 
-	ImGui::TableSetColumnIndex(4);
+	// The link's figures mean something only while there is a link
 	if (bIsConnected)
 	{
+		MkGui::drawStaticTextProperty(m_guiStyle, locText("remoteClients.labelPath"),
+									  status.bIsRelayed ? locText("remoteClients.pathRelayed")
+														: locText("remoteClients.pathDirect"));
+
+		ImGui::TextUnformatted(locText("remoteClients.labelBitrate"));
+		beginValueColumn(m_guiStyle);
 		ImGui::Text(locText("remoteClients.bitrateFmt"), status.actualBitrateKbps, status.targetBitrateKbps);
 		if (status.bIsLinkTooSlow)
 		{
@@ -257,33 +276,30 @@ void GuiPanel_RemoteClients::drawInvitationRow(RemoteClientService* service, Rem
 			ImGui::TextColored(k_warnColor, "%s %s", ICON_FK_EXCLAMATION_TRIANGLE,
 							   locText("remoteClients.linkTooSlow"));
 		}
+
+		MkGui::drawStaticTextProperty(m_guiStyle, locText("remoteClients.labelRoundTrip"),
+									  locFormat("remoteClients.roundTripFmt", status.roundTripMs));
 	}
 
-	ImGui::TableSetColumnIndex(5);
-	if (bIsConnected)
-	{
-		ImGui::Text(locText("remoteClients.roundTripFmt"), status.roundTripMs);
-	}
-
-	ImGui::TableSetColumnIndex(6);
 	if (status.pictureWidth > 0 && status.pictureHeight > 0)
 	{
-		ImGui::Text(locText("remoteClients.pictureSizeFmt"), status.pictureWidth, status.pictureHeight);
+		MkGui::drawStaticTextProperty(
+			m_guiStyle, locText("remoteClients.labelPicture"),
+			locFormat("remoteClients.pictureSizeFmt", status.pictureWidth, status.pictureHeight));
 	}
 
-	ImGui::TableSetColumnIndex(7);
 	if (bIsConnected)
 	{
-		ImGui::Text(locText("remoteClients.framesFmt"), (unsigned long long)status.framesReceived,
-					(unsigned long long)status.framesUnshowable);
+		MkGui::drawStaticTextProperty(m_guiStyle, locText("remoteClients.labelFrames"),
+									  locFormat("remoteClients.framesFmt", (unsigned long long)status.framesReceived,
+												(unsigned long long)status.framesUnshowable));
 	}
 
-	ImGui::TableSetColumnIndex(8);
 	// A failed call means the invitation ended or was closed meanwhile, which the
-	// row then shows
+	// group then shows
 	if (status.state == eRemoteClientState::clientWaiting)
 	{
-		if (ImGui::SmallButton(locLabel("remoteClients.accept")))
+		if (ImGui::Button(locLabel("remoteClients.accept")))
 		{
 			addDeferredGuiEvent(
 				[service, invitationId]()
@@ -293,7 +309,7 @@ void GuiPanel_RemoteClients::drawInvitationRow(RemoteClientService* service, Rem
 				});
 		}
 		ImGui::SameLine();
-		if (ImGui::SmallButton(locLabel("remoteClients.reject")))
+		if (ImGui::Button(locLabel("remoteClients.reject")))
 		{
 			addDeferredGuiEvent(
 				[service, invitationId]()
@@ -304,7 +320,7 @@ void GuiPanel_RemoteClients::drawInvitationRow(RemoteClientService* service, Rem
 		}
 		ImGui::SameLine();
 	}
-	if (ImGui::SmallButton(locLabel("remoteClients.close")))
+	if (ImGui::Button(locLabel("remoteClients.close")))
 	{
 		addDeferredGuiEvent(
 			[service, invitationId]()
