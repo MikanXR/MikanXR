@@ -104,7 +104,7 @@ The project was created on a trial of the paid 640k plan (billing 12758). The bi
 - [x] Support switched the billing to a Libre trial.
 - [x] The project has translation instructions set, which clears the one warning the billing page raised on the `MikanXR` component.
 - [x] Approval requested from the billing page on 2026-11-24, with a description of the project and the maintainer's relation to it.
-- [ ] Weblate approves the request. The review is manual and usually takes about a week.
+- [x] Weblate approves the request. The review is manual and usually takes about a week.
 
 The billing page lists diagnostics per component, and the rest of them need no action:
 
@@ -149,9 +149,11 @@ Weblate rechecks a Libre billing daily. A missing license, an unmet condition, o
 
 ## Self-hosted fallback
 
-A self-hosted Weblate at `https://translate.mikanxr.org` stands by in case the hosted project is removed. It is a standby: Hosted Weblate remains the only writer of the `weblate` branch, and the standby has no push URL, no deploy key on this repository and no webhook from it.
+A self-hosted Weblate was built while the Libre approval was pending, in case the hosted project was removed. With the Libre plan approved it is parked: it still runs and is still backed up, but it is not reachable from the internet. Hosted Weblate remains the only writer of the `weblate` branch, and the standby has no push URL, no deploy key on this repository and no webhook from it.
 
-It runs Weblate's official Docker Compose stack, with the image pinned to a release, behind a Cloudflare Tunnel. A nightly backup of the database and Weblate's data directory goes to object storage, and a restore from it has been rehearsed.
+`translate.mikanxr.org` was its address. That hostname now redirects to the hosted project at `https://hosted.weblate.org/projects/mikanxr/`, through a redirect rule on the DNS zone. The redirect is temporary (302), so browsers do not cache it and the hostname can be handed back to the standby.
+
+It runs Weblate's official Docker Compose stack, with the image pinned to a release. A Cloudflare Tunnel is defined for it, with its connector stopped. A nightly backup of the database and Weblate's data directory goes to object storage, and a restore from it has been rehearsed.
 
 What differs from the hosted setup:
 
@@ -163,6 +165,7 @@ The import was checked against the hosted project: the same source string count,
 
 Cutting over, if it comes to that:
 
+- [ ] Give the hostname back to the standby: remove the redirect rule for `translate.mikanxr.org`, point its DNS record at the tunnel, and start the tunnel connector.
 - [ ] In Hosted Weblate, commit and push pending translations, merge the resulting pull request, and lock the component.
 - [ ] On the self-hosted component, set the push URL to `git@github.com:MikanXR/MikanXR.git`, the push branch to `weblate`, and force push on.
 - [ ] Add the instance's SSH public key to this repository as a deploy key with write access, and remove the `weblate` collaborator.
