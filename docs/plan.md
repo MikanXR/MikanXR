@@ -210,7 +210,11 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] `MikanConnectedEvent` carries an `httpPort` that means nothing to a client on another machine.
 	- [ ] The question about a waiting client is asked by the project stage, so a client that joins while another stage is on top, a calibration flow for one, waits unasked until the project stage returns. Asking from `MainWindow` would cover every stage.
 	- [ ] The picture is copied into its texture from memory on the main thread, after a decode and an unpack in memory. Decoding on the GPU and unpacking the atlas in a shader would remove both copies.
-	- [ ] MikanTap encodes with NVIDIA's own API on NVIDIA cards and through Media Foundation elsewhere, where the AMD and software encoders follow bitrate requests poorly. AMD's and Intel's own encoder APIs are untested.
+	- [ ] MikanTap encodes with NVIDIA's own API on NVIDIA cards and through Media Foundation elsewhere. AMD's encoder follows bitrate requests there once opened peak constrained, which the tap now does. The software encoder still follows them poorly, and AMD's and Intel's own encoder APIs are untested.
+	- [ ] A remote client whose name is already in use by a connected client fails to connect. Today two taps with one name share a client id.
+	- [ ] A remote client as a kind of client texture source of its own, so it can be pointed at any camera. Today the tap takes the first camera in the project and a Client Texture Source is added by hand. The design is open in the MikanPlans node.
+	- [ ] MikanTap's window: say it is waiting to be accepted while it waits, and become dockable panels with the picture a panel that pulls out into its own window.
+	- [ ] MikanTap has no release, so a collaborator has to build it.
 	- [ ] The bitrate controller's thresholds are tuned against an emulated slow link and have not met a real one with capacity to spare.
 	- [ ] `MikanServer::initClientHandler`, when it finds no connection state for the request's connection id, logs that the client is "already connected" and answers `AlreadyConnected`, which names the opposite of the failure. `UnknownClient`, which `frameRenderedHandler` answers for the same case, is the fitting result.
 - [ ] The websocket transport never drops a closed connection from its list: `WebsocketClientMessageTransport` clears `m_connections` only in `dispose`, so each closed connection stays, with its queues, until the server restarts. Remove a connection once its disconnect event has been delivered.
