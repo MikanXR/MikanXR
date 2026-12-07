@@ -325,8 +325,8 @@ void GuiPanel_RemoteClients::promptForClient(RemoteClientService* service, Remot
 	const std::string question=
 		locFormat("remoteClients.acceptQuestionFmt", clientName.c_str(), status.lobbyCode.c_str());
 
-	// The invitation can have ended or been closed before the answer comes, and
-	// the call then fails with nothing to do
+	// The invitation can be answered from its row or by command, or end, while the
+	// question is up. The question then closes itself.
 	const bool bQuestionShown= ModalDialog_Confirm::confirmQuestion(
 		getOwnerAppStage(), locText("remoteClients.acceptTitle"), question,
 		[this, service, invitationId]()
@@ -346,6 +346,11 @@ void GuiPanel_RemoteClients::promptForClient(RemoteClientService* service, Remot
 					std::string error;
 					service->rejectClient(invitationId, k_rejectReason, error);
 				});
+		},
+		[service, invitationId]()
+		{
+			RemoteClientStatus status;
+			return service->getStatus(invitationId, status) && status.state == eRemoteClientState::clientWaiting;
 		});
 
 	if (bQuestionShown)

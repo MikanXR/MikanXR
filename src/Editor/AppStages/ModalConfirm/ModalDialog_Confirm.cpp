@@ -14,11 +14,12 @@ ModalDialog_Confirm::ModalDialog_Confirm(AppStage* appStage)
 }
 
 bool ModalDialog_Confirm::confirmQuestion(AppStage* appStage, const std::string& title, const std::string& question,
-										  ConfirmCallback acceptCallback, ConfirmCallback rejectCallback)
+										  ConfirmCallback acceptCallback, ConfirmCallback rejectCallback,
+										  StillOpenCallback isStillOpen)
 {
 	ModalDialog_Confirm* confirmModal= appStage->pushModalDialog<ModalDialog_Confirm>();
 
-	if (!confirmModal->init(title, question, acceptCallback, rejectCallback))
+	if (!confirmModal->init(title, question, acceptCallback, rejectCallback, isStillOpen))
 	{
 		appStage->popModalDialog();
 		return false;
@@ -28,18 +29,29 @@ bool ModalDialog_Confirm::confirmQuestion(AppStage* appStage, const std::string&
 }
 
 bool ModalDialog_Confirm::init(const std::string& title, const std::string& question, ConfirmCallback acceptCallback,
-							   ConfirmCallback rejectCallback)
+							   ConfirmCallback rejectCallback, StillOpenCallback isStillOpen)
 {
 	m_title= title;
 	m_question= question;
 	m_acceptCallback= acceptCallback;
 	m_rejectCallback= rejectCallback;
+	m_isStillOpen= isStillOpen;
 	return true;
 }
 
 void ModalDialog_Confirm::onGui()
 {
 	static const char* k_popupId= "##ConfirmModal";
+
+	// Only the dialog on top of the stack can leave it
+	const bool bExpired= m_isStillOpen && !m_isStillOpen() && m_ownerAppStage->getCurrentModalDialog() == this;
+
+	if (bExpired && m_bNeedsOpen)
+	{
+		onQuestionExpired();
+		return;
+	}
+
 	if (m_bNeedsOpen)
 	{
 		ImGui::OpenPopup(k_popupId);
@@ -53,6 +65,14 @@ void ModalDialog_Confirm::onGui()
 		ImGui::Separator();
 		ImGui::TextUnformatted(m_question.c_str());
 		ImGui::Spacing();
+
+		if (bExpired)
+		{
+			ImGui::CloseCurrentPopup();
+			ImGui::EndPopup();
+			onQuestionExpired();
+			return;
+		}
 
 		bool accepted= false, rejected= false;
 		if (ImGui::Button(locLabel("modals.yes")))
@@ -97,4 +117,9 @@ void ModalDialog_Confirm::onRejectQuestion()
 
 	if (callback)
 		callback();
+}
+
+void ModalDialog_Confirm::onQuestionExpired()
+{
+	m_ownerAppStage->popModalDialog(); // deletes 'this'
 }
