@@ -149,11 +149,11 @@ Weblate rechecks a Libre billing daily. A missing license, an unmet condition, o
 
 ## Self-hosted fallback
 
-A self-hosted Weblate was built while the Libre approval was pending, in case the hosted project was removed. With the Libre plan approved it is parked: it still runs and is still backed up, but it is not reachable from the internet. Hosted Weblate remains the only writer of the `weblate` branch, and the standby has no push URL, no deploy key on this repository and no webhook from it.
+A self-hosted Weblate was built while the Libre approval was pending, in case the hosted project was removed. With the Libre plan approved it is parked: its virtual machine is stopped, with the installation and its data kept on disk. Hosted Weblate remains the only writer of the `weblate` branch, and the standby has no push URL, no deploy key on this repository and no webhook from it.
 
 `translate.mikanxr.org` was its address. That hostname now redirects to the hosted project at `https://hosted.weblate.org/projects/mikanxr/`, through a redirect rule on the DNS zone. The redirect is temporary (302), so browsers do not cache it and the hostname can be handed back to the standby.
 
-It runs Weblate's official Docker Compose stack, with the image pinned to a release. A Cloudflare Tunnel is defined for it, with its connector stopped. A nightly backup of the database and Weblate's data directory goes to object storage, and a restore from it has been rehearsed.
+It runs Weblate's official Docker Compose stack, with the image pinned to a release. A Cloudflare Tunnel is defined for it, with its connector stopped. While it runs, a nightly backup of the database and Weblate's data directory goes to object storage, and a restore from it has been rehearsed. The stored backups expire after 30 days, so once it has been stopped that long the virtual machine's disk is the only copy.
 
 What differs from the hosted setup:
 
@@ -165,6 +165,7 @@ The import was checked against the hosted project: the same source string count,
 
 Cutting over, if it comes to that:
 
+- [ ] Start the standby's virtual machine, pull this repository in its component, and upgrade its Weblate image.
 - [ ] Give the hostname back to the standby: remove the redirect rule for `translate.mikanxr.org`, point its DNS record at the tunnel, and start the tunnel connector.
 - [ ] In Hosted Weblate, commit and push pending translations, merge the resulting pull request, and lock the component.
 - [ ] On the self-hosted component, set the push URL to `git@github.com:MikanXR/MikanXR.git`, the push branch to `weblate`, and force push on.
