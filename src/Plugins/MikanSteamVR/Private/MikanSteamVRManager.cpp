@@ -1,5 +1,6 @@
 #include "MikanSteamVRManager.h"
 #include "MikanSteamVRDevice.h"
+#include "MikanSteamVRMath.h"
 #include "IMkGraphicsContext.h"
 #include "IMkWindowContext.h"
 #include "IVRDevice.h"
