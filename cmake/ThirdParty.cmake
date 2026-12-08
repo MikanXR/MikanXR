@@ -647,7 +647,7 @@ if(MIKAN_REMOTE_CLIENT_ENABLED)
   FetchContent_Declare(
       MikanTap
       GIT_REPOSITORY "https://github.com/MikanXR/MikanTap"
-      GIT_TAG        "54f24596eb4f894ee5761122163b485ca95dc56e"
+      GIT_TAG        "df2e14dc4a88390228aa8241bf77328d9fedb13f"
   )
   FetchContent_MakeAvailable(MikanTap)
   # The unity build is the editor's choice and MikanTap's sources are not written for it

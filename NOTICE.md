@@ -17,13 +17,20 @@ following flowed back the other way.
 
 ## Binary dependencies fetched by InitialSetup_x64.bat
 
-Only the entries relevant to in-process ML inference are listed; the rest of
+Only the entries relevant to in-process ML inference and to remote clients are listed; the rest of
 `deps/` predates this file.
 
 - **ONNX Runtime (DirectML)** 1.20.1 — MIT — NuGet package extracted to `deps/onnxruntime`
 - **DirectML** 1.15.4 — Microsoft binary license — NuGet package extracted to `deps/directml`.
   The package ships every architecture (~350MB); `InitialSetup_x64.bat` keeps only
   `bin/x64-win` and deletes the rest.
+- **libdatachannel** 0.25.0 (MPL-2.0): the official prebuilt Windows x64 package, extracted to `deps/libdatachannel`. A release carries its `datachannel.dll`, which has OpenSSL (Apache-2.0), libjuice (MPL-2.0), libsrtp (BSD-3-Clause) and usrsctp (BSD-3-Clause) linked inside it. The package keeps its own license in `LICENSE` and theirs under `share/licenses`. Its source is at https://github.com/paullouisageneau/libdatachannel.
+
+## Source dependencies fetched at configure time
+
+Only the entry for remote clients is listed.
+
+- **MikanTap** (MIT): the transport and codec libraries of https://github.com/MikanXR/MikanTap, fetched at the commit `cmake/ThirdParty.cmake` pins and compiled into `MikanRemoteClient.dll`, which a Windows release carries.
 
 ## Binary dependencies on Linux
 
