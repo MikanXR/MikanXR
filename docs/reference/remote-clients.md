@@ -18,6 +18,8 @@ Nothing in `MikanClientAPI` or `MikanClientCore` changes for a remote client.
 
 - **`RemoteClientInvitation`** (`src/Editor/Interprocess`) holds one invitation on the service for its owner: open, accept, reject, close, the status, and the newest picture. Letting it go closes the invitation.
 
+- **`RemoteInvitationKeeper`** (`src/Editor/Interprocess`) decides when an owner that keeps its invitation open opens one. It keeps time and opens nothing itself.
+
 - **`RemoteSpoutTextureSourceComponent`** (`src/Editor/ECS/TextureSource`) is the texture source. It owns one invitation and a texture, and copies each picture into it.
 
 - **`RemoteClientMessageTransport`** and **`RemoteVideoTextureReceiver`** carry a remote Mikan client, which nothing opens yet. See [A remote Mikan client](#a-remote-mikan-client).
@@ -36,6 +38,20 @@ Each remote client has an invitation: one relay lobby, with one code, for one cl
 
 Closing an invitation never blocks the main thread. The plugin tears the connection down on a thread of its own.
 
+### A code that stays
+
+An invitation serves one client and its lobby closes with it, so each invitation is a new lobby. What makes the code last from one to the next is the relay, which holds a lobby's code for the secret that opened it (MikanRelay's `docs/protocol.md`, Held lobbies).
+
+- `RemoteClientSettings::holdSecret` asks for a held lobby, and `heldCode` names the code to open it under again. The plugin passes both to the MikanTap libraries.
+
+- The relay gives the same code back while it still holds it for that secret. It holds a code for 30 days from the moment the editor last left the lobby, and each open renews that.
+
+- A code no longer held, or never this secret's, is replaced by a new held code. Nothing fails: `RemoteClientStatus::lobbyCode` is the code there is, and `bIsCodeHeld` says the relay holds it.
+
+- A relay that does not speak the version with held lobbies gives an ordinary lobby. `bIsCodeHeld` is then false and the code is new each time.
+
+- While the editor is away, a tap that joins the code is told the owner is away and keeps trying, where a code no lobby has ends its attempt.
+
 An invitation has a kind, `eRemoteClientInvitationKind`, given when it is opened:
 
 - **`picture`**: the client sends pictures and nothing else. It raises no client connection, and anything it sends on the message channel is dropped. A Remote Spout source opens this kind.
@@ -48,13 +64,26 @@ A Remote Spout Texture Source is added from the Sources folder like a Spout or C
 
 - **The invitation belongs to the source.** `open_invitation` opens one, `accept_client` and `reject_client` answer the client that waits on it, and `close_invitation` ends it. An invitation serves one client, so an ended one is replaced by opening again. The invitation is not saved with the project, and each session opens its own.
 
+- **Its code is the source's own.** Every invitation a source opens asks the relay for the code it holds for that source, so a collaborator is given a code once. The source keeps two things for this in its definition, saved with the project:
+	- `lobby_secret`, 64 hexadecimal characters drawn the first time an invitation is opened. It is what proves the code is this source's, so it is no property, appears in no panel and is read by no command. Whoever has the project file has it, and can open the code.
+	- `held_lobby_code`, the code the relay last told the source it holds. The source writes it when a lobby opens under another code: the first time, and after a hold has run out.
+
+- **Keeping the invitation open.** With `keep_invitation_open` on, the source opens its invitation without being asked: when the project loads, and again after an invitation ends. `RemoteInvitationKeeper` times it from the component's `update`, since a component has no project-loaded moment and the first project loads before the service has started.
+	- the first invitation opens as soon as the service is not known to be unavailable
+	- one that ends after its lobby had opened, such as one whose client left, is replaced 2 seconds later
+	- one that ends before its lobby opened is replaced after a wait that doubles from 2 seconds to 60, and a lobby that opens starts the waits over
+	- a source whose switch is off asks nothing of the service, so it never loads the plugin
+
+	`close_invitation` turns the switch off, since a source that keeps its invitation open would otherwise open another at once. Turning the switch off closes nothing.
+
 - **The picture.** `RemoteClientService::update` runs first in `MainWindow::update`, and the texture source systems tick ahead of the compositor. Each tick a connected source takes the newest picture the plugin holds and copies it into the texture it owns, reallocating when the picture's size changes. The texture is freed whenever the client is not connected, so the color node's fallback draws before a client arrives and after it leaves.
 
-- **Saved properties.** `max_bitrate_kbps` is the most the client's video may use, 300 to 50000 with a default of 8000. `force_relay` takes only a relayed path, for testing the relay, and is not shown in the panel. Both are read when an invitation is opened.
+- **Saved properties.** `max_bitrate_kbps` is the most the client's video may use, 300 to 50000 with a default of 8000. `force_relay` takes only a relayed path, for testing the relay, and is not shown in the panel. Both are read when an invitation is opened. `keep_invitation_open` is off by default. `held_lobby_code` is saved and read-only: the source sets it, and no person, command or undo does.
 
 - **Live properties.** The invitation as it stands this tick is readable through read-only properties, which undo ignores:
 	- `invitation_state` (`none` with no invitation)
 	- `lobby_code`
+	- `is_code_held`
 	- `client_name`
 	- `end_reason`
 	- `invitation_error`
@@ -70,7 +99,7 @@ A Remote Spout Texture Source is added from the Sources folder like a Spout or C
 
 Every property the source adds is hidden from the client API, and the component keeps the base `MikanTextureSourceValues` struct, so a client application sees a texture source with a name and nothing more.
 
-The source's panel (`GuiPanel_RemoteSpoutTextureSourceComponent`) shows the saved bitrate, then the invitation as name and value rows: the lobby code with a copy button, the state, the client's name, and while the client is connected the path, bitrate, round trip, picture size and frame counts, with a mark when the link is too slow. Its buttons follow the state: Invite with no invitation or an ended one, Accept and Reject while a client waits, and Close whenever an invitation exists. When the service is known to be unavailable the panel shows the reason with Invite disabled. It asks without loading the plugin, so drawing the panel does not load it.
+The source's panel (`GuiPanel_RemoteSpoutTextureSourceComponent`) shows the saved bitrate and the Keep Invitation Open switch, then the invitation as name and value rows: the lobby code with a copy button and a mark when the relay holds it, the state, the client's name, and while the client is connected the path, bitrate, round trip, picture size and frame counts, with a mark when the link is too slow. Its buttons follow the state: Invite with no invitation or an ended one, Accept and Reject while a client waits, and Close whenever an invitation exists. When the service is known to be unavailable the panel shows the reason with Invite disabled. It asks without loading the plugin, so drawing the panel does not load it.
 
 ## The accept question
 
@@ -137,4 +166,6 @@ The source that will open these invitations is `RemoteClientTextureSourceCompone
 - A remote Spout source has color and alpha only, in 8 bits, up to 2048 pixels wide.
 - Its pictures are free-running. They are not paired with the editor's video frames.
 - The picture is copied into its texture on the main thread, from memory.
-- An invitation lasts one session, so a returning collaborator is given a new lobby code.
+- A source's lobby code lasts 30 days from the editor's last use of it. A source left longer than that is given a new one.
+- A source's secret is in the project file in the clear. A project shared with someone shares the right to open its sources' codes.
+- A tap that drops while connected does not rejoin on its own. The person presses Connect again, and it then waits for the editor if it has to.
