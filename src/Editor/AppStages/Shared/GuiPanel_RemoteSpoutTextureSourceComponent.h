@@ -22,6 +22,7 @@ protected:
 
 private:
 	void drawMaxBitrate(const RemoteSpoutTextureSourceComponentPtr& component);
+	void drawKeepInvitationOpen(const RemoteSpoutTextureSourceComponentPtr& component);
 	void drawInvitation(const RemoteSpoutTextureSourceComponentPtr& component);
 	// A button that invokes one of the component's functions once this frame's drawing is done
 	void drawFunctionButton(const RemoteSpoutTextureSourceComponentPtr& component, const char* label,

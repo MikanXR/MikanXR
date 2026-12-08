@@ -186,6 +186,8 @@ RemoteClientInvitationId RemoteClientService::openInvitation(const RemoteClientI
 	settings.bForceRelay= request.bForceRelay;
 	settings.maxBitrateKbps= request.maxBitrateKbps;
 	settings.hostName= getEditorHostName();
+	settings.holdSecret= request.holdSecret;
+	settings.heldCode= request.heldCode;
 
 	App* app= App::getInstance();
 	AppSettingsConfigPtr appSettings= app != nullptr ? app->getAppSettings() : AppSettingsConfigPtr();

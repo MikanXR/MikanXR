@@ -68,6 +68,17 @@ void GuiPanel_RemoteSpoutTextureSourceComponent::onConstruct()
 											  return true;
 										  });
 
+	m_entityAccessor->setPropertyRenderer(RemoteSpoutTextureSourceDefinition::k_keepInvitationOpenPropertyId,
+										  [this](const PropertyDescriptorConstPtr& /*desc*/) -> bool
+										  {
+											  auto component= getRemoteSpoutTextureSourceComponent();
+											  if (!component)
+												  return false;
+
+											  drawKeepInvitationOpen(component);
+											  return true;
+										  });
+
 	// The whole invitation is drawn from the state's row: what it shows and which buttons
 	// it offers both follow the state
 	m_entityAccessor->setPropertyRenderer(RemoteSpoutTextureSourceComponent::k_invitationStatePropertyId,
@@ -103,6 +114,28 @@ void GuiPanel_RemoteSpoutTextureSourceComponent::drawMaxBitrate(const RemoteSpou
 	}
 }
 
+void GuiPanel_RemoteSpoutTextureSourceComponent::drawKeepInvitationOpen(
+	const RemoteSpoutTextureSourceComponentPtr& component)
+{
+	RemoteSpoutTextureSourceDefinitionPtr definition= component->getRemoteSpoutTextureSourceDefinition();
+
+	bool bKeepInvitationOpen= definition->getKeepInvitationOpen();
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted(locText("properties.keep_invitation_open"));
+	beginValueColumn(m_defaultGuiStyle);
+	const std::string checkboxId=
+		"##" + component->makePropertyUIIdentifier(RemoteSpoutTextureSourceDefinition::k_keepInvitationOpenPropertyId);
+	if (ImGui::Checkbox(checkboxId.c_str(), &bKeepInvitationOpen))
+	{
+		addDeferredGuiEvent([definition, bKeepInvitationOpen]()
+							{ definition->setKeepInvitationOpen(bKeepInvitationOpen); });
+	}
+	if (ImGui::IsItemHovered())
+	{
+		ImGui::SetTooltip("%s", locText("remoteClients.keepInvitationOpenTip"));
+	}
+}
+
 void GuiPanel_RemoteSpoutTextureSourceComponent::drawFunctionButton(
 	const RemoteSpoutTextureSourceComponentPtr& component, const char* label, const std::string& functionName)
 {
@@ -134,6 +167,16 @@ void GuiPanel_RemoteSpoutTextureSourceComponent::drawInvitation(const RemoteSpou
 		if (ImGui::IsItemHovered())
 		{
 			ImGui::SetTooltip("%s", locText("remoteClients.copyCode"));
+		}
+		// A code the relay holds is the one the next invitation has too
+		if (status.bIsCodeHeld)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s", locText("remoteClients.codeHeld"));
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("%s", locText("remoteClients.codeHeldTip"));
+			}
 		}
 	}
 

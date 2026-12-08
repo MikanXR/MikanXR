@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1394,
-		"translatedCount": 1394,
-		"reviewedCount": 1394
+		"stringCount": 1398,
+		"translatedCount": 1398,
+		"reviewedCount": 1398
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1186,6 +1186,7 @@
 		"is_disabled": "Disabled",
 		"is_double_sided": "Double Sided",
 		"is_frame_mirrored": "Frame Mirrored",
+		"keep_invitation_open": "Keep Invitation Open",
 		"key_light_direction": "Key Light Direction",
 		"length_mm": "Length (mm)",
 		"loop": "Loop",
@@ -1300,11 +1301,14 @@
 		"acceptTitle": "Remote Client",
 		"bitrateFmt": "%d / %d kbps",
 		"close": "Close",
+		"codeHeld": "(kept)",
+		"codeHeldTip": "This code stays the same each time the invitation opens",
 		"copyCode": "Copy the code",
 		"endReasonFmt": "(%s)",
 		"framesFmt": "%llu received, %llu unshowable",
 		"invite": "Invite",
 		"inviteFailedFmt": "Could not open an invitation: %s",
+		"keepInvitationOpenTip": "Opens the invitation when the project loads and again after it ends. Close turns this off.",
 		"labelBitrate": "Bitrate",
 		"labelClient": "Client",
 		"labelCode": "Code",

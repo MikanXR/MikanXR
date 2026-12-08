@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IRemoteClientHost.h"
+#include "RemoteInvitationKeeper.h"
 #include "TextureSourceComponent.h"
 
 #include <memory>
@@ -30,15 +31,41 @@ public:
 	inline bool getForceRelay() const { return m_bForceRelay; }
 	void setForceRelay(bool bForceRelay);
 
+	// Open the invitation when the project loads and again after one ends, with no one
+	// pressing Invite
+	static const std::string k_keepInvitationOpenPropertyId;
+	inline bool getKeepInvitationOpen() const { return m_bKeepInvitationOpen; }
+	void setKeepInvitationOpen(bool bKeepInvitationOpen);
+
+	// The code the relay last held for this source, which the next invitation asks for
+	// again. Written by the source when a lobby opens under another code, never by a person.
+	static const std::string k_heldLobbyCodePropertyId;
+	inline const std::string& getHeldLobbyCode() const { return m_heldLobbyCode; }
+	void setHeldLobbyCode(const std::string& lobbyCode);
+
+	// What proves to the relay that the held code is this source's: 64 hexadecimal
+	// characters, drawn once. Whoever has it can open the code, so it is shown nowhere and
+	// is no property. It is saved with the project, and so travels with it.
+	inline const std::string& getLobbySecret() const { return m_lobbySecret; }
+	// Returns the secret, drawing it first when there is none
+	const std::string& ensureLobbySecret();
+
 private:
 	int m_maxBitrateKbps= 8000;
 	bool m_bForceRelay= false;
+	bool m_bKeepInvitationOpen= false;
+	std::string m_heldLobbyCode;
+	std::string m_lobbySecret;
 };
 
 // A Spout sender on another machine, sent by MikanTap. The component holds one invitation on
 // the remote client service: a person at the other machine joins it with its lobby code and
 // is accepted here. While that client is connected its newest picture is this source's
-// texture. The invitation is not saved with the project, so each session opens its own.
+// texture.
+//
+// The invitation itself is not saved with the project. Its lobby code is one the relay
+// holds for this source, so each session's invitation has the code the last one had, and a
+// source set to keep its invitation open opens one without being asked.
 class RemoteSpoutTextureSourceComponent : public TextureSourceComponent
 {
 public:
@@ -62,7 +89,8 @@ public:
 	// Answer the client that waits on the invitation. False when none does.
 	bool acceptClient();
 	bool rejectClient();
-	// Ends the invitation and its client's connection
+	// Ends the invitation and its client's connection. A source that keeps its invitation
+	// open stops keeping it, since it would otherwise open another at once.
 	void closeInvitation();
 
 	bool hasInvitation() const;
@@ -87,6 +115,7 @@ public:
 	// -- IPropertyInterface ----
 	static const std::string k_invitationStatePropertyId;
 	static const std::string k_lobbyCodePropertyId;
+	static const std::string k_isCodeHeldPropertyId;
 	static const std::string k_clientNamePropertyId;
 	static const std::string k_endReasonPropertyId;
 	static const std::string k_invitationErrorPropertyId;
@@ -116,8 +145,14 @@ public:
 private:
 	RemoteClientService* getRemoteClientService() const;
 	void freeColorTexture();
+	void keepInvitationOpen(float deltaSeconds);
+	void rememberHeldCode();
 
 	std::unique_ptr<RemoteClientInvitation> m_invitation;
+	// Opens the invitation for a source that keeps it open, on the clock beside it, which
+	// counts this component's own ticks
+	RemoteInvitationKeeper m_invitationKeeper;
+	double m_keeperSeconds= 0.0;
 	// The picture taken from the invitation, whose buffer the next take reuses
 	RemoteClientPicture m_stagingPicture;
 	IMkTexturePtr m_colorTexture;

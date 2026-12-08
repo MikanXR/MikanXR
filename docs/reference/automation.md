@@ -200,10 +200,12 @@ Invitations belong to Remote Spout texture sources, which the generic commands d
 - `component create RemoteSpoutTextureSourceSystem RemoteSpoutTextureSourceComponent` adds a source and replies its id
 - `function invoke RemoteSpoutTextureSourceSystem <id> open_invitation` opens its invitation, and `property get ... <id> lobby_code` reads the code a moment later
 - `property get ... <id> invitation_state` replies `none`, `opening`, `waitingForClient`, `clientWaiting`, `connecting`, `connected` or `ended`
-- `function invoke ... <id> accept_client` and `reject_client` answer the client that waits, and `close_invitation` ends the invitation
+- `function invoke ... <id> accept_client` and `reject_client` answer the client that waits, and `close_invitation` ends the invitation and turns `keep_invitation_open` off
 - `property set ... <id> max_bitrate_kbps <n>` and `force_relay true` apply to the next invitation the source opens
+- `property set ... <id> keep_invitation_open true` has the source open its invitation on its own, at once and again after one ends, so a drive that wants a standing invitation sends no `open_invitation`
+- `property get ... <id> held_lobby_code` reads the code the relay holds for the source, which is the code its next invitation has. It is read-only, and the source's secret is not readable at all
 
-The other live values are read the same way: `client_name`, `end_reason`, `invitation_error`, `is_relayed`, `is_link_too_slow`, `round_trip_ms`, `target_bitrate_kbps`, `actual_bitrate_kbps`, `picture_width`, `picture_height`, `frames_received` and `frames_unshowable`.
+The other live values are read the same way: `is_code_held`, `client_name`, `end_reason`, `invitation_error`, `is_relayed`, `is_link_too_slow`, `round_trip_ms`, `target_bitrate_kbps`, `actual_bitrate_kbps`, `picture_width`, `picture_height`, `frames_received` and `frames_unshowable`.
 
 ### Pipeline status (pipeline)
 

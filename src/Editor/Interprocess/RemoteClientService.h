@@ -27,6 +27,11 @@ struct RemoteClientInvitationRequest
 	int maxBitrateKbps= 8000;
 	/// Take only a relayed path. For testing the relay.
 	bool bForceRelay= false;
+	/// The inviter's secret, 64 hexadecimal characters, for a lobby code the relay holds
+	/// between one invitation and the next. Empty for a code that is new each time.
+	std::string holdSecret;
+	/// The code last held for the secret. Empty the first time.
+	std::string heldCode;
 };
 
 /// Remote clients: senders on other machines that reach the editor through the
