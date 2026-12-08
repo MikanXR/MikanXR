@@ -6,6 +6,7 @@
 #include "RemoteClientInvitation.h"
 #include "RemoteClientMessageTransport.h"
 #include "RemoteClientService.h"
+#include "RemoteInvitationKeeper.h"
 #include "RemoteVideoTextureReceiver.h"
 #include "ServerResponseHelpers.h"
 #include "Version.h"
@@ -628,6 +629,113 @@ bool remote_client_service_test_request_settings()
 	UNIT_TEST_COMPLETE()
 }
 
+RemoteInvitationKeeper::Observation makeObservation(bool bHasInvitation, eRemoteClientState state)
+{
+	RemoteInvitationKeeper::Observation observed;
+	observed.bHasInvitation= bHasInvitation;
+	observed.state= state;
+	return observed;
+}
+
+bool remote_client_service_test_keeper_opens()
+{
+	UNIT_TEST_BEGIN("a kept invitation opens at once, and again a short while after one ends")
+
+	const RemoteInvitationKeeper::Observation none= makeObservation(false, eRemoteClientState::opening);
+	const RemoteInvitationKeeper::Observation opening= makeObservation(true, eRemoteClientState::opening);
+	const RemoteInvitationKeeper::Observation waiting= makeObservation(true, eRemoteClientState::waitingForClient);
+	const RemoteInvitationKeeper::Observation connected= makeObservation(true, eRemoteClientState::connected);
+	const RemoteInvitationKeeper::Observation ended= makeObservation(true, eRemoteClientState::ended);
+	RemoteInvitationKeeper keeper;
+
+	// With the switch off nothing is asked for, whatever the invitation
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(false, true, none, 0.0));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(false, true, ended, 1.0));
+
+	// While opening is known to be impossible nothing is asked for, and the first moment it
+	// is possible costs no wait: the project that loads before the service has started
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, false, none, 2.0));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, false, none, 50.0));
+	success&= UNIT_TEST_CHECK(keeper.wantsOpen(true, true, none, 50.1));
+
+	// One that stands is left alone
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, opening, 50.2));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, waiting, 51.0));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, connected, 60.0));
+
+	// The client leaves. Another opens after the short wait, and not before it.
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, ended, 100.0));
+	success&= UNIT_TEST_CHECK(
+		!keeper.wantsOpen(true, true, ended, 100.0 + RemoteInvitationKeeper::k_reopenDelaySeconds - 0.1));
+	success&=
+		UNIT_TEST_CHECK(keeper.wantsOpen(true, true, ended, 100.0 + RemoteInvitationKeeper::k_reopenDelaySeconds));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, opening, 102.1));
+
+	// The switch goes off while one stands, which closes nothing and asks for nothing after
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(false, true, waiting, 103.0));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(false, true, ended, 104.0));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(false, true, ended, 500.0));
+
+	// Turned on again, it opens at once
+	success&= UNIT_TEST_CHECK(keeper.wantsOpen(true, true, ended, 500.1));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_keeper_backs_off()
+{
+	UNIT_TEST_BEGIN("a kept invitation that fails to open is tried at a wait that doubles to a limit")
+
+	const RemoteInvitationKeeper::Observation none= makeObservation(false, eRemoteClientState::opening);
+	const RemoteInvitationKeeper::Observation opening= makeObservation(true, eRemoteClientState::opening);
+	const RemoteInvitationKeeper::Observation waiting= makeObservation(true, eRemoteClientState::waitingForClient);
+	const RemoteInvitationKeeper::Observation ended= makeObservation(true, eRemoteClientState::ended);
+	RemoteInvitationKeeper keeper;
+	double now= 0.0;
+
+	success&= UNIT_TEST_CHECK(keeper.wantsOpen(true, true, none, now));
+
+	// Each invitation ends before its lobby opens, as with a relay that cannot be reached.
+	// The waits run 2, 4, 8, 16, 32, 60, 60 seconds.
+	double expectedWait= RemoteInvitationKeeper::k_firstRetryDelaySeconds;
+
+	for (int attempt= 0; attempt < 7; attempt++)
+	{
+		success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, opening, now + 0.1));
+		success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, ended, now + 1.0));
+		success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, ended, now + 1.0 + expectedWait - 0.1));
+		now+= 1.0 + expectedWait;
+		success&= UNIT_TEST_CHECK(keeper.wantsOpen(true, true, ended, now));
+
+		expectedWait= std::min(RemoteInvitationKeeper::k_maxRetryDelaySeconds, expectedWait * 2.0);
+	}
+
+	success&= UNIT_TEST_CHECK(expectedWait == RemoteInvitationKeeper::k_maxRetryDelaySeconds);
+
+	// A lobby that opens starts the waits over
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, waiting, now + 1.0));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, ended, now + 2.0));
+	now+= 2.0 + RemoteInvitationKeeper::k_reopenDelaySeconds;
+	success&= UNIT_TEST_CHECK(keeper.wantsOpen(true, true, ended, now));
+	success&= UNIT_TEST_CHECK(!keeper.wantsOpen(true, true, ended, now + 0.1));
+	success&= UNIT_TEST_CHECK(
+		keeper.wantsOpen(true, true, ended, now + 0.1 + RemoteInvitationKeeper::k_firstRetryDelaySeconds));
+
+	// An open that fails where it is asked for is waited on the same way, and one that ends
+	// before it is ever seen standing is not opened again the next tick
+	RemoteInvitationKeeper refused;
+
+	success&= UNIT_TEST_CHECK(refused.wantsOpen(true, true, none, 0.0));
+	refused.noteOpenFailed(0.0);
+	success&= UNIT_TEST_CHECK(!refused.wantsOpen(true, true, none, 1.9));
+	success&= UNIT_TEST_CHECK(refused.wantsOpen(true, true, none, 2.0));
+	success&= UNIT_TEST_CHECK(!refused.wantsOpen(true, true, ended, 2.1));
+	success&= UNIT_TEST_CHECK(!refused.wantsOpen(true, true, ended, 5.9));
+	success&= UNIT_TEST_CHECK(refused.wantsOpen(true, true, ended, 6.5));
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool remote_client_service_test_picture_passthrough()
 {
 	UNIT_TEST_BEGIN("the service hands out an open invitation's newest picture")
@@ -749,6 +857,8 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_invitation);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_names);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_request_settings);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_keeper_opens);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_keeper_backs_off);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_passthrough);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_invitation_holder);
 	UNIT_TEST_MODULE_END()

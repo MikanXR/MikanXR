@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IRemoteClientHost.h"
+#include "RemoteInvitationKeeper.h"
 #include "TextureSourceComponent.h"
 
 #include <memory>
@@ -30,6 +31,12 @@ public:
 	inline bool getForceRelay() const { return m_bForceRelay; }
 	void setForceRelay(bool bForceRelay);
 
+	// Open the invitation when the project loads and again after one ends, with no one
+	// pressing Invite
+	static const std::string k_keepInvitationOpenPropertyId;
+	inline bool getKeepInvitationOpen() const { return m_bKeepInvitationOpen; }
+	void setKeepInvitationOpen(bool bKeepInvitationOpen);
+
 	// The code the relay last held for this source, which the next invitation asks for
 	// again. Written by the source when a lobby opens under another code, never by a person.
 	static const std::string k_heldLobbyCodePropertyId;
@@ -46,6 +53,7 @@ public:
 private:
 	int m_maxBitrateKbps= 8000;
 	bool m_bForceRelay= false;
+	bool m_bKeepInvitationOpen= false;
 	std::string m_heldLobbyCode;
 	std::string m_lobbySecret;
 };
@@ -56,7 +64,8 @@ private:
 // texture.
 //
 // The invitation itself is not saved with the project. Its lobby code is one the relay
-// holds for this source, so each session's invitation has the code the last one had.
+// holds for this source, so each session's invitation has the code the last one had, and a
+// source set to keep its invitation open opens one without being asked.
 class RemoteSpoutTextureSourceComponent : public TextureSourceComponent
 {
 public:
@@ -80,7 +89,8 @@ public:
 	// Answer the client that waits on the invitation. False when none does.
 	bool acceptClient();
 	bool rejectClient();
-	// Ends the invitation and its client's connection
+	// Ends the invitation and its client's connection. A source that keeps its invitation
+	// open stops keeping it, since it would otherwise open another at once.
 	void closeInvitation();
 
 	bool hasInvitation() const;
@@ -135,9 +145,14 @@ public:
 private:
 	RemoteClientService* getRemoteClientService() const;
 	void freeColorTexture();
+	void keepInvitationOpen(float deltaSeconds);
 	void rememberHeldCode();
 
 	std::unique_ptr<RemoteClientInvitation> m_invitation;
+	// Opens the invitation for a source that keeps it open, on the clock beside it, which
+	// counts this component's own ticks
+	RemoteInvitationKeeper m_invitationKeeper;
+	double m_keeperSeconds= 0.0;
 	// The picture taken from the invitation, whose buffer the next take reuses
 	RemoteClientPicture m_stagingPicture;
 	IMkTexturePtr m_colorTexture;

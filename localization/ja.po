@@ -6388,6 +6388,11 @@ msgid "Frame Mirrored"
 msgstr "フレームを左右反転"
 
 #. Section: properties
+msgctxt "properties.keep_invitation_open"
+msgid "Keep Invitation Open"
+msgstr ""
+
+#. Section: properties
 #, fuzzy
 msgctxt "properties.key_light_direction"
 msgid "Key Light Direction"
@@ -7056,6 +7061,11 @@ msgstr ""
 #, c-format
 msgctxt "remoteClients.inviteFailedFmt"
 msgid "Could not open an invitation: %s"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.keepInvitationOpenTip"
+msgid "Opens the invitation when the project loads and again after it ends. Close turns this off."
 msgstr ""
 
 #. Section: remoteClients

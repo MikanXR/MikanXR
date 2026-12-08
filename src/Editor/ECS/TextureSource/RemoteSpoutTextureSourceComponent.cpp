@@ -58,6 +58,7 @@ std::string drawLobbySecret()
 // -- RemoteSpoutTextureSourceDefinition ------
 const std::string RemoteSpoutTextureSourceDefinition::k_maxBitrateKbpsPropertyId= "max_bitrate_kbps";
 const std::string RemoteSpoutTextureSourceDefinition::k_forceRelayPropertyId= "force_relay";
+const std::string RemoteSpoutTextureSourceDefinition::k_keepInvitationOpenPropertyId= "keep_invitation_open";
 const std::string RemoteSpoutTextureSourceDefinition::k_heldLobbyCodePropertyId= "held_lobby_code";
 
 RemoteSpoutTextureSourceDefinition::RemoteSpoutTextureSourceDefinition()
@@ -76,6 +77,7 @@ configuru::Config RemoteSpoutTextureSourceDefinition::writeToJSON()
 
 	pt["max_bitrate_kbps"]= m_maxBitrateKbps;
 	pt["force_relay"]= m_bForceRelay;
+	pt["keep_invitation_open"]= m_bKeepInvitationOpen;
 	pt["held_lobby_code"]= m_heldLobbyCode;
 	pt["lobby_secret"]= m_lobbySecret;
 
@@ -89,6 +91,7 @@ void RemoteSpoutTextureSourceDefinition::readFromJSON(const configuru::Config& p
 	m_maxBitrateKbps=
 		std::clamp(pt.get_or<int>("max_bitrate_kbps", m_maxBitrateKbps), k_minBitrateKbps, k_maxBitrateKbps);
 	m_bForceRelay= pt.get_or<bool>("force_relay", m_bForceRelay);
+	m_bKeepInvitationOpen= pt.get_or<bool>("keep_invitation_open", m_bKeepInvitationOpen);
 	m_lobbySecret= pt.get_or<std::string>("lobby_secret", std::string());
 	m_heldLobbyCode= pt.get_or<std::string>("held_lobby_code", std::string());
 
@@ -118,6 +121,15 @@ void RemoteSpoutTextureSourceDefinition::setForceRelay(bool bForceRelay)
 	{
 		m_bForceRelay= bForceRelay;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_forceRelayPropertyId));
+	}
+}
+
+void RemoteSpoutTextureSourceDefinition::setKeepInvitationOpen(bool bKeepInvitationOpen)
+{
+	if (bKeepInvitationOpen != m_bKeepInvitationOpen)
+	{
+		m_bKeepInvitationOpen= bKeepInvitationOpen;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_keepInvitationOpenPropertyId));
 	}
 }
 
@@ -155,6 +167,8 @@ RemoteSpoutTextureSourceComponent::~RemoteSpoutTextureSourceComponent()= default
 
 void RemoteSpoutTextureSourceComponent::update(float deltaSeconds)
 {
+	keepInvitationOpen(deltaSeconds);
+
 	if (!m_invitation->hasInvitation())
 	{
 		return;
@@ -197,6 +211,27 @@ void RemoteSpoutTextureSourceComponent::update(float deltaSeconds)
 	// The picture's first row is its top row, which is the row order every source texture has
 	m_colorTexture->copyBufferIntoTexture(m_stagingPicture.pixels.data(),
 										  (size_t)m_stagingPicture.width * (size_t)m_stagingPicture.height * 4);
+}
+
+// A source that keeps its invitation open has no project-loaded moment to open it at: the
+// first project loads before the remote client service starts. So it asks each tick, and
+// the keeper answers when. A source whose switch is off asks nothing of the service.
+void RemoteSpoutTextureSourceComponent::keepInvitationOpen(float deltaSeconds)
+{
+	m_keeperSeconds+= (double)deltaSeconds;
+
+	const bool bKeepOpen= getRemoteSpoutTextureSourceDefinition()->getKeepInvitationOpen();
+	std::string unavailableReason;
+	const bool bCanOpen= bKeepOpen && !isRemoteClientServiceUnavailable(unavailableReason);
+
+	RemoteInvitationKeeper::Observation observed;
+	observed.bHasInvitation= m_invitation->hasInvitation();
+	observed.state= m_invitation->getStatus().state;
+
+	if (m_invitationKeeper.wantsOpen(bKeepOpen, bCanOpen, observed, m_keeperSeconds) && !openInvitation())
+	{
+		m_invitationKeeper.noteOpenFailed(m_keeperSeconds);
+	}
 }
 
 // The relay tells the code it holds once the lobby is open. It is kept for the next
@@ -273,6 +308,10 @@ bool RemoteSpoutTextureSourceComponent::rejectClient() { return m_invitation->re
 
 void RemoteSpoutTextureSourceComponent::closeInvitation()
 {
+	// Closing is a person's or a script's wish to have no invitation, which a source that
+	// keeps one open would undo at once
+	getRemoteSpoutTextureSourceDefinition()->setKeepInvitationOpen(false);
+
 	m_invitation->close();
 	freeColorTexture();
 }
@@ -350,6 +389,11 @@ void RemoteSpoutTextureSourceComponent::getPropertyDescriptors(std::vector<Prope
 								 ->setDefaultValue(false)
 								 ->setClientAPIHidden()
 								 ->setUIHidden());
+	outDescriptors.push_back(
+		std::make_shared<PropertyDescriptor>(RemoteSpoutTextureSourceDefinition::k_keepInvitationOpenPropertyId,
+											 MikanVariantType::BOOL)
+			->setDefaultValue(false)
+			->setClientAPIHidden());
 	// Saved, and written by the source alone as the relay tells it the code, so no person
 	// and no undo sets it
 	outDescriptors.push_back(
@@ -395,6 +439,10 @@ bool RemoteSpoutTextureSourceComponent::getPropertyValue(const std::string& prop
 	else if (propertyName == RemoteSpoutTextureSourceDefinition::k_forceRelayPropertyId)
 	{
 		outValue= definition->getForceRelay();
+	}
+	else if (propertyName == RemoteSpoutTextureSourceDefinition::k_keepInvitationOpenPropertyId)
+	{
+		outValue= definition->getKeepInvitationOpen();
 	}
 	else if (propertyName == RemoteSpoutTextureSourceDefinition::k_heldLobbyCodePropertyId)
 	{
@@ -478,6 +526,11 @@ bool RemoteSpoutTextureSourceComponent::setPropertyValue(const std::string& prop
 	else if (propertyName == RemoteSpoutTextureSourceDefinition::k_forceRelayPropertyId)
 	{
 		getRemoteSpoutTextureSourceDefinition()->setForceRelay(inValue.getBoolValue());
+		return true;
+	}
+	else if (propertyName == RemoteSpoutTextureSourceDefinition::k_keepInvitationOpenPropertyId)
+	{
+		getRemoteSpoutTextureSourceDefinition()->setKeepInvitationOpen(inValue.getBoolValue());
 		return true;
 	}
 
