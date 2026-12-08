@@ -8,7 +8,7 @@ Nothing in `MikanClientAPI` or `MikanClientCore` changes for a remote client.
 
 ## The pieces
 
-- **MikanTap** (`MikanXR/MikanTap`) runs on the other machine. It holds the transport and codec libraries both ends use, and the app that reads a Spout sender and sends it.
+- **MikanTap** (`MikanXR/MikanTap`) runs on the other machine. It holds the transport and codec libraries both ends use, and the app that reads a Spout sender and sends it. A collaborator gets it as `MikanTap_<version>_Win64.zip` from the repository's [releases page](https://github.com/MikanXR/MikanTap/releases), extracts it into a folder of its own and runs `MikanTap.exe`. Nothing needs installing.
 
 - **MikanRelay** (`MikanXR/MikanRelay`) is where the two ends meet. The editor opens a lobby and gets a code, the person at the other end types the code, and the lobby carries the few messages that set the peer connection up. The lobby also hands out TURN servers when the relay holds a key for them.
 
