@@ -195,7 +195,7 @@ Tracking has no namespace of its own. The generic commands read it:
 
 `remote status` replies whether remote clients are available, the reason when they are not, the relay URL, and how many invitations are open. The `MikanRemoteClient` plugin loads the first time it is needed, so this is what reports a build without it or a plugin that failed to load ([remote-clients.md](./remote-clients.md)).
 
-Invitations belong to Remote Spout texture sources, which the generic commands drive:
+Invitations belong to Remote Spout and Remote Client texture sources, which the generic commands drive. A Remote Client source takes the same commands under `RemoteClientTextureSourceSystem` and `RemoteClientTextureSourceComponent`. Once its client is connected and has allocated a render target, `client stats` lists it under the client's own id, as it lists a local client.
 
 - `component create RemoteSpoutTextureSourceSystem RemoteSpoutTextureSourceComponent` adds a source and replies its id
 - `function invoke RemoteSpoutTextureSourceSystem <id> open_invitation` opens its invitation, and `property get ... <id> lobby_code` reads the code a moment later

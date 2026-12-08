@@ -49,6 +49,7 @@ The compositor rows come from one walk of the active compositor graph per snapsh
 	- a Spout source reads waiting until a sender is received, then receiving
 	- a CEF source reads no browser, loading, or ready
 	- a Remote Spout source reads receiving once pictures arrive, and before that names what it waits on: an invitation, a client, a person's answer, the connection, the first picture, or a faster link
+	- a Remote Client source reads as a Remote Spout source does, with receiving meaning the connected client's color texture exists for some camera
 	- a node naming a source the project no longer has adds one Missing Source member, not configured
 	- a node set to the first client adds one First Client member, waiting until any client publishes for the compositor's camera
 
