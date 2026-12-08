@@ -365,7 +365,7 @@ A capture pulled off the phone drops straight into a project's `captures` folder
 python tools/automate.py "arkit send flow start trackcamera" "arkit send flow advance" "arkit send flow advance" "sleep:5" "arkit send flow advance"
 python tools/automate.py "arkit send captures upload take_20260915_120000.trackcamera"
 xcrun devicectl device copy from --device <deviceId> \
-  --domain-type appDataContainer --domain-identifier com.mikan.ARStreamer \
+  --domain-type appDataContainer --domain-identifier com.mikanxr.mikanarstreamer \
   --source Documents/take_20260915_120000.trackcamera --destination ./captures/take_20260915_120000.trackcamera
 ```
 
@@ -374,7 +374,7 @@ The screenshot command exists because nothing else can see that screen. `devicec
 ```
 python tools/automate.py "arkit send screenshot land"
 xcrun devicectl device copy from --device <deviceId> \
-  --domain-type appDataContainer --domain-identifier com.mikan.ARStreamer \
+  --domain-type appDataContainer --domain-identifier com.mikanxr.mikanarstreamer \
   --source Documents/land.png --destination ./land.png
 ```
 
@@ -383,7 +383,7 @@ The image travels as a file rather than as base64 through the channel, which kee
 A real phone session can be driven without touching the device. The app's settings live in `UserDefaults`, so launch arguments override them for that launch only, and `-autostart 1` starts streaming without a tap:
 
 ```
-xcrun devicectl device process launch --device <deviceId> com.mikan.ARStreamer \
+xcrun devicectl device process launch --device <deviceId> com.mikanxr.mikanarstreamer \
   -- -settings.host <editorHost> -settings.basePort 27015 -autostart 1
 ```
 
