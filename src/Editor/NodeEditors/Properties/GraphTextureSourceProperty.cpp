@@ -156,8 +156,12 @@ void GraphTextureSourcePropertyConfig::readFromJSON(const configuru::Config& pt)
 {
 	const std::string textureSourceTypeString=
 		pt.get_or<std::string>("texture_source_type", k_textureSourceTypeStrings[(int)eTextureSourceType::spout]);
+	// A graph saved while the type table had no name for remote Spout sources wrote theirs as
+	// an empty type
 	textureSourceType=
-		StringUtils::FindEnumValue<eTextureSourceType>(textureSourceTypeString, k_textureSourceTypeStrings);
+		textureSourceTypeString.empty()
+			? eTextureSourceType::remoteSpout
+			: StringUtils::FindEnumValue<eTextureSourceType>(textureSourceTypeString, k_textureSourceTypeStrings);
 	textureSourceName= pt.get_or<std::string>("texture_source_name", "");
 
 	GraphPropertyConfig::readFromJSON(pt);
