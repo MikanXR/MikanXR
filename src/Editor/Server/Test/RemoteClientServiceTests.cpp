@@ -2,7 +2,13 @@
 #include "unit_test.h"
 
 #include "InterprocessMessageServerMux.h"
+#include "MikanCameraRequests.h"
+#include "MikanClientConnectionState.h"
 #include "MikanClientRequests.h"
+#include "MikanLightRequests.h"
+#include "MikanPropertyRequests.h"
+#include "MikanRemoteControlRequests.h"
+#include "ModelGeometryRequestHandler.h"
 #include "RemoteClientInvitation.h"
 #include "RemoteClientMessageTransport.h"
 #include "RemoteClientService.h"
@@ -79,6 +85,20 @@ public:
 		return true;
 	}
 
+	bool sendFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+				  const std::vector<uint8_t>& bytes) override
+	{
+		sentFiles[invitationId][requestId]= bytes;
+		return true;
+	}
+
+	bool refuseFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+					const std::string& reason) override
+	{
+		refusedFiles[invitationId][requestId]= reason;
+		return true;
+	}
+
 	bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex, uint32_t lastFrameIndex,
 						   RemoteClientPicture& outPicture) override
 	{
@@ -112,6 +132,16 @@ public:
 		m_pendingEvents.push_back({invitationId, eRemoteClientEventType::messageReceived, message});
 	}
 
+	void requestFile(RemoteClientInvitationId invitationId, const std::string& requestId, const std::string& path)
+	{
+		RemoteClientEvent event;
+		event.invitationId= invitationId;
+		event.type= eRemoteClientEventType::fileRequested;
+		event.fileRequestId= requestId;
+		event.filePath= path;
+		m_pendingEvents.push_back(event);
+	}
+
 	void setPicture(RemoteClientInvitationId invitationId, uint32_t width, uint32_t height, uint32_t frameIndex)
 	{
 		Invitation& invitation= m_invitations[invitationId];
@@ -122,6 +152,18 @@ public:
 		invitation.picture.pixels.assign((size_t)width * height * 4, 0x80);
 	}
 
+	// A client layout's frame: depth and shadow at half the color's size
+	void setClientPicture(RemoteClientInvitationId invitationId, uint32_t width, uint32_t height, uint32_t frameIndex)
+	{
+		setPicture(invitationId, width, height, frameIndex);
+
+		RemoteClientPicture& picture= m_invitations[invitationId].picture;
+		picture.auxWidth= width / 2;
+		picture.auxHeight= height / 2;
+		picture.depthPixels.assign((size_t)picture.auxWidth * picture.auxHeight * 4, 0x40);
+		picture.shadowPixels.assign((size_t)picture.auxWidth * picture.auxHeight * 4, 0xff);
+	}
+
 	const std::vector<std::string>& getSentMessages(RemoteClientInvitationId invitationId)
 	{
 		return m_invitations[invitationId].sentMessages;
@@ -129,6 +171,8 @@ public:
 
 	std::vector<RemoteClientInvitationId> closedInvitationIds;
 	std::map<RemoteClientInvitationId, std::string> rejectReasons;
+	std::map<RemoteClientInvitationId, std::map<std::string, std::vector<uint8_t>>> sentFiles;
+	std::map<RemoteClientInvitationId, std::map<std::string, std::string>> refusedFiles;
 	RemoteClientSettings lastSettings;
 
 private:
@@ -479,7 +523,8 @@ bool remote_client_service_test_texture_receiver()
 
 	RemoteClientSettings settings;
 	const RemoteClientInvitationId invitationId= host->openInvitation(settings);
-	RemoteVideoTextureReceiver receiver(hostHolder, invitationId);
+	RemoteVideoTextureReceiver receiver(std::make_shared<RemoteClientPictureFeed>(hostHolder, invitationId),
+										eRemoteClientPicturePlane::color);
 
 	// Nothing seen yet
 	uint32_t width= 0;
@@ -515,7 +560,8 @@ bool remote_client_service_test_texture_receiver()
 	success&= UNIT_TEST_CHECK(!receiver.receiveFrame(-1, 0));
 
 	// So does a host that is gone
-	RemoteVideoTextureReceiver orphanReceiver(hostHolder, invitationId);
+	RemoteVideoTextureReceiver orphanReceiver(std::make_shared<RemoteClientPictureFeed>(hostHolder, invitationId),
+											  eRemoteClientPicturePlane::color);
 	hostHolder->host.reset();
 	success&= UNIT_TEST_CHECK(!orphanReceiver.hasFrame(-1));
 	success&= UNIT_TEST_CHECK(!orphanReceiver.getFrameSize(width, height));
@@ -842,6 +888,223 @@ bool remote_client_service_test_invitation_holder()
 	UNIT_TEST_COMPLETE()
 }
 
+bool remote_client_service_test_stream_layout()
+{
+	UNIT_TEST_BEGIN("an invitation's kind names the stream layout the host opens it with")
+
+	ServiceHarness harness;
+	std::string error;
+
+	success&= UNIT_TEST_CHECK(harness.service.openInvitation(makeClientRequest(), error)
+							  != k_invalidRemoteClientInvitationId);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.streamLayout == eRemoteClientStreamLayout::client);
+
+	success&= UNIT_TEST_CHECK(harness.service.openInvitation(makePictureRequest(), error)
+							  != k_invalidRemoteClientInvitationId);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.streamLayout == eRemoteClientStreamLayout::picture);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_client_receivers()
+{
+	UNIT_TEST_BEGIN("a client's color, depth and shadow receivers each read one shared picture")
+
+	FakeRemoteClientHostPtr host= std::make_shared<FakeRemoteClientHost>();
+	RemoteClientHostHolderPtr hostHolder= std::make_shared<RemoteClientHostHolder>();
+	hostHolder->host= host;
+
+	RemoteClientSettings settings;
+	settings.streamLayout= eRemoteClientStreamLayout::client;
+	const RemoteClientInvitationId invitationId= host->openInvitation(settings);
+
+	RemoteClientPictureFeedPtr feed= std::make_shared<RemoteClientPictureFeed>(hostHolder, invitationId);
+	RemoteVideoTextureReceiver colorReceiver(feed, eRemoteClientPicturePlane::color);
+	RemoteVideoTextureReceiver depthReceiver(feed, eRemoteClientPicturePlane::depth);
+	RemoteVideoTextureReceiver shadowReceiver(feed, eRemoteClientPicturePlane::shadow);
+
+	// Each buffer gets the frame, depth and shadow at the aux size
+	host->setClientPicture(invitationId, 64, 32, 1);
+	success&= UNIT_TEST_CHECK(colorReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(depthReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(shadowReceiver.hasFrame(-1));
+
+	uint32_t width= 0;
+	uint32_t height= 0;
+	success&= UNIT_TEST_CHECK(colorReceiver.getFrameSize(width, height) && width == 64 && height == 32);
+	success&= UNIT_TEST_CHECK(depthReceiver.getFrameSize(width, height) && width == 32 && height == 16);
+	success&= UNIT_TEST_CHECK(shadowReceiver.getFrameSize(width, height) && width == 32 && height == 16);
+
+	// Color is consumed and a newer picture arrives. Depth and shadow still read the first one,
+	// and color is not given the newer one ahead of them.
+	colorReceiver.discardFrame(-1);
+	host->setClientPicture(invitationId, 80, 40, 2);
+	success&= UNIT_TEST_CHECK(!colorReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(depthReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(depthReceiver.getFrameSize(width, height) && width == 32 && height == 16);
+	success&= UNIT_TEST_CHECK(shadowReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(shadowReceiver.getFrameSize(width, height) && width == 32 && height == 16);
+
+	// Once every receiver has consumed it, the newer picture is taken for all three
+	depthReceiver.discardFrame(-1);
+	success&= UNIT_TEST_CHECK(!colorReceiver.hasFrame(-1));
+	shadowReceiver.discardFrame(-1);
+	success&= UNIT_TEST_CHECK(colorReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(colorReceiver.getFrameSize(width, height) && width == 80 && height == 40);
+	success&= UNIT_TEST_CHECK(depthReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(depthReceiver.getFrameSize(width, height) && width == 40 && height == 20);
+	success&= UNIT_TEST_CHECK(shadowReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(shadowReceiver.getFrameSize(width, height) && width == 40 && height == 20);
+
+	// A receiver that has not consumed the picture holds the others back until it is let go
+	{
+		RemoteVideoTextureReceiver extraReceiver(feed, eRemoteClientPicturePlane::color);
+		colorReceiver.discardFrame(-1);
+		depthReceiver.discardFrame(-1);
+		shadowReceiver.discardFrame(-1);
+		host->setClientPicture(invitationId, 48, 24, 3);
+		success&= UNIT_TEST_CHECK(!colorReceiver.hasFrame(-1));
+	}
+	success&= UNIT_TEST_CHECK(colorReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(colorReceiver.getFrameSize(width, height) && width == 48 && height == 24);
+
+	// A picture with no depth or shadow gives those buffers no frame
+	const RemoteClientInvitationId pictureInvitationId= host->openInvitation(RemoteClientSettings());
+	RemoteClientPictureFeedPtr pictureFeed= std::make_shared<RemoteClientPictureFeed>(hostHolder, pictureInvitationId);
+	RemoteVideoTextureReceiver pictureColorReceiver(pictureFeed, eRemoteClientPicturePlane::color);
+	RemoteVideoTextureReceiver pictureDepthReceiver(pictureFeed, eRemoteClientPicturePlane::depth);
+	host->setPicture(pictureInvitationId, 64, 32, 1);
+	success&= UNIT_TEST_CHECK(pictureColorReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(!pictureDepthReceiver.hasFrame(-1));
+	success&= UNIT_TEST_CHECK(!pictureDepthReceiver.getFrameSize(width, height));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_allowed_requests()
+{
+	UNIT_TEST_BEGIN("a remote connection reaches the requests it needs to read the editor's state, and no others")
+
+	ServiceHarness harness;
+	const RemoteClientInvitationId invitationId= harness.openConnectedInvitation();
+	const std::string connectionId= RemoteClientMessageTransport::makeConnectionId(invitationId);
+	IClientMessageTransportPtr transport= harness.service.getMessageTransport();
+
+	const std::vector<std::string> allowedMethods= {
+		InitClientRequest::staticGetArchetype().getName(),
+		DisposeClientRequest::staticGetArchetype().getName(),
+		GetComponentListRequest::staticGetArchetype().getName(),
+		GetCameraProperties::staticGetArchetype().getName(),
+		AllocateCameraRenderTargetTextures::staticGetArchetype().getName(),
+		PublishCameraRenderTargetTextures::staticGetArchetype().getName(),
+		FreeCameraRenderTargetTextures::staticGetArchetype().getName(),
+		GetAppStageInfo::staticGetArchetype().getName(),
+		ComponentGetValuesRequest::staticGetArchetype().getName(),
+		SystemGetValuesRequest::staticGetArchetype().getName(),
+		SetPropertyNotifyMode::staticGetArchetype().getName(),
+		SetLightDMXDataSubcription::staticGetArchetype().getName(),
+	};
+	for (const std::string& method : allowedMethods)
+	{
+		success&= UNIT_TEST_CHECK(transport->isMethodAllowed(connectionId, method));
+	}
+
+	success&= UNIT_TEST_CHECK(!transport->isMethodAllowed(connectionId, k_refusedMethod));
+	success&= UNIT_TEST_CHECK(
+		!transport->isMethodAllowed(connectionId, PropertySetValueRequest::staticGetArchetype().getName()));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_camera_event_gate()
+{
+	UNIT_TEST_BEGIN("a connection that takes no frame events is sent a camera's properties only when they change")
+
+	// A local connection takes every frame event
+	ClientCameraEventGate localGate;
+	success&= UNIT_TEST_CHECK(localGate.getTakesFrameEvents());
+
+	ClientCameraEventGate remoteGate;
+	remoteGate.setTakesFrameEvents(false);
+	success&= UNIT_TEST_CHECK(!remoteGate.getTakesFrameEvents());
+
+	// The first frame sends the properties, and frames that change nothing send nothing
+	success&= UNIT_TEST_CHECK(remoteGate.admitPropertiesEvent(0, "properties A"));
+	success&= UNIT_TEST_CHECK(!remoteGate.admitPropertiesEvent(0, "properties A"));
+	success&= UNIT_TEST_CHECK(!remoteGate.admitPropertiesEvent(0, "properties A"));
+
+	// A change sends them once
+	success&= UNIT_TEST_CHECK(remoteGate.admitPropertiesEvent(0, "properties B"));
+	success&= UNIT_TEST_CHECK(!remoteGate.admitPropertiesEvent(0, "properties B"));
+
+	// Each camera is compared against its own
+	success&= UNIT_TEST_CHECK(remoteGate.admitPropertiesEvent(1, "properties B"));
+
+	// A properties event sent for its own sake counts as the last one sent
+	remoteGate.notePropertiesEventSent(0, "properties C");
+	success&= UNIT_TEST_CHECK(!remoteGate.admitPropertiesEvent(0, "properties C"));
+
+	// An event that failed to serialize is never sent
+	success&= UNIT_TEST_CHECK(!remoteGate.admitPropertiesEvent(2, ""));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_file_requests()
+{
+	UNIT_TEST_BEGIN("a client's request for a /geometry/ file is answered with its bytes, and any other is refused")
+
+	ServiceHarness harness;
+	const std::vector<uint8_t> glbBytes= {'g', 'l', 'T', 'F', 2, 0, 0, 0};
+
+	std::vector<int32_t> resolvedComponentIds;
+	harness.service.setGeometryResolver(
+		[&glbBytes, &resolvedComponentIds](eModelGeometryKind kind, int32_t componentId,
+										   ModelGeometryPayload& outPayload)
+		{
+			resolvedComponentIds.push_back(componentId);
+			if (kind != eModelGeometryKind::shape || componentId != 5)
+			{
+				return eModelGeometryQueryResult::notFound;
+			}
+
+			outPayload.etag= "abc";
+			outPayload.glbBytes= std::make_shared<const std::vector<uint8_t>>(glbBytes);
+			return eModelGeometryQueryResult::found;
+		});
+
+	const RemoteClientInvitationId invitationId= harness.openConnectedInvitation();
+
+	// A component's geometry_url, query and all
+	harness.host->requestFile(invitationId, "1", "/geometry/shape/5?v=abc");
+	harness.host->requestFile(invitationId, "2", "/scripts/main.lua");
+	harness.host->requestFile(invitationId, "3", "/geometry/shape/6");
+	harness.tick();
+
+	std::map<std::string, std::vector<uint8_t>>& sentFiles= harness.host->sentFiles[invitationId];
+	std::map<std::string, std::string>& refusedFiles= harness.host->refusedFiles[invitationId];
+
+	success&= UNIT_TEST_CHECK(sentFiles.size() == 1);
+	success&= UNIT_TEST_CHECK(sentFiles.count("1") == 1 && sentFiles["1"] == glbBytes);
+	success&= UNIT_TEST_CHECK(refusedFiles.size() == 2);
+	success&= UNIT_TEST_CHECK(refusedFiles.count("2") == 1 && !refusedFiles["2"].empty());
+	success&= UNIT_TEST_CHECK(refusedFiles.count("3") == 1 && !refusedFiles["3"].empty());
+	// A path outside the route never reaches the resolver
+	success&= UNIT_TEST_CHECK(resolvedComponentIds.size() == 2);
+
+	// A picture invitation serves no files
+	std::string error;
+	const RemoteClientInvitationId pictureId= harness.service.openInvitation(makePictureRequest(), error);
+	harness.host->setState(pictureId, eRemoteClientState::connected);
+	harness.host->requestFile(pictureId, "4", "/geometry/shape/5");
+	harness.tick();
+
+	success&= UNIT_TEST_CHECK(harness.host->sentFiles[pictureId].empty());
+	success&= UNIT_TEST_CHECK(harness.host->refusedFiles[pictureId].count("4") == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_remote_client_service_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("remote_client_service")
@@ -861,5 +1124,10 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_keeper_backs_off);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_passthrough);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_invitation_holder);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_stream_layout);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_client_receivers);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_allowed_requests);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_camera_event_gate);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_file_requests);
 	UNIT_TEST_MODULE_END()
 }

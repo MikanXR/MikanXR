@@ -49,6 +49,57 @@ void MikanClientConnectionState::publishMikanJsonEvent(const std::string& mikanJ
 	m_ownerServer->getMessageServer()->sendMessageToClient(m_connectionId, mikanJsonEvent);
 }
 
+// Camera Events
+void MikanClientConnectionState::publishCameraNewFrameEvent(MikanCameraID cameraId, const std::string& frameEventJson,
+															const std::string& propertiesEventJson)
+{
+	if (m_cameraEventGate.getTakesFrameEvents())
+	{
+		publishMikanJsonEvent(frameEventJson);
+	}
+	else if (m_cameraEventGate.admitPropertiesEvent(cameraId, propertiesEventJson))
+	{
+		publishMikanJsonEvent(propertiesEventJson);
+	}
+}
+
+void MikanClientConnectionState::publishCameraNewPropertiesEvent(MikanCameraID cameraId,
+																 const std::string& propertiesEventJson)
+{
+	m_cameraEventGate.notePropertiesEventSent(cameraId, propertiesEventJson);
+	publishMikanJsonEvent(propertiesEventJson);
+}
+
+//-- ClientCameraEventGate -----
+bool ClientCameraEventGate::admitPropertiesEvent(MikanCameraID cameraId, const std::string& propertiesEventJson)
+{
+	// An event that failed to serialize is empty, and is never sent
+	if (propertiesEventJson.empty())
+	{
+		return false;
+	}
+
+	auto it= m_lastPropertiesEvents.find(cameraId);
+	if (it != m_lastPropertiesEvents.end() && it->second == propertiesEventJson)
+	{
+		return false;
+	}
+
+	m_lastPropertiesEvents[cameraId]= propertiesEventJson;
+	return true;
+}
+
+void ClientCameraEventGate::notePropertiesEventSent(MikanCameraID cameraId, const std::string& propertiesEventJson)
+{
+	// Only a connection that takes no frame events compares against what it was sent
+	if (m_bTakesFrameEvents || propertiesEventJson.empty())
+	{
+		return;
+	}
+
+	m_lastPropertiesEvents[cameraId]= propertiesEventJson;
+}
+
 // Property Events
 bool MikanClientConnectionState::setPropertyNotifyMode(const std::string& systemFilter,
 													   const std::string& componentFilter,

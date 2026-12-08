@@ -4,6 +4,7 @@
 #include "AutomationServer.h"
 #include "Logger.h"
 #include "MikanModuleManager.h"
+#include "MikanServer.h"
 #include "StringUtils.h"
 
 #ifdef _WIN32
@@ -30,6 +31,18 @@ std::string getEditorHostName()
 #endif
 
 	return "MikanXR";
+}
+
+// The geometry the HTTP route serves, read here on the main thread with no hop
+eModelGeometryQueryResult resolveServerGeometry(eModelGeometryKind kind, int32_t componentId,
+												ModelGeometryPayload& outPayload)
+{
+	MikanServer* mikanServer= MikanServer::getInstance();
+	ModelGeometryRequestHandler* geometryHandler=
+		mikanServer != nullptr ? mikanServer->getModelGeometryRequestHandler() : nullptr;
+
+	return geometryHandler != nullptr ? geometryHandler->resolveNow(kind, componentId, outPayload)
+									  : eModelGeometryQueryResult::unavailable;
 }
 
 } // namespace
@@ -88,6 +101,9 @@ void RemoteClientService::update()
 			{
 				m_transport->onMessageReceived(event.invitationId, event.message);
 			}
+			break;
+		case eRemoteClientEventType::fileRequested:
+			answerFileRequest(host, event);
 			break;
 		}
 	}
@@ -183,6 +199,8 @@ RemoteClientInvitationId RemoteClientService::openInvitation(const RemoteClientI
 	}
 
 	RemoteClientSettings settings;
+	settings.streamLayout= request.kind == eRemoteClientInvitationKind::client ? eRemoteClientStreamLayout::client
+																			   : eRemoteClientStreamLayout::picture;
 	settings.bForceRelay= request.bForceRelay;
 	settings.maxBitrateKbps= request.maxBitrateKbps;
 	settings.hostName= getEditorHostName();
@@ -366,6 +384,68 @@ void RemoteClientService::rejectClientIfNameInUse(const IRemoteClientHostPtr& ho
 												 + "\" is already connected to this editor. Choose another name.");
 			return;
 		}
+	}
+}
+
+void RemoteClientService::answerFileRequest(const IRemoteClientHostPtr& host, const RemoteClientEvent& event)
+{
+	// Read on the other machine, so the reasons stay untranslated like any other protocol text
+	std::string reason;
+	if (!isClientInvitation(event.invitationId))
+	{
+		reason= "this invitation serves no files";
+	}
+	else
+	{
+		std::shared_ptr<const std::vector<uint8_t>> bytes;
+		if (readServedFile(event.filePath, bytes, reason))
+		{
+			host->sendFile(event.invitationId, event.fileRequestId, *bytes);
+			return;
+		}
+	}
+
+	MIKAN_LOG_INFO("RemoteClientService")
+		<< "Refused file " << event.filePath << " to invitation " << event.invitationId << ": " << reason;
+	host->refuseFile(event.invitationId, event.fileRequestId, reason);
+}
+
+bool RemoteClientService::readServedFile(const std::string& path, std::shared_ptr<const std::vector<uint8_t>>& outBytes,
+										 std::string& outReason)
+{
+	// A client joins a component's geometry_url, query and all, to the path it asks for
+	const std::string routePath= path.substr(0, path.find('?'));
+
+	eModelGeometryKind kind;
+	int32_t componentId;
+	if (!ModelGeometryRequestHandler::parseGeometryPath(routePath, kind, componentId))
+	{
+		outReason= "no file at " + path;
+		return false;
+	}
+
+	ModelGeometryPayload payload;
+	const eModelGeometryQueryResult result= m_geometryResolver ? m_geometryResolver(kind, componentId, payload)
+															   : resolveServerGeometry(kind, componentId, payload);
+	switch (result)
+	{
+	case eModelGeometryQueryResult::found:
+		if (payload.glbBytes == nullptr)
+		{
+			outReason= "no geometry for component " + std::to_string(componentId);
+			return false;
+		}
+		outBytes= payload.glbBytes;
+		return true;
+	case eModelGeometryQueryResult::notFound:
+		outReason= "no loaded model for component " + std::to_string(componentId);
+		return false;
+	case eModelGeometryQueryResult::buildFailed:
+		outReason= "the model's geometry could not be built";
+		return false;
+	default:
+		outReason= "the editor cannot serve geometry now";
+		return false;
 	}
 }
 

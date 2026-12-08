@@ -41,21 +41,30 @@ private:
 	GLint m_unpackRowLength= 0;
 };
 
-bool isWholePicture(const RemoteClientPicture& picture)
+bool isWholePlane(const std::vector<uint8_t>& pixels, uint32_t width, uint32_t height)
 {
-	return picture.width > 0 && picture.height > 0
-		   && picture.pixels.size() >= (size_t)picture.width * (size_t)picture.height * 4;
+	return width > 0 && height > 0 && pixels.size() >= (size_t)width * (size_t)height * 4;
 }
 } // namespace
 
-RemoteVideoTextureReceiver::RemoteVideoTextureReceiver(RemoteClientHostHolderPtr hostHolder,
-													   RemoteClientInvitationId invitationId)
+//-- RemoteClientPictureFeed -----
+RemoteClientPictureFeed::RemoteClientPictureFeed(RemoteClientHostHolderPtr hostHolder,
+												 RemoteClientInvitationId invitationId)
 	: m_hostHolder(std::move(hostHolder))
 	, m_invitationId(invitationId)
 {
 }
 
-IRemoteClientHostPtr RemoteVideoTextureReceiver::getOpenInvitationHost()
+int RemoteClientPictureFeed::addReader()
+{
+	const int readerId= m_nextReaderId++;
+	m_consumedSerials[readerId]= 0;
+	return readerId;
+}
+
+void RemoteClientPictureFeed::removeReader(int readerId) { m_consumedSerials.erase(readerId); }
+
+IRemoteClientHostPtr RemoteClientPictureFeed::getOpenInvitationHost()
 {
 	IRemoteClientHostPtr host= m_hostHolder ? m_hostHolder->host : IRemoteClientHostPtr();
 
@@ -65,24 +74,42 @@ IRemoteClientHostPtr RemoteVideoTextureReceiver::getOpenInvitationHost()
 		return host;
 	}
 
-	m_heldPicture= RemoteClientPicture();
+	m_picture= RemoteClientPicture();
 	m_bHoldsPicture= false;
 	return IRemoteClientHostPtr();
 }
 
-bool RemoteVideoTextureReceiver::getFrameSize(uint32_t& outWidth, uint32_t& outHeight)
+bool RemoteClientPictureFeed::isOpen() { return getOpenInvitationHost() != nullptr; }
+
+bool RemoteClientPictureFeed::canTakeNewerPicture() const
 {
-	if (getOpenInvitationHost() == nullptr || m_lastWidth == 0 || m_lastHeight == 0)
+	if (!m_bHoldsPicture)
 	{
-		return false;
+		return true;
 	}
 
-	outWidth= m_bHoldsPicture ? m_heldPicture.width : m_lastWidth;
-	outHeight= m_bHoldsPicture ? m_heldPicture.height : m_lastHeight;
-	return true;
+	bool bAllConsumed= true;
+	bool bNoneConsumed= true;
+	for (const auto& consumed : m_consumedSerials)
+	{
+		if (consumed.second == m_pictureSerial)
+		{
+			bNoneConsumed= false;
+		}
+		else
+		{
+			bAllConsumed= false;
+		}
+	}
+
+	// A reader that never consumes, a buffer the accessor skips for one, must not hold the
+	// others to one picture for good
+	const bool bHeldTooLong= std::chrono::steady_clock::now() - m_pictureTakenTime > k_longestPictureHold;
+
+	return bAllConsumed || bNoneConsumed || bHeldTooLong;
 }
 
-bool RemoteVideoTextureReceiver::hasFrame(int64_t frameIndex)
+bool RemoteClientPictureFeed::refresh()
 {
 	IRemoteClientHostPtr host= getOpenInvitationHost();
 	if (host == nullptr)
@@ -90,26 +117,128 @@ bool RemoteVideoTextureReceiver::hasFrame(int64_t frameIndex)
 		return false;
 	}
 
-	// A failed take leaves the held picture untouched, so it is taken straight into it
-	if (host->takeNewestPicture(m_invitationId, m_bHasTakenPicture, m_lastTakenFrameIndex, m_heldPicture))
+	// A failed take leaves the picture untouched, so it is taken straight into it
+	if (canTakeNewerPicture()
+		&& host->takeNewestPicture(m_invitationId, m_bHasTakenPicture, m_lastTakenFrameIndex, m_picture))
 	{
 		m_bHasTakenPicture= true;
-		m_lastTakenFrameIndex= m_heldPicture.frameIndex;
-		m_bHoldsPicture= isWholePicture(m_heldPicture);
-
-		if (m_bHoldsPicture)
-		{
-			m_lastWidth= m_heldPicture.width;
-			m_lastHeight= m_heldPicture.height;
-		}
+		m_lastTakenFrameIndex= m_picture.frameIndex;
+		m_bHoldsPicture= true;
+		m_pictureTakenTime= std::chrono::steady_clock::now();
+		++m_pictureSerial;
 	}
 
-	return m_bHoldsPicture;
+	return true;
+}
+
+bool RemoteClientPictureFeed::hasUnconsumedPicture(int readerId) const
+{
+	auto it= m_consumedSerials.find(readerId);
+	return m_bHoldsPicture && it != m_consumedSerials.end() && it->second != m_pictureSerial;
+}
+
+void RemoteClientPictureFeed::markConsumed(int readerId)
+{
+	auto it= m_consumedSerials.find(readerId);
+	if (it != m_consumedSerials.end() && m_bHoldsPicture)
+	{
+		it->second= m_pictureSerial;
+	}
+}
+
+//-- RemoteVideoTextureReceiver -----
+RemoteVideoTextureReceiver::RemoteVideoTextureReceiver(RemoteClientPictureFeedPtr feed, eRemoteClientPicturePlane plane)
+	: m_feed(std::move(feed))
+	, m_plane(plane)
+{
+	m_readerId= m_feed->addReader();
+}
+
+RemoteVideoTextureReceiver::~RemoteVideoTextureReceiver() { m_feed->removeReader(m_readerId); }
+
+bool RemoteVideoTextureReceiver::getPlane(const uint8_t*& outPixels, uint32_t& outWidth, uint32_t& outHeight) const
+{
+	const RemoteClientPicture& picture= m_feed->getPicture();
+	const std::vector<uint8_t>* pixels= &picture.pixels;
+	uint32_t width= picture.width;
+	uint32_t height= picture.height;
+
+	if (m_plane == eRemoteClientPicturePlane::depth)
+	{
+		pixels= &picture.depthPixels;
+		width= picture.auxWidth;
+		height= picture.auxHeight;
+	}
+	else if (m_plane == eRemoteClientPicturePlane::shadow)
+	{
+		pixels= &picture.shadowPixels;
+		width= picture.auxWidth;
+		height= picture.auxHeight;
+	}
+
+	if (!isWholePlane(*pixels, width, height))
+	{
+		return false;
+	}
+
+	outPixels= pixels->data();
+	outWidth= width;
+	outHeight= height;
+	return true;
+}
+
+bool RemoteVideoTextureReceiver::getFrameSize(uint32_t& outWidth, uint32_t& outHeight)
+{
+	if (!m_feed->isOpen())
+	{
+		return false;
+	}
+
+	const uint8_t* pixels= nullptr;
+	uint32_t width= 0;
+	uint32_t height= 0;
+	if (m_feed->hasUnconsumedPicture(m_readerId) && getPlane(pixels, width, height))
+	{
+		m_lastWidth= width;
+		m_lastHeight= height;
+	}
+
+	if (m_lastWidth == 0 || m_lastHeight == 0)
+	{
+		return false;
+	}
+
+	outWidth= m_lastWidth;
+	outHeight= m_lastHeight;
+	return true;
+}
+
+bool RemoteVideoTextureReceiver::hasFrame(int64_t frameIndex)
+{
+	if (!m_feed->refresh() || !m_feed->hasUnconsumedPicture(m_readerId))
+	{
+		return false;
+	}
+
+	const uint8_t* pixels= nullptr;
+	uint32_t width= 0;
+	uint32_t height= 0;
+	if (!getPlane(pixels, width, height))
+	{
+		return false;
+	}
+
+	m_lastWidth= width;
+	m_lastHeight= height;
+	return true;
 }
 
 bool RemoteVideoTextureReceiver::receiveFrame(int64_t frameIndex, uint32_t glTextureId)
 {
-	if (getOpenInvitationHost() == nullptr || !m_bHoldsPicture)
+	const uint8_t* pixels= nullptr;
+	uint32_t width= 0;
+	uint32_t height= 0;
+	if (!m_feed->isOpen() || !m_feed->hasUnconsumedPicture(m_readerId) || !getPlane(pixels, width, height))
 	{
 		return false;
 	}
@@ -118,12 +247,11 @@ bool RemoteVideoTextureReceiver::receiveFrame(int64_t frameIndex, uint32_t glTex
 		ScopedTextureUploadState uploadState;
 
 		glBindTexture(GL_TEXTURE_2D, (GLuint)glTextureId);
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)m_heldPicture.width, (GLsizei)m_heldPicture.height, GL_RGBA,
-						GL_UNSIGNED_BYTE, m_heldPicture.pixels.data());
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
 	}
 
-	m_bHoldsPicture= false;
+	m_feed->markConsumed(m_readerId);
 	return true;
 }
 
-void RemoteVideoTextureReceiver::discardFrame(int64_t frameIndex) { m_bHoldsPicture= false; }
+void RemoteVideoTextureReceiver::discardFrame(int64_t frameIndex) { m_feed->markConsumed(m_readerId); }

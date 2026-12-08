@@ -70,11 +70,15 @@ public:
 	static HttpRouteResponse buildResponse(const HttpRouteRequest& request, const GeometryResolver& resolver);
 	// Registers the prefix route on a server with the given resolver
 	static bool registerRoute(HttpInterprocessMessageServer* server, const GeometryResolver& resolver);
+	// Reads "/geometry/<kind>/<id>", with no query
+	static bool parseGeometryPath(const std::string& path, eModelGeometryKind& outKind, int32_t& outComponentId);
+
+	// The component's geometry, read on the main thread. The route reaches it through a hop to
+	// the main thread, and a caller already there calls it directly.
+	eModelGeometryQueryResult resolveNow(eModelGeometryKind kind, int32_t componentId,
+										 ModelGeometryPayload& outPayload);
 
 private:
 	eModelGeometryQueryResult resolveOnMainThread(eModelGeometryKind kind, int32_t componentId,
 												  ModelGeometryPayload& outPayload);
-	// Runs on the main thread
-	eModelGeometryQueryResult resolveNow(eModelGeometryKind kind, int32_t componentId,
-										 ModelGeometryPayload& outPayload);
 };

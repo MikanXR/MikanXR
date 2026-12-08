@@ -2,7 +2,9 @@
 #include "MikanCameraRequests.h"
 #include "MikanClientConnectionState.h"
 #include "MikanClientRequests.h"
+#include "MikanLightRequests.h"
 #include "MikanPropertyRequests.h"
+#include "MikanRemoteControlRequests.h"
 #include "MikanServer.h"
 #include "SharedTextureUtility.h"
 #include "Version.h"
@@ -18,35 +20,62 @@ const std::string k_connectionIdPrefix= "remote-";
 // The close code of every remote disconnect, a normal closure. The reason says why.
 const std::string k_disconnectCloseCode= "1000";
 
-// Whether the sender name is one the client's accessors name a color buffer by, for any camera
-bool isClientColorSenderName(const std::string& senderName, const std::string& clientId)
+// Whether the sender name is one the client's accessors name a buffer of the type by, for any camera
+bool isClientSenderName(const std::string& senderName, const std::string& clientId, SharedTextureType bufferType)
 {
-	std::string colorSuffix;
-	if (!makeSpoutSenderName(std::string(), -1, SharedTextureType::COLOR, colorSuffix))
+	std::string suffix;
+	if (!makeSpoutSenderName(std::string(), -1, bufferType, suffix))
 	{
 		return false;
 	}
 
-	return senderName.size() >= clientId.size() + colorSuffix.size()
-		   && senderName.compare(0, clientId.size(), clientId) == 0
-		   && senderName.compare(senderName.size() - colorSuffix.size(), colorSuffix.size(), colorSuffix) == 0;
+	return senderName.size() >= clientId.size() + suffix.size() && senderName.compare(0, clientId.size(), clientId) == 0
+		   && senderName.compare(senderName.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
-SharedTextureReceiverFactory makeColorReceiverFactory(RemoteClientHostHolderPtr hostHolder,
-													  RemoteClientInvitationId invitationId,
-													  std::weak_ptr<MikanClientConnectionState> weakClientState)
+// The plane of the client's picture a sender name reads, false for a name that is none of the client's
+bool findClientSenderPlane(const std::string& senderName, const std::string& clientId,
+						   eRemoteClientPicturePlane& outPlane)
 {
-	return [hostHolder, invitationId, weakClientState](const std::string& senderName,
-													   SharedColorBufferType bufferType) -> ISharedTextureReceiverPtr
+	if (isClientSenderName(senderName, clientId, SharedTextureType::COLOR))
 	{
-		// A remote client sends pictures only, so it has no depth or shadow buffer
+		outPlane= eRemoteClientPicturePlane::color;
+	}
+	else if (isClientSenderName(senderName, clientId, SharedTextureType::DEPTH))
+	{
+		outPlane= eRemoteClientPicturePlane::depth;
+	}
+	else if (isClientSenderName(senderName, clientId, SharedTextureType::SHADOW))
+	{
+		outPlane= eRemoteClientPicturePlane::shadow;
+	}
+	else
+	{
+		return false;
+	}
+
+	return true;
+}
+
+SharedTextureReceiverFactory makeReceiverFactory(RemoteClientHostHolderPtr hostHolder,
+												 RemoteClientInvitationId invitationId,
+												 std::weak_ptr<MikanClientConnectionState> weakClientState)
+{
+	// Every receiver of the connection reads one feed, so a frame's color, depth and shadow
+	// come from one picture
+	RemoteClientPictureFeedPtr feed= std::make_shared<RemoteClientPictureFeed>(hostHolder, invitationId);
+
+	return [feed, weakClientState](const std::string& senderName,
+								   SharedColorBufferType bufferType) -> ISharedTextureReceiverPtr
+	{
 		MikanClientConnectionStatePtr clientState= weakClientState.lock();
-		if (clientState == nullptr || !isClientColorSenderName(senderName, clientState->getClientId()))
+		eRemoteClientPicturePlane plane;
+		if (clientState == nullptr || !findClientSenderPlane(senderName, clientState->getClientId(), plane))
 		{
 			return ISharedTextureReceiverPtr();
 		}
 
-		return std::make_shared<RemoteVideoTextureReceiver>(hostHolder, invitationId);
+		return std::make_shared<RemoteVideoTextureReceiver>(feed, plane);
 	};
 }
 } // namespace
@@ -163,7 +192,9 @@ void RemoteClientMessageTransport::bindTextureReceiverFactories()
 		MikanClientConnectionStatePtr clientState= mikanServer->getConnectedClientState(makeConnectionId(invitationId));
 		if (clientState != nullptr && !clientState->getTextureReceiverFactory())
 		{
-			clientState->setTextureReceiverFactory(makeColorReceiverFactory(m_hostHolder, invitationId, clientState));
+			clientState->setTextureReceiverFactory(makeReceiverFactory(m_hostHolder, invitationId, clientState));
+			// A remote client renders on its own clock, and hears of its camera's changes instead
+			clientState->setTakesFrameEvents(false);
 		}
 	}
 }
@@ -212,6 +243,11 @@ bool RemoteClientMessageTransport::isMethodAllowed(const std::string& connection
 		AllocateCameraRenderTargetTextures::staticGetArchetype().getName(),
 		PublishCameraRenderTargetTextures::staticGetArchetype().getName(),
 		FreeCameraRenderTargetTextures::staticGetArchetype().getName(),
+		GetAppStageInfo::staticGetArchetype().getName(),
+		ComponentGetValuesRequest::staticGetArchetype().getName(),
+		SystemGetValuesRequest::staticGetArchetype().getName(),
+		SetPropertyNotifyMode::staticGetArchetype().getName(),
+		SetLightDMXDataSubcription::staticGetArchetype().getName(),
 	};
 
 	return k_allowedMethods.count(method) > 0;

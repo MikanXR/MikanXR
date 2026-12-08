@@ -27,53 +27,6 @@ HttpRouteResponse makeGeometryErrorResponse(int statusCode, const std::string& e
 	return response;
 }
 
-// Parses "<kind>/<id>" after the route prefix
-bool parseGeometryPath(const std::string& path, eModelGeometryKind& outKind, int32_t& outComponentId)
-{
-	const std::string prefix= ModelGeometryRequestHandler::k_routePrefix;
-	if (path.compare(0, prefix.size(), prefix) != 0)
-	{
-		return false;
-	}
-
-	const std::string tail= path.substr(prefix.size());
-	const size_t slashPos= tail.find('/');
-	if (slashPos == std::string::npos)
-	{
-		return false;
-	}
-
-	const std::string kindSegment= tail.substr(0, slashPos);
-	if (kindSegment == k_stencilKindSegment)
-	{
-		outKind= eModelGeometryKind::stencil;
-	}
-	else if (kindSegment == k_shapeKindSegment)
-	{
-		outKind= eModelGeometryKind::shape;
-	}
-	else
-	{
-		return false;
-	}
-
-	const std::string idSegment= tail.substr(slashPos + 1);
-	if (idSegment.empty())
-	{
-		return false;
-	}
-
-	char* end= nullptr;
-	const long componentId= std::strtol(idSegment.c_str(), &end, 10);
-	if (*end != '\0' || componentId < 0 || componentId > INT32_MAX)
-	{
-		return false;
-	}
-
-	outComponentId= (int32_t)componentId;
-	return true;
-}
-
 // True when an If-None-Match list names the etag, weak or strong, or is "*"
 bool ifNoneMatchHasETag(const std::string& ifNoneMatch, const std::string& etag)
 {
@@ -136,6 +89,53 @@ std::string ModelGeometryRequestHandler::makeGeometryUrl(eModelGeometryKind kind
 
 	const char* kindSegment= kind == eModelGeometryKind::stencil ? k_stencilKindSegment : k_shapeKindSegment;
 	return std::string(k_routePrefix) + kindSegment + "/" + std::to_string(componentId) + "?v=" + etag;
+}
+
+bool ModelGeometryRequestHandler::parseGeometryPath(const std::string& path, eModelGeometryKind& outKind,
+													int32_t& outComponentId)
+{
+	const std::string prefix= k_routePrefix;
+	if (path.compare(0, prefix.size(), prefix) != 0)
+	{
+		return false;
+	}
+
+	const std::string tail= path.substr(prefix.size());
+	const size_t slashPos= tail.find('/');
+	if (slashPos == std::string::npos)
+	{
+		return false;
+	}
+
+	const std::string kindSegment= tail.substr(0, slashPos);
+	if (kindSegment == k_stencilKindSegment)
+	{
+		outKind= eModelGeometryKind::stencil;
+	}
+	else if (kindSegment == k_shapeKindSegment)
+	{
+		outKind= eModelGeometryKind::shape;
+	}
+	else
+	{
+		return false;
+	}
+
+	const std::string idSegment= tail.substr(slashPos + 1);
+	if (idSegment.empty())
+	{
+		return false;
+	}
+
+	char* end= nullptr;
+	const long componentId= std::strtol(idSegment.c_str(), &end, 10);
+	if (*end != '\0' || componentId < 0 || componentId > INT32_MAX)
+	{
+		return false;
+	}
+
+	outComponentId= (int32_t)componentId;
+	return true;
 }
 
 bool ModelGeometryRequestHandler::registerRoute(HttpInterprocessMessageServer* server, const GeometryResolver& resolver)

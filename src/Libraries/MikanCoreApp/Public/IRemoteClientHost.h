@@ -38,8 +38,18 @@ enum class eRemoteClientState
 	ended,
 };
 
+// What an invitation's client sends. A client of the other layout is turned away when it joins.
+enum class eRemoteClientStreamLayout
+{
+	// One picture with color and alpha
+	picture,
+	// A Mikan client's frame: color, depth and shadow
+	client,
+};
+
 struct RemoteClientSettings
 {
+	eRemoteClientStreamLayout streamLayout= eRemoteClientStreamLayout::picture;
 	// The relay lobbies are opened on, such as wss://relay.mikanxr.org
 	std::string relayUrl;
 	// Take only a relayed path. For testing the relay.
@@ -90,6 +100,9 @@ enum class eRemoteClientEventType
 	statusChanged,
 	// The client sent one message. RemoteClientEvent::message holds it.
 	messageReceived,
+	// The client asked for a file the editor serves. RemoteClientEvent::fileRequestId and
+	// filePath hold the request. Answer it with sendFile or refuseFile.
+	fileRequested,
 };
 
 struct RemoteClientEvent
@@ -97,16 +110,26 @@ struct RemoteClientEvent
 	RemoteClientInvitationId invitationId= k_invalidRemoteClientInvitationId;
 	eRemoteClientEventType type= eRemoteClientEventType::statusChanged;
 	std::string message;
+	std::string fileRequestId;
+	std::string filePath;
 };
 
 // One picture from a remote client: 8-bit RGBA, first row at the top, rows
-// packed with no padding, color sRGB-encoded, alpha as the client sent it
+// packed with no padding, color sRGB-encoded, alpha as the client sent it.
+// A client layout's frame adds depth and shadow at the aux size: depth packed
+// across the four bytes of each pixel as the client API packs it, shadow gray
+// with full alpha. Both are empty, with an aux size of zero, for the picture
+// layout.
 struct RemoteClientPicture
 {
 	std::vector<uint8_t> pixels;
 	uint32_t width= 0;
 	uint32_t height= 0;
 	uint32_t frameIndex= 0;
+	std::vector<uint8_t> depthPixels;
+	std::vector<uint8_t> shadowPixels;
+	uint32_t auxWidth= 0;
+	uint32_t auxHeight= 0;
 };
 
 class IRemoteClientHost
@@ -132,6 +155,13 @@ public:
 
 	// False unless the client is connected
 	virtual bool sendMessage(RemoteClientInvitationId invitationId, const std::string& message)= 0;
+
+	// Answer a fileRequested event: the file's bytes, or the reason there is none.
+	// False unless the client is connected.
+	virtual bool sendFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+						  const std::vector<uint8_t>& bytes)= 0;
+	virtual bool refuseFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+							const std::string& reason)= 0;
 
 	// Copies out the newest picture when it is newer than lastFrameIndex, or
 	// whatever is newest with bHasLastFrameIndex false. False, with outPicture

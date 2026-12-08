@@ -41,11 +41,12 @@ public:
 	void sendMessageToClient(const std::string& connectionId, const std::string& message) override;
 	void sendMessageToAllClients(const std::string& message) override;
 
-	// Only what a remote client needs to join and send its pictures
+	// Only what a remote client needs to join, read the editor's state, and send its pictures
 	bool isMethodAllowed(const std::string& connectionId, const std::string& method) const override;
 
 private:
-	// Gives each connected invitation's connection state the factory for its color buffer
+	// Gives each connected invitation's connection state the factory for its color, depth and
+	// shadow buffers, and marks it as taking no frame events
 	void bindTextureReceiverFactories();
 
 	RemoteClientHostHolderPtr m_hostHolder;

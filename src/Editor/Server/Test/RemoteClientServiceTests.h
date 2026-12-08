@@ -13,6 +13,17 @@
 //   - the texture receiver takes the newest picture, holds it until discarded, and answers
 //     false everywhere once its invitation is closed. Its copy into a texture needs GL and is
 //     not covered here.
+//   - an invitation's kind names the stream layout the host opens it with
+//   - a client's color, depth and shadow receivers read one shared picture, depth and shadow at
+//     the aux size, and a newer picture is taken only once every receiver has consumed the
+//     current one or none has. The transport's factory needs a running server and is not
+//     covered here.
+//   - a remote connection is allowed the requests that read the editor's state, and no others
+//   - a connection that takes no frame events is sent a camera's properties only when they
+//     change, while a local one takes frame events. The publish loop over the server's
+//     connections needs a running server and is not covered here.
+//   - a client invitation's request for a /geometry/ file is answered with the bytes the
+//     resolver gives, and any other path, a missing model, or a picture invitation is refused
 //   - each request frame the MikanTap app sends parses as JSON-RPC, names a method the remote
 //     transport allows, and reads strictly into its request struct with the fields it carries
 bool run_remote_client_service_tests();

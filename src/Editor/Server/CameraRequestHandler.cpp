@@ -360,12 +360,41 @@ void CameraRequestHandler::getCameraPropertiesHandler(const ClientRequest& reque
 // -- Camera Events -----
 void CameraRequestHandler::publishCameraNewFrameEvent(const MikanCameraNewFrameEvent& newFrameEvent)
 {
-	m_owner->publishMikanJsonEvent(mikanEventToJsonRpc(newFrameEvent));
+	const std::string frameEventJson= mikanEventToJsonRpc(newFrameEvent);
+	// Made only once a connection that takes no frame events needs it
+	std::string propertiesEventJson;
+
+	for (const auto& connectionIt : m_owner->getConnectedClientStateMap())
+	{
+		const MikanClientConnectionStatePtr& connection= connectionIt.second;
+
+		if (!connection->getTakesFrameEvents() && propertiesEventJson.empty())
+		{
+			MikanCameraNewPropertiesEvent propertiesEvent;
+			propertiesEvent.camera_id= newFrameEvent.camera_id;
+			propertiesEvent.camera_forward= newFrameEvent.camera_forward;
+			propertiesEvent.camera_up= newFrameEvent.camera_up;
+			propertiesEvent.camera_position= newFrameEvent.camera_position;
+			propertiesEvent.pixel_size= newFrameEvent.pixel_size;
+			propertiesEvent.aux_pixel_size= newFrameEvent.aux_pixel_size;
+			propertiesEvent.focal_length= newFrameEvent.focal_length;
+			propertiesEvent.principal_point= newFrameEvent.principal_point;
+			propertiesEvent.z_bounds= newFrameEvent.z_bounds;
+			propertiesEventJson= mikanEventToJsonRpc(propertiesEvent);
+		}
+
+		connection->publishCameraNewFrameEvent(newFrameEvent.camera_id, frameEventJson, propertiesEventJson);
+	}
 }
 
 void CameraRequestHandler::publishCameraNewPropertiesEvent(const MikanCameraNewPropertiesEvent& propertiesEvent)
 {
-	m_owner->publishMikanJsonEvent(mikanEventToJsonRpc(propertiesEvent));
+	const std::string propertiesEventJson= mikanEventToJsonRpc(propertiesEvent);
+
+	for (const auto& connectionIt : m_owner->getConnectedClientStateMap())
+	{
+		connectionIt.second->publishCameraNewPropertiesEvent(propertiesEvent.camera_id, propertiesEventJson);
+	}
 }
 
 // -- Compositor Events -----
