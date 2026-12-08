@@ -226,6 +226,7 @@ PipelineStatus computePresentStatus(const PipelineNode& node)
 		}
 		return makeStatus(ePipelineState::running, makeKeyText("pipeline.valueReady"));
 	case ePipelineBox::remoteSpoutTextureSource:
+	case ePipelineBox::remoteClientTextureSource:
 		// Each step short of pictures arriving names what it waits on
 		switch ((ePipelineRemoteSourceVariant)facts.variant)
 		{

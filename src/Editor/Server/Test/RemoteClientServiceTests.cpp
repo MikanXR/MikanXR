@@ -12,7 +12,9 @@
 #include "RemoteClientInvitation.h"
 #include "RemoteClientMessageTransport.h"
 #include "RemoteClientService.h"
+#include "RemoteClientTextureSourceComponent.h"
 #include "RemoteInvitationKeeper.h"
+#include "RemoteSpoutTextureSourceComponent.h"
 #include "RemoteVideoTextureReceiver.h"
 #include "ServerResponseHelpers.h"
 #include "Version.h"
@@ -675,6 +677,54 @@ bool remote_client_service_test_request_settings()
 	UNIT_TEST_COMPLETE()
 }
 
+// Whether a source's request carries its kind and its definition's settings, and reaches the
+// host with them
+template <class t_component, class t_definition>
+bool checkSourceRequest(eRemoteClientInvitationKind expectedKind, eRemoteClientStreamLayout expectedLayout)
+{
+	bool success= true;
+
+	auto definition= std::make_shared<t_definition>();
+	definition->setMaxBitrateKbps(1234);
+	definition->setForceRelay(true);
+	const std::string secret= definition->ensureLobbySecret();
+	definition->setHeldLobbyCode("ABCD1234");
+
+	auto source= std::make_shared<t_component>(MikanObjectWeakPtr());
+	source->setDefinition(definition);
+
+	const RemoteClientInvitationRequest request= source->makeInvitationRequest();
+	success&= UNIT_TEST_CHECK(request.kind == expectedKind);
+	success&= UNIT_TEST_CHECK(request.maxBitrateKbps == 1234);
+	success&= UNIT_TEST_CHECK(request.bForceRelay);
+	success&= UNIT_TEST_CHECK(secret.size() == 64);
+	success&= UNIT_TEST_CHECK(request.holdSecret == secret);
+	success&= UNIT_TEST_CHECK(request.heldCode == "ABCD1234");
+
+	ServiceHarness harness;
+	std::string error;
+	success&= UNIT_TEST_CHECK(harness.service.openInvitation(request, error) != k_invalidRemoteClientInvitationId);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.streamLayout == expectedLayout);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.maxBitrateKbps == 1234);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.bForceRelay);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.holdSecret == secret);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.heldCode == "ABCD1234");
+
+	return success;
+}
+
+bool remote_client_service_test_source_requests()
+{
+	UNIT_TEST_BEGIN("a remote source's request carries its kind, bitrate, relay choice, secret and held code")
+
+	success&= checkSourceRequest<RemoteClientTextureSourceComponent, RemoteClientTextureSourceDefinition>(
+		eRemoteClientInvitationKind::client, eRemoteClientStreamLayout::client);
+	success&= checkSourceRequest<RemoteSpoutTextureSourceComponent, RemoteSpoutTextureSourceDefinition>(
+		eRemoteClientInvitationKind::picture, eRemoteClientStreamLayout::picture);
+
+	UNIT_TEST_COMPLETE()
+}
+
 RemoteInvitationKeeper::Observation makeObservation(bool bHasInvitation, eRemoteClientState state)
 {
 	RemoteInvitationKeeper::Observation observed;
@@ -1105,6 +1155,57 @@ bool remote_client_service_test_file_requests()
 	UNIT_TEST_COMPLETE()
 }
 
+bool remote_client_service_test_connected_client_id()
+{
+	UNIT_TEST_BEGIN("a client invitation's client id is its connection's, not the sender's display name")
+
+	ServiceHarness harness;
+	std::string error;
+	std::string resolvedConnectionId;
+	std::string clientId;
+
+	// What the client server would know of the connection: nothing until the client's init
+	// request, then the id it gave
+	harness.service.setClientIdResolver(
+		[&](const std::string& connectionId)
+		{
+			resolvedConnectionId= connectionId;
+			return clientId;
+		});
+
+	const RemoteClientInvitationId invitationId= harness.service.openInvitation(makeClientRequest(), error);
+	harness.host->setClientName(invitationId, "LivingRoomPC");
+
+	// No connection, so no client id and nothing asked
+	harness.host->setState(invitationId, eRemoteClientState::clientWaiting);
+	harness.tick();
+	success&= UNIT_TEST_CHECK(harness.service.getConnectedClientId(invitationId).empty());
+	success&= UNIT_TEST_CHECK(resolvedConnectionId.empty());
+
+	// Connected, and the client has yet to say who it is
+	harness.host->setState(invitationId, eRemoteClientState::connected);
+	harness.tick();
+	success&= UNIT_TEST_CHECK(harness.service.getConnectedClientId(invitationId).empty());
+	success&= UNIT_TEST_CHECK(resolvedConnectionId == RemoteClientMessageTransport::makeConnectionId(invitationId));
+
+	// The id is the one the client gave, whatever the machine that sends it is called
+	clientId= "MikanStudio";
+	success&= UNIT_TEST_CHECK(harness.service.getConnectedClientId(invitationId) == "MikanStudio");
+
+	RemoteClientStatus status;
+	success&= UNIT_TEST_CHECK(harness.service.getStatus(invitationId, status) && status.clientName == "LivingRoomPC");
+
+	// Gone with the connection
+	harness.host->setState(invitationId, eRemoteClientState::ended);
+	harness.tick();
+	success&= UNIT_TEST_CHECK(harness.service.getConnectedClientId(invitationId).empty());
+
+	// And an invitation that was never opened has none
+	success&= UNIT_TEST_CHECK(harness.service.getConnectedClientId(invitationId + 100).empty());
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_remote_client_service_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("remote_client_service")
@@ -1120,6 +1221,7 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_invitation);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_names);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_request_settings);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_source_requests);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_keeper_opens);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_keeper_backs_off);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_picture_passthrough);
@@ -1129,5 +1231,6 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_allowed_requests);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_camera_event_gate);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_file_requests);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_connected_client_id);
 	UNIT_TEST_MODULE_END()
 }

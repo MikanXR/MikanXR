@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1398,
+		"stringCount": 1399,
 		"translatedCount": 867,
 		"reviewedCount": 1
 	},
@@ -1017,6 +1017,7 @@
 		"outlinerAddQuadShape": "クアッドシェイプを追加",
 		"outlinerAddQuadStencil": "クアッドステンシルを追加",
 		"outlinerAddRTPOutput": "Add RTP Output",
+		"outlinerAddRemoteClientSource": "Add Remote Client Texture Source",
 		"outlinerAddRemoteSpoutSource": "Add Remote Spout Texture Source",
 		"outlinerAddScene": "シーンを追加",
 		"outlinerAddScript": "スクリプトを追加",

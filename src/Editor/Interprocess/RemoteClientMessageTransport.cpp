@@ -163,6 +163,30 @@ bool RemoteClientMessageTransport::isInvitationConnected(RemoteClientInvitationI
 	return m_connectedInvitations.count(invitationId) > 0;
 }
 
+std::string RemoteClientMessageTransport::getConnectedClientId(RemoteClientInvitationId invitationId) const
+{
+	if (!isInvitationConnected(invitationId))
+	{
+		return std::string();
+	}
+
+	if (m_clientIdResolver)
+	{
+		return m_clientIdResolver(makeConnectionId(invitationId));
+	}
+
+	MikanServer* mikanServer= MikanServer::getInstance();
+	if (mikanServer == nullptr)
+	{
+		return std::string();
+	}
+
+	MikanClientConnectionStatePtr clientState= mikanServer->getConnectedClientState(makeConnectionId(invitationId));
+
+	return clientState != nullptr && clientState->isClientInfoValid() ? std::string(clientState->getClientId())
+																	  : std::string();
+}
+
 void RemoteClientMessageTransport::pollSocketEvents(std::vector<ClientSocketEvent>& outEvents)
 {
 	outEvents.insert(outEvents.end(), m_pendingSocketEvents.begin(), m_pendingSocketEvents.end());

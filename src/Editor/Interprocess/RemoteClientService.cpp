@@ -271,6 +271,11 @@ bool RemoteClientService::getStatus(RemoteClientInvitationId invitationId, Remot
 		   && m_hostHolder->host->getStatus(invitationId, outStatus);
 }
 
+std::string RemoteClientService::getConnectedClientId(RemoteClientInvitationId invitationId) const
+{
+	return isOpenInvitation(invitationId) ? m_transport->getConnectedClientId(invitationId) : std::string();
+}
+
 bool RemoteClientService::takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex,
 											uint32_t lastFrameIndex, RemoteClientPicture& outPicture)
 {

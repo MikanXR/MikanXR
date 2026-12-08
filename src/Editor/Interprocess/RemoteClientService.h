@@ -96,6 +96,15 @@ public:
 	/// The invitations opened and not yet closed, ended ones included, oldest first
 	const std::vector<RemoteClientInvitationId>& getInvitationIds() const { return m_invitationIds; }
 	bool getStatus(RemoteClientInvitationId invitationId, RemoteClientStatus& outStatus) const;
+	/// The client id of the Mikan client connected through a client invitation, which names its
+	/// client sources. Empty until the client has sent its init request.
+	std::string getConnectedClientId(RemoteClientInvitationId invitationId) const;
+	/// Reads connections' client ids from elsewhere than the client server, which a service that
+	/// runs without that server needs
+	void setClientIdResolver(RemoteClientMessageTransport::ClientIdResolver resolver)
+	{
+		m_transport->setClientIdResolver(std::move(resolver));
+	}
 	/// The newest picture of an open invitation's client, as IRemoteClientHost gives it
 	bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex, uint32_t lastFrameIndex,
 						   RemoteClientPicture& outPicture);

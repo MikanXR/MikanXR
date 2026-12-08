@@ -5405,6 +5405,11 @@ msgid "Add RTP Output"
 msgstr ""
 
 #. Section: project
+msgctxt "project.outlinerAddRemoteClientSource"
+msgid "Add Remote Client Texture Source"
+msgstr ""
+
+#. Section: project
 msgctxt "project.outlinerAddRemoteSpoutSource"
 msgid "Add Remote Spout Texture Source"
 msgstr ""

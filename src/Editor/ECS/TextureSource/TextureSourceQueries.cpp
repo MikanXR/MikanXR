@@ -1,7 +1,9 @@
 #include "TextureSourceQueries.h"
 #include "CEFTextureSourceSystem.h"
+#include "RemoteClientTextureSourceSystem.h"
 #include "RemoteSpoutTextureSourceSystem.h"
 #include "CEFTextureSourceComponent.h"
+#include "RemoteClientTextureSourceComponent.h"
 #include "RemoteSpoutTextureSourceComponent.h"
 #include "ClientTextureSourceSystem.h"
 #include "ClientTextureSourceComponent.h"
@@ -33,6 +35,11 @@ TextureSourceComponentList getTextureSourceComponentList(ProjectManagerPtr proje
 	componentList.insert(componentList.end(), remoteSpoutTextureSourceComponents.begin(),
 						 remoteSpoutTextureSourceComponents.end());
 
+	auto remoteClientTextureSourceSystem= projectManager->getSystemOfType<RemoteClientTextureSourceSystem>();
+	auto remoteClientTextureSourceComponents= remoteClientTextureSourceSystem->getTextureSourceComponentList();
+	componentList.insert(componentList.end(), remoteClientTextureSourceComponents.begin(),
+						 remoteClientTextureSourceComponents.end());
+
 	return componentList;
 }
 
@@ -56,6 +63,11 @@ TextureSourceIdList getTextureSourceIdList(ProjectManagerPtr projectManager)
 	auto remoteSpoutTextureSourceIds= remoteSpoutTextureSourceSystem->getTextureSourceIdList();
 	textureSourceIdList.insert(textureSourceIdList.end(), remoteSpoutTextureSourceIds.begin(),
 							   remoteSpoutTextureSourceIds.end());
+
+	auto remoteClientTextureSourceSystem= projectManager->getSystemOfType<RemoteClientTextureSourceSystem>();
+	auto remoteClientTextureSourceIds= remoteClientTextureSourceSystem->getTextureSourceIdList();
+	textureSourceIdList.insert(textureSourceIdList.end(), remoteClientTextureSourceIds.begin(),
+							   remoteClientTextureSourceIds.end());
 
 	return textureSourceIdList;
 }
@@ -88,6 +100,13 @@ TextureSourceComponentPtr getTextureSourceById(ProjectManagerPtr projectManager,
 	if (remoteSpoutTextureSourcePtr)
 	{
 		return remoteSpoutTextureSourcePtr;
+	}
+
+	auto remoteClientTextureSourceSystem= projectManager->getSystemOfType<RemoteClientTextureSourceSystem>();
+	auto remoteClientTextureSourcePtr= remoteClientTextureSourceSystem->getTypedComponentById(textureSourceId);
+	if (remoteClientTextureSourcePtr)
+	{
+		return remoteClientTextureSourcePtr;
 	}
 
 	return TextureSourceComponentPtr();
@@ -123,6 +142,13 @@ eTextureSourceType getTextureSourceType(ProjectManagerPtr projectManager, MikanT
 		return eTextureSourceType::remoteSpout;
 	}
 
+	auto remoteClientTextureSourceSystem= projectManager->getSystemOfType<RemoteClientTextureSourceSystem>();
+	auto remoteClientTextureSourcePtr= remoteClientTextureSourceSystem->getTypedComponentById(textureSourceId);
+	if (remoteClientTextureSourcePtr)
+	{
+		return eTextureSourceType::remoteClient;
+	}
+
 	return eTextureSourceType::INVALID;
 }
 
@@ -149,6 +175,11 @@ bool removeTextureSource(ProjectManagerPtr projectManager, MikanTextureSourceID 
 	{
 		auto remoteSpoutTextureSourceSystem= projectManager->getSystemOfType<RemoteSpoutTextureSourceSystem>();
 		return remoteSpoutTextureSourceSystem->removeObjectByPrimaryComponentId(textureSourceId);
+	}
+	case eTextureSourceType::remoteClient:
+	{
+		auto remoteClientTextureSourceSystem= projectManager->getSystemOfType<RemoteClientTextureSourceSystem>();
+		return remoteClientTextureSourceSystem->removeObjectByPrimaryComponentId(textureSourceId);
 	}
 	}
 

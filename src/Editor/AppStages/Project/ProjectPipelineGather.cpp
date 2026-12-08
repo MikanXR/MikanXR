@@ -42,6 +42,7 @@
 #include "SceneObjectSystem.h"
 #include "SharedTextureReader.h"
 #include "SpoutOutputComponent.h"
+#include "RemoteClientTextureSourceComponent.h"
 #include "RemoteSpoutTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
 #include "StageComponent.h"
@@ -82,7 +83,7 @@ void setPresentComponent(PipelineNode& node, const MikanComponent* component)
 
 // The function a double-click on the node runs, on the component it runs on
 // Where a remote source stands, as the one fact its status rule reads
-ePipelineRemoteSourceVariant getRemoteSourceVariant(const RemoteSpoutTextureSourceComponent& remoteSource)
+ePipelineRemoteSourceVariant getRemoteSourceVariant(const RemoteInvitationTextureSourceComponent& remoteSource)
 {
 	if (!remoteSource.hasInvitation())
 	{
@@ -597,11 +598,14 @@ void gatherTextureSources(ProjectManagerPtr projectManager, ClientSourceManager*
 																		 : ePipelineBrowserVariant::ready);
 			setNodeTool(member, TextureSourceComponent::k_showTextureSourceSettingsFunctionId, cefSource.get());
 		}
-		else if (auto remoteSource= std::dynamic_pointer_cast<RemoteSpoutTextureSourceComponent>(textureSource))
+		else if (auto remoteSource= std::dynamic_pointer_cast<RemoteInvitationTextureSourceComponent>(textureSource))
 		{
-			const int memberIndex=
-				addNode(snapshot, memberId, ePipelineNodeKind::member, ePipelineBox::remoteSpoutTextureSource,
-						ePipelineStage::compositor, sourcesIndex);
+			const ePipelineBox remoteBox=
+				std::dynamic_pointer_cast<RemoteClientTextureSourceComponent>(remoteSource) != nullptr
+					? ePipelineBox::remoteClientTextureSource
+					: ePipelineBox::remoteSpoutTextureSource;
+			const int memberIndex= addNode(snapshot, memberId, ePipelineNodeKind::member, remoteBox,
+										   ePipelineStage::compositor, sourcesIndex);
 			PipelineNode& member= snapshot.nodes[memberIndex];
 			setPresentComponent(member, remoteSource.get());
 			member.facts.bHasSignal= remoteSource->hasInvitation();

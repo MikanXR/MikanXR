@@ -75,6 +75,10 @@ class CEFTextureSourceSystem;
 using CEFTextureSourceSystemPtr= std::shared_ptr<CEFTextureSourceSystem>;
 using CEFTextureSourceSystemWeakPtr= std::weak_ptr<CEFTextureSourceSystem>;
 
+class RemoteClientTextureSourceSystem;
+using RemoteClientTextureSourceSystemPtr= std::shared_ptr<RemoteClientTextureSourceSystem>;
+using RemoteClientTextureSourceSystemWeakPtr= std::weak_ptr<RemoteClientTextureSourceSystem>;
+
 class RemoteSpoutTextureSourceSystem;
 using RemoteSpoutTextureSourceSystemPtr= std::shared_ptr<RemoteSpoutTextureSourceSystem>;
 using RemoteSpoutTextureSourceSystemWeakPtr= std::weak_ptr<RemoteSpoutTextureSourceSystem>;
