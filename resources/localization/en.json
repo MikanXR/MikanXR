@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1398,
-		"translatedCount": 1398,
-		"reviewedCount": 1398
+		"stringCount": 1399,
+		"translatedCount": 1399,
+		"reviewedCount": 1399
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1017,6 +1017,7 @@
 		"outlinerAddQuadShape": "Add Quad Shape",
 		"outlinerAddQuadStencil": "Add Quad Stencil",
 		"outlinerAddRTPOutput": "Add RTP Output",
+		"outlinerAddRemoteClientSource": "Add Remote Client Texture Source",
 		"outlinerAddRemoteSpoutSource": "Add Remote Spout Texture Source",
 		"outlinerAddScene": "Add Scene",
 		"outlinerAddScript": "Add Script",

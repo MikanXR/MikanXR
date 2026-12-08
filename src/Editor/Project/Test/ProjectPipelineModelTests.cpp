@@ -245,6 +245,7 @@ bool isComponentLabeledBox(ePipelineBox box)
 	case ePipelineBox::spoutTextureSource:
 	case ePipelineBox::cefTextureSource:
 	case ePipelineBox::remoteSpoutTextureSource:
+	case ePipelineBox::remoteClientTextureSource:
 	case ePipelineBox::stencil:
 	case ePipelineBox::shape:
 	case ePipelineBox::spoutOutput:
@@ -602,6 +603,18 @@ bool project_pipeline_model_test_texture_sources()
 							  "pipeline.reasonRemoteEnded");
 	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::receiving;
 	success&= expectOwnStatus(sources, "remote", ePipelineState::running, "pipeline.valueReceiving", "");
+
+	// A remote client source reads the same steps
+	const int remoteClientIndex=
+		addTestNode(sources, "remoteclient", ePipelineNodeKind::member, ePipelineBox::remoteClientTextureSource,
+					ePipelineStage::compositor, nullptr, 4);
+	success&= expectOwnStatus(sources, "remoteclient", ePipelineState::degraded, "pipeline.valueNotInvited",
+							  "pipeline.reasonRemoteNotInvited");
+	sources.nodes[remoteClientIndex].facts.variant= (int)ePipelineRemoteSourceVariant::noPicture;
+	success&= expectOwnStatus(sources, "remoteclient", ePipelineState::degraded, "pipeline.valueWaiting",
+							  "pipeline.reasonRemoteNoPicture");
+	sources.nodes[remoteClientIndex].facts.variant= (int)ePipelineRemoteSourceVariant::receiving;
+	success&= expectOwnStatus(sources, "remoteclient", ePipelineState::running, "pipeline.valueReceiving", "");
 
 	addTestNode(sources, "firstclient", ePipelineNodeKind::member, ePipelineBox::firstClientTextureSource,
 				ePipelineStage::compositor, nullptr);

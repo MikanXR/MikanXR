@@ -14,10 +14,12 @@
 #include "Nodes/TextureSourceNode.h"
 
 #include "CEFTextureSourceComponent.h"
+#include "RemoteClientTextureSourceComponent.h"
 #include "RemoteSpoutTextureSourceComponent.h"
 #include "ClientTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
 #include "CEFTextureSourceSystem.h"
+#include "RemoteClientTextureSourceSystem.h"
 #include "RemoteSpoutTextureSourceSystem.h"
 #include "ClientTextureSourceSystem.h"
 #include "SpoutTextureSourceSystem.h"
@@ -63,6 +65,22 @@ public:
 			auto remoteSpoutTextureSourceSystem= ownerGraph->getObjectSystemOfType<RemoteSpoutTextureSourceSystem>();
 			for (auto it= remoteSpoutTextureSourceSystem->getComponentMap().begin();
 				 it != remoteSpoutTextureSourceSystem->getComponentMap().end(); it++)
+			{
+				auto textureSourcePtr= it->second.lock();
+				if (textureSourcePtr == textureSourceComponent)
+				{
+					textureSourceSourceIndex= listIndex;
+				}
+				comboEntries.push_back({textureSourcePtr, textureSourcePtr->getName()});
+				listIndex++;
+			}
+		}
+		break;
+		case eTextureSourceType::remoteClient:
+		{
+			auto remoteClientTextureSourceSystem= ownerGraph->getObjectSystemOfType<RemoteClientTextureSourceSystem>();
+			for (auto it= remoteClientTextureSourceSystem->getComponentMap().begin();
+				 it != remoteClientTextureSourceSystem->getComponentMap().end(); it++)
 			{
 				auto textureSourcePtr= it->second.lock();
 				if (textureSourcePtr == textureSourceComponent)
@@ -156,8 +174,12 @@ void GraphTextureSourcePropertyConfig::readFromJSON(const configuru::Config& pt)
 {
 	const std::string textureSourceTypeString=
 		pt.get_or<std::string>("texture_source_type", k_textureSourceTypeStrings[(int)eTextureSourceType::spout]);
+	// A graph saved while the type table had no name for remote Spout sources wrote theirs as
+	// an empty type
 	textureSourceType=
-		StringUtils::FindEnumValue<eTextureSourceType>(textureSourceTypeString, k_textureSourceTypeStrings);
+		textureSourceTypeString.empty()
+			? eTextureSourceType::remoteSpout
+			: StringUtils::FindEnumValue<eTextureSourceType>(textureSourceTypeString, k_textureSourceTypeStrings);
 	textureSourceName= pt.get_or<std::string>("texture_source_name", "");
 
 	GraphPropertyConfig::readFromJSON(pt);
@@ -191,6 +213,15 @@ bool GraphTextureSourceProperty::loadFromConfig(GraphPropertyConfigConstPtr prop
 				setTextureSourceComponent(remoteSpoutTextureSourceSystem->getTypedComponentByName(
 					textureSourcePropConfig->textureSourceName));
 				m_textureSourceType= eTextureSourceType::remoteSpout;
+			}
+			break;
+			case eTextureSourceType::remoteClient:
+			{
+				auto remoteClientTextureSourceSystem=
+					getOwnerGraph()->getObjectSystemOfType<RemoteClientTextureSourceSystem>();
+				setTextureSourceComponent(remoteClientTextureSourceSystem->getTypedComponentByName(
+					textureSourcePropConfig->textureSourceName));
+				m_textureSourceType= eTextureSourceType::remoteClient;
 			}
 			break;
 			case eTextureSourceType::client:

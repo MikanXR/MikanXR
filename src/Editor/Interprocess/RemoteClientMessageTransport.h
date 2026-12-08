@@ -4,6 +4,7 @@
 #include "IRemoteClientHost.h"
 #include "RemoteVideoTextureReceiver.h"
 
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -30,6 +31,14 @@ public:
 	// Queues one request frame from a connected invitation. Anything else is dropped.
 	void onMessageReceived(RemoteClientInvitationId invitationId, const std::string& message);
 	bool isInvitationConnected(RemoteClientInvitationId invitationId) const;
+	// The client id the invitation's connection gave in its init request, which is what its
+	// client sources are filed under. Empty until then. The remote client's display name is
+	// the sender's own and is not this id.
+	std::string getConnectedClientId(RemoteClientInvitationId invitationId) const;
+	// Where a connection's client id is read from, in place of the client server's connection
+	// states. For a transport that runs without that server.
+	using ClientIdResolver= std::function<std::string(const std::string& connectionId)>;
+	void setClientIdResolver(ClientIdResolver resolver) { m_clientIdResolver= std::move(resolver); }
 
 	bool initialize(bool bAllowRemote) override { return true; }
 	void dispose() override {}
@@ -41,15 +50,17 @@ public:
 	void sendMessageToClient(const std::string& connectionId, const std::string& message) override;
 	void sendMessageToAllClients(const std::string& message) override;
 
-	// Only what a remote client needs to join and send its pictures
+	// Only what a remote client needs to join, read the editor's state, and send its pictures
 	bool isMethodAllowed(const std::string& connectionId, const std::string& method) const override;
 
 private:
-	// Gives each connected invitation's connection state the factory for its color buffer
+	// Gives each connected invitation's connection state the factory for its color, depth and
+	// shadow buffers, and marks it as taking no frame events
 	void bindTextureReceiverFactories();
 
 	RemoteClientHostHolderPtr m_hostHolder;
 	std::set<RemoteClientInvitationId> m_connectedInvitations;
+	ClientIdResolver m_clientIdResolver;
 	std::vector<ClientSocketEvent> m_pendingSocketEvents;
 	std::vector<ClientRequestFrame> m_pendingRequestFrames;
 };

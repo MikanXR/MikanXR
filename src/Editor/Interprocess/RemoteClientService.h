@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IRemoteClientHost.h"
+#include "ModelGeometryRequestHandler.h"
 #include "RemoteClientMessageTransport.h"
 #include "RemoteVideoTextureReceiver.h"
 
@@ -72,6 +73,13 @@ public:
 	/// Register the `remote` namespace
 	void registerAutomationCommands(class AutomationServer* automationServer);
 
+	/// Where a client's request for a /geometry/ file is read from. By default the server's
+	/// model geometry handler, which serves the same bytes over HTTP.
+	void setGeometryResolver(const ModelGeometryRequestHandler::GeometryResolver& resolver)
+	{
+		m_geometryResolver= resolver;
+	}
+
 	bool isAvailable(std::string& outReason);
 	/// True, with the reason, once the service is known to be unavailable. Never loads the
 	/// plugin, so it is false while the plugin may still load.
@@ -88,6 +96,15 @@ public:
 	/// The invitations opened and not yet closed, ended ones included, oldest first
 	const std::vector<RemoteClientInvitationId>& getInvitationIds() const { return m_invitationIds; }
 	bool getStatus(RemoteClientInvitationId invitationId, RemoteClientStatus& outStatus) const;
+	/// The client id of the Mikan client connected through a client invitation, which names its
+	/// client sources. Empty until the client has sent its init request.
+	std::string getConnectedClientId(RemoteClientInvitationId invitationId) const;
+	/// Reads connections' client ids from elsewhere than the client server, which a service that
+	/// runs without that server needs
+	void setClientIdResolver(RemoteClientMessageTransport::ClientIdResolver resolver)
+	{
+		m_transport->setClientIdResolver(std::move(resolver));
+	}
 	/// The newest picture of an open invitation's client, as IRemoteClientHost gives it
 	bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex, uint32_t lastFrameIndex,
 						   RemoteClientPicture& outPicture);
@@ -109,6 +126,11 @@ private:
 	// A client's name becomes its client id, which the editor's client sources are keyed by.
 	void rejectClientIfNameInUse(const IRemoteClientHostPtr& host, RemoteClientInvitationId invitationId,
 								 const RemoteClientStatus& status);
+	// Sends a client invitation the file it asked for, or refuses it with the reason
+	void answerFileRequest(const IRemoteClientHostPtr& host, const RemoteClientEvent& event);
+	// The bytes the editor serves at a path, or false with the reason there are none
+	bool readServedFile(const std::string& path, std::shared_ptr<const std::vector<uint8_t>>& outBytes,
+						std::string& outReason);
 
 	// ---- Automation surface ----
 	bool handleRemoteCommand(const std::vector<std::string>& args, std::vector<std::string>& outLines,
@@ -117,6 +139,7 @@ private:
 	RemoteClientHostHolderPtr m_hostHolder;
 	RemoteClientMessageTransportPtr m_transport;
 	class IRemoteClientModule* m_module= nullptr;
+	ModelGeometryRequestHandler::GeometryResolver m_geometryResolver;
 
 	// Whether this service gets its host from the plugin, until its one attempt to load it
 	bool m_bLoadsModule= false;

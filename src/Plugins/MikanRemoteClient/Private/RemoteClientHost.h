@@ -59,6 +59,11 @@ public:
 
 	bool sendMessage(RemoteClientInvitationId invitationId, const std::string& message) override;
 
+	bool sendFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+				  const std::vector<uint8_t>& bytes) override;
+	bool refuseFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+					const std::string& reason) override;
+
 	bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex, uint32_t lastFrameIndex,
 						   RemoteClientPicture& outPicture) override;
 
@@ -88,6 +93,7 @@ private:
 	SharedStatePtr m_sharedState;
 	// Main thread only
 	std::map<RemoteClientInvitationId, std::unique_ptr<mikantap::TapReceiver>> m_receivers;
+	std::map<RemoteClientInvitationId, eRemoteClientStreamLayout> m_streamLayouts;
 	RemoteClientInvitationId m_nextInvitationId= 0;
 	RemoteClientReceiverReaper m_reaper;
 };

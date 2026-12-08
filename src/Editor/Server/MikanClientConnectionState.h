@@ -14,6 +14,27 @@
 class PropertyNotifyDatabase;
 using PropertyNotifyDatabasePtr= std::shared_ptr<class PropertyNotifyDatabase>;
 
+// What one connection is sent of a camera's frames. A connection that takes frame events is sent
+// each one. One that takes none, a client rendering on its own clock, is sent the camera's
+// properties event in place of a frame event when they changed since the last properties event
+// it was sent for that camera, and nothing when they did not.
+class ClientCameraEventGate
+{
+public:
+	bool getTakesFrameEvents() const { return m_bTakesFrameEvents; }
+	void setTakesFrameEvents(bool bTakesFrameEvents) { m_bTakesFrameEvents= bTakesFrameEvents; }
+
+	// Whether the camera's properties event goes out in place of a frame event. True when it
+	// differs from the last one sent for that camera, which it then becomes.
+	bool admitPropertiesEvent(MikanCameraID cameraId, const std::string& propertiesEventJson);
+	// A properties event the connection was sent, whatever it was sent for
+	void notePropertiesEventSent(MikanCameraID cameraId, const std::string& propertiesEventJson);
+
+private:
+	bool m_bTakesFrameEvents= true;
+	std::map<MikanCameraID, std::string> m_lastPropertiesEvents;
+};
+
 class MikanClientConnectionState
 {
 public:
@@ -32,6 +53,14 @@ public:
 
 	// Event Publishing
 	void publishMikanJsonEvent(const std::string& mikanJsonEvent);
+
+	// Camera Events. A connection whose transport delivers a free-running client takes no frame events.
+	void setTakesFrameEvents(bool bTakesFrameEvents) { m_cameraEventGate.setTakesFrameEvents(bTakesFrameEvents); }
+	bool getTakesFrameEvents() const { return m_cameraEventGate.getTakesFrameEvents(); }
+	// The frame event, or for a connection that takes none, the camera's properties event when they changed
+	void publishCameraNewFrameEvent(MikanCameraID cameraId, const std::string& frameEventJson,
+									const std::string& propertiesEventJson);
+	void publishCameraNewPropertiesEvent(MikanCameraID cameraId, const std::string& propertiesEventJson);
 
 	// Property Events
 	bool setPropertyNotifyMode(const std::string& systemFilter, const std::string& componentFilter,
@@ -69,4 +98,5 @@ private:
 	std::set<MikanVideoSourceID> m_alignmentWatches;
 	std::map<MikanCompositorID, RtpDestination> m_returnFeeds;
 	SharedTextureReceiverFactory m_textureReceiverFactory;
+	ClientCameraEventGate m_cameraEventGate;
 };

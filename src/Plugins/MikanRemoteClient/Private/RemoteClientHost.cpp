@@ -3,6 +3,7 @@
 #include "Logger.h"
 
 #include "RelaySignaling.h"
+#include "TapControl.h"
 #include "TapLink.h"
 #include "TapVideo.h"
 
@@ -121,16 +122,35 @@ mikantap::TapReceiver::Callbacks makeReceiverCallbacks(RemoteClientHost::SharedS
 
 	callbacks.onMessage= [sharedState, invitationId](const std::string& message)
 	{
+		RemoteClientEvent event;
+		event.invitationId= invitationId;
+
+		if (mikantap::isControlMessage(message))
+		{
+			// A control message is the tap's own, and only its request for a file reaches the editor
+			mikantap::ControlMessage controlMessage;
+			if (!mikantap::parseControlMessage(message, 2, controlMessage) || controlMessage.verb != "get"
+				|| controlMessage.words.size() != 2)
+			{
+				return;
+			}
+
+			event.type= eRemoteClientEventType::fileRequested;
+			event.fileRequestId= controlMessage.words[0];
+			event.filePath= controlMessage.words[1];
+		}
+		else
+		{
+			event.type= eRemoteClientEventType::messageReceived;
+			event.message= message;
+		}
+
 		std::lock_guard<std::mutex> lock(sharedState->mutex);
 		if (sharedState->records.find(invitationId) == sharedState->records.end())
 		{
 			return;
 		}
 
-		RemoteClientEvent event;
-		event.invitationId= invitationId;
-		event.type= eRemoteClientEventType::messageReceived;
-		event.message= message;
 		sharedState->events.push_back(std::move(event));
 	};
 
@@ -245,8 +265,13 @@ RemoteClientInvitationId RemoteClientHost::openInvitation(const RemoteClientSett
 	std::string failureReason;
 	try
 	{
-		receiver= mikantap::TapReceiver::create(std::make_unique<mikantap::RelaySignaling>(settings.relayUrl),
-												linkSettings, makeReceiverCallbacks(m_sharedState, invitationId));
+		const mikantap::StreamLayout streamLayout= settings.streamLayout == eRemoteClientStreamLayout::client
+													   ? mikantap::StreamLayout::client
+													   : mikantap::StreamLayout::picture;
+
+		receiver=
+			mikantap::TapReceiver::create(std::make_unique<mikantap::RelaySignaling>(settings.relayUrl), linkSettings,
+										  makeReceiverCallbacks(m_sharedState, invitationId), nullptr, streamLayout);
 		if (!receiver)
 		{
 			failureReason= "the receiver could not be created";
@@ -260,6 +285,7 @@ RemoteClientInvitationId RemoteClientHost::openInvitation(const RemoteClientSett
 	if (receiver)
 	{
 		m_receivers[invitationId]= std::move(receiver);
+		m_streamLayouts[invitationId]= settings.streamLayout;
 		MIKAN_LOG_INFO("MikanRemoteClient")
 			<< "Opening invitation " << invitationId << " on relay " << settings.relayUrl;
 	}
@@ -300,6 +326,7 @@ void RemoteClientHost::closeInvitation(RemoteClientInvitationId invitationId)
 		m_reaper.retire(std::move(it->second));
 		m_receivers.erase(it);
 	}
+	m_streamLayouts.erase(invitationId);
 
 	MIKAN_LOG_INFO("MikanRemoteClient") << "Closed invitation " << invitationId;
 }
@@ -444,22 +471,82 @@ bool RemoteClientHost::takeNewestPicture(RemoteClientInvitationId invitationId, 
 		return false;
 	}
 
+	auto layoutIt= m_streamLayouts.find(invitationId);
+	const bool bIsClientLayout=
+		layoutIt != m_streamLayouts.end() && layoutIt->second == eRemoteClientStreamLayout::client;
+
 	// The caller's pixel storage is lent to the receiver's copy, so a picture of the same size
 	// reuses it, and handed back untouched when there is no newer picture
-	mikantap::RgbaPicture picture;
-	picture.pixels.swap(outPicture.pixels);
+	mikantap::ClientPicture picture;
+	picture.color.pixels.swap(outPicture.pixels);
+	picture.depth.pixels.swap(outPicture.depthPixels);
+	picture.shadow.pixels.swap(outPicture.shadowPixels);
 
-	const bool bHasPicture= receiver->takeNewestPicture(bHasLastFrameIndex, lastFrameIndex, picture);
+	const bool bHasPicture= bIsClientLayout
+								? receiver->takeNewestClientPicture(bHasLastFrameIndex, lastFrameIndex, picture)
+								: receiver->takeNewestPicture(bHasLastFrameIndex, lastFrameIndex, picture.color);
 
-	outPicture.pixels.swap(picture.pixels);
+	outPicture.pixels.swap(picture.color.pixels);
+	outPicture.depthPixels.swap(picture.depth.pixels);
+	outPicture.shadowPixels.swap(picture.shadow.pixels);
 	if (bHasPicture)
 	{
-		outPicture.width= static_cast<uint32_t>(picture.width);
-		outPicture.height= static_cast<uint32_t>(picture.height);
-		outPicture.frameIndex= picture.frameIndex;
+		outPicture.width= static_cast<uint32_t>(picture.color.width);
+		outPicture.height= static_cast<uint32_t>(picture.color.height);
+		outPicture.frameIndex= picture.color.frameIndex;
+
+		if (bIsClientLayout)
+		{
+			// Depth and shadow are the same size, and either may be missing from a frame
+			const mikantap::RgbaPicture& auxPicture= !picture.depth.pixels.empty() ? picture.depth : picture.shadow;
+			outPicture.auxWidth= static_cast<uint32_t>(std::max(auxPicture.width, 0));
+			outPicture.auxHeight= static_cast<uint32_t>(std::max(auxPicture.height, 0));
+		}
+		else
+		{
+			outPicture.depthPixels.clear();
+			outPicture.shadowPixels.clear();
+			outPicture.auxWidth= 0;
+			outPicture.auxHeight= 0;
+		}
 	}
 
 	return bHasPicture;
+}
+
+bool RemoteClientHost::sendFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+								const std::vector<uint8_t>& bytes)
+{
+	mikantap::TapReceiver* receiver= findReceiver(invitationId);
+	if (receiver == nullptr)
+	{
+		return false;
+	}
+
+	// The tap refuses a file past this size once its parts add up to it, so it is told at once
+	if (bytes.size() > mikantap::k_controlMaxFileBytes)
+	{
+		refuseFile(invitationId, requestId, "the file is too large to send");
+		return false;
+	}
+
+	// The parts go in order, and the tap puts them back together by the request id
+	for (const std::string& part : mikantap::formatFileParts(requestId, bytes.data(), bytes.size()))
+	{
+		if (!receiver->sendMessage(part))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+bool RemoteClientHost::refuseFile(RemoteClientInvitationId invitationId, const std::string& requestId,
+								  const std::string& reason)
+{
+	mikantap::TapReceiver* receiver= findReceiver(invitationId);
+	return receiver != nullptr && receiver->sendMessage(mikantap::formatControlMessage("fail", {requestId, reason}));
 }
 
 mikantap::TapReceiver* RemoteClientHost::findReceiver(RemoteClientInvitationId invitationId) const
