@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1394,
-		"translatedCount": 1394,
-		"reviewedCount": 1394
+		"stringCount": 1396,
+		"translatedCount": 1396,
+		"reviewedCount": 1396
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1300,6 +1300,8 @@
 		"acceptTitle": "Remote Client",
 		"bitrateFmt": "%d / %d kbps",
 		"close": "Close",
+		"codeHeld": "(kept)",
+		"codeHeldTip": "This code stays the same each time the invitation opens",
 		"copyCode": "Copy the code",
 		"endReasonFmt": "(%s)",
 		"framesFmt": "%llu received, %llu unshowable",

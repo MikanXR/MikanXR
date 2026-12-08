@@ -614,6 +614,16 @@ bool remote_client_service_test_request_settings()
 	success&= UNIT_TEST_CHECK(harness.service.openInvitation(request, error) != k_invalidRemoteClientInvitationId);
 	success&= UNIT_TEST_CHECK(harness.host->lastSettings.maxBitrateKbps == 600);
 	success&= UNIT_TEST_CHECK(!harness.host->lastSettings.bForceRelay);
+	// An invitation that names no secret asks for no held code
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.holdSecret.empty());
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.heldCode.empty());
+
+	const std::string secret(64, 'a');
+	request.holdSecret= secret;
+	request.heldCode= "ABCD1234";
+	success&= UNIT_TEST_CHECK(harness.service.openInvitation(request, error) != k_invalidRemoteClientInvitationId);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.holdSecret == secret);
+	success&= UNIT_TEST_CHECK(harness.host->lastSettings.heldCode == "ABCD1234");
 
 	UNIT_TEST_COMPLETE()
 }

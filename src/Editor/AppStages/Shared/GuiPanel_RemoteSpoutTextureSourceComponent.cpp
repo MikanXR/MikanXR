@@ -135,6 +135,16 @@ void GuiPanel_RemoteSpoutTextureSourceComponent::drawInvitation(const RemoteSpou
 		{
 			ImGui::SetTooltip("%s", locText("remoteClients.copyCode"));
 		}
+		// A code the relay holds is the one the next invitation has too
+		if (status.bIsCodeHeld)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s", locText("remoteClients.codeHeld"));
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("%s", locText("remoteClients.codeHeldTip"));
+			}
+		}
 	}
 
 	ImGui::TextUnformatted(locText("remoteClients.labelState"));

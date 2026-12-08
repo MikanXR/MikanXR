@@ -48,6 +48,13 @@ struct RemoteClientSettings
 	int maxBitrateKbps= 8000;
 	// What the client sees this editor called
 	std::string hostName;
+	// 64 hexadecimal characters the inviter keeps and shows no one. With one, the relay
+	// holds the lobby's code for it between one invitation and the next. Empty for a code
+	// that is new each time.
+	std::string holdSecret;
+	// The code the relay last held for the secret, to open the lobby under again. Empty the
+	// first time. A code no longer held is replaced by a new one, which the status tells.
+	std::string heldCode;
 };
 
 struct RemoteClientStatus
@@ -56,6 +63,9 @@ struct RemoteClientStatus
 	std::string endReason;
 	// The code the client joins with. Empty until the lobby is open.
 	std::string lobbyCode;
+	// True once the lobby is open and the relay holds its code for the secret it was
+	// opened with, so the next invitation under that secret has the same code
+	bool bIsCodeHeld= false;
 	// What the client called itself. Empty until one has joined.
 	std::string clientName;
 	// True when the stream crosses a relay, false on a direct path

@@ -6288,6 +6288,16 @@ msgid "Close"
 msgstr ""
 
 #. Section: remoteClients
+msgctxt "remoteClients.codeHeld"
+msgid "(kept)"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.codeHeldTip"
+msgid "This code stays the same each time the invitation opens"
+msgstr ""
+
+#. Section: remoteClients
 msgctxt "remoteClients.copyCode"
 msgid "Copy the code"
 msgstr ""

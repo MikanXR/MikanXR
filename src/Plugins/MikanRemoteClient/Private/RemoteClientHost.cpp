@@ -238,6 +238,8 @@ RemoteClientInvitationId RemoteClientHost::openInvitation(const RemoteClientSett
 	}
 	linkSettings.forceRelay= settings.bForceRelay;
 	linkSettings.displayName= settings.hostName;
+	linkSettings.holdSecret= settings.holdSecret;
+	linkSettings.heldCode= settings.heldCode;
 
 	std::unique_ptr<mikantap::TapReceiver> receiver;
 	std::string failureReason;
@@ -407,6 +409,7 @@ bool RemoteClientHost::getStatus(RemoteClientInvitationId invitationId, RemoteCl
 		{
 			status.endReason= stats.link.endReason;
 		}
+		status.bIsCodeHeld= !status.lobbyCode.empty() && stats.link.isLobbyHeld;
 		status.bIsRelayed= stats.link.isRelayed;
 		status.remoteAddress= stats.link.remoteAddress;
 		status.roundTripMs= stats.link.roundTripMs;

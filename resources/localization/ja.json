@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1394,
+		"stringCount": 1396,
 		"translatedCount": 867,
 		"reviewedCount": 1
 	},
@@ -1300,6 +1300,8 @@
 		"acceptTitle": "Remote Client",
 		"bitrateFmt": "%d / %d kbps",
 		"close": "Close",
+		"codeHeld": "(kept)",
+		"codeHeldTip": "This code stays the same each time the invitation opens",
 		"copyCode": "Copy the code",
 		"endReasonFmt": "(%s)",
 		"framesFmt": "%llu received, %llu unshowable",
