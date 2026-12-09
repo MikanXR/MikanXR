@@ -66,6 +66,7 @@ public:
 
 	bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex, uint32_t lastFrameIndex,
 						   RemoteClientPicture& outPicture) override;
+	bool takeNextPicture(RemoteClientInvitationId invitationId, RemoteClientPicture& outPicture) override;
 
 	// What an invitation's receiver has reported, and what the host decided for it
 	struct InvitationRecord
@@ -76,6 +77,8 @@ public:
 		std::string endReason;
 		std::string lobbyCode;
 		std::string clientName;
+		// The client's end has said it sends each frame with the index it was published under
+		bool bCanPairFrames= false;
 	};
 
 	// Shared with the receivers' callbacks, which can outlive a closed invitation
@@ -89,6 +92,10 @@ public:
 
 private:
 	mikantap::TapReceiver* findReceiver(RemoteClientInvitationId invitationId) const;
+	// Takes a picture from the invitation's receiver, the next in order or the newest, lending
+	// it the caller's pixel storage
+	bool takePicture(RemoteClientInvitationId invitationId, bool bTakeNext, bool bHasLastFrameIndex,
+					 uint32_t lastFrameIndex, RemoteClientPicture& outPicture);
 
 	SharedStatePtr m_sharedState;
 	// Main thread only

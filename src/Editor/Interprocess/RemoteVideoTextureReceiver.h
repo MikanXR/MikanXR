@@ -32,6 +32,11 @@ enum class eRemoteClientPicturePlane
 // have consumed and others have not is given up after a short hold, so a reader that stops
 // consuming does not stop the rest. Once the invitation is closed, or the host is gone, the
 // picture is let go.
+//
+// A client whose end tells the index each frame was published under is read in order: every
+// picture is taken once, oldest first, and one that no reader has consumed stands until it is
+// consumed or held too long, so none is passed over for a newer one. Any other client is read
+// newest first.
 class RemoteClientPictureFeed
 {
 public:
@@ -50,9 +55,14 @@ public:
 	// The reader has copied the picture, or let it go
 	void markConsumed(int readerId);
 	const RemoteClientPicture& getPicture() const { return m_picture; }
+	// Whether the client's pictures say the index they were published under. False until the
+	// first picture that does.
+	bool carriesPublishedIndex() const { return m_bCarriesPublishedIndex; }
 
 private:
 	bool canTakeNewerPicture() const;
+	// Takes the next picture in order, or the newest, into m_picture. False when there is none.
+	bool takePicture(IRemoteClientHost& host);
 	// The host while the invitation is open, else empty
 	IRemoteClientHostPtr getOpenInvitationHost();
 
@@ -71,6 +81,7 @@ private:
 	// The frame index of the last picture taken, so only a newer one is taken next
 	bool m_bHasTakenPicture= false;
 	uint32_t m_lastTakenFrameIndex= 0;
+	bool m_bCarriesPublishedIndex= false;
 
 	// The serial of the picture each reader last consumed, 0 for none
 	std::map<int, uint64_t> m_consumedSerials;
@@ -80,9 +91,10 @@ using RemoteClientPictureFeedPtr= std::shared_ptr<RemoteClientPictureFeed>;
 
 // One buffer of a remote client's render target: one plane of the feed's picture, copied into
 // the texture the accessor asks for. Color is the picture's size, and depth and shadow are its
-// aux size, each 8-bit RGBA. A remote client publishes free running, so the frame index a call
-// names is not the picture's own and every index is read the same. Once the invitation is
-// closed, or the host is gone, every call answers false.
+// aux size, each 8-bit RGBA. A picture that says the index it was published under is announced
+// under that index and read as that frame alone. A picture that says none is read whatever
+// index a call names. Once the invitation is closed, or the host is gone, every call answers
+// false.
 class RemoteVideoTextureReceiver : public ISharedTextureReceiver
 {
 public:
@@ -93,6 +105,8 @@ public:
 	bool hasFrame(int64_t frameIndex) override;
 	bool receiveFrame(int64_t frameIndex, uint32_t glTextureId) override;
 	void discardFrame(int64_t frameIndex) override;
+	bool announcesFrames() override;
+	bool peekArrivedFrame(int64_t& outFrameIndex) override;
 
 private:
 	// The plane's pixels and size in the feed's picture. False when the picture holds no whole plane.

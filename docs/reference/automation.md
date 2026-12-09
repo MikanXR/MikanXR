@@ -189,7 +189,23 @@ Tracking has no namespace of its own. The generic commands read it:
 
 `component create VRTrackingVolumeSystem VRTrackingVolumeComponent` is what starts the runtime in a project with no volume, since the runtime starts with the first VR tracking volume.
 
-`client stats` replies one line per connected client render target, `<clientId> camera=<id> publishes_per_sec=<rate> last_frame=<index> ring_misses=<count> publishes=<total>`. The rate is measured over the last completed one second window of `PublishCameraRenderTargetTextures` requests, so it reads the rate a client actually delivers frames at rather than the rate the composite appears to run at. Ring misses count composites that found no texture for their frame index ([compositor.md](./compositor.md)).
+`client stats` replies one line per connected client render target, `<clientId> camera=<id> publishes_per_sec=<rate> last_frame=<index> ring_misses=<count> publishes=<total> lag=<frames> lag_worst=<frames> needs_queue=<depth> queue=<depth>`. The rate is measured over the last completed one second window of frames landing in the client's texture ring, so it reads the rate a client actually delivers frames at rather than the rate the composite appears to run at. Ring misses count composites that found no texture for their frame index ([compositor.md](./compositor.md)). `lag` is how many video frames behind the newest queued one the client's last frame landed, `lag_worst` the worst of the last three to six seconds, and `needs_queue` the shortest `video_frame_queue_size` that covers it, beside the `queue` the camera's video source has. A client that runs free reads `lag=-1 lag_worst=-1 needs_queue=0`.
+
+The client frame timing log records, on the editor's steady clock, how long a client takes to answer a frame event. It keeps its rows in memory and writes them only when stopped, so a frame does no file IO.
+
+- `client timing start` begins a recording and drops the rows of any earlier one. It replies `0`.
+
+- `client timing stop <path>` stops the recording and writes it as CSV to the path, resolved against the working directory. It replies the absolute path, then `rows=<count>`. It is an error when no recording was started or the file cannot be written. A recording stops on its own at two million rows and keeps them for this command. One still open when the editor shuts down is written to `ClientFrameTiming.csv` beside `MikanXR.log`.
+
+- `client frame_events <clientId> <on|off>` sets whether the connected client with that id is sent frame events, and replies `<clientId> frame_events=<on|off>`. It is an error when no such client is connected. A remote client is sent none by default, so this is a measurement aid that sends one frame events for a timing run. Pairing a remote client's pictures with the frame they were rendered for is not built.
+
+The CSV's header is `kind,connection,camera_id,index,time_us`, with `time_us` in microseconds. Each row is one of three kinds:
+
+- `event`: the editor published a camera's frame event, once per event and not per client. The connection is empty and the index is the event's frame.
+
+- `publish`: a `PublishCameraRenderTargetTextures` request arrived. The connection is the request's connection id and the index is its `frame_index`.
+
+- `picture`: a remote client's decoded picture was taken from the plugin. The connection is the invitation id, the camera id is -1, and the index is the tap's own frame counter.
 
 ### Remote clients (remote)
 

@@ -165,7 +165,7 @@ In MikanTap's client mode a Mikan client on the other machine connects to the ta
 
 - When such an invitation reaches `connected`, `RemoteClientMessageTransport`, a transport under `InterprocessMessageServerMux`, raises the connect socket event for the connection id `remote-<invitation id>`, with the same `Mikan-<version>` argument a websocket handshake gives. `MikanServer` creates the connection's `MikanClientConnectionState` in its connect handler, as for any client. Each message the client sends becomes one request frame, and replies and events go back through the plugin. When the invitation ends or is closed, the transport raises the disconnect event.
 
-- The transport sets the connection's texture receiver factory, which gives a `RemoteVideoTextureReceiver` for each of the connection's color, depth and shadow sender names. The three share one `RemoteClientPictureFeed`, which takes a new picture only when every receiver has consumed the last one or none has, so a frame's color, depth and shadow are of one atlas. A receiver that stops consuming holds the others for 100 ms at most.
+- The transport sets the connection's texture receiver factory, which gives a `RemoteVideoTextureReceiver` for each of the connection's color, depth and shadow sender names. The three share one `RemoteClientPictureFeed`, which takes a new picture only when every receiver has consumed the last one or none has, so a frame's color, depth and shadow are of one atlas. A receiver that stops consuming holds the others for 100 ms at most. The feed takes the newest picture until one carries a published index, and from then on takes them in the order they were sent.
 
 - The connection reaches only an allowed set of requests, built from the request structs' reflected names in `RemoteClientMessageTransport`. Any other method is answered `UnknownFunction` and logged, without reaching its handler. The set is what a client needs to join, read the scene it renders into, and send its pictures. It changes nothing in the editor. It is a limit on what an accepted client can do, and not authentication.
 	- `InitClientRequest`
@@ -181,7 +181,7 @@ In MikanTap's client mode a Mikan client on the other machine connects to the ta
 	- `PublishCameraRenderTargetTextures`
 	- `FreeCameraRenderTargetTextures`
 
-- **A remote connection gets no frame events.** A remote client renders on its own clock, so `ClientCameraEventGate` on its `MikanClientConnectionState` sends it the camera's properties event in place of a frame event, and only when the properties differ from the last ones it was sent for that camera. Every other event the editor publishes goes to the connection as to any client.
+- **Frame events follow what the tap can do.** `ClientCameraEventGate` on the connection's `MikanClientConnectionState` sends a remote connection the camera's properties event in place of a frame event, and only when the properties differ from the last ones it was sent for that camera. When the tap says it can pair, the transport turns frame events on for the connection at a pace of about 30 a second ([A tracked camera](#a-tracked-camera)). Every other event the editor publishes goes to the connection as to any client.
 
 - **Two names.** The invitation's `clientName` is the name the tap's owner gave their machine, shown to the person who accepts. The client id is what the Mikan client says in its `InitClientRequest`, and is what the editor's client sources are keyed by. `RemoteClientService::getConnectedClientId` gives the second for an invitation, empty until the client has said it.
 
@@ -190,6 +190,24 @@ In MikanTap's client mode a Mikan client on the other machine connects to the ta
 - **Model geometry.** A client fetches a model stencil's mesh over HTTP from the port in `MikanConnectedEvent` ([wire-protocol.md](./wire-protocol.md)), which means nothing on another machine. The tap serves that port's `/geometry/` paths itself and puts its own port in the event it passes to the client. It asks the editor for each file with a control message on the message channel, and `RemoteClientService` answers with the bytes `ModelGeometryRequestHandler` would serve, in parts, or with a refusal and its reason. Only `/geometry/` paths are answered, and a file over 64 MB is refused.
 
 - **Control messages.** A message on the channel that begins with the tap's control prefix is the tap's own and never reaches the request router. MikanTap's `transport/TapControl.h` states the prefix and the messages.
+
+## A tracked camera
+
+Behind a camera whose effective frame sync mode is video-frame sync, a remote client's frames are paired with the editor's video frames by frame index, as a local client's are ([compositor.md](./compositor.md)). The client and its bindings do not change.
+
+- **The tap says it can pair.** A tap in client mode sends the control message `can pair` when its link connects. `RemoteClientHost` records it as `RemoteClientStatus::bCanPairFrames`, and `RemoteClientMessageTransport::enableFrameEventsForPairingClients` then turns frame events on for that connection, once. A tap that does not say so gets no frame events, and its client runs free.
+
+- **Frame events are paced.** A remote connection gets a frame event no sooner than 30 ms after the last, with 16 ms of slack for a late frame (`ClientCameraEventGate::setFrameEventPace`). A 30 fps video passes whole. Behind a 60 fps video the client gets about every other frame, and the frames between draw the client's newest picture and count as missed.
+
+- **The index rides the picture.** The client publishes under the frame index of the event it rendered. The tap reads that index from the publish request and sends it in the video frame that carries the render, in a unit of its own beside the frame tag. A free-running publish carries -1. A tap sends a client's picture when the client publishes it, and again only after 100 ms with no new one.
+
+- **The picture's arrival is the read.** The publish request crosses the message channel ahead of its picture, so it reads nothing. `RemoteVideoTextureReceiver::announcesFrames` tells `SharedTextureReadAccessor` to read on arrival: each tick `readPendingRenderTargetTextures` asks the receiver for an arrived frame's index (`peekArrivedFrame`), reads it, and reports that index to `OnClientRenderTargetUpdated`, which stamps the client's texture ring. One picture is read a tick. The plugin holds up to four decoded pictures in order, and drops a repeat of a published index it already holds.
+
+- **The video queue has to cover the round trip.** The compositor draws frame N when `video_frame_queue_size` frames are queued behind it, and does not wait. A client frame that arrives L video frames behind the newest queued one needs a queue of L + 1, and a frame that misses draws the client's newest picture. Nothing resizes the queue. `ClientFrameLagTracker` measures L for every client render target, local or remote, and the Remote Client source reports it.
+
+- **Mode.** The camera's frame sync mode chooses, as for a local client. A properties event in place of a frame event returns the client to free-running, and the next frame event pairs it again.
+
+- **Older ends.** A tap that cannot pair runs free against this editor. A tap that can pair runs free against an editor that does not turn frame events on, which passes over the control message and the extra unit in the stream.
 
 ## The Remote Client texture source
 
@@ -201,7 +219,9 @@ A Remote Client Texture Source is added from the Sources folder and wired into a
 
 - **A graph made for a local client needs its nodes repointed.** A `ClientTextureSourceComponent` names a client id. A node that reads from one does not find the same application arriving through a tap, so the graph's color and depth nodes have to name the Remote Client source.
 
-- **The camera should stand still.** The client's picture arrives later than the camera's pose by the link's delay, and nothing pairs the two.
+- **Frame sync readout.** Under a connected invitation the panel shows whether the client is paired or free-running, how many video frames behind its frames arrive, the queue size that lag needs against the camera's video source's `video_frame_queue_size`, with a warning when the queue is shorter, and the frames that missed. The same values are the read-only properties `is_paired`, `frame_lag`, `needed_queue_size`, `camera_queue_size` and `missed_frames`, hidden from the client API. `needed_queue_size` is the worst lag of the last few seconds plus one.
+
+- **A free-running client behind a moving camera lags it.** Its picture arrives later than the camera's pose by the link's delay. That is the case with a tap that cannot pair, or a camera set to free-running.
 
 - **`picture_width` and `picture_height`** are the color picture's size as it crossed, after the tap fitted it to 1920 wide. The client's own render target may be larger.
 
@@ -216,7 +236,8 @@ What an accepted remote client can read is the scene it renders into: stages, sc
 - The editor receives on Windows only. The plugin decodes with the Microsoft H.264 decoder.
 - A remote Spout source has color and alpha only, in 8 bits, up to 2048 pixels wide.
 - A remote client's color is fitted to 1920 pixels wide, and its depth and shadow are half that size each way.
-- Pictures of either kind are free-running. They are not paired with the editor's video frames.
+- A remote Spout source's pictures are free-running. A remote client's are paired with the editor's video frames only at up to about 30 frames a second, and only when the video queue covers the link's round trip.
+- A paired client's picture that stops changing is not sent again in finer detail, since a repeat of a published index is dropped on arrival.
 - One remote client of an application at a time: a second with the same client id is refused.
 - A model's geometry is read and answered on the main thread.
 - The picture is copied into its texture on the main thread, from memory.

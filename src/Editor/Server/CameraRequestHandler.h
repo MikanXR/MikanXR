@@ -58,6 +58,9 @@ public:
 	void readPendingRenderTargets();
 
 	void publishCameraNewFrameEvent(const struct MikanCameraNewFrameEvent& newFrameEvent);
+	/// The index of the newest video frame a frame event was published for on the camera,
+	/// which is the newest one queued for compositing. False when there has been none.
+	bool getNewestFrameEventIndex(MikanCameraID cameraId, int64_t& outFrameIndex) const;
 	void publishCameraNewPropertiesEvent(const struct MikanCameraNewPropertiesEvent& propertiesEvent);
 	void publishCompositorStartedEvent(MikanCompositorID compositorId, MikanCameraID cameraId);
 	void publishCompositorStoppedEvent(MikanCompositorID compositorId, MikanCameraID cameraId);
@@ -75,4 +78,7 @@ protected:
 	void freeRenderTargetTexturesHandler(const ClientRequest& request, ClientResponse& response);
 	void frameRenderedHandler(const ClientRequest& request, ClientResponse& response);
 	void getCameraPropertiesHandler(const ClientRequest& request, ClientResponse& response);
+
+private:
+	std::map<MikanCameraID, int64_t> m_newestFrameEventIndices;
 };

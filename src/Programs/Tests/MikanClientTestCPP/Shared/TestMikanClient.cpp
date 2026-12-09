@@ -11,6 +11,7 @@
 #include "MikanPropertyEvents.h"
 #include "MikanPropertyTypes.h"
 
+#include "TestApp.h"
 #include "TestCameraRenderTarget.h"
 #include "TestObjectDataStore.h"
 
@@ -146,7 +147,11 @@ void TestMikanClient::update(const float deltaSeconds)
 		// Try to reconnect after timeout
 		if (m_mikanReconnectTimout <= 0.0f)
 		{
-			if (m_mikanApi->connect() != MikanAPIResult::Success || !m_mikanApi->getIsConnected())
+			const std::string& serverPort= m_graphicsContext->getOwnerApp()->getServerPort();
+			const MikanAPIResult connectResult=
+				serverPort.empty() ? m_mikanApi->connect() : m_mikanApi->connect("", serverPort.c_str());
+
+			if (connectResult != MikanAPIResult::Success || !m_mikanApi->getIsConnected())
 			{
 				m_mikanReconnectTimout= 1.0f;
 			}

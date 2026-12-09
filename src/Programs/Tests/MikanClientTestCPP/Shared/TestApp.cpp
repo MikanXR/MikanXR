@@ -129,6 +129,7 @@ bool TestApp::startup(int argc, char** argv)
 	// Optional arguments after the graphics API:
 	//   -dump <png path>   write the connected camera's frame and its Spout senders once
 	//   -cube <x> <y> <z>  place the cube in meters from the camera (x right, y up, z forward)
+	//   -port <port>       reach Mikan on this port of the local machine
 	for (int argIndex= 2; argIndex < argc; ++argIndex)
 	{
 		const std::string argument= argv[argIndex];
@@ -143,6 +144,10 @@ bool TestApp::startup(int argc, char** argv)
 			m_cubeOffset.x= (float)std::atof(argv[argIndex + 1]);
 			m_cubeOffset.y= (float)std::atof(argv[argIndex + 2]);
 			m_cubeOffset.z= (float)std::atof(argv[argIndex + 3]);
+		}
+		else if (argument == "-port" && argIndex + 1 < argc)
+		{
+			m_serverPort= argv[argIndex + 1];
 		}
 	}
 

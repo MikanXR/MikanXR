@@ -9,6 +9,22 @@ public:
 	RemoteClientTextureSourceDefinition(MikanTextureSourceID TextureSourceId);
 };
 
+// How a remote client's frames stand against the video, for sizing the video frame queue
+struct RemoteClientPairingReadout
+{
+	// The client's frames say which video frame they were rendered for, and land under it
+	bool bIsPaired= false;
+	// The worst count of video frames a frame landed behind the newest queued one, lately. -1
+	// when not paired.
+	int frameLag= -1;
+	// The shortest video frame queue that covers that lag. 0 when not paired.
+	int neededQueueSize= 0;
+	// The queue the client's camera's video source has. 0 when unknown.
+	int cameraQueueSize= 0;
+	// Composites that found no frame of the client's for their video frame
+	uint64_t missedFrames= 0;
+};
+
 // A Mikan client on another machine. The source's invitation is of the client kind: once
 // connected the client is a client connection, and the color, depth and shadow it renders
 // reach the client sources under the client id it gave, which is not the name its sender goes
@@ -32,6 +48,18 @@ public:
 	std::string getConnectedClientId() const;
 	// The client sources hold a color texture for the connected client, for any camera
 	virtual bool getIsReceiving() const override;
+	// Read for the first camera the connected client renders
+	RemoteClientPairingReadout getPairingReadout() const;
+
+	// -- IPropertyInterface ----
+	static const std::string k_isPairedPropertyId;
+	static const std::string k_frameLagPropertyId;
+	static const std::string k_neededQueueSizePropertyId;
+	static const std::string k_cameraQueueSizePropertyId;
+	static const std::string k_missedFramesPropertyId;
+
+	static void getPropertyDescriptors(std::vector<PropertyDescriptorConstPtr>& outDescriptors);
+	virtual bool getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const override;
 
 	// Texture Source Interface
 	virtual IMkTexturePtr getClientColorSourceTexture(MikanCameraID cameraId,

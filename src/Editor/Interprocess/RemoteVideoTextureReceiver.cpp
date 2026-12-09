@@ -1,4 +1,6 @@
 #include "RemoteVideoTextureReceiver.h"
+#include "ClientFrameTimingLog.h"
+#include "MikanServer.h"
 #include "MkGL.h"
 
 #include <utility>
@@ -106,7 +108,29 @@ bool RemoteClientPictureFeed::canTakeNewerPicture() const
 	// others to one picture for good
 	const bool bHeldTooLong= std::chrono::steady_clock::now() - m_pictureTakenTime > k_longestPictureHold;
 
-	return bAllConsumed || bNoneConsumed || bHeldTooLong;
+	// Read in order, a picture nobody has consumed yet is still waiting its turn
+	return bAllConsumed || (bNoneConsumed && !m_bCarriesPublishedIndex) || bHeldTooLong;
+}
+
+bool RemoteClientPictureFeed::takePicture(IRemoteClientHost& host)
+{
+	if (!m_bCarriesPublishedIndex)
+	{
+		// A failed take leaves the picture untouched, so it is taken straight into it
+		return host.takeNewestPicture(m_invitationId, m_bHasTakenPicture, m_lastTakenFrameIndex, m_picture);
+	}
+
+	// The newest take leaves its picture with the host, so the first take in order may give
+	// the picture already here
+	while (host.takeNextPicture(m_invitationId, m_picture))
+	{
+		if (!m_bHasTakenPicture || m_picture.frameIndex != m_lastTakenFrameIndex)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 bool RemoteClientPictureFeed::refresh()
@@ -117,15 +141,21 @@ bool RemoteClientPictureFeed::refresh()
 		return false;
 	}
 
-	// A failed take leaves the picture untouched, so it is taken straight into it
-	if (canTakeNewerPicture()
-		&& host->takeNewestPicture(m_invitationId, m_bHasTakenPicture, m_lastTakenFrameIndex, m_picture))
+	if (canTakeNewerPicture() && takePicture(*host))
 	{
+		m_bCarriesPublishedIndex= m_bCarriesPublishedIndex || m_picture.bHasPublishedIndex;
 		m_bHasTakenPicture= true;
 		m_lastTakenFrameIndex= m_picture.frameIndex;
 		m_bHoldsPicture= true;
 		m_pictureTakenTime= std::chrono::steady_clock::now();
 		++m_pictureSerial;
+
+		// No server runs in a test that drives the feed alone
+		MikanServer* mikanServer= MikanServer::getInstance();
+		if (mikanServer != nullptr)
+		{
+			mikanServer->getClientFrameTimingLog()->recordPicture(m_invitationId, m_picture.frameIndex);
+		}
 	}
 
 	return true;
@@ -228,8 +258,27 @@ bool RemoteVideoTextureReceiver::hasFrame(int64_t frameIndex)
 		return false;
 	}
 
+	// A picture that says its index is that frame and no other
+	if (m_feed->carriesPublishedIndex() && m_feed->getPicture().publishedIndex != frameIndex)
+	{
+		return false;
+	}
+
 	m_lastWidth= width;
 	m_lastHeight= height;
+	return true;
+}
+
+bool RemoteVideoTextureReceiver::announcesFrames() { return m_feed->carriesPublishedIndex(); }
+
+bool RemoteVideoTextureReceiver::peekArrivedFrame(int64_t& outFrameIndex)
+{
+	if (!m_feed->refresh() || !m_feed->carriesPublishedIndex() || !m_feed->hasUnconsumedPicture(m_readerId))
+	{
+		return false;
+	}
+
+	outFrameIndex= m_feed->getPicture().publishedIndex;
 	return true;
 }
 

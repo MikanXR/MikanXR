@@ -5,6 +5,7 @@
 #include "AutomationProtocol.h"
 #include "AutomationSocket.h"
 #include "AutomationVariantText.h"
+#include "ClientFrameTimingLog.h"
 #include "ClientSourceManager.h"
 #include "CrashHandler.h"
 #include "ProjectAssetCatalog.h"
@@ -19,6 +20,7 @@
 #include "Logger.h"
 #include "MainWindow.h"
 #include "MikanCamera.h"
+#include "MikanClientConnectionState.h"
 #include "MikanComponent.h"
 #include "MikanFunctionDatabase.h"
 #include "MikanObject.h"
@@ -59,6 +61,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <chrono>
 #include <map>
 
 namespace
@@ -590,8 +593,10 @@ void AutomationServer::registerCoreNamespaces()
 	registerCommandNamespace("log", {"log tail <lineCount> [trace|debug|info|warning|error|fatal]"},
 							 std::bind(&AutomationServer::handleLogCommand, this, _1, _2, _3));
 
-	registerCommandNamespace("client", {"client stats"},
-							 std::bind(&AutomationServer::handleClientCommand, this, _1, _2, _3));
+	registerCommandNamespace(
+		"client",
+		{"client stats", "client timing start", "client timing stop <path>", "client frame_events <clientId> <on|off>"},
+		std::bind(&AutomationServer::handleClientCommand, this, _1, _2, _3));
 
 	registerCommandNamespace("pipeline",
 							 {"pipeline stages", "pipeline status <id>", "pipeline select <id>|none",
@@ -2333,9 +2338,63 @@ bool AutomationServer::handleScriptCommand(const std::vector<std::string>& args,
 bool AutomationServer::handleClientCommand(const std::vector<std::string>& args, std::vector<std::string>& outLines,
 										   std::string& outError)
 {
-	if (args.empty() || args[0] != "stats")
+	const bool bIsStats= args.size() == 1 && args[0] == "stats";
+	const bool bIsTimingStart= args.size() == 2 && args[0] == "timing" && args[1] == "start";
+	const bool bIsTimingStop= args.size() == 3 && args[0] == "timing" && args[1] == "stop";
+	const bool bIsFrameEvents= args.size() == 3 && args[0] == "frame_events";
+	if (!bIsStats && !bIsTimingStart && !bIsTimingStop && !bIsFrameEvents)
 	{
-		outError= "usage: client stats";
+		outError= "usage: client stats | client timing start | client timing stop <path> | "
+				  "client frame_events <clientId> <on|off>";
+		return false;
+	}
+
+	MikanServer* mikanServer= m_mainWindow->getMikanServer();
+
+	if (bIsTimingStart)
+	{
+		mikanServer->getClientFrameTimingLog()->start();
+		return true;
+	}
+
+	if (bIsTimingStop)
+	{
+		std::filesystem::path csvPath;
+		size_t rowCount= 0;
+		if (!mikanServer->getClientFrameTimingLog()->stopAndWrite(std::filesystem::path(args[2]), csvPath, rowCount,
+																  outError))
+		{
+			return false;
+		}
+
+		outLines.push_back(csvPath.string());
+		outLines.push_back(StringUtils::stringify("rows=", rowCount));
+		return true;
+	}
+
+	if (bIsFrameEvents)
+	{
+		const std::string& clientId= args[1];
+		const std::string& state= args[2];
+		if (state != "on" && state != "off")
+		{
+			outError= "usage: client frame_events <clientId> <on|off>";
+			return false;
+		}
+
+		for (const auto& connectionIt : mikanServer->getConnectedClientStateMap())
+		{
+			const MikanClientConnectionStatePtr& connection= connectionIt.second;
+			if (connection->isClientInfoValid() && clientId == connection->getClientId())
+			{
+				connection->setTakesFrameEvents(state == "on");
+				outLines.push_back(StringUtils::stringify(
+					clientId, " frame_events=", connection->getTakesFrameEvents() ? "on" : "off"));
+				return true;
+			}
+		}
+
+		outError= "no connected client '" + clientId + "'";
 		return false;
 	}
 
@@ -2347,10 +2406,17 @@ bool AutomationServer::handleClientCommand(const std::vector<std::string>& args,
 		const MikanCameraID cameraId=
 			clientSource->readAccessor != nullptr ? clientSource->readAccessor->getCameraId() : INVALID_MIKAN_ID;
 
+		// -1 and 0 for a client that runs free, whose frames are for no video frame
+		const auto now= std::chrono::steady_clock::now();
+		const int lagFrames= clientSource->frameLag.hasFrame() ? clientSource->frameLag.getLastLagFrames() : -1;
+
 		outLines.push_back(StringUtils::stringify(clientSource->clientId, " camera=", cameraId,
 												  " publishes_per_sec=", clientSource->publishRateHz,
 												  " last_frame=", clientSource->frameIndex, " ring_misses=", ringMisses,
-												  " publishes=", clientSource->publishCount));
+												  " publishes=", clientSource->publishCount, " lag=", lagFrames,
+												  " lag_worst=", clientSource->frameLag.getRecentWorstLagFrames(now),
+												  " needs_queue=", clientSource->frameLag.getNeededQueueSize(now),
+												  " queue=", clientSourceManager->getCameraQueueSize(cameraId)));
 	}
 
 	return true;

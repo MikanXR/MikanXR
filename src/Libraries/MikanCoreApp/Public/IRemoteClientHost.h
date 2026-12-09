@@ -92,6 +92,9 @@ struct RemoteClientStatus
 	// Frames that could not be shown: damaged, missing, or waiting on a keyframe
 	uint64_t framesUnshowable= 0;
 	double decodeMs= 0.0;
+	// True once the client's end has said it sends each frame with the index it was published
+	// under, so the client can be sent frame events and its frames paired with video frames
+	bool bCanPairFrames= false;
 };
 
 enum class eRemoteClientEventType
@@ -130,6 +133,11 @@ struct RemoteClientPicture
 	std::vector<uint8_t> shadowPixels;
 	uint32_t auxWidth= 0;
 	uint32_t auxHeight= 0;
+	// The index the client published the frame under, when its end tells it: the video frame
+	// the client rendered it for, or -1 from a client that runs free. frameIndex above is the
+	// sender's own count of the pictures it sent.
+	bool bHasPublishedIndex= false;
+	int64_t publishedIndex= -1;
 };
 
 class IRemoteClientHost
@@ -169,6 +177,12 @@ public:
 	// given: the last good one stands while the stream recovers from a loss.
 	virtual bool takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex,
 								   uint32_t lastFrameIndex, RemoteClientPicture& outPicture)= 0;
+
+	// Moves out the oldest picture not yet taken, so asking until the answer is false gives
+	// every picture once, in the order they were sent. Only a few are held, and the oldest is
+	// dropped when the caller falls behind. A picture taken here is gone from takeNewestPicture
+	// too, which in turn forgets every picture older than the newest.
+	virtual bool takeNextPicture(RemoteClientInvitationId invitationId, RemoteClientPicture& outPicture)= 0;
 };
 using IRemoteClientHostPtr= std::shared_ptr<IRemoteClientHost>;
 

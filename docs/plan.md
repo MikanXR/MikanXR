@@ -205,8 +205,11 @@ The living plan: what is in flight now, what comes next, and the open questions.
 
 - [ ] Remote clients, what the first version leaves out ([remote-clients.md](./reference/remote-clients.md)):
 	- [ ] Receiving on Linux. The plugin decodes with the Microsoft H.264 decoder and uses a prebuilt Windows libdatachannel. Linux needs a decode path, GStreamer being the one the editor already has, and a libdatachannel build.
-	- [ ] A tracked camera. A remote client is free-running, so its pictures are not paired with video frames. The frame tag already in the stream carries a frame index, and the video queue would have to cover the link's round trip.
-	- [ ] Which events a remote connection receives. A remote connection gets no frame events. Every other event the editor publishes still goes over the link, whatever the client asked for.
+	- [ ] A MikanTap release that carries the published index. The editor pins the MikanTap commit that has it, and the newest released tap, `v0.3.0`, runs free against it.
+	- [ ] Frame pairing behind a 60 fps video. A remote client gets about 30 frame events a second, so every other frame draws its newest picture. Not measured, since no 60 fps take with a pose track was at hand.
+	- [ ] A paired client's still picture is not refined, since the editor drops a repeat of a published index.
+	- [ ] The video queue is sized by hand from the Remote Client source's readout. Nothing resizes it, and the queue delays every client on that camera.
+	- [ ] Which events a remote connection receives. Frame events are paced, and every other event the editor publishes still goes over the link, whatever the client asked for.
 	- [ ] Two remote clients of one application cannot both be served, since the client sources are keyed by client id alone.
 	- [ ] A model's geometry is read and sent to a tap on the main thread, a file of megabytes at a time.
 	- [ ] The Pipeline box of a Remote Client source uses the Remote Spout source's wording.

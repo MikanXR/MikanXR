@@ -34,6 +34,7 @@ public:
 	inline TestRenderMode getRenderMode() const { return m_renderMode; }
 	inline const MikanVector3f& getCubeOffset() const { return m_cubeOffset; }
 	inline float getTimeSeconds() const { return m_timeSeconds; }
+	inline const std::string& getServerPort() const { return m_serverPort; }
 
 	int exec(int argc, char** argv);
 	inline void requestShutdown() { m_bShutdownRequested= true; }
@@ -53,6 +54,9 @@ private:
 	std::string m_dumpPath;
 	bool m_bDumpPending= false;
 	static constexpr float k_dumpDelaySeconds= 5.0f;
+
+	// `-port <port>`: the port to reach Mikan on, empty for the SDK's default
+	std::string m_serverPort;
 
 	TestGraphicsContextPtr m_graphicsContext;
 	TestMikanClientPtr m_mikanClient;

@@ -129,8 +129,28 @@ mikantap::TapReceiver::Callbacks makeReceiverCallbacks(RemoteClientHost::SharedS
 		{
 			// A control message is the tap's own, and only its request for a file reaches the editor
 			mikantap::ControlMessage controlMessage;
-			if (!mikantap::parseControlMessage(message, 2, controlMessage) || controlMessage.verb != "get"
-				|| controlMessage.words.size() != 2)
+			if (!mikantap::parseControlMessage(message, 2, controlMessage))
+			{
+				return;
+			}
+
+			// What the tap says it can do is kept for the status
+			if (controlMessage.verb == mikantap::k_controlVerbCan)
+			{
+				if (controlMessage.words.size() == 1 && controlMessage.words[0] == mikantap::k_controlAbilityPair)
+				{
+					std::lock_guard<std::mutex> lock(sharedState->mutex);
+					auto it= sharedState->records.find(invitationId);
+					if (it != sharedState->records.end())
+					{
+						it->second.bCanPairFrames= true;
+					}
+				}
+
+				return;
+			}
+
+			if (controlMessage.verb != "get" || controlMessage.words.size() != 2)
 			{
 				return;
 			}
@@ -426,6 +446,7 @@ bool RemoteClientHost::getStatus(RemoteClientInvitationId invitationId, RemoteCl
 	status.endReason= record.endReason;
 	status.lobbyCode= record.lobbyCode;
 	status.clientName= record.clientName;
+	status.bCanPairFrames= record.bCanPairFrames;
 
 	const mikantap::TapReceiver* receiver= findReceiver(invitationId);
 	if (receiver != nullptr)
@@ -465,6 +486,17 @@ bool RemoteClientHost::sendMessage(RemoteClientInvitationId invitationId, const 
 bool RemoteClientHost::takeNewestPicture(RemoteClientInvitationId invitationId, bool bHasLastFrameIndex,
 										 uint32_t lastFrameIndex, RemoteClientPicture& outPicture)
 {
+	return takePicture(invitationId, false, bHasLastFrameIndex, lastFrameIndex, outPicture);
+}
+
+bool RemoteClientHost::takeNextPicture(RemoteClientInvitationId invitationId, RemoteClientPicture& outPicture)
+{
+	return takePicture(invitationId, true, false, 0, outPicture);
+}
+
+bool RemoteClientHost::takePicture(RemoteClientInvitationId invitationId, bool bTakeNext, bool bHasLastFrameIndex,
+								   uint32_t lastFrameIndex, RemoteClientPicture& outPicture)
+{
 	mikantap::TapReceiver* receiver= findReceiver(invitationId);
 	if (receiver == nullptr)
 	{
@@ -482,9 +514,20 @@ bool RemoteClientHost::takeNewestPicture(RemoteClientInvitationId invitationId, 
 	picture.depth.pixels.swap(outPicture.depthPixels);
 	picture.shadow.pixels.swap(outPicture.shadowPixels);
 
-	const bool bHasPicture= bIsClientLayout
-								? receiver->takeNewestClientPicture(bHasLastFrameIndex, lastFrameIndex, picture)
-								: receiver->takeNewestPicture(bHasLastFrameIndex, lastFrameIndex, picture.color);
+	bool bHasPicture= false;
+	if (bTakeNext)
+	{
+		// A picture layout's frame comes back with no depth or shadow
+		bHasPicture= receiver->takeNextClientPicture(picture);
+	}
+	else if (bIsClientLayout)
+	{
+		bHasPicture= receiver->takeNewestClientPicture(bHasLastFrameIndex, lastFrameIndex, picture);
+	}
+	else
+	{
+		bHasPicture= receiver->takeNewestPicture(bHasLastFrameIndex, lastFrameIndex, picture.color);
+	}
 
 	outPicture.pixels.swap(picture.color.pixels);
 	outPicture.depthPixels.swap(picture.depth.pixels);
@@ -494,6 +537,8 @@ bool RemoteClientHost::takeNewestPicture(RemoteClientInvitationId invitationId, 
 		outPicture.width= static_cast<uint32_t>(picture.color.width);
 		outPicture.height= static_cast<uint32_t>(picture.color.height);
 		outPicture.frameIndex= picture.color.frameIndex;
+		outPicture.bHasPublishedIndex= picture.hasPublishedIndex;
+		outPicture.publishedIndex= picture.publishedIndex;
 
 		if (bIsClientLayout)
 		{

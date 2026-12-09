@@ -3,6 +3,11 @@
 #include "IEditorWindow.h"
 #include "RemoteClientInvitation.h"
 #include "RemoteClientService.h"
+#include "SharedTextureReader.h"
+
+#include <algorithm>
+#include <chrono>
+#include <limits>
 
 // -- RemoteClientTextureSourceDefinition ------
 RemoteClientTextureSourceDefinition::RemoteClientTextureSourceDefinition()
@@ -42,6 +47,97 @@ std::string RemoteClientTextureSourceComponent::getConnectedClientId() const
 bool RemoteClientTextureSourceComponent::getIsReceiving() const
 {
 	return getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA) != nullptr;
+}
+
+RemoteClientPairingReadout RemoteClientTextureSourceComponent::getPairingReadout() const
+{
+	RemoteClientPairingReadout readout;
+	const std::string clientId= getConnectedClientId();
+	ClientSourceManager* clientSourceManager= getClientSourceManager();
+	ClientSourceManager::ClientSource* clientSource= !clientId.empty() && clientSourceManager != nullptr
+														 ? clientSourceManager->getFirstClientSourceForClient(clientId)
+														 : nullptr;
+	if (clientSource == nullptr)
+	{
+		return readout;
+	}
+
+	if (clientSource->textureQueue != nullptr)
+	{
+		readout.missedFrames= clientSource->textureQueue->getFrameIndexMissCount();
+	}
+
+	if (clientSource->readAccessor != nullptr)
+	{
+		readout.cameraQueueSize= clientSourceManager->getCameraQueueSize(clientSource->readAccessor->getCameraId());
+	}
+
+	if (clientSource->frameLag.hasFrame())
+	{
+		const auto now= std::chrono::steady_clock::now();
+
+		readout.bIsPaired= true;
+		readout.frameLag= clientSource->frameLag.getRecentWorstLagFrames(now);
+		readout.neededQueueSize= clientSource->frameLag.getNeededQueueSize(now);
+	}
+
+	return readout;
+}
+
+// -- IPropertyInterface ----
+const std::string RemoteClientTextureSourceComponent::k_isPairedPropertyId= "is_paired";
+const std::string RemoteClientTextureSourceComponent::k_frameLagPropertyId= "frame_lag";
+const std::string RemoteClientTextureSourceComponent::k_neededQueueSizePropertyId= "needed_queue_size";
+const std::string RemoteClientTextureSourceComponent::k_cameraQueueSizePropertyId= "camera_queue_size";
+const std::string RemoteClientTextureSourceComponent::k_missedFramesPropertyId= "missed_frames";
+
+void RemoteClientTextureSourceComponent::getPropertyDescriptors(std::vector<PropertyDescriptorConstPtr>& outDescriptors)
+{
+	RemoteInvitationTextureSourceComponent::getPropertyDescriptors(outDescriptors);
+
+	// The pairing as it stands this tick, which means nothing to a client application. The
+	// panel draws it from the invitation's rows.
+	const auto addReadout= [&outDescriptors](const std::string& propertyId, MikanVariantType type)
+	{
+		outDescriptors.push_back(
+			std::make_shared<PropertyDescriptor>(propertyId, type)->setReadOnly()->setClientAPIHidden()->setUIHidden());
+	};
+
+	addReadout(k_isPairedPropertyId, MikanVariantType::BOOL);
+	addReadout(k_frameLagPropertyId, MikanVariantType::INT);
+	addReadout(k_neededQueueSizePropertyId, MikanVariantType::INT);
+	addReadout(k_cameraQueueSizePropertyId, MikanVariantType::INT);
+	addReadout(k_missedFramesPropertyId, MikanVariantType::INT);
+}
+
+bool RemoteClientTextureSourceComponent::getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const
+{
+	if (propertyName == k_isPairedPropertyId)
+	{
+		outValue= getPairingReadout().bIsPaired;
+	}
+	else if (propertyName == k_frameLagPropertyId)
+	{
+		outValue= getPairingReadout().frameLag;
+	}
+	else if (propertyName == k_neededQueueSizePropertyId)
+	{
+		outValue= getPairingReadout().neededQueueSize;
+	}
+	else if (propertyName == k_cameraQueueSizePropertyId)
+	{
+		outValue= getPairingReadout().cameraQueueSize;
+	}
+	else if (propertyName == k_missedFramesPropertyId)
+	{
+		outValue= (int)std::min<uint64_t>(getPairingReadout().missedFrames, (uint64_t)std::numeric_limits<int>::max());
+	}
+	else
+	{
+		return RemoteInvitationTextureSourceComponent::getPropertyValue(propertyName, outValue);
+	}
+
+	return true;
 }
 
 ClientSourceManager* RemoteClientTextureSourceComponent::getClientSourceManager() const
