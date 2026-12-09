@@ -68,6 +68,9 @@ public:
 	virtual IMkTexturePtr getClientDepthSourceTexture(MikanCameraID cameraId,
 													  eTextureSourceDepthType textureSourceDepthType,
 													  int64_t frameIndex= -1) const override;
+	virtual bool getHasDepthAndShadowSources() const override { return true; }
+	// The first camera the connected client renders
+	virtual MikanCameraID getPreviewCameraId() const override;
 
 protected:
 	virtual eRemoteClientInvitationKind getInvitationKind() const override;

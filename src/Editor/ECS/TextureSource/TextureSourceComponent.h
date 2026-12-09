@@ -49,6 +49,11 @@ public:
 	virtual IMkTexturePtr getClientDepthSourceTexture(MikanCameraID cameraId,
 													  eTextureSourceDepthType textureSourceDepthType,
 													  int64_t frameIndex= -1) const;
+	// The source carries a client's depth and shadow beside its color
+	virtual bool getHasDepthAndShadowSources() const { return false; }
+	// The camera whose frame events keep this source's client rendering while no compositor
+	// runs. INVALID_MIKAN_ID when the source has no such client or no camera of its own.
+	virtual MikanCameraID getPreviewCameraId() const { return INVALID_MIKAN_ID; }
 
 	// Video Source Events
 	MulticastDelegate<void(TextureSourceComponentPtr TextureSource)> OnOpened;

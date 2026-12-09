@@ -61,6 +61,46 @@ private:
 	std::string m_lobbySecret;
 };
 
+// Where a remote source stands, from no invitation to pictures arriving
+enum class eRemoteSourceStanding : int
+{
+	notInvited= 0,
+	waitingForClient,
+	// A client has joined and a person has yet to accept it
+	clientWaiting,
+	connecting,
+	// Connected, and no picture has arrived yet
+	noPicture,
+	// Pictures arrive, over a link too slow to be of use
+	linkTooSlow,
+	receiving,
+	ended,
+};
+
+// The standing of a source with or without an invitation, whose status is the one given, and
+// whose textures have or have not arrived
+eRemoteSourceStanding getRemoteSourceStanding(bool bHasInvitation, const RemoteClientStatus& status, bool bIsReceiving);
+// The untranslated name a command reports a standing by
+const char* getRemoteSourceStandingName(eRemoteSourceStanding standing);
+
+// The rate pictures arrive at, measured from the count of them over a window of a second
+class RemoteFrameRateMeter
+{
+public:
+	// Called each tick with the invitation's count of frames received. A client that is not
+	// connected has no rate, and the next one starts a new window.
+	void update(bool bIsConnected, uint64_t framesReceived, float deltaSeconds);
+	inline float getFramesPerSecond() const { return m_framesPerSecond; }
+
+	static constexpr float k_windowSeconds= 1.f;
+
+private:
+	bool m_bHasWindow= false;
+	uint64_t m_windowStartFrames= 0;
+	float m_windowSeconds= 0.f;
+	float m_framesPerSecond= 0.f;
+};
+
 // A texture source that holds one invitation on the remote client service: a person at the
 // other machine joins it with its lobby code and is accepted here. A derived source names the
 // kind of invitation it opens and says where its textures come from once the client is
@@ -112,6 +152,9 @@ public:
 	bool isRemoteClientServiceUnavailable(std::string& outReason) const;
 	// The connected client's textures have arrived and are this source's
 	virtual bool getIsReceiving() const= 0;
+	eRemoteSourceStanding getStanding() const;
+	// Pictures received a second, lately. 0 while no client is connected.
+	inline float getFramesPerSecond() const { return m_frameRateMeter.getFramesPerSecond(); }
 
 	// -- IPropertyInterface ----
 	static const std::string k_invitationStatePropertyId;
@@ -129,6 +172,7 @@ public:
 	static const std::string k_pictureHeightPropertyId;
 	static const std::string k_framesReceivedPropertyId;
 	static const std::string k_framesUnshowablePropertyId;
+	static const std::string k_framesPerSecondPropertyId;
 
 	static void getPropertyDescriptors(std::vector<PropertyDescriptorConstPtr>& outDescriptors);
 	virtual bool getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const override;
@@ -142,6 +186,10 @@ public:
 
 	static void getFunctionDescriptors(std::vector<FunctionDescriptorConstPtr>& outDescriptors);
 	virtual bool invokeFunction(const std::string& functionName) override;
+
+	// Opens the settings stage on this source. It names no camera: the stage draws whatever
+	// the source gives for any.
+	virtual void showTextureSourceSettings() override;
 
 protected:
 	// The kind of invitation this source opens
@@ -163,4 +211,5 @@ private:
 	// counts this component's own ticks
 	RemoteInvitationKeeper m_invitationKeeper;
 	double m_keeperSeconds= 0.0;
+	RemoteFrameRateMeter m_frameRateMeter;
 };

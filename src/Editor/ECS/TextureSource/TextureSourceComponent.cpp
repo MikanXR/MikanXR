@@ -1,8 +1,11 @@
+#include "AppStage.h"
 #include "CameraMath.h"
+#include "IEditorWindow.h"
 #include "MikanCoreTypes.h"
 #include "MikanObject.h"
 #include "MikanTextureSourceTypes.h"
 #include "TextureSourceComponent.h"
+#include "TextureSourceSettings/AppStage_TextureSourceSettings.h"
 
 // -- TextureSourceDefinition -----
 TextureSourceDefinition::TextureSourceDefinition()
@@ -78,7 +81,15 @@ bool TextureSourceComponent::invokeFunction(const std::string& functionName)
 {
 	if (functionName == k_showTextureSourceSettingsFunctionId)
 	{
-		showTextureSourceSettings();
+		// A source's panel inside the settings stage offers the function too, and there it
+		// has nothing left to show
+		IEditorWindow* ownerWindow= getOwnerEditorWindow();
+		AppStage* currentAppStage= ownerWindow != nullptr ? ownerWindow->getCurrentAppStage() : nullptr;
+		if (currentAppStage == nullptr
+			|| currentAppStage->getAppStageName() != AppStage_TextureSourceSettings::APP_STAGE_NAME)
+		{
+			showTextureSourceSettings();
+		}
 		return true;
 	}
 

@@ -85,29 +85,23 @@ void setPresentComponent(PipelineNode& node, const MikanComponent* component)
 // Where a remote source stands, as the one fact its status rule reads
 ePipelineRemoteSourceVariant getRemoteSourceVariant(const RemoteInvitationTextureSourceComponent& remoteSource)
 {
-	if (!remoteSource.hasInvitation())
+	switch (remoteSource.getStanding())
 	{
+	case eRemoteSourceStanding::notInvited:
 		return ePipelineRemoteSourceVariant::notInvited;
-	}
-
-	const RemoteClientStatus& status= remoteSource.getInvitationStatus();
-	switch (status.state)
-	{
-	case eRemoteClientState::opening:
-	case eRemoteClientState::waitingForClient:
+	case eRemoteSourceStanding::waitingForClient:
 		return ePipelineRemoteSourceVariant::waitingForClient;
-	case eRemoteClientState::clientWaiting:
+	case eRemoteSourceStanding::clientWaiting:
 		return ePipelineRemoteSourceVariant::clientWaiting;
-	case eRemoteClientState::connecting:
+	case eRemoteSourceStanding::connecting:
 		return ePipelineRemoteSourceVariant::connecting;
-	case eRemoteClientState::connected:
-		if (!remoteSource.getIsReceiving())
-		{
-			return ePipelineRemoteSourceVariant::noPicture;
-		}
-		return status.bIsLinkTooSlow ? ePipelineRemoteSourceVariant::linkTooSlow
-									 : ePipelineRemoteSourceVariant::receiving;
-	case eRemoteClientState::ended:
+	case eRemoteSourceStanding::noPicture:
+		return ePipelineRemoteSourceVariant::noPicture;
+	case eRemoteSourceStanding::linkTooSlow:
+		return ePipelineRemoteSourceVariant::linkTooSlow;
+	case eRemoteSourceStanding::receiving:
+		return ePipelineRemoteSourceVariant::receiving;
+	case eRemoteSourceStanding::ended:
 		break;
 	}
 

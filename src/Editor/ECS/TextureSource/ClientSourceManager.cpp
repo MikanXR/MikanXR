@@ -181,12 +181,14 @@ ClientSourceManager::ClientSource* ClientSourceManager::getClientSource(const ch
 	else
 	{
 		// If an invalid cameraId was provided, find the newest client source for the clientId regardless of cameraId.
+		// A free-running client's frames have no index, so the first of its sources stands until one has.
 		int64_t newestFrameIndex= -1;
 		ClientSourceManager::ClientSource* newestClientSource= nullptr;
 		for (auto iter= m_clientSources.getMap().begin(); iter != m_clientSources.getMap().end(); iter++)
 		{
 			ClientSourceManager::ClientSource* clientSource= iter->second;
-			if (clientSource->clientId == clientId && clientSource->frameIndex > newestFrameIndex)
+			if (clientSource->clientId == clientId
+				&& (newestClientSource == nullptr || clientSource->frameIndex > newestFrameIndex))
 			{
 				newestFrameIndex= clientSource->frameIndex;
 				newestClientSource= clientSource;

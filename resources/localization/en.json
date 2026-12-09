@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1408,
-		"translatedCount": 1408,
-		"reviewedCount": 1408
+		"stringCount": 1422,
+		"translatedCount": 1422,
+		"reviewedCount": 1422
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -204,8 +204,10 @@
 		"directionalityLowTooltip": "This environment is close to uniformly lit. The ambient term is usable, but the key light direction is not meaningful.",
 		"directionalityNearAmbientFmt": "Directionality (l1/l0): %.3f - near ambient",
 		"displayBuffer": "Display Buffer",
+		"displayBufferAlpha": "Alpha",
 		"displayBufferColor": "Color",
 		"displayBufferDepth": "Depth",
+		"displayBufferShadow": "Shadow",
 		"dropAssetHint": "Drop an asset from the Assets panel",
 		"editGraph": "Edit Graph",
 		"editScript": "Edit Script",
@@ -1307,6 +1309,7 @@
 		"copyCode": "Copy the code",
 		"endReasonFmt": "(%s)",
 		"frameLagFmt": "%d frames, needs a queue of %d, camera has %d",
+		"frameRateFmt": "%.1f fps",
 		"frameSyncFreeRunning": "Free-running",
 		"frameSyncPaired": "Paired with video frames",
 		"framesFmt": "%llu received, %llu unshowable",
@@ -1317,6 +1320,7 @@
 		"labelClient": "Client",
 		"labelCode": "Code",
 		"labelFrameLag": "Frame Lag",
+		"labelFrameRate": "Frame Rate",
 		"labelFrameSync": "Frame Sync",
 		"labelFrames": "Frames",
 		"labelMissedFrames": "Missed Frames",
@@ -1425,6 +1429,16 @@
 		"verifyPointsCapture": "Verify the captured alignment points look correct."
 	},
 	"textureSourceSettings": {
+		"noTexture": "No texture",
+		"remoteClientWaitingFmt": "%s is waiting to be accepted",
+		"remoteConnecting": "Connecting",
+		"remoteEnded": "The invitation ended",
+		"remoteEndedFmt": "The invitation ended: %s",
+		"remoteNoBuffer": "The client sends no picture for this buffer",
+		"remoteNoPicture": "Connected. No picture has arrived yet.",
+		"remoteNotInvited": "No invitation is open",
+		"remoteOpening": "Opening the invitation",
+		"remoteWaitingForClientFmt": "Waiting for a client to join with code %s",
 		"return": "Return"
 	},
 	"videoSourceSettings": {

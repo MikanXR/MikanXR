@@ -11,6 +11,8 @@
 #define INTERNAL_MATERIAL_PT_UNDISTORT_FULLSCREEN_RGB_TEXTURE "Internal_PT_UndistortFullscreenRGBTexture"
 #define INTERNAL_MATERIAL_PT_CONVERT_NV12_TO_RGBA "Internal_PT_ConvertNV12ToRGBA"
 #define INTERNAL_MATERIAL_PT_FULLSCREEN_RGBA_TEXTURE "Internal_PT_FullscreenRGBATexture"
+// An RGBA texture's alpha drawn as an opaque gray
+#define INTERNAL_MATERIAL_PT_FULLSCREEN_ALPHA_AS_GRAY "Internal_PT_FullscreenAlphaAsGray"
 // Box-filter downsample of a texture rendered above the destination resolution. The RGBA
 // variant can weight color by coverage so a silhouette edge does not drag the empty
 // region's color in with it.

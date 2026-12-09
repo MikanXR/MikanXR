@@ -106,10 +106,27 @@ A Remote Spout Texture Source is added from the Sources folder like a Spout or C
 	- `picture_height`
 	- `frames_received`
 	- `frames_unshowable`
+	- `frames_per_second`, the pictures received over the last second, 0 with no client connected
 
 Every property the source adds is hidden from the client API, and the component keeps the base `MikanTextureSourceValues` struct, so a client application sees a texture source with a name and nothing more.
 
-The source's panel (`GuiPanel_RemoteInvitationTextureSourceComponent`, which the panel of each of the two sources derives from) shows the saved bitrate and the Keep Invitation Open switch, then the invitation as name and value rows: the lobby code with a copy button and a mark when the relay holds it, the state, the client's name, and while the client is connected the path, bitrate, round trip, picture size and frame counts, with a mark when the link is too slow. Its buttons follow the state: Invite with no invitation or an ended one, Accept and Reject while a client waits, and Close whenever an invitation exists. When the service is known to be unavailable the panel shows the reason with Invite disabled. It asks without loading the plugin, so drawing the panel does not load it.
+The source's panel (`GuiPanel_RemoteInvitationTextureSourceComponent`, which the panel of each of the two sources derives from) shows the saved bitrate and the Keep Invitation Open switch, then the invitation as name and value rows: the lobby code with a copy button and a mark when the relay holds it, the state, the client's name, and while the client is connected the path, bitrate, round trip, picture size, frame counts and frame rate, with a mark when the link is too slow. Its buttons follow the state: Invite with no invitation or an ended one, Accept and Reject while a client waits, and Close whenever an invitation exists. When the service is known to be unavailable the panel shows the reason with Invite disabled. It asks without loading the plugin, so drawing the panel does not load it. Under the invitation it has the Show Texture Source Settings button every texture source has, which opens the preview below.
+
+## Previewing a remote source
+
+`show_texture_source_settings` on either remote source pushes `AppStage_TextureSourceSettings`, the stage the local Spout and client sources preview in. It draws one buffer of the source across the viewport, beside the source's own panel, so the invitation can be opened, answered and closed from the stage and the link's figures are in view with the picture.
+
+- **What is drawn is what the compositor reads.** The stage asks the source through the texture getters a graph node uses, so a Remote Spout source shows the texture it owns and a Remote Client source shows the client's render target as rebuilt from the atlas. The atlas itself never reaches the editor and is not shown.
+
+- **The buffers.** The stage's Display Buffer choice offers Color and Alpha for every source, and Depth and Shadow for a source that says it carries them (`TextureSourceComponent::getHasDepthAndShadowSources`), which a Remote Client source and a local client source do. Alpha is the color buffer's alpha as a gray. Depth is drawn unpacked. Shadow is drawn as the opaque picture it is.
+
+- **No camera is named.** The stage is given no camera, so a Remote Client source shows the newest render target of its client, whichever camera that is for.
+
+- **The client keeps rendering.** The stage pauses every compositor, and with them the frame events a paired client renders on. It sends its own frame events for the camera the source names (`getPreviewCameraId`, the first camera the connected client renders), as it does for a local client's camera. A client that has yet to render for any camera is sent the events of the current scene's compositor's camera, since a client allocates its render target when it first hears of a camera. Those events carry no frame index, so a client reads as free-running while the stage is open, and is paired again on return. On leaving, the stage sends the camera's properties event when the camera's clients run free, since no compositor would send such a client another frame event and it would wait for one. A Spout sender needs none.
+
+- **With no texture** the viewport shows one line that says where the source stands: no invitation, waiting for a client with the code, a client waiting to be accepted, connecting, connected with no picture yet, connected with nothing for the chosen buffer, or ended with the reason. `RemoteInvitationTextureSourceComponent::getStanding` gives that standing, and the Pipeline panel's status rule reads the same one.
+
+- **The accept question is not asked here.** The project stage asks it, and it is not the one ticking. The panel's Accept and Reject buttons answer the client.
 
 ## The accept question
 
