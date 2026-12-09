@@ -213,6 +213,8 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Two remote clients of one application cannot both be served, since the client sources are keyed by client id alone.
 	- [ ] A model's geometry is read and sent to a tap on the main thread, a file of megabytes at a time.
 	- [ ] The Pipeline box of a Remote Client source uses the Remote Spout source's wording.
+	- [ ] A raw atlas view in the texture source settings stage. The decoded atlas is dropped inside MikanTap's receiver, so it would have to cross `IRemoteClientHost`.
+	- [ ] A local client source's settings stage opens behind a camera dialog that no automation command answers, so only the remote and Spout sources' previews can be driven.
 	- [ ] The editor's release zip ships `datachannel.dll` with no notice or license text for it.
 	- [ ] The question about a waiting client is asked by the project stage, so a client that joins while another stage is on top, a calibration flow for one, waits unasked until the project stage returns. Asking from `MainWindow` would cover every stage.
 	- [ ] The picture is copied into its texture from memory on the main thread, after a decode and an unpack in memory. Decoding on the GPU and unpacking the atlas in a shader would remove both copies.

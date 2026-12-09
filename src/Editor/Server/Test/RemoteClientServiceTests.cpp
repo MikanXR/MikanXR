@@ -18,6 +18,7 @@
 #include "RemoteSpoutTextureSourceComponent.h"
 #include "RemoteVideoTextureReceiver.h"
 #include "ServerResponseHelpers.h"
+#include "TextureSourceSettings/TextureSourceDisplayBuffer.h"
 #include "Version.h"
 
 #include <algorithm>
@@ -1402,6 +1403,149 @@ bool remote_client_service_test_connected_client_id()
 	UNIT_TEST_COMPLETE()
 }
 
+bool remote_client_service_test_source_standing()
+{
+	UNIT_TEST_BEGIN("a remote source's standing follows its invitation, its link and whether pictures arrive")
+
+	RemoteClientStatus status;
+
+	// No invitation, whatever the status left behind says
+	status.state= eRemoteClientState::connected;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(false, status, true) == eRemoteSourceStanding::notInvited);
+
+	status.state= eRemoteClientState::opening;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, false) == eRemoteSourceStanding::waitingForClient);
+	status.state= eRemoteClientState::waitingForClient;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, false) == eRemoteSourceStanding::waitingForClient);
+	status.state= eRemoteClientState::clientWaiting;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, false) == eRemoteSourceStanding::clientWaiting);
+	status.state= eRemoteClientState::connecting;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, false) == eRemoteSourceStanding::connecting);
+
+	// Connected: no picture, then pictures, then pictures over a link too slow
+	status.state= eRemoteClientState::connected;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, false) == eRemoteSourceStanding::noPicture);
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, true) == eRemoteSourceStanding::receiving);
+	status.bIsLinkTooSlow= true;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, true) == eRemoteSourceStanding::linkTooSlow);
+	// A slow link with no picture yet is still no picture
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, false) == eRemoteSourceStanding::noPicture);
+
+	status.state= eRemoteClientState::ended;
+	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, true) == eRemoteSourceStanding::ended);
+
+	// A source with no invitation reports the same through the component
+	auto source= std::make_shared<RemoteSpoutTextureSourceComponent>(MikanObjectWeakPtr());
+	source->setDefinition(std::make_shared<RemoteSpoutTextureSourceDefinition>());
+	success&= UNIT_TEST_CHECK(source->getStanding() == eRemoteSourceStanding::notInvited);
+	success&= UNIT_TEST_CHECK(std::string(getRemoteSourceStandingName(source->getStanding())) == "not_invited");
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_frame_rate()
+{
+	UNIT_TEST_BEGIN("a remote source's frame rate is its received frames over a second, and none without a client")
+
+	RemoteFrameRateMeter meter;
+	success&= UNIT_TEST_CHECK(meter.getFramesPerSecond() == 0.f);
+
+	// Ten ticks of a tenth of a second, three frames each. The first tick opens the window.
+	uint64_t framesReceived= 100;
+	meter.update(true, framesReceived, 0.1f);
+	for (int tick= 0; tick < 9; ++tick)
+	{
+		framesReceived+= 3;
+		meter.update(true, framesReceived, 0.1f);
+	}
+	// Nothing is reported before a window has closed
+	success&= UNIT_TEST_CHECK(meter.getFramesPerSecond() == 0.f);
+
+	// The tick that fills the window closes it
+	framesReceived+= 3;
+	meter.update(true, framesReceived, 0.11f);
+	success&= UNIT_TEST_CHECK(meter.getFramesPerSecond() > 29.f && meter.getFramesPerSecond() < 31.f);
+
+	// A stream that stops arriving reads zero a window later
+	for (int tick= 0; tick < 11; ++tick)
+	{
+		meter.update(true, framesReceived, 0.1f);
+	}
+	success&= UNIT_TEST_CHECK(meter.getFramesPerSecond() == 0.f);
+
+	// A client that leaves has no rate at once
+	for (int tick= 0; tick < 11; ++tick)
+	{
+		framesReceived+= 6;
+		meter.update(true, framesReceived, 0.1f);
+	}
+	success&= UNIT_TEST_CHECK(meter.getFramesPerSecond() > 50.f);
+	meter.update(false, framesReceived, 0.1f);
+	success&= UNIT_TEST_CHECK(meter.getFramesPerSecond() == 0.f);
+
+	// The next client's count starts over, and is not measured against the last one's
+	meter.update(true, 5, 0.1f);
+	meter.update(true, 0, 0.1f);
+	success&= UNIT_TEST_CHECK(meter.getFramesPerSecond() == 0.f);
+
+	UNIT_TEST_COMPLETE()
+}
+
+template <class t_component>
+bool hasFunction(const std::string& functionName)
+{
+	std::vector<FunctionDescriptorConstPtr> descriptors;
+	t_component::getFunctionDescriptors(descriptors);
+
+	return std::any_of(descriptors.begin(), descriptors.end(),
+					   [&functionName](const FunctionDescriptorConstPtr& descriptor)
+					   { return descriptor->getFunctionName() == functionName; });
+}
+
+bool remote_client_service_test_source_preview()
+{
+	UNIT_TEST_BEGIN("a remote source offers the settings stage, with the buffers its kind carries")
+
+	// Both sources offer the function the settings stage opens from, beside their own four
+	success&= UNIT_TEST_CHECK(
+		hasFunction<RemoteSpoutTextureSourceComponent>(TextureSourceComponent::k_showTextureSourceSettingsFunctionId));
+	success&= UNIT_TEST_CHECK(
+		hasFunction<RemoteClientTextureSourceComponent>(TextureSourceComponent::k_showTextureSourceSettingsFunctionId));
+	success&= UNIT_TEST_CHECK(hasFunction<RemoteClientTextureSourceComponent>(
+		RemoteInvitationTextureSourceComponent::k_openInvitationFunctionId));
+
+	// A Spout picture is color and alpha. A client's has depth and shadow too.
+	auto spoutSource= std::make_shared<RemoteSpoutTextureSourceComponent>(MikanObjectWeakPtr());
+	auto clientSource= std::make_shared<RemoteClientTextureSourceComponent>(MikanObjectWeakPtr());
+	success&= UNIT_TEST_CHECK(!spoutSource->getHasDepthAndShadowSources());
+	success&= UNIT_TEST_CHECK(clientSource->getHasDepthAndShadowSources());
+	// With no client there is no camera to keep rendering
+	success&= UNIT_TEST_CHECK(clientSource->getPreviewCameraId() == INVALID_MIKAN_ID);
+
+	const auto spoutBuffers= getOfferedDisplayBuffers(spoutSource->getHasDepthAndShadowSources());
+	success&= UNIT_TEST_CHECK(spoutBuffers.size() == 2);
+	success&= UNIT_TEST_CHECK(isDisplayBufferOffered(eTextureSourceDisplayBufferType::Alpha, false));
+	success&= UNIT_TEST_CHECK(!isDisplayBufferOffered(eTextureSourceDisplayBufferType::Depth, false));
+	success&= UNIT_TEST_CHECK(!isDisplayBufferOffered(eTextureSourceDisplayBufferType::Shadow, false));
+
+	const auto clientBuffers= getOfferedDisplayBuffers(clientSource->getHasDepthAndShadowSources());
+	success&= UNIT_TEST_CHECK(clientBuffers.size() == 4);
+	success&= UNIT_TEST_CHECK(isDisplayBufferOffered(eTextureSourceDisplayBufferType::Depth, true));
+	success&= UNIT_TEST_CHECK(isDisplayBufferOffered(eTextureSourceDisplayBufferType::Shadow, true));
+
+	// Each buffer's command name reads back as the buffer, and nothing else does
+	for (eTextureSourceDisplayBufferType bufferType : clientBuffers)
+	{
+		eTextureSourceDisplayBufferType parsed= eTextureSourceDisplayBufferType::Color;
+		success&= UNIT_TEST_CHECK(tryParseDisplayBufferName(getDisplayBufferName(bufferType), parsed));
+		success&= UNIT_TEST_CHECK(parsed == bufferType);
+	}
+	eTextureSourceDisplayBufferType unparsed= eTextureSourceDisplayBufferType::Color;
+	success&= UNIT_TEST_CHECK(!tryParseDisplayBufferName("atlas", unparsed));
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_remote_client_service_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("remote_client_service")
@@ -1431,5 +1575,8 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_camera_event_gate);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_file_requests);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_connected_client_id);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_source_standing);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_frame_rate);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_source_preview);
 	UNIT_TEST_MODULE_END()
 }

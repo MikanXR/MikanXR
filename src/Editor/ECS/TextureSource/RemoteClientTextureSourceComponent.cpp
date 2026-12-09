@@ -49,6 +49,18 @@ bool RemoteClientTextureSourceComponent::getIsReceiving() const
 	return getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA) != nullptr;
 }
 
+MikanCameraID RemoteClientTextureSourceComponent::getPreviewCameraId() const
+{
+	const std::string clientId= getConnectedClientId();
+	ClientSourceManager* clientSourceManager= getClientSourceManager();
+	ClientSourceManager::ClientSource* clientSource= !clientId.empty() && clientSourceManager != nullptr
+														 ? clientSourceManager->getFirstClientSourceForClient(clientId)
+														 : nullptr;
+
+	return clientSource != nullptr && clientSource->readAccessor != nullptr ? clientSource->readAccessor->getCameraId()
+																			: INVALID_MIKAN_ID;
+}
+
 RemoteClientPairingReadout RemoteClientTextureSourceComponent::getPairingReadout() const
 {
 	RemoteClientPairingReadout readout;

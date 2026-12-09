@@ -930,6 +930,11 @@ msgid "Display Buffer"
 msgstr ""
 
 #. Section: componentPanel
+msgctxt "componentPanel.displayBufferAlpha"
+msgid "Alpha"
+msgstr ""
+
+#. Section: componentPanel
 msgctxt "componentPanel.displayBufferColor"
 msgid "Color"
 msgstr ""
@@ -937,6 +942,11 @@ msgstr ""
 #. Section: componentPanel
 msgctxt "componentPanel.displayBufferDepth"
 msgid "Depth"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.displayBufferShadow"
+msgid "Shadow"
 msgstr ""
 
 #. Section: componentPanel
@@ -6325,6 +6335,12 @@ msgid "%d frames, needs a queue of %d, camera has %d"
 msgstr ""
 
 #. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.frameRateFmt"
+msgid "%.1f fps"
+msgstr ""
+
+#. Section: remoteClients
 msgctxt "remoteClients.frameSyncFreeRunning"
 msgid "Free-running"
 msgstr ""
@@ -6374,6 +6390,11 @@ msgstr ""
 #. Section: remoteClients
 msgctxt "remoteClients.labelFrameLag"
 msgid "Frame Lag"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelFrameRate"
+msgid "Frame Rate"
 msgstr ""
 
 #. Section: remoteClients
@@ -6881,6 +6902,59 @@ msgstr ""
 #. Section: stencilAlignment
 msgctxt "stencilAlignment.verifyPointsCapture"
 msgid "Verify the captured alignment points look correct."
+msgstr ""
+
+#. Section: textureSourceSettings
+msgctxt "textureSourceSettings.noTexture"
+msgid "No texture"
+msgstr ""
+
+#. Section: textureSourceSettings
+#, c-format
+msgctxt "textureSourceSettings.remoteClientWaitingFmt"
+msgid "%s is waiting to be accepted"
+msgstr ""
+
+#. Section: textureSourceSettings
+msgctxt "textureSourceSettings.remoteConnecting"
+msgid "Connecting"
+msgstr ""
+
+#. Section: textureSourceSettings
+msgctxt "textureSourceSettings.remoteEnded"
+msgid "The invitation ended"
+msgstr ""
+
+#. Section: textureSourceSettings
+#, c-format
+msgctxt "textureSourceSettings.remoteEndedFmt"
+msgid "The invitation ended: %s"
+msgstr ""
+
+#. Section: textureSourceSettings
+msgctxt "textureSourceSettings.remoteNoBuffer"
+msgid "The client sends no picture for this buffer"
+msgstr ""
+
+#. Section: textureSourceSettings
+msgctxt "textureSourceSettings.remoteNoPicture"
+msgid "Connected. No picture has arrived yet."
+msgstr ""
+
+#. Section: textureSourceSettings
+msgctxt "textureSourceSettings.remoteNotInvited"
+msgid "No invitation is open"
+msgstr ""
+
+#. Section: textureSourceSettings
+msgctxt "textureSourceSettings.remoteOpening"
+msgid "Opening the invitation"
+msgstr ""
+
+#. Section: textureSourceSettings
+#, c-format
+msgctxt "textureSourceSettings.remoteWaitingForClientFmt"
+msgid "Waiting for a client to join with code %s"
 msgstr ""
 
 #. Section: textureSourceSettings

@@ -227,6 +227,8 @@ void GuiPanel_RemoteInvitationTextureSourceComponent::drawInvitation(
 		MkGui::drawStaticTextProperty(m_defaultGuiStyle, locText("remoteClients.labelFrames"),
 									  locFormat("remoteClients.framesFmt", (unsigned long long)status.framesReceived,
 												(unsigned long long)status.framesUnshowable));
+		MkGui::drawStaticTextProperty(m_defaultGuiStyle, locText("remoteClients.labelFrameRate"),
+									  locFormat("remoteClients.frameRateFmt", component->getFramesPerSecond()));
 
 		drawConnectedRows(component);
 	}

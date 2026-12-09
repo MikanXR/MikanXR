@@ -43,6 +43,7 @@ public:
 											  int64_t frameIndex= -1) const;
 	IMkTexturePtr getClientDepthSourceTexture(MikanCameraID cameraId, eTextureSourceDepthType textureSourceDepthType,
 											  int64_t frameIndex= -1) const;
+	virtual bool getHasDepthAndShadowSources() const override { return true; }
 
 	// -- IEntityAccessor ----
 	virtual Serialization::StructTypeHandle getClientAPIValuesStructType() const override;

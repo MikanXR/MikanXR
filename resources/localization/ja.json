@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1408,
+		"stringCount": 1422,
 		"translatedCount": 867,
 		"reviewedCount": 1
 	},
@@ -204,8 +204,10 @@
 		"directionalityLowTooltip": "この環境はほぼ均一に照らされています。アンビエント項は使用できますが、主光源の方向は意味を持ちません。",
 		"directionalityNearAmbientFmt": "指向性 (l1/l0): %.3f - 環境光に近い",
 		"displayBuffer": "表示バッファ",
+		"displayBufferAlpha": "Alpha",
 		"displayBufferColor": "カラー",
 		"displayBufferDepth": "深度",
+		"displayBufferShadow": "Shadow",
 		"dropAssetHint": "アセットパネルからアセットをドロップ",
 		"editGraph": "グラフを編集",
 		"editScript": "スクリプトを編集",
@@ -1307,6 +1309,7 @@
 		"copyCode": "Copy the code",
 		"endReasonFmt": "(%s)",
 		"frameLagFmt": "%d frames, needs a queue of %d, camera has %d",
+		"frameRateFmt": "%.1f fps",
 		"frameSyncFreeRunning": "Free-running",
 		"frameSyncPaired": "Paired with video frames",
 		"framesFmt": "%llu received, %llu unshowable",
@@ -1317,6 +1320,7 @@
 		"labelClient": "Client",
 		"labelCode": "Code",
 		"labelFrameLag": "Frame Lag",
+		"labelFrameRate": "Frame Rate",
 		"labelFrameSync": "Frame Sync",
 		"labelFrames": "Frames",
 		"labelMissedFrames": "Missed Frames",
@@ -1425,6 +1429,16 @@
 		"verifyPointsCapture": "取得した位置合わせポイントが正しいか確認してください。"
 	},
 	"textureSourceSettings": {
+		"noTexture": "No texture",
+		"remoteClientWaitingFmt": "%s is waiting to be accepted",
+		"remoteConnecting": "Connecting",
+		"remoteEnded": "The invitation ended",
+		"remoteEndedFmt": "The invitation ended: %s",
+		"remoteNoBuffer": "The client sends no picture for this buffer",
+		"remoteNoPicture": "Connected. No picture has arrived yet.",
+		"remoteNotInvited": "No invitation is open",
+		"remoteOpening": "Opening the invitation",
+		"remoteWaitingForClientFmt": "Waiting for a client to join with code %s",
 		"return": "戻る"
 	},
 	"videoSourceSettings": {

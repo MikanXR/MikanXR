@@ -66,6 +66,16 @@ Reach the stage with `function invoke CameraObjectSystem <cameraId> align_camera
 
 Reach it with `function invoke <VideoSourceSystem> <componentId> show_video_source_settings`, since `app push VideoSourceSettings` gives the stage no source.
 
+`TextureSourceSettings` draws one buffer of the texture source it was opened on ([remote-clients.md](./remote-clients.md) for the remote sources):
+
+- `get_texture_source_component_id` replies the source's component id
+- `get_display_buffer` replies the buffer being drawn: `color`, `alpha`, `depth` or `shadow`
+- `set_display_buffer <color|alpha|depth|shadow>` chooses it, failing for `depth` or `shadow` on a source that carries neither
+- `status` replies `buffer`, `has_texture` and `size` lines for the chosen buffer, and for a remote source a `standing` line: `not_invited`, `waiting_for_client`, `client_waiting`, `connecting`, `no_picture`, `link_too_slow`, `receiving` or `ended`
+- `return` pops the stage
+
+Reach it with `function invoke <TextureSourceSystem> <componentId> show_texture_source_settings`, since `app push TextureSourceSettings` gives the stage no source. A local client source asks for a camera in a dialog first, which no command answers. The remote sources and the Spout source ask nothing. `screenshot window` captures what the stage draws.
+
 `OcclusionMeshBuild` fuses a file video source's LiDAR take into a model stencil ([occlusion-mesh.md](./occlusion-mesh.md)):
 
 - `get_state` replies the menu state (`verifyTake`, `building`, `failed`, `verifyMesh`, `buildComplete`)
@@ -221,7 +231,9 @@ Invitations belong to Remote Spout and Remote Client texture sources, which the 
 - `property set ... <id> keep_invitation_open true` has the source open its invitation on its own, at once and again after one ends, so a drive that wants a standing invitation sends no `open_invitation`
 - `property get ... <id> held_lobby_code` reads the code the relay holds for the source, which is the code its next invitation has. It is read-only, and the source's secret is not readable at all
 
-The other live values are read the same way: `is_code_held`, `client_name`, `end_reason`, `invitation_error`, `is_relayed`, `is_link_too_slow`, `round_trip_ms`, `target_bitrate_kbps`, `actual_bitrate_kbps`, `picture_width`, `picture_height`, `frames_received` and `frames_unshowable`.
+The other live values are read the same way: `is_code_held`, `client_name`, `end_reason`, `invitation_error`, `is_relayed`, `is_link_too_slow`, `round_trip_ms`, `target_bitrate_kbps`, `actual_bitrate_kbps`, `picture_width`, `picture_height`, `frames_received`, `frames_unshowable` and `frames_per_second`.
+
+`function invoke ... <id> show_texture_source_settings` opens the stage that previews the source's picture, which the `TextureSourceSettings` stage commands above then drive.
 
 ### Pipeline status (pipeline)
 

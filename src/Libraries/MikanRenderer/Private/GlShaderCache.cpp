@@ -317,6 +317,50 @@ IMkShaderCodeConstPtr getPTTexturedFullScreenRGBAQuad()
 	return x_shaderCode;
 }
 
+IMkShaderCodeConstPtr getPTFullScreenAlphaAsGrayQuad()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_PT_FULLSCREEN_ALPHA_AS_GRAY,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec2 aPos;
+				layout (location = 1) in vec2 aTexCoords;
+
+				out vec2 TexCoords;
+
+				void main()
+				{
+					TexCoords = aTexCoords;
+					gl_Position = vec4(aPos.x, aPos.y, 0.0, 1.0); 
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+				out vec4 FragColor;
+
+				in vec2 TexCoords;
+
+				uniform sampler2D rgbaTexture;
+
+				void main()
+				{
+					float alpha = texture(rgbaTexture, TexCoords).a;
+					FragColor = vec4(alpha, alpha, alpha, 1.0);
+				} 
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec2, eVertexSemantic::position);
+		x_shaderCode->addVertexAttribute("aTexCoords", eVertexDataType::datatype_vec2, eVertexSemantic::texCoord);
+		x_shaderCode->addUniform("rgbaTexture", eUniformSemantic::rgbaTexture);
+	}
+
+	return x_shaderCode;
+}
+
 IMkShaderCodeConstPtr getPTResolveDownsampleRGBQuad()
 {
 	static IMkShaderCodePtr x_shaderCode= nullptr;
@@ -2234,6 +2278,7 @@ bool registerInternalShaders(GlShaderCache* shaderCache)
 		getPTUndistortTexturedFullScreenRGBQuad(),
 		getPTConvertNV12ToRGBAQuad(),
 		getPTTexturedFullScreenRGBAQuad(),
+		getPTFullScreenAlphaAsGrayQuad(),
 		getPTResolveDownsampleRGBQuad(),
 		getPTResolveDownsampleRGBAQuad(),
 		getTextShaderCode(),

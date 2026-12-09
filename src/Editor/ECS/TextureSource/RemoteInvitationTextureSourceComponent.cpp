@@ -3,6 +3,7 @@
 #include "Logger.h"
 #include "RemoteClientInvitation.h"
 #include "RemoteClientService.h"
+#include "TextureSourceSettings/AppStage_TextureSourceSettings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -146,6 +147,89 @@ const std::string& RemoteInvitationTextureSourceDefinition::ensureLobbySecret()
 	return m_lobbySecret;
 }
 
+// -- Standing -----
+eRemoteSourceStanding getRemoteSourceStanding(bool bHasInvitation, const RemoteClientStatus& status, bool bIsReceiving)
+{
+	if (!bHasInvitation)
+	{
+		return eRemoteSourceStanding::notInvited;
+	}
+
+	switch (status.state)
+	{
+	case eRemoteClientState::opening:
+	case eRemoteClientState::waitingForClient:
+		return eRemoteSourceStanding::waitingForClient;
+	case eRemoteClientState::clientWaiting:
+		return eRemoteSourceStanding::clientWaiting;
+	case eRemoteClientState::connecting:
+		return eRemoteSourceStanding::connecting;
+	case eRemoteClientState::connected:
+		if (!bIsReceiving)
+		{
+			return eRemoteSourceStanding::noPicture;
+		}
+		return status.bIsLinkTooSlow ? eRemoteSourceStanding::linkTooSlow : eRemoteSourceStanding::receiving;
+	case eRemoteClientState::ended:
+		break;
+	}
+
+	return eRemoteSourceStanding::ended;
+}
+
+const char* getRemoteSourceStandingName(eRemoteSourceStanding standing)
+{
+	switch (standing)
+	{
+	case eRemoteSourceStanding::notInvited:
+		return "not_invited";
+	case eRemoteSourceStanding::waitingForClient:
+		return "waiting_for_client";
+	case eRemoteSourceStanding::clientWaiting:
+		return "client_waiting";
+	case eRemoteSourceStanding::connecting:
+		return "connecting";
+	case eRemoteSourceStanding::noPicture:
+		return "no_picture";
+	case eRemoteSourceStanding::linkTooSlow:
+		return "link_too_slow";
+	case eRemoteSourceStanding::receiving:
+		return "receiving";
+	case eRemoteSourceStanding::ended:
+		break;
+	}
+
+	return "ended";
+}
+
+// -- RemoteFrameRateMeter -----
+void RemoteFrameRateMeter::update(bool bIsConnected, uint64_t framesReceived, float deltaSeconds)
+{
+	// A count that went backwards is another client's
+	if (!bIsConnected || (m_bHasWindow && framesReceived < m_windowStartFrames))
+	{
+		m_bHasWindow= false;
+		m_framesPerSecond= 0.f;
+		return;
+	}
+
+	if (!m_bHasWindow)
+	{
+		m_bHasWindow= true;
+		m_windowStartFrames= framesReceived;
+		m_windowSeconds= 0.f;
+		return;
+	}
+
+	m_windowSeconds+= deltaSeconds;
+	if (m_windowSeconds >= k_windowSeconds)
+	{
+		m_framesPerSecond= (float)(framesReceived - m_windowStartFrames) / m_windowSeconds;
+		m_windowStartFrames= framesReceived;
+		m_windowSeconds= 0.f;
+	}
+}
+
 // -- RemoteInvitationTextureSourceComponent -----
 RemoteInvitationTextureSourceComponent::RemoteInvitationTextureSourceComponent(MikanObjectWeakPtr owner)
 	: TextureSourceComponent(owner)
@@ -165,6 +249,10 @@ void RemoteInvitationTextureSourceComponent::update(float deltaSeconds)
 		m_invitation->refresh();
 		rememberHeldCode();
 	}
+
+	const RemoteClientStatus& status= m_invitation->getStatus();
+	m_frameRateMeter.update(m_invitation->hasInvitation() && status.state == eRemoteClientState::connected,
+							status.framesReceived, deltaSeconds);
 }
 
 // A source that keeps its invitation open has no project-loaded moment to open it at: the
@@ -291,6 +379,11 @@ std::string RemoteInvitationTextureSourceComponent::getInvitationStateName() con
 										 : k_noInvitationStateName;
 }
 
+eRemoteSourceStanding RemoteInvitationTextureSourceComponent::getStanding() const
+{
+	return getRemoteSourceStanding(hasInvitation(), getInvitationStatus(), getIsReceiving());
+}
+
 bool RemoteInvitationTextureSourceComponent::isRemoteClientServiceUnavailable(std::string& outReason) const
 {
 	RemoteClientService* service= getRemoteClientService();
@@ -319,6 +412,7 @@ const std::string RemoteInvitationTextureSourceComponent::k_pictureWidthProperty
 const std::string RemoteInvitationTextureSourceComponent::k_pictureHeightPropertyId= "picture_height";
 const std::string RemoteInvitationTextureSourceComponent::k_framesReceivedPropertyId= "frames_received";
 const std::string RemoteInvitationTextureSourceComponent::k_framesUnshowablePropertyId= "frames_unshowable";
+const std::string RemoteInvitationTextureSourceComponent::k_framesPerSecondPropertyId= "frames_per_second";
 
 void RemoteInvitationTextureSourceComponent::getPropertyDescriptors(
 	std::vector<PropertyDescriptorConstPtr>& outDescriptors)
@@ -373,6 +467,7 @@ void RemoteInvitationTextureSourceComponent::getPropertyDescriptors(
 	addStatus(k_pictureHeightPropertyId, MikanVariantType::INT);
 	addStatus(k_framesReceivedPropertyId, MikanVariantType::INT);
 	addStatus(k_framesUnshowablePropertyId, MikanVariantType::INT);
+	addStatus(k_framesPerSecondPropertyId, MikanVariantType::FLOAT);
 }
 
 bool RemoteInvitationTextureSourceComponent::getPropertyValue(const std::string& propertyName,
@@ -457,6 +552,10 @@ bool RemoteInvitationTextureSourceComponent::getPropertyValue(const std::string&
 	{
 		outValue= saturateToInt(status.framesUnshowable);
 	}
+	else if (propertyName == k_framesPerSecondPropertyId)
+	{
+		outValue= getFramesPerSecond();
+	}
 	else
 	{
 		return TextureSourceComponent::getPropertyValue(propertyName, outValue);
@@ -496,9 +595,9 @@ const std::string RemoteInvitationTextureSourceComponent::k_closeInvitationFunct
 void RemoteInvitationTextureSourceComponent::getFunctionDescriptors(
 	std::vector<FunctionDescriptorConstPtr>& outDescriptors)
 {
-	// The base's settings preview is left out: this source's panel already shows whether
-	// textures arrive. The panel draws these four as each state calls for them.
-	MikanComponent::getFunctionDescriptors(outDescriptors);
+	TextureSourceComponent::getFunctionDescriptors(outDescriptors);
+
+	// The panel draws these four as each state calls for them
 
 	outDescriptors.push_back(
 		std::make_shared<FunctionDescriptor>(k_openInvitationFunctionId, "Open Invitation")->setUIHidden());
@@ -530,5 +629,13 @@ bool RemoteInvitationTextureSourceComponent::invokeFunction(const std::string& f
 		return true;
 	}
 
-	return MikanComponent::invokeFunction(functionName);
+	return TextureSourceComponent::invokeFunction(functionName);
+}
+
+void RemoteInvitationTextureSourceComponent::showTextureSourceSettings()
+{
+	auto* appStage= getOwnerEditorWindow()->pushAppStageOfType<AppStage_TextureSourceSettings>();
+
+	appStage->setSourceCameraId(INVALID_MIKAN_ID);
+	appStage->setTextureSourceComponent(getSelfPtr<TextureSourceComponent>());
 }
