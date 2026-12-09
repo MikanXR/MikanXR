@@ -20,6 +20,14 @@ public:
 		m_dir= std::filesystem::temp_directory_path() / name;
 		std::filesystem::remove_all(m_dir);
 		std::filesystem::create_directories(m_dir);
+		// The temp folder can sit behind a link, as on macOS, and the working directory
+		// reads back resolved
+		std::error_code ec;
+		const std::filesystem::path resolvedDir= std::filesystem::canonical(m_dir, ec);
+		if (!ec)
+		{
+			m_dir= resolvedDir;
+		}
 	}
 
 	~ScopedModelTempDir()

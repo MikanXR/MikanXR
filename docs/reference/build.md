@@ -6,7 +6,7 @@ How MikanXR is configured and built: toolchain, dependency setup, CMake targets,
 
 ## Toolchain
 
-- Windows (Win10/11) is the shipping platform and the only one with the installer and every plugin. Linux builds and installs `MikanCmd` and `Mikan`, and passes both test suites, with several features reporting unavailable. See [Linux](#linux) below.
+- Windows (Win10/11) is the shipping platform and the only one with the installer and every plugin. Linux builds and installs `MikanCmd` and `Mikan`, and passes both test suites, with several features reporting unavailable. See [Linux](#linux) below. macOS on arm64 builds `MikanCmd`, `Mikan`, and `unit_test_suite_cpp` and passes both suites, and does not start the editor yet. See [macOS](#macos) below.
 
 - MSVC via Visual Studio 2022 or 2026. CMake minimum 3.15 (`cmake_minimum_required` in the root `CMakeLists.txt`), but the `Visual Studio 18 2026` generator needs CMake 4.2 or newer.
 
@@ -126,6 +126,57 @@ A development build links the distro's libraries and runs on that distro. A rele
 - **Running it in the runtime.** `~/.steam/debian-installation/steamapps/common/SteamLinuxRuntime_4/run -- <tree>/mikan.sh` starts the tree inside the installed runtime the way the Steam client would, without a library entry. From inside, the editor reaches SteamVR, which runs in the sniper runtime, and a client on the host shares DMA-BUFs with it through PipeWire.
 
 - **The CEF sandbox stays off.** `App.cpp` sets `no_sandbox` on Linux. Chromium's sandbox needs a setuid `chrome-sandbox`, which a Steam depot cannot install, or unprivileged user namespaces, which are not dependable inside the runtime's own container.
+
+## macOS
+
+The baseline is arm64 on macOS 14 or newer, built with Xcode's Apple clang. The build is Ninja only. `MikanCmd`, `Mikan`, and `unit_test_suite_cpp` build, and both test suites pass. `Mikan` links and is not started yet, since the windowed editor and its application bundle are later work.
+
+- **Dependencies.** `InitialSetup_macOS.sh` fills `deps/`, skips a dependency already there, and takes `--clean` and `--skip-deps` as the Linux script does. `--brew` first installs the build tools with Homebrew:
+	- `cmake`
+	- `ninja`
+	- `nasm`
+	- `pkg-config`
+	- `ccache`
+
+- **Homebrew supplies tools only.** A Homebrew library is built for the host's macOS and not for the deployment target, so every library the build links is built or unpacked into `deps/` for arm64 at deployment target 14.0, and a development build and a release build link the same binaries. `build-macos` fails if a built binary or a library under `deps/` names a library under `/opt/homebrew` or `/usr/local` as a dependency.
+	- Built from source:
+		- SDL2 2.30.10
+		- SDL2_image 2.8.8
+		- SDL2_ttf 2.24.0, with its vendored FreeType
+		- libpng 1.6.43 and libharu 2.4.5, both static, so marker sheets embed their PNG images
+		- Lua 5.4.7
+		- FFmpeg 7.1.1, with the Linux configure line
+		- OpenCV 4.10.0, with the Linux module list
+		- Breakpad `v2026.07.24`
+	- Downloaded:
+		- ONNX Runtime 1.20.1 (`osx-arm64`)
+		- the `macosarm64` build of the same CEF version, used for its headers and `libcef_dll_wrapper` only so far
+
+- **Breakpad carries one patch.** `tools/patches/breakpad-mac-stack-overflow.patch` is applied to the source before it is built. Without it a stack overflow writes an unreadable dump, because the generator copies the stack from a stack pointer that sits in the unreadable guard pages. The patch starts the copy at the first readable address above them. The client library is compiled from the macOS source list directly, `dump_syms` through its Xcode project, and `minidump_stackwalk` through `configure`. The two tools keep the signature their build gave them: stripping `dump_syms` invalidates it, and the system then kills the tool as it starts.
+
+- **Reflection links Xcode's libclang.** The generator links `libclang.dylib` from the toolchain `xcrun --find clang` names, with that folder as its build run path, so it parses the SDK's headers with the library that matches them.
+
+- **The C++ runtime is libc++, and that is the whole build.** `MIKAN_CXX_RUNTIME_LIBCXX` means libc++ beside an editor built on another runtime, which is the Linux client SDK flavor. It is never set on Apple, where libc++ is the only runtime.
+
+- **OpenGL through glad.** The vendored glad loader is built on macOS as on Linux, and the context request is the 4.1 core profile, the newest macOS provides.
+
+- **OpenVR is headers only.** OpenVR ships no arm64 library for macOS. `cmake/FindOpenVR.cmake` finds the headers the editor compiles against and no library, and the `MikanSteamVR` plugin is not built.
+
+- **System libraries stand in for two dependencies.** SHA-256 is CommonCrypto's, so OpenSSL is neither built nor linked, and libcurl is the SDK's.
+
+- **Configuring.** `tools/GenerateProjectFiles_macOS.sh` configures `build/` as the Linux script does, with the deployment target and architecture above and GStreamer off. Extra arguments pass through to cmake.
+
+- **Installing.** `cmake --install build` needs every target built first. It writes the executables and the project's own libraries to `dist/MacArm64` and the symbol files to `dist/symbols/MacArm64`. That tree does not run: the libraries under `deps/` and the Chromium framework arrive with the application bundle. The install run path is `@loader_path`.
+
+- **User data.** `PathUtils::getHomeDirectory` is `~/Library/Application Support`, under which the editor keeps its settings in `Mikan`. Downloaded models go under `~/Library/Caches/MikanXR` (`$XDG_CACHE_HOME` when it is set), and projects and crash reports under `~/Documents/MikanXR`.
+
+What the build lacks:
+
+- USB video: no capture plugin is requested, and the USB video system reports itself unavailable
+- SteamVR tracking
+- the GStreamer plugins and the phone source
+- shared textures to and from clients
+- the client SDK tree
 
 ## Configuring
 
@@ -310,6 +361,8 @@ On Linux, Release builds compile with `-gdwarf-4`, directory-scoped for the same
 
 The Linux branch of `cmake/Symbols.cmake` walks the same target tree and adds an install rule per executable, shared, and module library, which runs `cmake/InstallBreakpadSymbols.cmake`. That script runs `dump_syms` on the built binary, files the result under `dist/symbols/Linux64/<name>/<id>/<name>.sym`, which is the layout `minidump_stackwalk` looks symbols up by, and strips the installed copy. The id comes from the binary's build id, which stripping keeps, so one symbol file serves the built binary and the installed one. The rules are declared after every `add_subdirectory`, which is what makes them run after the rules that install the binaries. A rebuild that changes a binary leaves its old symbol folder beside the new one.
 
+macOS takes the same branch and writes `dist/symbols/MacArm64`. A binary there keeps its debug info in the object files it was linked from, so the script first runs `dsymutil` on the built binary and gives `dump_syms` the resulting dSYM, which it then deletes. The installed copy is stripped with `strip -x`, which keeps the global symbols a plugin resolves against. The id comes from the binary's UUID.
+
 ---
 
 ## CI configuration
@@ -325,6 +378,8 @@ The Linux branch of `cmake/Symbols.cmake` walks the same target tree and adds an
 - `localization-check` (Linux, no build tree): `pip install polib`, then `python tools/localization.py check`. Fails when a committed string table is not what the generator produces from the catalogs, or when a translation breaks a loader rule. See [localization.md](./localization.md).
 
 - `build-linux` (`ubuntu-24.04`, GCC 13): initializes the same submodule list as `build`, installs the distro packages on every run (`InitialSetup.sh --apt --skip-deps`), caches `deps/` keyed on the hash of `InitialSetup.sh` and runs the script on a miss, then configures through `tools/GenerateProjectFiles_Linux.sh` with `-DMIKAN_WITH_GSTREAMER=ON` and ccache as the compiler launcher, so `MikanGStreamerVideo` is built there and a runner without the GStreamer packages fails at configure. It builds `MikanCmd` and `unit_test_suite_cpp` and runs both suites from the workspace root. It then builds the remaining targets, installs, moves `dist/Linux64` out of the workspace, fails if any installed binary resolves a library into the workspace or not at all, and runs `MikanCmd -runTests` from the moved tree. Last, it starts the installed `Mikan` under Xvfb on Mesa's software renderer (`LIBGL_ALWAYS_SOFTWARE=1`), on a runner with no OpenCL device, and through the automation channel reads `app info`, captures the main window, and quits. The step fails unless the drive and the editor both exit 0 and the capture exists. It also installs the client SDK, moves `dist/ClientSDK/Linux64` out of the workspace, builds `ClientSdkConsumer` against the moved tree, fails if any SDK library resolves into the workspace or not at all, and runs the consumer. It then installs `clang`, `lld`, `libc++-dev`, and `libc++abi-dev`, builds the libc++ flavor of the SDK with them, and puts it through the same relocated consumer check, which also fails if a library names `libstdc++` among its dependencies. After the relocated test run it crashes the installed `MikanCmd` on purpose with `-crash=access` and `-crash=stackoverflow`, and fails unless each leaves a `.dmp` and a `.txt` and `tools/symbolize_minidump.sh` names the crashing function in the crashed thread's stack. The build of the remaining targets includes the three C# projects, and the job runs `unit_test_suite_csharp`. It also fetches the pinned Doxygen into `deps/doxygen` before configuring, runs the API reference renderer's tests, and builds `MikanApiDocs`, writing how much of the API carries a description to the job summary.
+
+- `build-macos` (`macos-15`, arm64, Apple clang): initializes the same submodule list, installs the build tools on every run (`InitialSetup_macOS.sh --brew --skip-deps`), caches `deps/` keyed on the hash of `InitialSetup_macOS.sh` and the Breakpad patch and runs the script on a miss, then configures through `tools/GenerateProjectFiles_macOS.sh` with ccache as the compiler launcher. It builds `MikanCmd` and `unit_test_suite_cpp` and runs both suites from the workspace root. It then builds the remaining targets, which include `Mikan`, fails if a built binary or a `deps/` library names a Homebrew library as a dependency, and installs. Last it crashes the built `MikanCmd` with `-crash=access` and `-crash=stackoverflow`, and fails unless each leaves a `.dmp` and a `.txt` and `tools/symbolize_minidump.sh` names the crashing function in the crashed thread's stack. It does not start the editor, run the C# suite, build the API reference, or install the client SDK.
 
 - `build` (`windows-2025-vs2026`, Visual Studio 2026): initializes only the needed submodules (an explicit list in the workflow's `Init required submodules` step, so a submodule added to `.gitmodules` is added there too or the job fails on its first missing header), caches `deps/` keyed on the hash of `InitialSetup_x64.bat`, runs that script on a cache miss (it installs nothing system-wide, so no GStreamer), and configures with the Ninja generator instead of Visual Studio. Ninja is used specifically so `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache` takes effect (the VS/MSBuild generator ignores compiler launchers). Key configure differences from local:
 

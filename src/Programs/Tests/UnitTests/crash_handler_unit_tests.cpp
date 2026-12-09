@@ -8,6 +8,10 @@
 #include <filesystem>
 #include <fstream>
 
+#if defined __APPLE__
+#include <mach/mach.h>
+#endif
+
 //-- private helpers -----
 namespace
 {
@@ -35,6 +39,35 @@ struct ScopedReportDirectory
 
 	std::filesystem::path m_path;
 };
+
+#if defined __APPLE__
+// The name of the port the task has registered for bad accesses
+mach_port_t readBadAccessPort()
+{
+	exception_mask_t masks[EXC_TYPES_COUNT]= {};
+	mach_port_t ports[EXC_TYPES_COUNT]= {};
+	exception_behavior_t behaviors[EXC_TYPES_COUNT]= {};
+	thread_state_flavor_t flavors[EXC_TYPES_COUNT]= {};
+	mach_msg_type_number_t count= EXC_TYPES_COUNT;
+	if (task_get_exception_ports(mach_task_self(), EXC_MASK_BAD_ACCESS, masks, &count, ports, behaviors, flavors)
+			!= KERN_SUCCESS
+		|| count == 0)
+	{
+		return MACH_PORT_NULL;
+	}
+
+	const mach_port_t exceptionPort= ports[0];
+	for (mach_msg_type_number_t portIndex= 0; portIndex < count; ++portIndex)
+	{
+		if (MACH_PORT_VALID(ports[portIndex]))
+		{
+			mach_port_deallocate(mach_task_self(), ports[portIndex]);
+		}
+	}
+
+	return exceptionPort;
+}
+#endif
 } // namespace
 
 //-- public interface -----
@@ -42,6 +75,7 @@ bool run_crash_handler_unit_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("crash_handler")
 	UNIT_TEST_MODULE_CALL_TEST(crash_handler_test_install_creates_report_directory);
+	UNIT_TEST_MODULE_CALL_TEST(crash_handler_test_ensure_installed_restores_handler);
 	UNIT_TEST_MODULE_CALL_TEST(crash_handler_test_pending_report_round_trip);
 	UNIT_TEST_MODULE_CALL_TEST(crash_handler_test_pending_report_without_dump);
 	UNIT_TEST_MODULE_CALL_TEST(crash_handler_test_unknown_crash_kind);
@@ -60,7 +94,7 @@ bool crash_handler_test_install_creates_report_directory()
 	settings.appName= "UnitTest";
 	settings.appVersion= "0.0.0.0";
 
-#if defined WIN32 || defined _WIN32 || defined __linux__
+#if defined WIN32 || defined _WIN32 || defined __linux__ || defined __APPLE__
 	success&= UNIT_TEST_CHECK(CrashHandler::install(settings));
 
 	success&= UNIT_TEST_CHECK(std::filesystem::is_directory(settings.reportDirectory));
@@ -71,6 +105,35 @@ bool crash_handler_test_install_creates_report_directory()
 	CrashHandler::uninstall();
 #else
 	success&= UNIT_TEST_CHECK(!CrashHandler::install(settings));
+#endif
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool crash_handler_test_ensure_installed_restores_handler()
+{
+	UNIT_TEST_BEGIN("ensureInstalled puts back a handler that was replaced")
+
+#if defined __APPLE__
+	ScopedReportDirectory scratch;
+
+	CrashHandlerSettings settings= {};
+	settings.reportDirectory= scratch.m_path / "reports";
+	settings.appName= "UnitTest";
+	settings.appVersion= "0.0.0.0";
+
+	success&= UNIT_TEST_CHECK(CrashHandler::install(settings));
+	success&= UNIT_TEST_CHECK(readBadAccessPort() != MACH_PORT_NULL);
+
+	// What a library that registers its own port does to ours
+	task_set_exception_ports(mach_task_self(), EXC_MASK_BAD_ACCESS, MACH_PORT_NULL, EXCEPTION_DEFAULT,
+							 THREAD_STATE_NONE);
+	success&= UNIT_TEST_CHECK(readBadAccessPort() == MACH_PORT_NULL);
+
+	CrashHandler::ensureInstalled();
+	success&= UNIT_TEST_CHECK(readBadAccessPort() != MACH_PORT_NULL);
+
+	CrashHandler::uninstall();
 #endif
 
 	UNIT_TEST_COMPLETE()

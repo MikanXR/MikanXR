@@ -8,8 +8,8 @@
 #include <vector>
 
 // Recursive, extension-filtered watch of a directory, serviced by a per-frame poll
-// rather than a background thread. Backed by FindFirstChangeNotification on Windows
-// and inotify on Linux.
+// rather than a background thread. Backed by FindFirstChangeNotification on Windows,
+// inotify on Linux, and FSEvents on macOS.
 // A burst of OS signals debounces into one rescan, which is diffed against the last
 // snapshot to report what changed.
 class MIKAN_UTILITY_CLASS DirectoryWatcher

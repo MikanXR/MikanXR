@@ -4,7 +4,7 @@
 // header and none includes a loader's header directly, so which loader a platform uses
 // is decided here.
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 #include <glad/gl.h>
 #else
 #include <GL/glew.h>
@@ -18,7 +18,7 @@ using MkGlSymbolResolver= void* (*)(const char* symbolName);
 
 // Loads the OpenGL entry points for the context that is current on the calling thread.
 // Called once per process that makes OpenGL calls, after its first context is current.
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 inline bool mkLoadGL(MkGlSymbolResolver resolveSymbol, std::string& outError)
 {
 	if (resolveSymbol == nullptr)

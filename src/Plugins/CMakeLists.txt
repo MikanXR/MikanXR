@@ -13,8 +13,11 @@ if(MIKAN_REMOTE_CLIENT_ENABLED)
   MESSAGE(STATUS "Stepping into MikanRemoteClient")
   add_subdirectory(MikanRemoteClient)
 endif()
-MESSAGE(STATUS "Stepping into MikanSteamVR")
-add_subdirectory(MikanSteamVR)
+# OpenVR has no library for Apple silicon, so macOS has no SteamVR plugin
+if(NOT APPLE)
+  MESSAGE(STATUS "Stepping into MikanSteamVR")
+  add_subdirectory(MikanSteamVR)
+endif()
 # Media Foundation is the Windows USB camera backend. Without the plugin the editor reports
 # the module as failed to load and runs with no USB video sources.
 if(WIN32)

@@ -3,9 +3,9 @@ MESSAGE(STATUS "Stepping into fast_obj")
 add_subdirectory(fast_obj)
 set_target_properties(fast_obj_lib PROPERTIES FOLDER ThirdParty)
 
-# glad, the OpenGL loader on Linux. A shared library, so every module that calls OpenGL
-# reads the one set of entry points that a single load fills in.
-if(UNIX AND NOT APPLE)
+# glad, the OpenGL loader on Linux and macOS. A shared library, so every module that calls
+# OpenGL reads the one set of entry points that a single load fills in.
+if(UNIX)
   MESSAGE(STATUS "Adding glad")
   add_library(glad SHARED glad/src/gl.c)
   target_include_directories(glad PUBLIC glad/include)

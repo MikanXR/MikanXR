@@ -22,7 +22,17 @@
 #include "OSUtils.h"
 #include "StringUtils.h"
 
+#if defined(__APPLE__)
+// Breakpad's header reads these macros to leave out the processors the SDK has no headers for
+#include <AvailabilityMacros.h>
+#include <TargetConditionals.h>
+
+#include "client/mac/handler/exception_handler.h"
+
+#include <mach/mach.h>
+#else
 #include "client/linux/handler/exception_handler.h"
+#endif
 
 #include <csignal>
 #include <cstring>
@@ -436,7 +446,7 @@ void stopWriterThread()
 } // namespace
 #endif // Windows
 
-//-- private implementation (Linux) -----
+//-- private implementation (Linux and macOS) -----
 // Defined by the build wherever the Breakpad client library is linked
 #if defined(MIKAN_CRASH_HANDLER_BREAKPAD)
 namespace
@@ -446,9 +456,11 @@ constexpr size_t k_prefixBufferSize= 128;
 constexpr size_t k_summaryBufferSize= 2048;
 constexpr size_t k_copyBufferSize= 16 * 1024;
 
-// Everything a crash needs is captured here at install time. The report is written by
-// the crashing thread from inside its signal handler, on the small alternate stack
-// Breakpad gives it, so that code touches neither the heap nor the C library's
+// Everything a crash needs is captured here at install time. On Linux the report is written
+// by the crashing thread from inside its signal handler, on the small alternate stack
+// Breakpad gives it. On macOS an abort is written the same way, on the thread's own stack,
+// and every other crash by Breakpad's own thread while the rest are suspended, any of which
+// may hold the heap's lock. So that code touches neither the heap nor the C library's
 // formatting and stream functions, and keeps its buffers here rather than on the stack.
 struct CrashState
 {
@@ -466,15 +478,25 @@ struct CrashState
 	char summary[k_summaryBufferSize]= {};
 	char copyBuffer[k_copyBufferSize]= {};
 
+	google_breakpad::ExceptionHandler* handler= nullptr;
+
+#if defined(__APPLE__)
+	// Where Breakpad wrote the dump, before it takes the report's name
+	char dumpPath[k_pathBufferSize]= {};
+
+	// The port Breakpad registered for bad accesses, which is how ensureInstalled tells
+	// whether something replaced it
+	mach_port_t installedExceptionPort= MACH_PORT_NULL;
+#else
 	// What the signal said, kept for the summary
 	int signalNumber= 0;
 	const void* faultAddress= nullptr;
 	long crashingThreadId= 0;
 
-	google_breakpad::ExceptionHandler* handler= nullptr;
 	// The SIGSEGV action Breakpad installed, which is how ensureInstalled tells whether
 	// something replaced it
 	void (*installedSignalAction)(int, siginfo_t*, void*)= nullptr;
+#endif
 };
 
 CrashState g_state;
@@ -555,6 +577,7 @@ CalendarTime toCalendarTime(long long secondsSinceEpoch)
 	return result;
 }
 
+#if !defined(__APPLE__)
 const char* describeSignal(int signalNumber)
 {
 	switch (signalNumber)
@@ -575,6 +598,7 @@ const char* describeSignal(int signalNumber)
 		return "Unknown";
 	}
 }
+#endif // !__APPLE__
 
 void buildReportPath(const char* extension)
 {
@@ -624,6 +648,9 @@ void writeSummary(const CalendarTime& time, bool bDumpWritten)
 	summary.number(time.minute, 10, 2);
 	summary.text(":");
 	summary.number(time.second, 10, 2);
+#if !defined(__APPLE__)
+	// Breakpad's macOS handler passes its callbacks nothing about the exception, which the
+	// minidump records
 	summary.text("\nSignal: ");
 	summary.number(g_state.signalNumber);
 	summary.text(" (");
@@ -632,6 +659,7 @@ void writeSummary(const CalendarTime& time, bool bDumpWritten)
 	summary.number((unsigned long long)(uintptr_t)g_state.faultAddress, 16, 16);
 	summary.text("\nThread: ");
 	summary.number(g_state.crashingThreadId);
+#endif
 	summary.text("\nMinidump: ");
 	summary.text(bDumpWritten ? "written" : "failed");
 	summary.text("\n\nAttach the .dmp, .txt and .log files of this report to a GitHub issue.\n");
@@ -675,6 +703,7 @@ void writePendingMarker()
 	writeWholeFile(g_state.filePath, g_state.baseName);
 }
 
+#if !defined(__APPLE__)
 // Runs before the dump is written. Returning false sends Breakpad on to write it.
 bool captureCrashContext(const void* crashContext, size_t crashContextSize, void*)
 {
@@ -688,10 +717,11 @@ bool captureCrashContext(const void* crashContext, size_t crashContextSize, void
 
 	return false;
 }
+#endif // !__APPLE__
 
-// Runs after the dump is written, still inside the signal handler. Breakpad names the
-// dump itself, so the report's own name is given to it here.
-bool onMinidumpWritten(const google_breakpad::MinidumpDescriptor& descriptor, void*, bool bSucceeded)
+// Writes the report around a dump Breakpad has finished. Breakpad names the dump itself,
+// so the report's own name is given to it here.
+void writeReport(const char* writtenDumpPath, bool bSucceeded)
 {
 	const CalendarTime time= toCalendarTime((long long)::time(nullptr) + g_state.utcOffsetSeconds);
 
@@ -711,11 +741,80 @@ bool onMinidumpWritten(const google_breakpad::MinidumpDescriptor& descriptor, vo
 	baseName.number(time.second, 10, 2);
 
 	buildReportPath(".dmp");
-	const bool bDumpWritten= bSucceeded && rename(descriptor.path(), g_state.filePath) == 0;
+	const bool bDumpWritten= bSucceeded && rename(writtenDumpPath, g_state.filePath) == 0;
 
 	writeSummary(time, bDumpWritten);
 	copyLog();
 	writePendingMarker();
+}
+
+#if defined(__APPLE__)
+// Runs after the dump is written, on Breakpad's thread or inside the abort signal handler
+bool onMinidumpWritten(const char* dumpDirectory, const char* minidumpId, void*, bool bSucceeded)
+{
+	TextWriter dumpPath(g_state.dumpPath, k_pathBufferSize);
+	dumpPath.text(dumpDirectory);
+	dumpPath.text("/");
+	dumpPath.text(minidumpId);
+	dumpPath.text(".dmp");
+
+	writeReport(g_state.dumpPath, bSucceeded);
+
+	// Breakpad passes the exception on, and the process dies by its signal
+	return false;
+}
+
+// The name of the port registered for bad accesses. Only the name is kept, so the rights
+// the query hands back are released here.
+mach_port_t readExceptionPort()
+{
+	exception_mask_t masks[EXC_TYPES_COUNT]= {};
+	mach_port_t ports[EXC_TYPES_COUNT]= {};
+	exception_behavior_t behaviors[EXC_TYPES_COUNT]= {};
+	thread_state_flavor_t flavors[EXC_TYPES_COUNT]= {};
+	// In: how many entries the arrays hold. Out: how many were filled.
+	mach_msg_type_number_t count= EXC_TYPES_COUNT;
+	if (task_get_exception_ports(mach_task_self(), EXC_MASK_BAD_ACCESS, masks, &count, ports, behaviors, flavors)
+			!= KERN_SUCCESS
+		|| count == 0)
+	{
+		return MACH_PORT_NULL;
+	}
+
+	const mach_port_t exceptionPort= ports[0];
+	for (mach_msg_type_number_t portIndex= 0; portIndex < count; ++portIndex)
+	{
+		if (MACH_PORT_VALID(ports[portIndex]))
+		{
+			mach_port_deallocate(mach_task_self(), ports[portIndex]);
+		}
+	}
+
+	return exceptionPort;
+}
+
+// Makes the Breakpad handler, which registers its port for the task's exceptions and
+// starts the thread that answers them
+void createHandler()
+{
+	g_state.handler= new google_breakpad::ExceptionHandler(g_state.reportDirectory, nullptr, onMinidumpWritten, nullptr,
+														   true, nullptr);
+	g_state.installedExceptionPort= readExceptionPort();
+}
+
+bool isHandlerStillInstalled() { return readExceptionPort() == g_state.installedExceptionPort; }
+
+void destroyHandler()
+{
+	delete g_state.handler;
+	g_state.handler= nullptr;
+	g_state.installedExceptionPort= MACH_PORT_NULL;
+}
+#else
+// Runs after the dump is written, still inside the signal handler
+bool onMinidumpWritten(const google_breakpad::MinidumpDescriptor& descriptor, void*, bool bSucceeded)
+{
+	writeReport(descriptor.path(), bSucceeded);
 
 	// The crash counts as handled, and Breakpad lets the signal kill the process
 	return true;
@@ -738,14 +837,17 @@ void createHandler()
 	g_state.installedSignalAction= readSignalAction();
 }
 
+bool isHandlerStillInstalled() { return readSignalAction() == g_state.installedSignalAction; }
+
 void destroyHandler()
 {
 	delete g_state.handler;
 	g_state.handler= nullptr;
 	g_state.installedSignalAction= nullptr;
 }
+#endif // __APPLE__
 } // namespace
-#endif // Linux
+#endif // Breakpad
 
 //-- test crashes -----
 namespace
@@ -918,7 +1020,7 @@ bool install(const CrashHandlerSettings& settings)
 
 void ensureInstalled()
 {
-	if (!g_state.bInstalled || readSignalAction() == g_state.installedSignalAction)
+	if (!g_state.bInstalled || isHandlerStillInstalled())
 		return;
 
 	destroyHandler();

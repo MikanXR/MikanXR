@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# Prints the stack of every thread in a crash minidump written on Linux, with function
-# names and source lines.
+# Prints the stack of every thread in a crash minidump written on Linux or macOS, with
+# function names and source lines.
 #
 #   tools/symbolize_minidump.sh <report.dmp> [symbols folder]
 #
-# The symbols folder defaults to dist/symbols/Linux64, which the install step fills. It has
-# to hold the symbol files of the exact build that wrote the dump: a frame from any other
-# build prints as a bare address.
+# The symbols folder defaults to dist/symbols/Linux64, or dist/symbols/MacArm64 on macOS,
+# which the install step fills. It has to hold the symbol files of the exact build that
+# wrote the dump: a frame from any other build prints as a bare address.
 
 set -euo pipefail
 
@@ -19,11 +19,17 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 	exit 2
 fi
 
+if [[ "$(uname -s)" == "Darwin" ]]; then
+	ARCH_LABEL="MacArm64"
+else
+	ARCH_LABEL="Linux64"
+fi
+
 DUMP_PATH="$1"
-SYMBOLS_PATH="${2:-${REPO_ROOT_PATH}/dist/symbols/Linux64}"
+SYMBOLS_PATH="${2:-${REPO_ROOT_PATH}/dist/symbols/${ARCH_LABEL}}"
 
 if [[ ! -x "${STACKWALK}" ]]; then
-	echo "minidump_stackwalk was not found at ${STACKWALK}. Run InitialSetup.sh." >&2
+	echo "minidump_stackwalk was not found at ${STACKWALK}. Run the setup script." >&2
 	exit 1
 fi
 if [[ ! -d "${SYMBOLS_PATH}" ]]; then

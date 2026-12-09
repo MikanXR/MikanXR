@@ -1,0 +1,28 @@
+--- a/src/client/mac/handler/minidump_generator.cc
++++ b/src/client/mac/handler/minidump_generator.cc
+@@ -344,6 +344,25 @@
+   UntypedMDRVA memory(&writer_);
+ 
+   bool result = false;
++
++  // A stack overflow leaves the stack pointer inside the guard region, which
++  // cannot be read. Start from the first readable region above it.
++  if (start_addr != 0) {
++    mach_vm_address_t region_base = start_addr;
++    mach_vm_size_t region_size = 0;
++    natural_t nesting_level = 0;
++    vm_region_submap_info_64 submap_info;
++    mach_msg_type_number_t info_count = VM_REGION_SUBMAP_INFO_COUNT_64;
++    if (mach_vm_region_recurse(crashing_task_, &region_base, &region_size,
++                               &nesting_level,
++                               reinterpret_cast<vm_region_recurse_info_t>(&submap_info),
++                               &info_count) == KERN_SUCCESS &&
++        region_base <= start_addr &&
++        (submap_info.protection & VM_PROT_READ) == 0) {
++      start_addr = region_base + region_size;
++    }
++  }
++
+   size_t size = CalculateStackSize(start_addr);
+ 
+   if (size == 0) {

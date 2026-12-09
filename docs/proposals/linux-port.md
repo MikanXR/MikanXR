@@ -1,6 +1,6 @@
 # Proposal: Linux port
 
-The decisions are accepted, and phases 1 to 7 are in, from the headless build through GPU inference, hardware video decode, and crash reports. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and its items stay in [plan.md](../plan.md).
+The decisions are accepted, and phases 1 to 7 are in, from the headless build through GPU inference, hardware video decode, and crash reports. This document records the goal of the Linux port, the decisions it rests on, what is still Windows only, and the phases in the order they land. The build as it stands is described in [build.md](../reference/build.md). The transport research behind the PipeWire decisions is in [linux-shared-texture-transport.md](./linux-shared-texture-transport.md). macOS is out of scope here, and has its own proposal in [macos-port.md](./macos-port.md).
 
 ## Goal
 

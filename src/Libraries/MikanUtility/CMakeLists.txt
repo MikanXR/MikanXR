@@ -41,6 +41,10 @@ target_compile_definitions(MikanUtility PRIVATE
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   # winhttp backs HttpDownloader.
   target_link_libraries(MikanUtility PRIVATE winhttp)
+ELSEIF(APPLE)
+  # The system's libcurl backs HttpDownloader, and FSEvents backs DirectoryWatcher
+  find_package(CURL REQUIRED)
+  target_link_libraries(MikanUtility PRIVATE CURL::libcurl "-framework CoreServices")
 ELSE()
   # libcurl backs HttpDownloader. The shared HashUtils names OpenSSL's libcrypto
   # in MIKAN_COMMON_UTILITY_LIBS, which needs the package found first.
@@ -48,7 +52,7 @@ ELSE()
   find_package(OpenSSL REQUIRED)
   target_link_libraries(MikanUtility PRIVATE CURL::libcurl)
 ENDIF()
-# What the shared utility sources link: bcrypt on Windows, libcrypto elsewhere
+# What the shared utility sources link: bcrypt on Windows, libcrypto on Linux, nothing on macOS
 target_link_libraries(MikanUtility PRIVATE ${MIKAN_COMMON_UTILITY_LIBS})
 target_compile_definitions(MikanUtility PRIVATE MIKAN_UTILITY_EXPORTS)
 set_target_properties(MikanUtility PROPERTIES FOLDER MikanLibraries)
