@@ -34,6 +34,13 @@
 #include <objbase.h>
 #endif //_WIN32
 
+// OpenVR has no macOS runtime, and the tracking runtimes are all built on it
+#if defined(__APPLE__)
+constexpr bool k_bHasTrackingRuntimeModules= false;
+#else
+constexpr bool k_bHasTrackingRuntimeModules= true;
+#endif
+
 // -- VRObjectSystemConfig -----
 VRObjectSystemDefinition::VRObjectSystemDefinition(const std::string& configName, IEntityIDAllocatorPtr idAllocator)
 	: Super::MikanTypedObjectSystemDefinition(configName, idAllocator)
@@ -271,6 +278,20 @@ bool VRObjectSystem::createTrackingRuntime(eTrackingRuntime desiredRuntime)
 	if (desiredRuntime == eTrackingRuntime::INVALID)
 	{
 		MIKAN_LOG_WARNING("VRObjectSystem::createTrackingRuntime") << "Invalid tracking runtime type requested";
+		return false;
+	}
+
+	// With no module to load, the request fails once and no load is attempted
+	if (!k_bHasTrackingRuntimeModules)
+	{
+		if (getTrackingRuntimeState(desiredRuntime) != eTrackingRuntimeState::failed)
+		{
+			MIKAN_LOG_INFO("VRObjectSystem::createTrackingRuntime")
+				<< "Tracking runtime " << k_trackingRuntimeStrings[(int)desiredRuntime]
+				<< " is unavailable on this platform";
+			m_trackingRuntimeStates[desiredRuntime]= eTrackingRuntimeState::failed;
+		}
+
 		return false;
 	}
 

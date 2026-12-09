@@ -130,7 +130,13 @@ cmake --build build --target MikanCmd --parallel
 cmake --build build --target unit_test_suite_cpp --parallel
 ```
 
-An install needs every target built, then writes `dist/Linux64`, or `dist/MacArm64` on macOS, where the tree does not run yet:
+On macOS the editor in the build tree is an application bundle, started from the repo root, where it finds `resources/`:
+
+```
+build/bin/Mikan.app/Contents/MacOS/Mikan -automationServer
+```
+
+An install needs every target built, then writes `dist/Linux64`, or the application bundle `dist/MacArm64/Mikan.app` on macOS:
 
 ```
 cmake --build build --parallel

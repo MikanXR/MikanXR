@@ -11,6 +11,7 @@
 #include "IMkVertexDefinition.h"
 #include "IMkViewport.h"
 #include "IMkGraphicsContext.h"
+#include "FatalStartupError.h"
 #include "Logger.h"
 
 #include "glm/ext/matrix_clip_space.hpp"
@@ -303,19 +304,28 @@ public:
 
 	virtual bool startup() override
 	{
-		m_pointProgram= m_ownerContext->getShaderCache()->fetchCompiledIMkShader(getPointShaderCode());
-		if (m_pointProgram == nullptr)
+		// Both programs are required, so the app cannot launch without either
+		IMkShaderCache* shaderCache= m_ownerContext->getShaderCache();
+		auto fetchRequiredProgram= [shaderCache](IMkShaderCodeConstPtr code) -> IMkShaderPtr
 		{
-			MIKAN_LOG_ERROR("GlLineRenderer::startup") << "Failed to build point shader program";
-			return false;
-		}
+			IMkShaderPtr program= shaderCache->fetchCompiledIMkShader(code);
+			if (program == nullptr)
+			{
+				MIKAN_LOG_ERROR("GlLineRenderer::startup") << "Failed to build " << code->getProgramName();
+				FatalStartupError::report(eFatalStartupErrorType::internalShaderCompile, code->getProgramName(),
+										  shaderCache->getLastCompileLog());
+			}
 
-		m_lineProgram= m_ownerContext->getShaderCache()->fetchCompiledIMkShader(getLineShaderCode());
-		if (m_lineProgram == nullptr)
-		{
-			MIKAN_LOG_ERROR("GlLineRenderer::startup") << "Failed to build line shader program";
+			return program;
+		};
+
+		m_pointProgram= fetchRequiredProgram(getPointShaderCode());
+		if (m_pointProgram == nullptr)
 			return false;
-		}
+
+		m_lineProgram= fetchRequiredProgram(getLineShaderCode());
+		if (m_lineProgram == nullptr)
+			return false;
 
 		if (!m_pointProgram->getFirstUniformNameOfSemantic(eUniformSemantic::modelViewProjectionMatrix,
 														   m_pointMvpUniformName)

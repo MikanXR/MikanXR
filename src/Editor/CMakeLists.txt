@@ -36,7 +36,15 @@ file(GLOB MIKAN_APP_CORE_SRC
 # each executable (Mikan / MikanCmd) compiles its own entry point file.
 list(REMOVE_ITEM MIKAN_APP_CORE_SRC
     "${CMAKE_CURRENT_LIST_DIR}/AppCore/EntryPoint.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/AppCore/CmdEntryPoint.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/AppCore/CmdEntryPoint.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/AppCore/HelperEntryPoint.cpp")
+if(APPLE)
+  # The application object Chromium and SDL share
+  list(APPEND MIKAN_APP_CORE_SRC "${CMAKE_CURRENT_LIST_DIR}/AppCore/MacApplication.mm")
+  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/AppCore/MacApplication.mm" PROPERTIES
+      SKIP_UNITY_BUILD_INCLUSION ON
+      COMPILE_OPTIONS "-fobjc-arc")
+endif()
 source_group("AppCore" FILES ${MIKAN_APP_CORE_SRC})
 
 # The application layer, OpenCV and calibration sources shared with MikanTrack
@@ -776,6 +784,11 @@ list(APPEND MIKAN_REQ_LIBS
 
 if (WIN32)
   list(APPEND MIKAN_REQ_LIBS crypt32 dnsapi wintrust shlwapi)
+elseif(APPLE)
+  # The system frameworks the Chromium wrapper calls. Chromium's own framework is loaded
+  # from the bundle at run time and is not linked.
+  list(APPEND MIKAN_REQ_LIBS ${CEF_STANDARD_LIBS})
+  list(APPEND MIKAN_INCL_DIRS ${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutUnavailable)
 else()
   # Spout exists on Windows only. Elsewhere the editor's Spout users compile against a
   # stand-in for its library header that hands back no library.
@@ -856,10 +869,83 @@ target_link_options(Mikan PRIVATE
     "/MANIFEST:EMBED"
     "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/Mikan.exe.manifest"
 )
-ELSE() #Linux/Darwin
+ELSEIF(APPLE)
+# An application bundle, which is where Chromium looks for its framework and for the helper
+# applications it starts as its other processes
+set(MIKAN_BUNDLE_VERSION "${MIKAN_VERSION_YEAR}.${MIKAN_VERSION_MONTH}.${MIKAN_VERSION_DAY}")
+set(MIKAN_BUNDLE_ICON "${CMAKE_CURRENT_BINARY_DIR}/Mikan.icns")
+add_custom_command(OUTPUT "${MIKAN_BUNDLE_ICON}"
+    COMMAND sips -s format icns "${MIKAN_BRANDING_ICON}" --out "${MIKAN_BUNDLE_ICON}"
+    DEPENDS "${MIKAN_BRANDING_ICON}"
+    COMMENT "Converting the branding icon for the application bundle"
+    VERBATIM)
+set_source_files_properties("${MIKAN_BUNDLE_ICON}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+add_executable(Mikan MACOSX_BUNDLE "${CMAKE_CURRENT_LIST_DIR}/AppCore/EntryPoint.cpp" "${MIKAN_BUNDLE_ICON}")
+set_target_properties(Mikan PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/mac/Info.plist.in"
+    # Where the installed bundle keeps the libraries the editor links
+    INSTALL_RPATH "@executable_path/../Frameworks")
+ELSE() #Linux
 add_executable(Mikan "${CMAKE_CURRENT_LIST_DIR}/AppCore/EntryPoint.cpp")
 ENDIF()
 target_link_libraries(Mikan PRIVATE MikanEditor)
+
+IF(APPLE)
+  set(MIKAN_BUNDLE_DIR "$<TARGET_BUNDLE_DIR:Mikan>")
+
+  # One helper application per kind of Chromium process, each the same small program
+  set(MIKAN_HELPER_TARGETS "")
+  foreach(_suffix_list ${CEF_HELPER_APP_SUFFIXES})
+    string(REPLACE ":" ";" _suffix_list ${_suffix_list})
+    list(GET _suffix_list 0 _name_suffix)
+    list(GET _suffix_list 1 _target_suffix)
+    list(GET _suffix_list 2 _plist_suffix)
+
+    set(_helper_target "MikanHelper${_target_suffix}")
+    set(MIKAN_HELPER_NAME "Mikan Helper${_name_suffix}")
+    set(MIKAN_HELPER_ID_SUFFIX "${_plist_suffix}")
+    set(_helper_info_plist "${CMAKE_CURRENT_BINARY_DIR}/helper-Info${_target_suffix}.plist")
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/mac/helper-Info.plist.in" "${_helper_info_plist}")
+
+    add_executable(${_helper_target} MACOSX_BUNDLE
+        "${CMAKE_CURRENT_LIST_DIR}/AppCore/HelperEntryPoint.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/AppCore/MikanCefApp.cpp")
+    target_include_directories(${_helper_target} PRIVATE ${CEF_INCLUDE_PATH} "${CMAKE_CURRENT_LIST_DIR}/AppCore")
+    target_link_libraries(${_helper_target} PRIVATE libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+    set_target_properties(${_helper_target} PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${_helper_info_plist}"
+        OUTPUT_NAME "${MIKAN_HELPER_NAME}"
+        UNITY_BUILD OFF
+        FOLDER MikanPrograms
+        # Where the helper's executable sits in the installed bundle, for the symbol step
+        MIKAN_INSTALLED_BINARY "Mikan.app/Contents/Frameworks/${MIKAN_HELPER_NAME}.app/Contents/MacOS/${MIKAN_HELPER_NAME}")
+
+    add_dependencies(Mikan ${_helper_target})
+    add_custom_command(TARGET Mikan POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "$<TARGET_BUNDLE_DIR:${_helper_target}>"
+            "${MIKAN_BUNDLE_DIR}/Contents/Frameworks/${MIKAN_HELPER_NAME}.app"
+        VERBATIM)
+    list(APPEND MIKAN_HELPER_TARGETS ${_helper_target})
+  endforeach()
+
+  # The framework as the Chromium package ships it, which a second build copies over the
+  # first. Chromium's own copy macro lays it out with links that a second build breaks.
+  add_custom_command(TARGET Mikan POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory
+          "${CEF_BINARY_DIR_RELEASE}/Chromium Embedded Framework.framework"
+          "${MIKAN_BUNDLE_DIR}/Contents/Frameworks/Chromium Embedded Framework.framework"
+      VERBATIM)
+
+  # Chromium's sandbox checks the signatures of the bundle it runs from, and copying the
+  # framework and the helpers into the bundle leaves it without a valid one
+  add_custom_command(TARGET Mikan POST_BUILD
+      COMMAND "${ROOT_DIR}/tools/macos_sign_bundle.sh" "${MIKAN_BUNDLE_DIR}"
+      COMMENT "Signing the application bundle for this machine"
+      VERBATIM)
+
+  set_target_properties(Mikan PROPERTIES MIKAN_INSTALLED_BINARY "Mikan.app/Contents/MacOS/Mikan")
+ENDIF()
 
 # Command-line tool (console subsystem, main() entry point).
 # Links the same editor object code but uses a stripped-down CmdApp that only
@@ -1117,10 +1203,14 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   endif()
 
 ELSEIF(APPLE)
-  # The executables alone. The libraries and the Chromium framework they load arrive with
-  # the application bundle.
-  install(TARGETS Mikan MikanCmd
+  # The bundle as built, with the Chromium framework and the helper applications in it, and
+  # MikanCmd beside it. The symbol step strips each binary where it lands here, and the last
+  # install step moves the libraries, MikanCmd and the resources into the bundle and signs it.
+  install(TARGETS Mikan
+      BUNDLE DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  install(TARGETS MikanCmd
       RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+  set_target_properties(MikanCmd PROPERTIES INSTALL_RPATH "@executable_path/../Frameworks")
 ELSE() #Linux
   install(TARGETS Mikan MikanCmd
       RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})

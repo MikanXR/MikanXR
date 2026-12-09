@@ -40,10 +40,14 @@ public:
 	// way ignores it.
 	virtual void setNativeSymbolResolver(MkNativeSymbolResolver resolver) { (void)resolver; }
 
-	// Window dimensions - updated by the windowing system on resize
+	// Window dimensions - updated by the windowing system on resize, and when another window
+	// takes the context. The width and height are in window units. The pixel scale is how
+	// many framebuffer pixels one window unit covers, which is 2 on a Retina display and 1
+	// wherever a window is sized in pixels.
 	virtual float getWidth() const= 0;
 	virtual float getHeight() const= 0;
-	virtual void onWindowSizeChanged(int width, int height)= 0;
+	virtual float getPixelScale() const= 0;
+	virtual void onWindowSizeChanged(int width, int height, float pixelScale)= 0;
 
 	// Rendering viewport - set/queried by window and used by renderers
 	virtual IMkViewportPtr getRenderingViewport() const= 0;

@@ -31,10 +31,11 @@ GlGraphicsContext::~GlGraphicsContext()
 
 void GlGraphicsContext::onNativeContextCreated(void* nativeContext) { m_glContext= nativeContext; }
 
-void GlGraphicsContext::onWindowSizeChanged(int width, int height)
+void GlGraphicsContext::onWindowSizeChanged(int width, int height, float pixelScale)
 {
 	m_width= (float)width;
 	m_height= (float)height;
+	m_pixelScale= pixelScale;
 }
 
 bool GlGraphicsContext::startup()
@@ -51,6 +52,16 @@ bool GlGraphicsContext::startup()
 			glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
 			glDebugMessageCallback(GLDebugMessageCallback, m_glContext);
 		}
+
+		// Which driver this is, for a report of a shader or a call that only one rejects
+		auto glString= [](GLenum name)
+		{
+			const GLubyte* text= glGetString(name);
+			return text != nullptr ? (const char*)text : "unknown";
+		};
+		MIKAN_LOG_INFO("GlGraphicsContext::startup")
+			<< "OpenGL " << glString(GL_VERSION) << ", GLSL " << glString(GL_SHADING_LANGUAGE_VERSION) << ", "
+			<< glString(GL_RENDERER) << " (" << glString(GL_VENDOR) << ")";
 	}
 	else
 	{

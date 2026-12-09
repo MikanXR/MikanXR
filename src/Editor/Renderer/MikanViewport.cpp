@@ -88,8 +88,9 @@ void MikanViewport::applyRenderingViewport(IMkState* glState)
 	{
 		// The window height converts the top-left origin the window rect is in to
 		// the bottom-left one GL wants, so it has to be the live height
-		mkStateSetViewport(glState, m_viewportOrigin.x, getWindowSize().y - (m_viewportOrigin.y + m_viewportSize.y),
-						   m_viewportSize.x, m_viewportSize.y);
+		mkStateSetWindowViewport(glState, m_viewportOrigin.x,
+								 getWindowSize().y - (m_viewportOrigin.y + m_viewportSize.y), m_viewportSize.x,
+								 m_viewportSize.y);
 	}
 }
 

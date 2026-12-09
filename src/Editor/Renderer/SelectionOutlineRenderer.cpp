@@ -109,7 +109,8 @@ void SelectionOutlineRenderer::renderMask(MkStateStack& stateStack, IMkCameraCon
 	bool bCopiedDepth= false;
 	if (!m_bDepthCopyFailed)
 	{
-		bCopiedDepth= m_maskFrameBuffer->copyDepthFromBoundFrameBuffer(viewportRect.x, viewportRect.y);
+		bCopiedDepth= m_maskFrameBuffer->copyDepthFromBoundFrameBuffer(viewportRect.x, viewportRect.y,
+																	   m_graphicsContext->getPixelScale());
 		m_bDepthCopyFailed= !bCopiedDepth;
 	}
 

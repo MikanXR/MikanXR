@@ -97,8 +97,7 @@ public:
 		}
 	}
 
-	// The driver info log of the last failed compile, empty after a success
-	const std::string& getLastCompileLog() const { return m_lastCompileLog; }
+	virtual const std::string& getLastCompileLog() const override { return m_lastCompileLog; }
 
 private:
 	IMkGraphicsContext* m_ownerContext;

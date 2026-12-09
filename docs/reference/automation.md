@@ -138,7 +138,7 @@ Value syntax for `property get`/`set`:
 
 ### Windows (window)
 
-- `window list` replies `<index> <width>x<height> <title>` per open window, main window first. The index is the handle the `screenshot` and `input` commands take, and it shifts as windows open and close, so list before driving rather than hard-coding one.
+- `window list` replies `<index> <width>x<height> <title>` per open window, main window first. The index is the handle the `screenshot` and `input` commands take, and it shifts as windows open and close, so list before driving rather than hard-coding one. The size is in window units, as every `input` position is. On a Retina display a capture has two pixels for each unit in each direction, so a position read off a capture is halved before it is sent.
 - `window focus <windowIndex>` raises the window and gives it OS focus
 
 ### Torn-out panels (gui)

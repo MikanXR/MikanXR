@@ -26,6 +26,7 @@ public:
 	virtual float getWidth() const override { return (float)m_width; }
 	virtual float getHeight() const override { return (float)m_height; }
 	virtual float getAspectRatio() const override { return m_height > 0 ? (float)m_width / (float)m_height : 1.f; }
+	virtual float getPixelScale() const override;
 	virtual bool getIsRenderingStage() const override { return m_isRenderingStage; }
 
 	virtual void getMouseScreenPosition(int& outScreenX, int& outScreenY) const override;

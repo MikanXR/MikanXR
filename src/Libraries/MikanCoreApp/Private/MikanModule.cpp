@@ -24,8 +24,8 @@ bool MikanModule::load()
 
 	try
 	{
-		// Assume plugin module is in the same place as the executable
-		std::string modulePath= PathUtils::getModulePath().string();
+		// A plugin module is in the folder the application's own libraries are in
+		std::string modulePath= PathUtils::getLibraryDirectory().string();
 
 		// Load the module file
 		m_module= new dylib(modulePath.c_str(), m_moduleName);

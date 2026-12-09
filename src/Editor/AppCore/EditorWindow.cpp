@@ -17,6 +17,8 @@
 
 #include "MikanProfiler.h"
 
+#include <cmath>
+
 //-- public methods -----
 EditorWindow::EditorWindow(App* ownerApp)
 	: m_ownerApp(ownerApp)
@@ -113,8 +115,11 @@ void EditorWindow::presentFrame()
 	MainWindow* mainWindow= getMainWindow();
 	if (mainWindow && mainWindow->getAutomationServer())
 	{
-		mainWindow->getAutomationServer()->servicePendingWindowCapture(this, (int)m_mkWindowContext->getWidth(),
-																	   (int)m_mkWindowContext->getHeight());
+		// The back buffer is read in pixels, which outnumber the window's units on a Retina display
+		const float pixelScale= m_mkWindowContext->getPixelScale();
+		const int pixelWidth= (int)std::lround(m_mkWindowContext->getWidth() * pixelScale);
+		const int pixelHeight= (int)std::lround(m_mkWindowContext->getHeight() * pixelScale);
+		mainWindow->getAutomationServer()->servicePendingWindowCapture(this, pixelWidth, pixelHeight);
 	}
 
 	m_mkWindowContext->present();

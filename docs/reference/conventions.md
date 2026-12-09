@@ -126,3 +126,19 @@ A stage-space view matrix applied to world-space model matrices is the failure t
 - Horizontal mirroring for mirrored sources is separate: `VideoFrameDistortionView::writeVideoFrame` applies `cv::flip(mat, +1)` when the source definition's mirrored flag is set.
 
 - Pixel-to-ray conversion flips image Y once: `computeCameraRayAtPixel` (`CameraMath.cpp`) computes `local_y = (principal_point_y - imagePoint.y) / fy` because image +Y is down while camera-space +Y is up.
+
+## Window units and pixels
+
+A window's size, a mouse position, an ImGui coordinate, and a viewport rectangle are in window units. A framebuffer's size and every rectangle OpenGL takes are in pixels. The two are the same on Windows and Linux. On a Retina display a window unit covers two pixels in each direction, and `IMkWindowContext::getPixelScale` is the factor.
+
+- Window units become pixels in one place, `mkStateSetWindowViewport`, which every viewport on the back buffer of one of the editor's windows goes through. `mkStateSetViewport` is for a frame buffer object and takes its pixels. A viewport is told the rectangle it asked for in either case, so the 2D line and text overlays lay out in the units their viewport is in.
+
+- Two readers of a back buffer convert for themselves: the window capture behind `screenshot window`, and `IMkFrameBuffer::copyDepthFromBoundFrameBuffer` when the bound framebuffer is a window's.
+
+- A shader uniform compared against `gl_FragCoord` takes pixels.
+
+- The Scene and Compositor Output panels render into frame buffers sized in window units, which the panel draws scaled up.
+
+- A window is created at its size in window units, so `getPrimaryDisplayContentScale` is 1 on macOS, where the system does the scaling.
+
+- A texture source's resolution is in pixels of its own, whatever the display.

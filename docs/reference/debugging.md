@@ -15,6 +15,10 @@ Every line goes to stdout (stderr for error and above) and, if configured, to th
 
 Both executables parse `-flag` and `-key=value` command-line arguments (`hasCommandLineFlag` / `getCommandLineStringArg`).
 
+The editor's log names the graphics driver once at startup, in a `GlGraphicsContext::startup` line with the OpenGL version, the GLSL version, the renderer, and the vendor. A shader that fails to compile logs the driver's whole info log under `IMkShader::createProgram`. A built-in shader or a line renderer program that fails also raises the startup error dialog with that log.
+
+On macOS the editor's log is `~/Documents/MikanXR/MikanXR.log`, and Chromium's own processes log to `chrome_debug.log` in `~/Library/Caches/MikanXR/cef`.
+
 The logger flushes every line, so the file is complete up to a crash, which is what lets the crash handler copy it into the report (see [Crash reports](#crash-reports)).
 
 ---

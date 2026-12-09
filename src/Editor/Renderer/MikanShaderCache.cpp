@@ -305,3 +305,5 @@ IMkShaderPtr MikanShaderCache::fetchCompiledIMkShader(IMkShaderCodeConstPtr code
 {
 	return m_shaderCache->fetchCompiledIMkShader(code);
 }
+
+const std::string& MikanShaderCache::getLastCompileLog() const { return m_shaderCache->getLastCompileLog(); }
