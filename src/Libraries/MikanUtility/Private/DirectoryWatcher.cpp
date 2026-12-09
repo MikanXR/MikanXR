@@ -10,6 +10,11 @@
 #include <sys/inotify.h>
 #include <unistd.h>
 #include <cerrno>
+#elif defined __APPLE__
+#include <CoreServices/CoreServices.h>
+#include <dispatch/dispatch.h>
+
+#include <atomic>
 #endif
 
 namespace
@@ -153,6 +158,88 @@ bool consumeChangeSignal(void* changeHandle)
 	}
 
 	return bSignaled;
+}
+#elif defined __APPLE__
+// FSEvents watches a whole tree through one stream and reports to a callback on a queue
+// of its own, which only raises a flag for the poll to read.
+struct FSEventsChangeSignal
+{
+	FSEventStreamRef stream= nullptr;
+	dispatch_queue_t queue= nullptr;
+	bool bStarted= false;
+	std::atomic<bool> bSignaled{false};
+};
+
+void onFSEvents(ConstFSEventStreamRef /*stream*/, void* clientInfo, size_t /*eventCount*/, void* /*eventPaths*/,
+				const FSEventStreamEventFlags* /*eventFlags*/, const FSEventStreamEventId* /*eventIds*/)
+{
+	((FSEventsChangeSignal*)clientInfo)->bSignaled.store(true);
+}
+
+void closeChangeSignal(void* changeHandle)
+{
+	FSEventsChangeSignal* signal= (FSEventsChangeSignal*)changeHandle;
+
+	if (signal->stream != nullptr)
+	{
+		if (signal->bStarted)
+		{
+			FSEventStreamStop(signal->stream);
+		}
+		if (signal->queue != nullptr)
+		{
+			FSEventStreamInvalidate(signal->stream);
+		}
+		FSEventStreamRelease(signal->stream);
+	}
+	if (signal->queue != nullptr)
+	{
+		// The queue is serial, so an empty block that has run means no callback is still
+		// writing the flag when the signal is freed
+		dispatch_sync_f(signal->queue, nullptr, [](void*) {});
+		dispatch_release(signal->queue);
+	}
+
+	delete signal;
+}
+
+void* openChangeSignal(const std::filesystem::path& directory)
+{
+	FSEventsChangeSignal* signal= new FSEventsChangeSignal();
+
+	CFStringRef directoryString=
+		CFStringCreateWithCString(kCFAllocatorDefault, directory.c_str(), kCFStringEncodingUTF8);
+	CFArrayRef watchedPaths=
+		CFArrayCreate(kCFAllocatorDefault, (const void**)&directoryString, 1, &kCFTypeArrayCallBacks);
+	FSEventStreamContext context= {0, signal, nullptr, nullptr, nullptr};
+	// The poll debounces, so the stream reports each change as soon as it sees it
+	const CFTimeInterval latencySeconds= 0.0;
+	signal->stream=
+		FSEventStreamCreate(kCFAllocatorDefault, onFSEvents, &context, watchedPaths, kFSEventStreamEventIdSinceNow,
+							latencySeconds, kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer);
+	CFRelease(watchedPaths);
+	CFRelease(directoryString);
+	if (signal->stream == nullptr)
+	{
+		closeChangeSignal(signal);
+		return nullptr;
+	}
+
+	signal->queue= dispatch_queue_create("DirectoryWatcher", DISPATCH_QUEUE_SERIAL);
+	FSEventStreamSetDispatchQueue(signal->stream, signal->queue);
+	signal->bStarted= FSEventStreamStart(signal->stream);
+	if (!signal->bStarted)
+	{
+		closeChangeSignal(signal);
+		return nullptr;
+	}
+
+	return signal;
+}
+
+bool consumeChangeSignal(void* changeHandle)
+{
+	return ((FSEventsChangeSignal*)changeHandle)->bSignaled.exchange(false);
 }
 #else
 void* openChangeSignal(const std::filesystem::path& /*directory*/) { return nullptr; }

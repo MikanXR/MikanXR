@@ -37,6 +37,15 @@ On Linux (Ubuntu 24.04), one script does both halves:
 
 The first form installs the distro packages through sudo and then fills `deps/`. The second fills `deps/` only. Adding `--cuda` to either also downloads the NVIDIA libraries ONNX Runtime's CUDA provider loads, about 1.8 GB, without which inference runs on the CPU. A release needs none of them, since its archive leaves them out and ships the script that fetches them. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds OpenCV and Breakpad from source.
 
+On macOS (arm64, Xcode installed):
+
+```
+./InitialSetup_macOS.sh --brew
+./InitialSetup_macOS.sh
+```
+
+The first form installs the build tools with Homebrew and then fills `deps/`. The second fills `deps/` only. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds FFmpeg, OpenCV, the SDL libraries, and Breakpad from source.
+
 ```
 git submodule update --init --recursive
 git config blame.ignoreRevsFile .git-blame-ignore-revs
@@ -64,7 +73,13 @@ On Linux:
 ./tools/GenerateProjectFiles_Linux.sh -DCMAKE_BUILD_TYPE=Debug
 ```
 
-To build against a local MikanCommon checkout in place of the pinned commit, set `MIKAN_COMMON_DIR` to its folder before running either script. The build tree remembers the override ([build.md](./build.md)). Clear it with:
+On macOS:
+
+```
+./tools/GenerateProjectFiles_macOS.sh
+```
+
+To build against a local MikanCommon checkout in place of the pinned commit, set `MIKAN_COMMON_DIR` to its folder before running any of these scripts. The build tree remembers the override ([build.md](./build.md)). Clear it with:
 
 ```
 cmake -UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON build
@@ -108,14 +123,14 @@ Or open `build\Mikan.sln` in Visual Studio and build there.
 
 Building `MikanCmd` also builds `Mikan` (dependency) and copies all runtime DLLs and plugin DLLs into the shared output folder.
 
-On Linux the same targets build without `--config`, since Ninja is a single configuration generator:
+On Linux and macOS the same targets build without `--config`, since Ninja is a single configuration generator:
 
 ```
 cmake --build build --target MikanCmd --parallel
 cmake --build build --target unit_test_suite_cpp --parallel
 ```
 
-A Linux install tree needs every target built, then installs to `dist/Linux64`:
+An install needs every target built, then writes `dist/Linux64`, or `dist/MacArm64` on macOS, where the tree does not run yet:
 
 ```
 cmake --build build --parallel
@@ -142,9 +157,9 @@ build\bin\unit_test_suite_cpp.exe
 
 - `MikanCmd.exe -runTests` runs the editor unit test modules (tracker pose calibrator, hand-eye calibration, tracker delay, capture archive, client-API property schema guard, depth mesh generator, depth of field, DMX universe RLE, file video source, legacy take migration, light environment persistence, script variable persistence, project asset catalog) and writes details to `MikanCmd.log` in the working directory in addition to stdout. Check that file if the run fails with no console output (e.g. a crash exit code like `0xC0000005`).
 
-- Both suites must pass in CI (`.github/workflows/build-and-test.yml`), on Windows and on Linux.
+- Both suites must pass in CI (`.github/workflows/build-and-test.yml`), on Windows, Linux, and macOS.
 
-- On Linux both run from the repo root, where the tests find `resources/`: `build/bin/MikanCmd -runTests` and `build/bin/unit_test_suite_cpp`.
+- On Linux and macOS both run from the repo root, where the tests find `resources/`: `build/bin/MikanCmd -runTests` and `build/bin/unit_test_suite_cpp`.
 
 - The C# bindings have their own suite, built by `dotnet` and run in both CI jobs: `cmake --build build --target unit_test_suite_csharp`, then `build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp` (`.exe` on Windows). Run it after a change to `bindings/csharp` or the C# generator.
 
@@ -152,13 +167,13 @@ The crash reporter is exercised by crashing on purpose (see [debugging.md](./deb
 
 ```
 build\bin\MikanCmd.exe -crash=access -crashReportDir=build\crash   # kinds: access abort terminate stackoverflow, and on Windows purecall invalidparam
-build/bin/MikanCmd -crash=access -crashReportDir=build/crash          # the same on Linux
+build/bin/MikanCmd -crash=access -crashReportDir=build/crash          # the same on Linux and macOS
 python tools/automate.py "app crash access"                          # same through a running editor
 ```
 
-CI runs the `MikanCmd` form on both platforms and requires a `.dmp` and a `.txt` in the report folder.
+CI runs the `MikanCmd` form on every platform and requires a `.dmp` and a `.txt` in the report folder.
 
-A Linux dump reads back with the symbol files the install step writes to `dist/symbols/Linux64`:
+A Linux or macOS dump reads back with the symbol files the install step writes to `dist/symbols/Linux64` or `dist/symbols/MacArm64`:
 
 ```
 cmake --install build

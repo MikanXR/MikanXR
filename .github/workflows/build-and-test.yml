@@ -45,7 +45,7 @@ jobs:
   # Markdown files anywhere. Such a change cannot affect the build,
   # the source formatting or the AI usage ledger, and
   # localization-check below covers everything the Windows job would
-  # test about a translation, including glyph coverage. The other four
+  # test about a translation, including glyph coverage. The other five
   # jobs are then skipped, and a skipped job satisfies a required
   # check, so main's branch protection needs no change.
   #
@@ -498,6 +498,154 @@ jobs:
             echo "Editor smoke test failed: drive ${drive_exit}, editor ${editor_exit}"
             exit 1
           fi
+
+  # The macOS build: MikanCmd, the editor, and the unit tests for arm64.
+  # The editor is built and not started, since it has no window yet.
+  build-macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # The same submodule set the Linux job inits
+      - name: Init required submodules
+        run: |
+          git submodule update --init --depth=1 \
+            thirdparty/openvr \
+            thirdparty/glm \
+            thirdparty/Configuru \
+            thirdparty/stb \
+            thirdparty/fast-cpp-csv-parser \
+            thirdparty/LuaBridge3 \
+            thirdparty/imgui \
+            thirdparty/imgui-node-editor \
+            thirdparty/ImGuizmo \
+            thirdparty/fast_obj \
+            thirdparty/cgltf \
+            thirdparty/IXWebSocket \
+            thirdparty/readerwriterqueue \
+            thirdparty/nlohmann_json \
+            thirdparty/Vulkan-Headers \
+            thirdparty/volk
+          git submodule update --init --recursive --depth=1 thirdparty/Refureku
+
+      # The build tools are installed on every run. Only deps/ is cached.
+      - name: Install build tools
+        run: ./InitialSetup_macOS.sh --brew --skip-deps
+
+      # Keyed on the setup script and the patch it applies. A miss builds
+      # FFmpeg and OpenCV from source, which is most of an uncached run.
+      - name: Cache dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch') }}
+
+      - name: Fetch dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: ./InitialSetup_macOS.sh
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+
+      - name: Generate project files
+        run: >
+          ./tools/GenerateProjectFiles_macOS.sh
+          -DMIKAN_TRACY=OFF
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build MikanCmd
+        run: cmake --build build --target MikanCmd --parallel
+
+      - name: Build unit_test_suite_cpp
+        run: cmake --build build --target unit_test_suite_cpp --parallel
+
+      - name: Show ccache stats
+        run: ccache --show-stats
+
+      # Run from the workspace root, where the tests find resources/
+      - name: Run MikanCmd tests
+        run: |
+          set +e
+          build/bin/MikanCmd -runTests
+          test_exit=$?
+          echo "===== MikanCmd.log ====="
+          cat MikanCmd.log 2>/dev/null
+          echo "========================"
+          if [ "${test_exit}" -ne 0 ]; then
+            echo "MikanCmd tests failed with exit code ${test_exit}"
+            exit 1
+          fi
+
+      - name: Run C++ unit tests
+        run: build/bin/unit_test_suite_cpp
+
+      # Everything else the macOS configure defines. The install step
+      # needs all of it built.
+      - name: Build remaining targets
+        run: cmake --build build --parallel
+
+      # No library the build links may come from Homebrew, which builds
+      # for the runner's macOS and not for the deployment target
+      - name: Check linked libraries
+        run: |
+          homebrew=$({ ls build/bin/Mikan build/bin/MikanCmd build/bin/*.dylib; find deps -name "*.dylib" -type f; } | while IFS= read -r binary; do
+            otool -L "${binary}" | grep -E "/opt/homebrew|/usr/local" | sed "s|^|${binary}: |" || true
+          done)
+          if [ -n "${homebrew}" ]; then
+            echo "Libraries linked from Homebrew:"
+            echo "${homebrew}"
+            exit 1
+          fi
+
+      # Writes the symbol files the crash check reads
+      - name: Install
+        run: cmake --install build
+
+      # Crashes MikanCmd on purpose and requires a report that reads back
+      # by name. The built MikanCmd is the one crashed, since the install
+      # tree does not run until it is an application bundle. The stack
+      # overflow kind has a path of its own, since the dump then has to
+      # step past the stack's guard pages.
+      - name: Check crash reporter
+        run: |
+          check_crash() {
+            kind="$1"
+            expected_frame="$2"
+            report_dir="${RUNNER_TEMP}/crash_${kind}"
+            if build/bin/MikanCmd "-crash=${kind}" "-crashReportDir=${report_dir}"; then
+              echo "MikanCmd -crash=${kind} exited cleanly"
+              exit 1
+            fi
+            dump=$(ls "${report_dir}"/*.dmp 2>/dev/null | head -n 1)
+            summary=$(ls "${report_dir}"/MikanCmd_*.txt 2>/dev/null | head -n 1)
+            if [ -z "${dump}" ] || [ -z "${summary}" ]; then
+              echo "The ${kind} crash left no report in ${report_dir}"
+              ls -la "${report_dir}" || true
+              exit 1
+            fi
+            cat "${summary}"
+            crashed_thread=$(tools/symbolize_minidump.sh "${dump}" | sed -n '/(crashed)/,/^$/p')
+            echo "${crashed_thread}" | head -n 20
+            if ! echo "${crashed_thread}" | grep -q "${expected_frame}"; then
+              echo "The ${kind} crash stack does not name ${expected_frame}"
+              exit 1
+            fi
+          }
+          check_crash access triggerTestCrash
+          check_crash stackoverflow overflowTheStack
 
   # The job keeps the name "build", which main's branch protection requires by name.
   # Pushes and pull requests carry no inputs and get the Visual Studio 2026 image; the

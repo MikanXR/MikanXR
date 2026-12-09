@@ -333,8 +333,12 @@ if(OS_MAC)
     endif()
   endforeach()
 
-  # Target SDK.
-  set(CEF_TARGET_SDK               "12.0")
+  # Target SDK. The project's own deployment target stands where it names one.
+  if(CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CEF_TARGET_SDK             "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+  else()
+    set(CEF_TARGET_SDK             "12.0")
+  endif()
   list(APPEND CEF_COMPILER_FLAGS
     -mmacosx-version-min=${CEF_TARGET_SDK}
   )

@@ -28,6 +28,8 @@ set(MIKAN_ARCH_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/${ARCH_LABEL}")
 # itself and the folder can be moved or unpacked anywhere
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	set(CMAKE_INSTALL_RPATH "$ORIGIN")
+elseif (APPLE)
+	set(CMAKE_INSTALL_RPATH "@loader_path")
 endif()
 
 include(cmake/Branding.cmake)

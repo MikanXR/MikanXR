@@ -6,9 +6,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 include(CheckCXXCompilerFlag)
 include(CheckCXXSourceCompiles)
 
-# Which C++ runtime this tree compiles against. Keyed on the runtime, not the compiler: clang
-# uses the distro's libstdc++ unless told otherwise, and it is the runtime a prebuilt C++
-# library has to match.
+# Whether this tree compiles against libc++ where the platform's own runtime is another one.
+# Keyed on the runtime, not the compiler: clang uses the distro's libstdc++ unless told
+# otherwise, and it is the runtime a prebuilt C++ library has to match. On macOS libc++ is
+# the platform's runtime and every dependency is built against it, so the answer is no.
+if (APPLE)
+  set(MIKAN_CXX_RUNTIME_LIBCXX FALSE)
+else()
 check_cxx_source_compiles("
 #include <version>
 #ifndef _LIBCPP_VERSION
@@ -16,6 +20,7 @@ check_cxx_source_compiles("
 #endif
 int main() { return 0; }
 " MIKAN_CXX_RUNTIME_LIBCXX)
+endif()
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
@@ -25,7 +30,7 @@ if (${CMAKE_C_SIZEOF_DATA_PTR} EQUAL 8)
     if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
         set(ARCH_LABEL "Win64")
     elseif(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
-        set(ARCH_LABEL "OSX64")
+        set(ARCH_LABEL "MacArm64")
     else()
         set(ARCH_LABEL "Linux64")
     endif()
@@ -83,14 +88,14 @@ if (MSVC)
   add_link_options($<$<CONFIG:Release>:/OPT:ICF>)
 endif()
 
-# Release keeps full debug info on Linux too, so a crash minidump symbolicates. The install
+# Release keeps full debug info on Linux and macOS too, so a crash minidump symbolicates. The install
 # step turns it into symbol files and strips the installed binaries. Directory-scoped for
 # the reason given above.
 #
 # DWARF 4 rather than the compiler's default of 5: Breakpad's dump_syms does not read the
 # version 5 range lists, and drops every function the optimizer split into a hot and a
 # cold part, which leaves those frames of a stack without a source line.
-if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR APPLE)
   add_compile_options($<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C,CXX>>:-gdwarf-4>)
 endif()
 

@@ -50,8 +50,8 @@ endif()
 
 set(_platform)
 if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
+  # OpenVR has no library for Apple silicon, so only its headers are found here
   set(_platform_base osx)
-  # SteamVR only supports 32-bit on OS X
   set(OPENVR_PLATFORM osx32)
 else()
   if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
@@ -83,11 +83,13 @@ find_path(OPENVR_INCLUDE_DIR
 # The root directory is a hint, which is searched before the default locations.
 # Those include the install prefix, where an earlier install has left a copy of
 # the library that a later configure would otherwise pick up as its source.
-FIND_LIBRARY(OPENVR_LIBRARY_TEMP
-  NAMES openvr_api
-  HINTS ${OPENVR_ROOT_DIR}
-  PATH_SUFFIXES ${_libpath}
-)
+if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
+  FIND_LIBRARY(OPENVR_LIBRARY_TEMP
+    NAMES openvr_api
+    HINTS ${OPENVR_ROOT_DIR}
+    PATH_SUFFIXES ${_libpath}
+  )
+endif()
 
 IF (OPENVR_LIBRARY_TEMP)
   # Set the final string here so the GUI reflects the final state.
@@ -97,9 +99,15 @@ IF (OPENVR_LIBRARY_TEMP)
 ENDIF(OPENVR_LIBRARY_TEMP)
 
 include(FindPackageHandleStandardArgs)
-find_package_handle_standard_args(OpenVR
-  DEFAULT_MSG
-  OPENVR_INCLUDE_DIR OPENVR_LIBRARY)
+if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
+  find_package_handle_standard_args(OpenVR
+    DEFAULT_MSG
+    OPENVR_INCLUDE_DIR)
+else()
+  find_package_handle_standard_args(OpenVR
+    DEFAULT_MSG
+    OPENVR_INCLUDE_DIR OPENVR_LIBRARY)
+endif()
 
 if(OPENVR_FOUND)
   list(APPEND OPENVR_INCLUDE_DIRS ${OPENVR_INCLUDE_DIR})

@@ -1037,7 +1037,7 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   # MikanCmd depends on Mikan (above) to guarantee the deps are present and to
   # avoid a parallel-build race copying the same files into the same folder.
   copy_mikan_runtime_deps(Mikan)
-ELSE() #Linux/Darwin
+ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
   # Chromium reads its data files (ICU, the resource packs, the V8 snapshot) from the
   # executable's own directory, and aborts at startup without them
   if(DEFINED CEF_ROOT)
@@ -1116,7 +1116,12 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
         DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
   endif()
 
-ELSE() #Linux/Darwin
+ELSEIF(APPLE)
+  # The executables alone. The libraries and the Chromium framework they load arrive with
+  # the application bundle.
+  install(TARGETS Mikan MikanCmd
+      RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+ELSE() #Linux
   install(TARGETS Mikan MikanCmd
       RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
 

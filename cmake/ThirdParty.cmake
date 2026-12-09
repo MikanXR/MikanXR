@@ -13,9 +13,8 @@ if (POLICY CMP0146)
 	cmake_policy(SET CMP0146 OLD)
 endif()
 
-# When not using MSVC, we recommend using system-wide libraries
-# (installed via homebrew on Mac or apt-get in Linux/Ubuntu)
-# In MSVC, the InitialSetup batch script downloads pre-build binary packages for OpenCV and SDL
+# Each platform's InitialSetup script fetches or builds the libraries below. On Linux
+# several are distro packages. On Windows and macOS all of them land under deps/.
 
 # Required core libraries on various platforms
 set(MIKAN_EXTRA_LIBS "")
@@ -27,7 +26,6 @@ elseif (APPLE)
   find_library(corevideo_library CoreVideo)
   find_library(iokit_library IOKit)
   list(APPEND MIKAN_EXTRA_LIBS ${cocoa_library} ${opengl_library} ${corevideo_library} ${iokit_library})
-  list(APPEND NNGUI_EXTRA_SOURCE darwin.mm)
 elseif(CMAKE_SYSTEM MATCHES "Linux")
   # SDL owns the window system calls, so no X11 library is linked directly
   list(APPEND MIKAN_EXTRA_LIBS GL pthread dl rt)
@@ -59,7 +57,7 @@ FetchContent_MakeAvailable(dylib)
 FetchContent_Declare(
     MikanCommon
     GIT_REPOSITORY "https://github.com/MikanXR/MikanCommon"
-    GIT_TAG        "5291a3eb1791fe6be7398274e9f31eb745bb3161"
+    GIT_TAG        "667436eea1b3c60942132fa0829386f0c2e8956a"
 )
 FetchContent_MakeAvailable(MikanCommon)
 include(${mikancommon_SOURCE_DIR}/cmake/MikanCommonSources.cmake)
@@ -84,25 +82,30 @@ find_package(OpenVR REQUIRED)
 find_package(SDL2 REQUIRED)
 find_package(SDL2_image REQUIRED)
 find_package(SDL2TTF REQUIRED)
+if (APPLE)
+	# The sources include <SDL2/SDL.h>, and the find modules name the SDL2 folders themselves
+	list(APPEND SDL2_INCLUDE_DIR "${SDL2_INCLUDE_DIR}/..")
+	list(APPEND SDL2_IMAGE_INCLUDE_DIR "${SDL2_IMAGE_INCLUDE_DIR}/..")
+	list(APPEND SDL2TTF_INCLUDE_DIR "${SDL2TTF_INCLUDE_DIR}/..")
+endif()
 
 # The OpenGL loader: GLEW on Windows, glad (vendored in thirdparty/glad) on Linux, where the
-# editor's contexts are made through EGL and the distro's GLEW is built for GLX
+# editor's contexts are made through EGL and the distro's GLEW is built for GLX, and on macOS,
+# where nothing ships a GLEW for the app to bundle
 if (WIN32)
   set (GLEW_INCLUDE_DIRS ${ROOT_DIR}/deps/glew-2.2.0/include)
   set (GLEW_LIBRARIES ${ROOT_DIR}/deps/glew-2.2.0/lib/Release/x64/glew32.lib)
   set (GLEW_SHARED_LIBRARIES ${ROOT_DIR}/deps/glew-2.2.0/bin/Release/x64/glew32.dll)
   set (MIKAN_GL_LOADER_INCLUDE_DIRS ${GLEW_INCLUDE_DIRS})
   set (MIKAN_GL_LOADER_LIBRARIES ${GLEW_LIBRARIES})
-elseif (APPLE)
-  find_package(GLEW REQUIRED)
-  set (MIKAN_GL_LOADER_INCLUDE_DIRS ${GLEW_INCLUDE_DIRS})
-  set (MIKAN_GL_LOADER_LIBRARIES ${GLEW_LIBRARIES})
 else()
   set (MIKAN_GL_LOADER_INCLUDE_DIRS ${ROOT_DIR}/thirdparty/glad/include)
   set (MIKAN_GL_LOADER_LIBRARIES glad)
-  # The system EGL, which the window layer makes its contexts with
-  find_package(OpenGL REQUIRED COMPONENTS EGL)
-  find_package(X11 REQUIRED)
+  if (NOT APPLE)
+    # The system EGL, which the window layer makes its contexts with
+    find_package(OpenGL REQUIRED COMPONENTS EGL)
+    find_package(X11 REQUIRED)
+  endif()
 endif()
 
 # OpenGL as the project's sources reach it: through MkGL.h, which picks the loader. These
@@ -119,9 +122,15 @@ if (WIN32)
     ${ROOT_DIR}/deps/libharu-2.4.5-static/lib/libpng16_static.lib
   )
 else()
-  # The distro package, which links its own zlib and libpng
+  # The distro package on Linux, which links its own zlib and libpng. On macOS it is the
+  # static library InitialSetup_macOS.sh builds, which leaves zlib and the libpng built
+  # beside it to whoever links it.
   find_path(LIBHARU_INCLUDE_DIRS hpdf.h REQUIRED)
   find_library(LIBHARU_LIBRARIES NAMES hpdf REQUIRED)
+  if (APPLE)
+    find_package(ZLIB REQUIRED)
+    set (LIBHARU_LIBRARIES ${LIBHARU_LIBRARIES} ${ROOT_DIR}/deps/libpng/lib/libpng16.a ZLIB::ZLIB)
+  endif()
 endif()
 
 # Refureku
@@ -186,13 +195,34 @@ add_subdirectory(${RFK_DIR}/Library ${CMAKE_BINARY_DIR}/rfk/Library EXCLUDE_FROM
 # search path, so that folder is added to Kodgen's link directories. Kodgen calls only
 # functions libclang has carried for many releases, so the vendored clang-c headers it
 # compiles against need no matching library version.
-if (NOT WIN32)
+# On macOS the library is the one in the Xcode toolchain that holds the compiler, which is
+# the version the SDK's headers are written for. It is named by run path, so the generator
+# carries the toolchain's folder as one.
+if (APPLE)
+	# The compiler CMake finds is the shim in /usr/bin, so xcrun names the real one
+	execute_process(
+		COMMAND xcrun --find clang
+		OUTPUT_VARIABLE RFK_XCODE_CLANG
+		OUTPUT_STRIP_TRAILING_WHITESPACE
+		COMMAND_ERROR_IS_FATAL ANY)
+	get_filename_component(RFK_XCODE_TOOLCHAIN_BIN "${RFK_XCODE_CLANG}" DIRECTORY)
+	find_library(RFK_LIBCLANG_LIBRARY
+		NAMES clang
+		PATHS "${RFK_XCODE_TOOLCHAIN_BIN}/../lib"
+		NO_DEFAULT_PATH
+		REQUIRED)
+elseif (NOT WIN32)
 	find_library(RFK_LIBCLANG_LIBRARY
 		NAMES clang
 		PATHS /usr/lib/llvm-18/lib /usr/lib/llvm-19/lib /usr/lib/llvm-20/lib
 		REQUIRED)
+endif()
+if (NOT WIN32)
 	get_filename_component(RFK_LIBCLANG_DIR "${RFK_LIBCLANG_LIBRARY}" DIRECTORY)
 	target_link_directories(Kodgen PUBLIC ${RFK_LIBCLANG_DIR})
+	if (APPLE)
+		set_target_properties(RefurekuGenerator PROPERTIES BUILD_RPATH "${RFK_LIBCLANG_DIR}")
+	endif()
 	message(STATUS "Refureku generator links ${RFK_LIBCLANG_LIBRARY}")
 endif()
 
@@ -575,12 +605,13 @@ if (MIKAN_TRACY)
   message(STATUS "Tracy profiler client: built in, port ${MIKAN_TRACY_PORT}")
 endif()
 
-# Breakpad (built from source by InitialSetup.sh). The crash handler writes its minidumps
-# through the client library, and the install step makes symbol files with dump_syms.
-if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# Breakpad (built from source by InitialSetup.sh and InitialSetup_macOS.sh). The crash handler
+# writes its minidumps through the client library, and the install step makes symbol files
+# with dump_syms.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR APPLE)
   set (BREAKPAD_DIR ${ROOT_DIR}/deps/breakpad)
   if (NOT EXISTS "${BREAKPAD_DIR}/lib/libbreakpad_client.a")
-    message(FATAL_ERROR "Breakpad was not found in ${BREAKPAD_DIR}. Run InitialSetup.sh.")
+    message(FATAL_ERROR "Breakpad was not found in ${BREAKPAD_DIR}. Run the InitialSetup script.")
   endif()
   set (BREAKPAD_INCLUDE_DIRS ${BREAKPAD_DIR}/include/breakpad)
   set (BREAKPAD_CLIENT_LIBRARY ${BREAKPAD_DIR}/lib/libbreakpad_client.a)
@@ -656,7 +687,8 @@ if(MIKAN_REMOTE_CLIENT_ENABLED)
 endif()
 
 # ONNX Runtime, from NuGet packages: the DirectML package on Windows, fetched by
-# InitialSetup_x64.bat, and the GPU package on Linux, fetched by InitialSetup.sh.
+# InitialSetup_x64.bat, and the GPU package on Linux, fetched by InitialSetup.sh. On macOS it
+# is the release archive InitialSetup_macOS.sh unpacks.
 # MikanOnnx runs the depth, matte, and lighting models through it in-process.
 if (WIN32)
   set (ONNXRUNTIME_DIR ${ROOT_DIR}/deps/onnxruntime)
@@ -672,6 +704,11 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set (ONNXRUNTIME_INCLUDE_DIRS ${ONNXRUNTIME_DIR}/build/native/include)
   set (ONNXRUNTIME_LIBRARIES ${ONNXRUNTIME_DIR}/runtimes/linux-x64/native/libonnxruntime.so)
   set (ONNXRUNTIME_SHARED_LIBRARIES ${ONNXRUNTIME_LIBRARIES})
+elseif (APPLE)
+  set (ONNXRUNTIME_DIR ${ROOT_DIR}/deps/onnxruntime)
+  set (ONNXRUNTIME_INCLUDE_DIRS ${ONNXRUNTIME_DIR}/include)
+  set (ONNXRUNTIME_LIBRARIES ${ONNXRUNTIME_DIR}/lib/libonnxruntime.dylib)
+  set (ONNXRUNTIME_SHARED_LIBRARIES ${ONNXRUNTIME_LIBRARIES})
 endif()
 
 # CEF (Chromium Embedded Framework)
@@ -680,4 +717,6 @@ if (WIN32 AND NOT DEFINED CEF_ROOT)
   set (CEF_ROOT ${ROOT_DIR}/deps/cef/cef_binary_145.0.27+g4ddda2e+chromium-145.0.7632.117_windows64)
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DEFINED CEF_ROOT)
   set (CEF_ROOT ${ROOT_DIR}/deps/cef/cef_binary_145.0.27+g4ddda2e+chromium-145.0.7632.117_linux64)
+elseif (APPLE AND NOT DEFINED CEF_ROOT)
+  set (CEF_ROOT ${ROOT_DIR}/deps/cef/cef_binary_145.0.27+g4ddda2e+chromium-145.0.7632.117_macosarm64)
 endif()

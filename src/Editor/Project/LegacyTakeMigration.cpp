@@ -142,7 +142,13 @@ std::string makeUtcTimestamp(const std::filesystem::path& path)
 	if (ec)
 		return CaptureManifest::makeUtcTimestampNow();
 
+#if defined(__APPLE__)
+	// Apple's standard library has no clock_cast
+	const auto systemTime=
+		std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::file_clock::to_sys(fileTime));
+#else
 	const auto systemTime= std::chrono::clock_cast<std::chrono::system_clock>(fileTime);
+#endif
 	const std::time_t seconds= std::chrono::system_clock::to_time_t(systemTime);
 	std::tm utcTime{};
 	OSUtils::toUtcTime(seconds, utcTime);

@@ -18,6 +18,10 @@
 # Environment.cmake). The install step writes a Breakpad symbol file per binary under
 # dist/symbols/Linux64 and strips the installed copy. The binaries in the build tree keep
 # their debug info, for a debugger.
+#
+# macOS: the same as Linux, under dist/symbols/MacArm64. A binary's debug info stays in the
+# object files it was linked from, so the symbol file is made from a dSYM that the install
+# step links out of them.
 
 IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 	set(MIKAN_SYMBOLS_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/symbols/${ARCH_LABEL}")
@@ -89,7 +93,7 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 		COMMENT "Packaging the installed debug symbols")
 
 	set_target_properties(PACKAGE_APP PACKAGE_SYMBOLS PROPERTIES FOLDER "Packaging")
-ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux" OR APPLE)
 	set(MIKAN_SYMBOLS_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/symbols/${ARCH_LABEL}")
 
 	# Recursively collect the targets defined under src/ and add a symbol rule for each one

@@ -67,14 +67,14 @@ Third known gotcha, specific to the node editor: ImGui's `IM_ASSERT` is plain `a
 
 ## Crash reports
 
-`CrashHandler` (`src/Libraries/MikanCoreApp/Public/CrashHandler.h`) turns an unhandled crash in `Mikan` or `MikanCmd` into a report on disk, on Windows in place of the error dialog and on Linux ahead of the process dying by its signal. Nothing is uploaded anywhere. Each report is a set of files sharing one base name, `<app>_<version>_<yyyy-mm-dd_hh-mm-ss>`:
+`CrashHandler` (`src/Libraries/MikanCoreApp/Public/CrashHandler.h`) turns an unhandled crash in `Mikan` or `MikanCmd` into a report on disk, on Windows in place of the error dialog and on Linux and macOS ahead of the process dying by its signal. Nothing is uploaded anywhere. Each report is a set of files sharing one base name, `<app>_<version>_<yyyy-mm-dd_hh-mm-ss>`:
 
-- `.dmp`: a minidump. On Windows it carries the crashing thread's context, thread info, handle data, indirectly referenced memory, and the unloaded module list, with data segments left out to keep the file within an issue attachment's size limit. On Linux it is the one Breakpad writes, which carries every thread's stack and registers and the module list.
-- `.txt`: on Windows the exception code and its name, the faulting address, the module it falls in with the offset, and the crashing thread id. On Linux the signal and its name, the fault address, and the crashing thread id.
+- `.dmp`: a minidump. On Windows it carries the crashing thread's context, thread info, handle data, indirectly referenced memory, and the unloaded module list, with data segments left out to keep the file within an issue attachment's size limit. On Linux and macOS it is the one Breakpad writes, which carries every thread's stack and registers and the module list.
+- `.txt`: on Windows the exception code and its name, the faulting address, the module it falls in with the offset, and the crashing thread id. On Linux the signal and its name, the fault address, and the crashing thread id. On macOS neither, since Breakpad's handler there tells its callback nothing about the exception, which the minidump records.
 - `.log`: a copy of the process log at the moment of the crash
 - `pending_report.txt`: a marker naming the newest report. The editor consumes it on the next launch: the main menu shows a notice with a button that opens the folder, then clears the marker.
 
-The editor writes to the `CrashReports` folder of the projects root, which is `Documents\MikanXR` on Windows and `~/MikanXR` on Linux. `MikanCmd` writes to the same folder unless `-crashReportDir=<dir>` says otherwise.
+The editor writes to the `CrashReports` folder of the projects root, which is `Documents\MikanXR` on Windows, `~/MikanXR` on Linux, and `~/Documents/MikanXR` on macOS. `MikanCmd` writes to the same folder unless `-crashReportDir=<dir>` says otherwise.
 
 ### On Windows
 
@@ -96,6 +96,16 @@ Chromium replaces the signal actions during `CefInitialize` on Linux as it repla
 
 Symbolicating a Linux dump needs the symbol files of the build that crashed. `cmake --install build` writes one per binary under `dist/symbols/Linux64` and strips the installed binaries ([build.md](./build.md)). `tools/symbolize_minidump.sh <report.dmp> [symbols folder]` prints every thread's stack with function names and source lines, the crashed thread first. A frame from a binary whose symbol file is missing or from another build prints as a module and an offset. A dump from a binary run out of `build/bin` reads against the same symbol files, since the installed binary and the built one share a build id.
 
+### On macOS
+
+The handler is Breakpad's macOS one, which registers a Mach exception port for the task and answers it on a thread of its own. It takes bad accesses, bad instructions, arithmetic faults, and breakpoints as Mach exceptions, and `SIGABRT` through a signal action, so `abort()`, `std::terminate`, and an uncaught C++ exception are reported too. For a Mach exception that thread writes the dump in-process while every other thread is suspended, then names the dump and writes the other three files. A suspended thread may hold the heap's lock. An abort is written by the aborting thread from inside the signal handler. Both are why that code keeps to the fixed buffers and system calls the Linux signal handler uses. Breakpad then passes the exception on and the process dies by its signal, so a shell sees exit status 139 for a bad access and 134 for an abort.
+
+A stack overflow is reported on any thread, since the handler does not run on the stack that overflowed. It depends on the patch the setup script applies to Breakpad ([build.md](./build.md#macos)), and its dump is about 8 MB, the whole of the main thread's stack.
+
+`CrashHandler::ensureInstalled` compares the task's bad access port with the one Breakpad registered and remakes the handler when something replaced it, as it does for the signal actions on Linux.
+
+Symbolicating works as on Linux, against `dist/symbols/MacArm64`. The install tree does not run yet, so the dump comes from a binary in `build/bin`, which shares its UUID with the installed copy.
+
 ### Crashing on purpose
 
 ```
@@ -104,7 +114,7 @@ build/bin/MikanCmd -crash=access -crashReportDir=build/crash
 python tools/automate.py "app crash access"
 ```
 
-Kinds: `access`, `abort`, `terminate`, `stackoverflow`, and on Windows `purecall` and `invalidparam`. On Windows the process exits with the exception code, and on Linux by the signal. The automation client reports the connection closed, since the reply never comes. CI runs the `MikanCmd` form on both platforms. The Windows job requires the `.dmp` and `.txt` to appear. The Linux job crashes the installed, stripped `MikanCmd` with `access` and `stackoverflow`, and requires the symbolized stack of the crashed thread to name the function that crashed.
+Kinds: `access`, `abort`, `terminate`, `stackoverflow`, and on Windows `purecall` and `invalidparam`. On Windows the process exits with the exception code, and on Linux and macOS by the signal. The automation client reports the connection closed, since the reply never comes. CI runs the `MikanCmd` form on every platform. The Windows job requires the `.dmp` and `.txt` to appear. The Linux job crashes the installed, stripped `MikanCmd` with `access` and `stackoverflow`, and requires the symbolized stack of the crashed thread to name the function that crashed. The macOS job does the same with the built `MikanCmd`.
 
 ### Heap corruption
 
