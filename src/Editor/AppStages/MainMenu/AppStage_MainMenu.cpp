@@ -227,7 +227,9 @@ void AppStage_MainMenu::render(IMkViewportPtr targetViewport)
 			//  should have available by default in the graphics context
 			const double currentTimeSeconds= m_ownerWindow->getOwnerApp()->getSecondsSinceAppStart();
 			const float shaderTime= (float)fmodf(currentTimeSeconds, 1000.0);
-			const glm::vec2 screenSize(m_ownerWindow->getWidth(), m_ownerWindow->getHeight());
+			// The shader divides the fragment coordinate by this, and both are in pixels
+			const float pixelScale= m_ownerWindow->getGraphicsContext()->getPixelScale();
+			const glm::vec2 screenSize(m_ownerWindow->getWidth() * pixelScale, m_ownerWindow->getHeight() * pixelScale);
 			materialInstance->setVec2BySemantic(eUniformSemantic::screenSize, screenSize);
 			materialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, shaderTime);
 

@@ -10,6 +10,13 @@
 #include <windows.h>
 #endif
 
+#ifdef __APPLE__
+#include "MacApplication.h"
+#include "include/wrapper/cef_library_loader.h"
+
+#include <cstdio>
+#endif
+
 MIKAN_REQUEST_DISCRETE_GPU()
 
 //-- entry point -----
@@ -39,13 +46,40 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	MIKAN_PROFILE_SHUTDOWN();
 	return result;
 }
+#elif defined(__APPLE__)
+int main(int argc, char* argv[])
+{
+	// The Chromium framework is loaded from the application bundle at run time, and no
+	// Chromium function can be called before it is. The helper processes are programs of
+	// their own in the bundle, so this process is always the editor.
+	CefScopedLibraryLoader cefLibraryLoader;
+	if (!cefLibraryLoader.LoadInMain())
+	{
+		fprintf(stderr, "Unable to load the Chromium Embedded Framework from the application bundle\n");
+		return 1;
+	}
+
+	MacApplication::create();
+
+	MIKAN_PROFILE_STARTUP();
+	ThreadUtils::initMainThreadId();
+
+	int result;
+	{
+		App app;
+		result= app.exec(argc, argv);
+	}
+
+	MIKAN_PROFILE_SHUTDOWN();
+	return result;
+}
 #else
 // Chromium gives each helper process it forks a new stack canary, and those
 // processes return through this function when they finish. A stack check here
 // would compare against the canary from before the fork and abort the helper.
 extern "C" NO_STACK_PROTECTOR int main(int argc, char* argv[])
 {
-	// On Linux/macOS, CefMainArgs wraps (argc, argv) instead of an HINSTANCE.
+	// CefMainArgs wraps (argc, argv) here, where Windows gives it an HINSTANCE
 	CefMainArgs cef_args(argc, argv);
 	CefRefPtr<MikanCefApp> cef_app= new MikanCefApp();
 	int cef_exit= CefExecuteProcess(cef_args, cef_app, nullptr);

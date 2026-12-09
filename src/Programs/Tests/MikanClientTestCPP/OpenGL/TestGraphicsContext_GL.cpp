@@ -73,7 +73,8 @@ public:
 	virtual void onNativeContextCreated(void* nativeContext) override { m_glContext= nativeContext; }
 	virtual void* getNativeGraphicsContext() const override { return m_glContext; }
 
-	virtual void onWindowSizeChanged(int width, int height) override
+	virtual float getPixelScale() const override { return 1.f; }
+	virtual void onWindowSizeChanged(int width, int height, float pixelScale) override
 	{
 		m_windowWidth= width;
 		m_windowHeight= height;

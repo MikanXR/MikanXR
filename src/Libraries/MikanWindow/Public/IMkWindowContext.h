@@ -36,11 +36,14 @@ public:
 	virtual float getWidth() const= 0;
 	virtual float getHeight() const= 0;
 	virtual float getAspectRatio() const= 0;
+	// How many framebuffer pixels one unit of the window's width and height covers: 2 on a
+	// Retina display, and 1 wherever a window is sized in pixels
+	virtual float getPixelScale() const= 0;
 	virtual bool getIsRenderingStage() const= 0;
 
-	// The cursor in client pixels of whichever window has mouse focus
+	// The cursor in window units, relative to whichever window has mouse focus
 	virtual void getMouseScreenPosition(int& outScreenX, int& outScreenY) const= 0;
-	// The cursor in desktop pixels, the space ImGui positions are in when its
+	// The cursor in desktop units, the space ImGui positions are in when its
 	// multi-viewports are on
 	virtual void getMouseDesktopPosition(int& outDesktopX, int& outDesktopY) const= 0;
 

@@ -24,7 +24,8 @@ public:
 
 	virtual float getWidth() const override { return m_width; }
 	virtual float getHeight() const override { return m_height; }
-	virtual void onWindowSizeChanged(int width, int height) override;
+	virtual float getPixelScale() const override { return m_pixelScale; }
+	virtual void onWindowSizeChanged(int width, int height, float pixelScale) override;
 
 	virtual IMkViewportPtr getRenderingViewport() const override { return m_renderingViewport; }
 	virtual void setRenderingViewport(IMkViewportPtr viewport) override { m_renderingViewport= viewport; }
@@ -44,6 +45,7 @@ private:
 	// Window dimensions (updated on resize)
 	float m_width= 0.f;
 	float m_height= 0.f;
+	float m_pixelScale= 1.f;
 
 	// Rendering viewport
 	IMkViewportPtr m_renderingViewport;

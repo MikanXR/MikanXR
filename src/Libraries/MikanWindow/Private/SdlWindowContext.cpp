@@ -115,7 +115,7 @@ bool SdlWindowContext::startup()
 	}
 	else
 	{
-		graphicsContext->onWindowSizeChanged(m_width, m_height);
+		graphicsContext->onWindowSizeChanged(m_width, m_height, getPixelScale());
 	}
 
 	if (success)
@@ -227,6 +227,25 @@ void SdlWindowContext::update(float deltaSeconds)
 void SdlWindowContext::render()
 {
 	// Base implementation - subclasses override for render logic
+}
+
+float SdlWindowContext::getPixelScale() const
+{
+	ISdlGlBinding* glBinding= getGlBinding();
+	if (glBinding == nullptr || m_sdlWindow == nullptr)
+		return 1.f;
+
+	// Both sizes are read from the window as it is now, so the ratio is exactly 1 wherever
+	// a window unit is a pixel, whatever size the window was last asked for
+	int windowWidth= 0;
+	int windowHeight= 0;
+	SDL_GetWindowSize(m_sdlWindow, &windowWidth, &windowHeight);
+
+	int drawableWidth= 0;
+	int drawableHeight= 0;
+	glBinding->getDrawableSize(m_sdlWindow, drawableWidth, drawableHeight);
+
+	return (windowWidth > 0 && drawableWidth > 0) ? (float)drawableWidth / (float)windowWidth : 1.f;
 }
 
 void SdlWindowContext::present()
@@ -343,7 +362,7 @@ bool SdlWindowContext::handleSDLWindowEvent(const SDL_Event* event)
 			IMkGraphicsContextPtr graphicsContext= m_graphicsContext.lock();
 			if (graphicsContext)
 			{
-				graphicsContext->onWindowSizeChanged(m_width, m_height);
+				graphicsContext->onWindowSizeChanged(m_width, m_height, getPixelScale());
 			}
 		}
 		break;
@@ -577,7 +596,7 @@ void SdlWindowContext::makeContextCurrent()
 	IMkGraphicsContextPtr graphicsContext= m_graphicsContext.lock();
 	if (graphicsContext)
 	{
-		graphicsContext->onWindowSizeChanged(m_width, m_height);
+		graphicsContext->onWindowSizeChanged(m_width, m_height, getPixelScale());
 	}
 }
 

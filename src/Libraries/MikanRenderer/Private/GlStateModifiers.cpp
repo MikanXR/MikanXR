@@ -8,6 +8,7 @@
 #include "IMkViewport.h"
 
 #include "memory"
+#include <cmath>
 #include "vector"
 
 // -- GlStateModifierBase --
@@ -101,7 +102,7 @@ class mkStateSetViewportImpl : public GLStateModifierBase
 {
 public:
 	mkStateSetViewportImpl()= delete;
-	mkStateSetViewportImpl(IMkState* mkState, int x, int y, int width, int height)
+	mkStateSetViewportImpl(IMkState* mkState, int x, int y, int width, int height, float pixelScale)
 		: GLStateModifierBase(mkState)
 		, m_prevX(x)
 		, m_prevY(y)
@@ -111,6 +112,11 @@ public:
 		, m_y(y)
 		, m_width(width)
 		, m_height(height)
+		, m_pixelScale(pixelScale)
+		, m_pixelX(x)
+		, m_pixelY(y)
+		, m_pixelWidth(width)
+		, m_pixelHeight(height)
 	{
 	}
 
@@ -121,10 +127,10 @@ public:
 		const auto parentViewportModifier= std::static_pointer_cast<const mkStateSetViewportImpl>(parentModifier);
 		if (parentViewportModifier)
 		{
-			m_prevX= parentViewportModifier->m_x;
-			m_prevY= parentViewportModifier->m_y;
-			m_prevWidth= parentViewportModifier->m_width;
-			m_prevHeight= parentViewportModifier->m_height;
+			m_prevX= parentViewportModifier->m_pixelX;
+			m_prevY= parentViewportModifier->m_pixelY;
+			m_prevWidth= parentViewportModifier->m_pixelWidth;
+			m_prevHeight= parentViewportModifier->m_pixelHeight;
 		}
 		else
 		{
@@ -137,8 +143,15 @@ public:
 			m_prevHeight= m_lastiewport[3];
 		}
 
-		glViewport(m_x, m_y, m_width, m_height);
-		getStateLog() << "Apply Viewport: " << m_x << ", " << m_y << ", " << m_width << ", " << m_height;
+		// GL takes pixels. The viewport is still told the rectangle it asked for.
+		m_pixelX= (int32_t)std::lround((float)m_x * m_pixelScale);
+		m_pixelY= (int32_t)std::lround((float)m_y * m_pixelScale);
+		m_pixelWidth= (int32_t)std::lround((float)m_width * m_pixelScale);
+		m_pixelHeight= (int32_t)std::lround((float)m_height * m_pixelScale);
+
+		glViewport(m_pixelX, m_pixelY, m_pixelWidth, m_pixelHeight);
+		getStateLog() << "Apply Viewport: " << m_pixelX << ", " << m_pixelY << ", " << m_pixelWidth << ", "
+					  << m_pixelHeight;
 
 		// Tell the owner window that we are applying new viewport bounds
 		IMkViewportPtr viewport= getOwnerContext()->getRenderingViewport();
@@ -164,12 +177,26 @@ public:
 
 private:
 	int32_t m_prevX, m_prevY, m_prevWidth, m_prevHeight;
+	// The rectangle as asked for, how many pixels each of its units covers, and the rectangle
+	// as applied in pixels
 	int32_t m_x, m_y, m_width, m_height;
+	float m_pixelScale= 1.f;
+	int32_t m_pixelX= 0;
+	int32_t m_pixelY= 0;
+	int32_t m_pixelWidth= 0;
+	int32_t m_pixelHeight= 0;
 };
 
 void mkStateSetViewport(IMkState* mkState, int x, int y, int width, int height)
 {
-	mkState->addModifier(std::make_shared<mkStateSetViewportImpl>(mkState, x, y, width, height));
+	mkState->addModifier(std::make_shared<mkStateSetViewportImpl>(mkState, x, y, width, height, 1.f));
+}
+
+void mkStateSetWindowViewport(IMkState* mkState, int x, int y, int width, int height)
+{
+	const float pixelScale= mkState->getOwnerStateStack().getOwnerContext()->getPixelScale();
+
+	mkState->addModifier(std::make_shared<mkStateSetViewportImpl>(mkState, x, y, width, height, pixelScale));
 }
 
 // -- mkStateSetClearColor --

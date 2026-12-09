@@ -15,6 +15,10 @@ file(WRITE "${MIKAN_ROOT_INSTALL_PATH}/version.txt" "${MIKAN_PROJECT_NAME}")
 set(CMAKE_INSTALL_PREFIX ${MIKAN_ROOT_INSTALL_PATH}/deps)
 
 project(Mikan LANGUAGES C CXX VERSION 1.0.0)
+# The editor's application object on macOS is Objective-C++
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
 
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
 include(cmake/Environment.cmake)
@@ -59,3 +63,4 @@ include(cmake/ApiDocs.cmake)
 include(cmake/Symbols.cmake)
 include(cmake/LinuxRuntimeBundle.cmake)
 include(cmake/LinuxPackage.cmake)
+include(cmake/MacBundle.cmake)

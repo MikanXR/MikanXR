@@ -327,7 +327,7 @@ void CEFBrowserEditorWindow::render()
 			// The page rect is measured top-down from the window's upper left, but the GL viewport
 			// is bottom-up, so flip the origin on the way in.
 			const int viewportY= (int)m_mkWindowContext->getHeight() - (pageRect.y + pageRect.height);
-			mkStateSetViewport(glState, pageRect.x, viewportY, pageRect.width, pageRect.height);
+			mkStateSetWindowViewport(glState, pageRect.x, viewportY, pageRect.width, pageRect.height);
 
 			MkMaterialInstancePtr materialInstance= m_pageQuad->getMaterialInstance();
 			MkMaterialConstPtr material= materialInstance->getMaterial();
@@ -349,7 +349,8 @@ void CEFBrowserEditorWindow::render()
 	{
 		MkScopedState scopedState= stateStack.createScopedState("CEFBrowser renderUI");
 		IMkState* glState= scopedState.getStackState();
-		mkStateSetViewport(glState, 0, 0, (int)m_mkWindowContext->getWidth(), (int)m_mkWindowContext->getHeight());
+		mkStateSetWindowViewport(glState, 0, 0, (int)m_mkWindowContext->getWidth(),
+								 (int)m_mkWindowContext->getHeight());
 
 		m_guiContext->submitDrawData();
 	}

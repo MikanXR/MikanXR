@@ -14,6 +14,41 @@
 #include <unordered_map>
 #include <assert.h>
 
+namespace
+{
+// A driver's log has no fixed length: a shader with many errors runs to several thousand
+// characters, and the line that names the cause is not always among the first
+std::string readShaderInfoLog(GLuint shaderId)
+{
+	GLint logLength= 0;
+	glGetShaderiv(shaderId, GL_INFO_LOG_LENGTH, &logLength);
+	if (logLength <= 1)
+		return std::string();
+
+	std::string infoLog((size_t)logLength, '\0');
+	GLsizei writtenLength= 0;
+	glGetShaderInfoLog(shaderId, logLength, &writtenLength, infoLog.data());
+	infoLog.resize((size_t)writtenLength);
+
+	return infoLog;
+}
+
+std::string readProgramInfoLog(GLuint programId)
+{
+	GLint logLength= 0;
+	glGetProgramiv(programId, GL_INFO_LOG_LENGTH, &logLength);
+	if (logLength <= 1)
+		return std::string();
+
+	std::string infoLog((size_t)logLength, '\0');
+	GLsizei writtenLength= 0;
+	glGetProgramInfoLog(programId, logLength, &writtenLength, infoLog.data());
+	infoLog.resize((size_t)writtenLength);
+
+	return infoLog;
+}
+} // namespace
+
 class GlShader : public IMkShader
 {
 public:
@@ -297,8 +332,7 @@ public:
 				MIKAN_LOG_ERROR("IMkShader::createProgram")
 					<< m_code->getProgramName() << " - Unable to compile vertex shader " << nSceneVertexShader;
 
-				GLchar strInfoLog[1024]= {0};
-				glGetShaderInfoLog(nSceneVertexShader, sizeof(strInfoLog) - 1, nullptr, strInfoLog);
+				const std::string strInfoLog= readShaderInfoLog(nSceneVertexShader);
 				MIKAN_LOG_ERROR("IMkShader::createProgram") << strInfoLog;
 				m_compileLog+= strInfoLog;
 
@@ -333,8 +367,7 @@ public:
 					MIKAN_LOG_ERROR("IMkShader::createProgram")
 						<< m_code->getProgramName() << " - Unable to compile geometry shader " << nSceneGeometryShader;
 
-					GLchar strInfoLog[1024]= {0};
-					glGetShaderInfoLog(nSceneGeometryShader, sizeof(strInfoLog) - 1, nullptr, strInfoLog);
+					const std::string strInfoLog= readShaderInfoLog(nSceneGeometryShader);
 					MIKAN_LOG_ERROR("IMkShader::createProgram") << strInfoLog;
 					m_compileLog+= strInfoLog;
 
@@ -368,8 +401,7 @@ public:
 				MIKAN_LOG_ERROR("IMkShader::CreateGLResources")
 					<< m_code->getProgramName() << " - Unable to compile fragment shader " << nSceneFragmentShader;
 
-				GLchar strInfoLog[1024]= {0};
-				glGetShaderInfoLog(nSceneFragmentShader, sizeof(strInfoLog) - 1, nullptr, strInfoLog);
+				const std::string strInfoLog= readShaderInfoLog(nSceneFragmentShader);
 				MIKAN_LOG_ERROR("IMkShader::createProgram") << strInfoLog;
 				m_compileLog+= strInfoLog;
 
@@ -394,8 +426,7 @@ public:
 				MIKAN_LOG_ERROR("IMkShader::CreateGLResources")
 					<< m_code->getProgramName() << " - Error linking program " << m_programID;
 
-				GLchar strInfoLog[1024]= {0};
-				glGetProgramInfoLog(m_programID, sizeof(strInfoLog) - 1, nullptr, strInfoLog);
+				const std::string strInfoLog= readProgramInfoLog(m_programID);
 				MIKAN_LOG_ERROR("IMkShader::createProgram") << strInfoLog;
 				m_compileLog+= strInfoLog;
 

@@ -216,6 +216,11 @@ void SdlWindowContextManager::closeSplashWindow()
 
 float SdlWindowContextManager::getPrimaryDisplayContentScale() const
 {
+#ifdef __APPLE__
+	// A macOS window is sized in points, which the system already scales to the display.
+	// SDL reports the panel's physical density there, which says nothing about that scale.
+	return 1.f;
+#else
 	// SDL reports the display's effective DPI, which is the Windows scale factor
 	// against 96. It is only meaningful because the process declares DPI awareness
 	// in its manifest.
@@ -226,6 +231,7 @@ float SdlWindowContextManager::getPrimaryDisplayContentScale() const
 	}
 
 	return ddpi / 96.f;
+#endif
 }
 
 void SdlWindowContextManager::setMouseCursor(const std::string& cursor_name)

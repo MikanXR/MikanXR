@@ -263,6 +263,13 @@ bool App::startup(int argc, char** argv)
 #ifdef WIN32
 		cefSettings.no_sandbox= false;
 		CefMainArgs main_args(GetModuleHandle(nullptr));
+#elif defined(__APPLE__)
+		// The helper applications in the bundle enter Chromium's sandbox themselves
+		cefSettings.no_sandbox= false;
+		// Chromium's default is a folder every application built on it shares
+		const std::filesystem::path cefCachePath= PathUtils::getLocalDataDirectory() / "MikanXR" / "cef";
+		CefString(&cefSettings.root_cache_path)= cefCachePath.string();
+		CefMainArgs main_args(argc, argv);
 #else
 		// Chromium's Linux sandbox needs either a setuid root helper beside the
 		// executable or unprivileged user namespaces, neither of which a build

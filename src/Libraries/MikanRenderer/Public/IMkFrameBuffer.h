@@ -55,8 +55,10 @@ public:
 	// Copy a framebuffer-sized block of depth, starting at (srcX, srcY), from the currently
 	// bound framebuffer into this one's depth attachment. Both depth formats must match, so
 	// this needs the COLOR type, whose depth/stencil matches the default framebuffer's.
-	// Returns false if the copy raised a GL error, which is logged.
-	virtual bool copyDepthFromBoundFrameBuffer(int srcX, int srcY)= 0;
+	// Returns false if the copy raised a GL error, which is logged. The block is given in
+	// the bound framebuffer's own units: when that is a window's back buffer they are window
+	// units, and windowPixelScale is how many pixels each covers.
+	virtual bool copyDepthFromBoundFrameBuffer(int srcX, int srcY, float windowPixelScale)= 0;
 
 	virtual std::string getName() const= 0;
 	virtual uint32_t getMkFrameBufferId() const= 0;

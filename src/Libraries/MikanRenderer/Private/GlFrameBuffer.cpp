@@ -9,6 +9,7 @@
 #include "MkError.h"
 
 #include <assert.h>
+#include <cmath>
 
 namespace GlFrameBufferUtils
 {
@@ -326,7 +327,7 @@ public:
 		}
 	}
 
-	virtual bool copyDepthFromBoundFrameBuffer(int srcX, int srcY) override
+	virtual bool copyDepthFromBoundFrameBuffer(int srcX, int srcY, float windowPixelScale) override
 	{
 		if (m_glFrameBufferId == -1)
 			return false;
@@ -342,8 +343,13 @@ public:
 
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, prevDrawFrameBufferID);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_glFrameBufferId);
-		glBlitFramebuffer(srcX, srcY, srcX + m_width, srcY + m_height, 0, 0, m_width, m_height, GL_DEPTH_BUFFER_BIT,
-						  GL_NEAREST);
+		// A frame buffer object's units are its pixels. A back buffer's are window units.
+		const float srcScale= (prevDrawFrameBufferID == 0) ? windowPixelScale : 1.f;
+		const GLint srcX0= (GLint)std::lround((float)srcX * srcScale);
+		const GLint srcY0= (GLint)std::lround((float)srcY * srcScale);
+		const GLint srcX1= (GLint)std::lround((float)(srcX + m_width) * srcScale);
+		const GLint srcY1= (GLint)std::lround((float)(srcY + m_height) * srcScale);
+		glBlitFramebuffer(srcX0, srcY0, srcX1, srcY1, 0, 0, m_width, m_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 		const bool bSuccess= !checkHasAnyMkError("GlFrameBuffer::copyDepthFromBoundFrameBuffer()", __FILE__, __LINE__);
 
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, prevReadFrameBufferID);

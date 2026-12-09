@@ -84,11 +84,11 @@ Windows and Linux stay the shipping platforms throughout. Every phase lands on m
 
 ### Packaging and release
 
-- **Bundle.** `Mikan.app`, which CEF requires in any case for its helper processes.
+- **Bundle.** `Mikan.app`, with the identifier `org.mikanxr.mikan`, which CEF requires in any case for its helper processes. The helpers run under Chromium's sandbox.
 
 - **Distribution.** A signed and notarized download attached to the GitHub release, as the Windows installer is. A Steam depot and a macOS MikanLauncher are deferred, since MikanTrack and MikanStudio have no macOS builds for the launcher to start.
 
-- **Signing.** A Developer ID Application certificate from the maintainer's personal Apple Developer team. The macOS job in `release.yml` signs with the hardened runtime, notarizes, and staples, from secrets held in GitHub Actions. No release depends on a developer's machine.
+- **Signing.** A Developer ID Application certificate from the MikanXR Project, LLC Apple Developer team. The macOS job in `release.yml` signs with the hardened runtime, notarizes, and staples, from secrets held in GitHub Actions. No release depends on a developer's machine.
 
 ## Assumptions
 
@@ -109,7 +109,7 @@ These were chosen while drafting and not put to a decision. Each stands until co
 
 These are steps for the maintainer, outside the repo.
 
-- [ ] Create the Developer ID Application certificate and an App Store Connect API key, and add both to the repo's Actions secrets. Needed by the release phase.
+- [ ] Add the Developer ID Application certificate and the App Store Connect API key to the repo's Actions secrets. Both exist, and the release phase names the secrets.
 - [x] Install Homebrew on the Mac. Needed by the first phase.
 - [ ] Install Unreal 5.8 and Unity 2022.3 on the Mac. Needed by the clients phase.
 
@@ -162,8 +162,8 @@ Each phase lands on main and ends with both test suites passing on Windows, on t
 	- unavailable-reporting implementations for whatever does not link
 	- the Breakpad branch of `CrashHandler.cpp`
 
-2. **Windowed editor.** Done when `Mikan.app` runs with its panels, node editors, and browser windows working on a Retina display.
-	- the GL 4.1 core context through SDL, with the secondary windows' shared contexts
+2. **Windowed editor.** In. Done when `Mikan.app` runs with its panels, node editors, and browser windows working on a Retina display.
+	- the GL 4.1 core context through SDL, which the editor's own secondary windows reuse
 	- every shader through Apple's GLSL compiler
 	- the app bundle, with CEF's framework and helper apps
 	- high-DPI windows and the audit of window units against pixels

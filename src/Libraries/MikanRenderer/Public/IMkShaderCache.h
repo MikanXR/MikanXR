@@ -62,6 +62,8 @@ public:
 	virtual MkMaterialConstPtr getMaterialByName(const std::string& name)= 0;
 
 	virtual IMkShaderPtr fetchCompiledIMkShader(IMkShaderCodeConstPtr code)= 0;
+	// The driver info log of the last failed compile, empty after a success
+	virtual const std::string& getLastCompileLog() const= 0;
 };
 
 MIKAN_RENDERER_FUNC(IMkShaderCachePtr) createMkShaderCache(class IMkGraphicsContext* ownerContext);

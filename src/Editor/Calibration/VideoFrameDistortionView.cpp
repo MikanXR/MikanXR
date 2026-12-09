@@ -852,7 +852,9 @@ void VideoFrameDistortionView::renderSelectedVideoBuffers()
 				IEditorWindow* ownerWindow= m_videoSourceComponent->getOwnerEditorWindow();
 				const double currentTimeSeconds= ownerWindow->getOwnerApp()->getSecondsSinceAppStart();
 				const float shaderTime= (float)fmodf(currentTimeSeconds, 1000.0);
-				const glm::vec2 screenSize(ownerWindow->getWidth(), ownerWindow->getHeight());
+				// The shader divides the fragment coordinate by this, and both are in pixels
+				const float pixelScale= ownerWindow->getGraphicsContext()->getPixelScale();
+				const glm::vec2 screenSize(ownerWindow->getWidth() * pixelScale, ownerWindow->getHeight() * pixelScale);
 				m_noVideoMaterialInstance->setVec2BySemantic(eUniformSemantic::screenSize, screenSize);
 				m_noVideoMaterialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, shaderTime);
 

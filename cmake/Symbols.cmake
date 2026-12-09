@@ -109,10 +109,16 @@ ELSEIF(${CMAKE_SYSTEM_NAME} MATCHES "Linux" OR APPLE)
 				continue()
 			endif()
 
+			# A target inside the macOS application bundle names where its binary is installed
+			get_target_property(installed_binary ${target} MIKAN_INSTALLED_BINARY)
+			if(NOT installed_binary)
+				set(installed_binary "$<TARGET_FILE_NAME:${target}>")
+			endif()
+
 			install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\"
 				\"-DDUMP_SYMS=${BREAKPAD_DUMP_SYMS}\"
 				\"-DBINARY=$<TARGET_FILE:${target}>\"
-				\"-DINSTALLED_BINARY=${MIKAN_ARCH_INSTALL_PATH}/$<TARGET_FILE_NAME:${target}>\"
+				\"-DINSTALLED_BINARY=${MIKAN_ARCH_INSTALL_PATH}/${installed_binary}\"
 				\"-DSYMBOLS_DIR=${MIKAN_SYMBOLS_INSTALL_PATH}\"
 				-P \"${ROOT_DIR}/cmake/InstallBreakpadSymbols.cmake\"
 				COMMAND_ERROR_IS_FATAL ANY)")

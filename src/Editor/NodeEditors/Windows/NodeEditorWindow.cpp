@@ -228,7 +228,8 @@ void NodeEditorWindow::render()
 		MkScopedState scopedState= m_graphicsContext->getMkStateStack().createScopedState("appStage renderUI");
 		IMkState* glState= scopedState.getStackState();
 
-		mkStateSetViewport(glState, 0, 0, (int)m_mkWindowContext->getWidth(), (int)m_mkWindowContext->getHeight());
+		mkStateSetWindowViewport(glState, 0, 0, (int)m_mkWindowContext->getWidth(),
+								 (int)m_mkWindowContext->getHeight());
 
 		// Submit the MkGui draw calls
 		m_guiContext->submitDrawData();

@@ -146,6 +146,162 @@ int mkKeySymToWindowsKeyCode(MkKeySym keySym)
 	}
 }
 
+// The key code of the platform's own key events, which Chromium reads on macOS to name the key
+// a page sees. Elsewhere the Windows key code is enough and this is 0.
+int mkKeySymToNativeKeyCode(MkKeySym keySym)
+{
+#if defined(__APPLE__)
+	// macOS virtual key codes name a position on the ANSI layout, so this is exact for a US
+	// layout and the nearest key on others.
+	constexpr int k_noMacKeyCode= 0xFF;
+	static const int k_letterKeyCodes[26]= {0x00, 0x0B, 0x08, 0x02, 0x0E, 0x03, 0x05, 0x04, 0x22,
+											0x26, 0x28, 0x25, 0x2E, 0x2D, 0x1F, 0x23, 0x0C, 0x0F,
+											0x01, 0x11, 0x20, 0x09, 0x0D, 0x07, 0x10, 0x06};
+	static const int k_digitKeyCodes[10]= {0x1D, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19};
+	static const int k_functionKeyCodes[12]= {0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F};
+
+	if (keySym >= MkKey::LETTER_a && keySym <= MkKey::LETTER_z)
+		return k_letterKeyCodes[keySym - MkKey::LETTER_a];
+
+	if (keySym >= MkKey::NUM_0 && keySym <= MkKey::NUM_9)
+		return k_digitKeyCodes[keySym - MkKey::NUM_0];
+
+	if (keySym >= MkKey::F1 && keySym <= MkKey::F12)
+		return k_functionKeyCodes[keySym - MkKey::F1];
+
+	switch (keySym)
+	{
+	case MkKey::BACKSPACE:
+		return 0x33;
+	case MkKey::TAB:
+		return 0x30;
+	case MkKey::RETURN:
+		return 0x24;
+	case MkKey::ESCAPE:
+		return 0x35;
+	case MkKey::SPACE:
+		return 0x31;
+	case MkKey::PAGEUP:
+		return 0x74;
+	case MkKey::PAGEDOWN:
+		return 0x79;
+	case MkKey::END:
+		return 0x77;
+	case MkKey::HOME:
+		return 0x73;
+	case MkKey::LEFT:
+		return 0x7B;
+	case MkKey::UP:
+		return 0x7E;
+	case MkKey::RIGHT:
+		return 0x7C;
+	case MkKey::DOWN:
+		return 0x7D;
+	case MkKey::INSERT:
+		return 0x72;
+	case MkKey::DELETE_KEYCODE:
+		return 0x75;
+	case MkKey::LEFT_SHIFT:
+		return 0x38;
+	case MkKey::RIGHT_SHIFT:
+		return 0x3C;
+	case MkKey::LEFT_CTRL:
+		return 0x3B;
+	case MkKey::RIGHT_CTRL:
+		return 0x3E;
+	case MkKey::LEFT_ALT:
+		return 0x3A;
+	case MkKey::RIGHT_ALT:
+		return 0x3D;
+	case MkKey::LEFT_GUI:
+		return 0x37;
+	case MkKey::RIGHT_GUI:
+		return 0x36;
+	case MkKey::SEMICOLON:
+		return 0x29;
+	case MkKey::EQUALS:
+		return 0x18;
+	case ',':
+		return 0x2B;
+	case MkKey::MINUS:
+		return 0x1B;
+	case MkKey::PERIOD:
+		return 0x2F;
+	case MkKey::SLASH:
+		return 0x2C;
+	case MkKey::BACKQUOTE:
+		return 0x32;
+	case MkKey::LEFTBRACKET:
+		return 0x21;
+	case MkKey::BACKSLASH:
+		return 0x2A;
+	case MkKey::RIGHTBRACKET:
+		return 0x1E;
+	case MkKey::QUOTE:
+		return 0x27;
+	default:
+		return k_noMacKeyCode;
+	}
+#else
+	return 0;
+#endif
+}
+
+#if defined(__APPLE__)
+// The character a macOS key event carries for a key. Chromium on macOS rebuilds a platform key
+// event from a CefKeyEvent, and reads one with no character as a modifier key changing state,
+// which a page then sees as a key going down on both the press and the release. So every key
+// but a modifier gets the character AppKit gives it: its own for a printable key, and a control
+// or function-key code for the rest.
+char16_t mkKeySymToMacKeyCharacter(MkKeySym keySym)
+{
+	constexpr char16_t k_firstFunctionKeyCharacter= 0xF704; // NSF1FunctionKey
+
+	if (keySym >= MkKey::F1 && keySym <= MkKey::F12)
+		return (char16_t)(k_firstFunctionKeyCharacter + (keySym - MkKey::F1));
+
+	switch (keySym)
+	{
+	case MkKey::BACKSPACE:
+		return 0x7F;
+	case MkKey::TAB:
+		return 0x09;
+	case MkKey::RETURN:
+		return 0x0D;
+	case MkKey::ESCAPE:
+		return 0x1B;
+	case MkKey::UP:
+		return 0xF700;
+	case MkKey::DOWN:
+		return 0xF701;
+	case MkKey::LEFT:
+		return 0xF702;
+	case MkKey::RIGHT:
+		return 0xF703;
+	case MkKey::INSERT:
+		return 0xF727;
+	case MkKey::DELETE_KEYCODE:
+		return 0xF728;
+	case MkKey::HOME:
+		return 0xF729;
+	case MkKey::END:
+		return 0xF72B;
+	case MkKey::PAGEUP:
+		return 0xF72C;
+	case MkKey::PAGEDOWN:
+		return 0xF72D;
+	default:
+		break;
+	}
+
+	// Unshifted printable ASCII is its own key symbol
+	if (keySym >= MkKey::SPACE && keySym < 0x7F)
+		return (char16_t)keySym;
+
+	return 0;
+}
+#endif
+
 uint32_t makeCefEventFlags(const CEFBrowserInputState& inputState)
 {
 	uint32_t flags= EVENTFLAG_NONE;
@@ -358,7 +514,7 @@ void CEFTextureSourceComponent::update(float deltaSeconds)
 
 		m_colorTexture= CreateMkTexture();
 		m_colorTexture->setSize((uint16_t)w, (uint16_t)h);
-		m_colorTexture->setTextureFormat(MK_BGRA);
+		m_colorTexture->setTextureFormat(MK_RGBA);
 		m_colorTexture->setBufferFormat(MK_BGRA);
 		// Upload straight from the staging buffer rather than through a PBO. PBO streaming uploads
 		// the previous call's buffer and stages the current one, which costs nothing for a video
@@ -546,7 +702,11 @@ void CEFTextureSourceComponent::sendKeyEvent(MkKeySym keySym, bool bKeyDown, con
 	keyEvent.type= bKeyDown ? KEYEVENT_RAWKEYDOWN : KEYEVENT_KEYUP;
 	keyEvent.modifiers= makeCefEventFlags(inputState);
 	keyEvent.windows_key_code= windowsKeyCode;
-	keyEvent.native_key_code= 0;
+	keyEvent.native_key_code= mkKeySymToNativeKeyCode(keySym);
+#if defined(__APPLE__)
+	keyEvent.unmodified_character= mkKeySymToMacKeyCharacter(keySym);
+	keyEvent.character= keyEvent.unmodified_character;
+#endif
 
 	m_browser->GetHost()->SendKeyEvent(keyEvent);
 }

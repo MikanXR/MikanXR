@@ -118,7 +118,11 @@ DEFINE_ENUM_BITMASK_OPERATORS(eMkClearFlags);
 
 MIKAN_RENDERER_FUNC(void) mkStateSetFrontFace(IMkState* mkState, eMkFrontFaceMode mode);
 
+// A rectangle of a frame buffer object, in its pixels
 MIKAN_RENDERER_FUNC(void) mkStateSetViewport(IMkState* mkState, int x, int y, int width, int height);
+// A rectangle of a window's back buffer, in window units. This is the one place window units
+// become pixels, which a Retina display gives more than one of each.
+MIKAN_RENDERER_FUNC(void) mkStateSetWindowViewport(IMkState* mkState, int x, int y, int width, int height);
 MIKAN_RENDERER_FUNC(void) mkStateSetClearColor(IMkState* mkState, const glm::vec4& color);
 MIKAN_RENDERER_FUNC(void) mkStateSetColorMask(IMkState* mkState, const glm::bvec4& color_mask);
 MIKAN_RENDERER_FUNC(void) mkStateSetDepthMask(IMkState* mkState, bool depth_mask);

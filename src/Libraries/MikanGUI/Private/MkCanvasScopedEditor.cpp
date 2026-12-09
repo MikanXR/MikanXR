@@ -74,8 +74,11 @@ MkCanvasScopedEditor::MkCanvasScopedEditor(ax::NodeEditor::EditorContext* editor
 	const float invScale= ed::GetCurrentZoom();
 	m_screenScale= (invScale > 0.f) ? (1.f / invScale) : 1.f;
 
-	const float density= std::min(std::max(m_screenScale, 0.5f), 4.f);
-	m_previousFontDensity= MkGui::setFontRasterizerDensity(density);
+	// The density ImGui set for the window is the display's own pixel scale, which the
+	// zoom multiplies
+	const float zoomDensity= std::min(std::max(m_screenScale, 0.5f), 4.f);
+	m_previousFontDensity= MkGui::setFontRasterizerDensity(1.f);
+	MkGui::setFontRasterizerDensity(zoomDensity * m_previousFontDensity);
 }
 
 MkCanvasScopedEditor::~MkCanvasScopedEditor()

@@ -601,7 +601,7 @@ jobs:
       # for the runner's macOS and not for the deployment target
       - name: Check linked libraries
         run: |
-          homebrew=$({ ls build/bin/Mikan build/bin/MikanCmd build/bin/*.dylib; find deps -name "*.dylib" -type f; } | while IFS= read -r binary; do
+          homebrew=$({ ls build/bin/Mikan.app/Contents/MacOS/Mikan build/bin/MikanCmd build/bin/*.dylib; find deps -name "*.dylib" -type f; } | while IFS= read -r binary; do
             otool -L "${binary}" | grep -E "/opt/homebrew|/usr/local" | sed "s|^|${binary}: |" || true
           done)
           if [ -n "${homebrew}" ]; then
@@ -610,15 +610,75 @@ jobs:
             exit 1
           fi
 
-      # Writes the symbol files the crash check reads
+      # Writes the symbol files the crash check reads, and assembles and
+      # signs dist/MacArm64/Mikan.app
       - name: Install
         run: cmake --install build
 
+      # The installed bundle carries everything it loads: the Chromium
+      # framework, the five helper apps, the resources, and every library
+      # its binaries name. A signature that does not verify does not run
+      # on arm64.
+      - name: Check the application bundle
+        run: |
+          app=dist/MacArm64/Mikan.app
+          test -d "${app}/Contents/Frameworks/Chromium Embedded Framework.framework"
+          test -d "${app}/Contents/Resources/resources"
+          for suffix in "" " (Alerts)" " (GPU)" " (Plugin)" " (Renderer)"; do
+            test -x "${app}/Contents/Frameworks/Mikan Helper${suffix}.app/Contents/MacOS/Mikan Helper${suffix}"
+          done
+          codesign --verify --deep --strict "${app}"
+          python3 tools/macos_check_bundle.py "${app}"
+
+      # Run away from the workspace, so the tests find the resources the
+      # bundle carries and the libraries its run paths name
+      - name: Run the bundled MikanCmd tests
+        run: |
+          cd "${RUNNER_TEMP}"
+          "${GITHUB_WORKSPACE}/dist/MacArm64/Mikan.app/Contents/MacOS/MikanCmd" -runTests
+
+      # Starts the installed editor, waits for its automation server,
+      # captures the main window, and quits. A startup that dies or never
+      # answers fails the step, with the editor's log in the output.
+      - name: Start the editor
+        timeout-minutes: 5
+        run: |
+          cd "${RUNNER_TEMP}"
+          "${GITHUB_WORKSPACE}/dist/MacArm64/Mikan.app/Contents/MacOS/Mikan" -automationServer > editor.out 2>&1 &
+          editor_pid=$!
+          automate() { python3 "${GITHUB_WORKSPACE}/tools/automate.py" "$@"; }
+          show_log() {
+            echo "===== editor output ====="
+            cat editor.out || true
+            echo "===== MikanXR.log ====="
+            cat "${HOME}/Documents/MikanXR/MikanXR.log" 2>/dev/null || true
+          }
+          started=false
+          for attempt in $(seq 1 60); do
+            if automate "app info" > /dev/null 2>&1; then
+              started=true
+              break
+            fi
+            if ! kill -0 "${editor_pid}" 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if [ "${started}" != "true" ]; then
+            echo "The editor did not start"
+            show_log
+            kill "${editor_pid}" 2>/dev/null || true
+            exit 1
+          fi
+          automate "app info" "window list" "screenshot window 0 ${RUNNER_TEMP}/mikan_window.png" "app quit"
+          wait "${editor_pid}" || { echo "The editor did not exit cleanly"; show_log; exit 1; }
+          test -s "${RUNNER_TEMP}/mikan_window.png"
+          grep "GlGraphicsContext::startup" "${HOME}/Documents/MikanXR/MikanXR.log" || true
+
       # Crashes MikanCmd on purpose and requires a report that reads back
-      # by name. The built MikanCmd is the one crashed, since the install
-      # tree does not run until it is an application bundle. The stack
-      # overflow kind has a path of its own, since the dump then has to
-      # step past the stack's guard pages.
+      # by name. The built MikanCmd is the one crashed. The stack overflow
+      # kind has a path of its own, since the dump then has to step past
+      # the stack's guard pages.
       - name: Check crash reporter
         run: |
           check_crash() {

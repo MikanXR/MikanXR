@@ -20,6 +20,7 @@
 #include "Pins/NodeLink.h"
 #include "Pins/ShaderValuePin.h"
 #include "MikanShaderConfig.h"
+#include "PathUtils.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -828,7 +829,7 @@ bool material_compiler_test_shipped_graphs_match_outputs()
 	for (const eMaterialDomain domain : {eMaterialDomain::compositor, eMaterialDomain::shape})
 	{
 		const std::filesystem::path root=
-			std::filesystem::path("resources") / MaterialDomainUtils::materialFolderName(domain);
+			PathUtils::getResourceDirectory() / MaterialDomainUtils::materialFolderName(domain);
 		if (!std::filesystem::exists(root))
 		{
 			fprintf(stdout, "    FAILED: %s not found (run from the repo root)\n", root.string().c_str());
