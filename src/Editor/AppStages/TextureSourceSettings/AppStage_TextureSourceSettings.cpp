@@ -172,6 +172,7 @@ void AppStage_TextureSourceSettings::update(float deltaSeconds)
 			{
 				getOwnerWindow()->getMikanServer()->getCameraRequestHandler()->publishCameraNewFrameEvent(
 					newFrameEvent);
+				m_frameEventCameraId= cameraId;
 			}
 
 			m_newFrameTimer= k_newFrameTimerDuration;
@@ -359,6 +360,25 @@ void AppStage_TextureSourceSettings::render(IMkViewportPtr targetViewport)
 
 void AppStage_TextureSourceSettings::exit()
 {
+	// A client takes a frame event to mean it renders one frame for each. Behind a camera
+	// whose clients run free no compositor sends another, so the client is told the camera's
+	// properties, which is what returns it to its own clock.
+	CameraComponentPtr cameraComponent=
+		m_frameEventCameraId != INVALID_MIKAN_ID
+			? getObjectSystemOfType<CameraObjectSystem>()->getCameraById(m_frameEventCameraId)
+			: nullptr;
+	if (cameraComponent != nullptr
+		&& cameraComponent->getEffectiveFrameSyncMode() != MikanCameraFrameSyncMode_VideoFrame)
+	{
+		if (MikanCameraNewPropertiesEvent propertiesEvent;
+			cameraComponent->makeCameraPropertiesEvent(0, 0, propertiesEvent))
+		{
+			getOwnerWindow()->getMikanServer()->getCameraRequestHandler()->publishCameraNewPropertiesEvent(
+				propertiesEvent);
+		}
+	}
+	m_frameEventCameraId= INVALID_MIKAN_ID;
+
 	// Resume all compositor components when exiting the texture source settings stage
 	getObjectSystemOfType<CompositorObjectSystem>()->setAllCompositorsPaused(false);
 

@@ -78,5 +78,7 @@ protected:
 	float m_sidePanelWidth= 0.f;
 
 	float m_newFrameTimer= 0.f;
+	// The camera the stage last sent a frame event for
+	MikanCameraID m_frameEventCameraId= INVALID_MIKAN_ID;
 	static constexpr float k_newFrameTimerDuration= 1.f / 30.f;
 };
