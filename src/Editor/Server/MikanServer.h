@@ -69,6 +69,7 @@ public:
 	}
 	inline class MarkerRequestHandler* getMarkerRequestHandler() const { return m_markerRequestHandler; }
 	inline class VideoSourceRequestHandler* getVideoSourceRequestHandler() const { return m_videoSourceRequestHandler; }
+	inline class ClientFrameTimingLog* getClientFrameTimingLog() const { return m_clientFrameTimingLog; }
 
 	bool startup(class MainWindow* mainWindow);
 	void update();
@@ -125,6 +126,7 @@ private:
 	class ModelGeometryRequestHandler* m_modelGeometryRequestHandler;
 	class TextureSourceRequestHandler* m_textureSourceRequestHandler;
 	class VideoSourceRequestHandler* m_videoSourceRequestHandler;
+	class ClientFrameTimingLog* m_clientFrameTimingLog;
 
 	MikanClientConnectionStateMap m_clientConnections;
 

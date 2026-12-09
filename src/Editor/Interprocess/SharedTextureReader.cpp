@@ -291,6 +291,11 @@ public:
 		return true;
 	}
 
+	// Whether the frames say their own index when they arrive, which the color buffer's
+	// receiver answers for all three
+	bool announcesFrames() const { return m_colorReceiver->announcesFrames(); }
+	bool peekArrivedFrame(int64_t& outFrameIndex) const { return m_colorReceiver->peekArrivedFrame(outFrameIndex); }
+
 	// Whether every buffer of the frame has arrived
 	bool hasFrame(int64_t frameIndex) const
 	{
@@ -535,6 +540,13 @@ bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameI
 
 	if (ReceiverTextureReader* receiverTextureReader= m_readerImpl->receiverTextureReader)
 	{
+		// The publish crossed ahead of its frame, which is read when it arrives
+		if (receiverTextureReader->announcesFrames())
+		{
+			m_bHasPendingFrame= false;
+			return false;
+		}
+
 		// A newer publish replaces one whose buffers never all arrived
 		if (m_bHasPendingFrame && m_pendingFrameIndex != newFrameIndex)
 		{
@@ -569,7 +581,34 @@ bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameI
 bool SharedTextureReadAccessor::readPendingRenderTargetTextures(int64_t& outFrameIndex)
 {
 	ReceiverTextureReader* receiverTextureReader= m_readerImpl->receiverTextureReader;
-	if (!m_bHasPendingFrame || receiverTextureReader == nullptr)
+	if (receiverTextureReader == nullptr)
+		return false;
+
+	if (receiverTextureReader->announcesFrames())
+	{
+		// A publish held from before the frames began to announce themselves is theirs now
+		m_bHasPendingFrame= false;
+
+		int64_t arrivedFrameIndex= 0;
+		if (!receiverTextureReader->peekArrivedFrame(arrivedFrameIndex)
+			|| !receiverTextureReader->hasFrame(arrivedFrameIndex))
+		{
+			return false;
+		}
+
+		if (!receiverTextureReader->readRenderTargetTexture(arrivedFrameIndex))
+		{
+			// What could not be read whole is let go, so the frames behind it are not held up
+			receiverTextureReader->discardFrame(arrivedFrameIndex);
+			return false;
+		}
+
+		m_lastFrameRenderedIndex= arrivedFrameIndex;
+		outFrameIndex= arrivedFrameIndex;
+		return true;
+	}
+
+	if (!m_bHasPendingFrame)
 		return false;
 
 	if (receiverTextureReader->hasFrame(m_pendingFrameIndex))

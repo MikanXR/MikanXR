@@ -57,9 +57,14 @@ private:
 	// Gives each connected invitation's connection state the factory for its color, depth and
 	// shadow buffers, and marks it as taking no frame events
 	void bindTextureReceiverFactories();
+	// Turns frame events on for each connection whose client's end has said it can pair its
+	// frames with them, once
+	void enableFrameEventsForPairingClients();
 
 	RemoteClientHostHolderPtr m_hostHolder;
 	std::set<RemoteClientInvitationId> m_connectedInvitations;
+	// The connected invitations whose connections were set to take frame events
+	std::set<RemoteClientInvitationId> m_pairingInvitations;
 	ClientIdResolver m_clientIdResolver;
 	std::vector<ClientSocketEvent> m_pendingSocketEvents;
 	std::vector<ClientRequestFrame> m_pendingRequestFrames;

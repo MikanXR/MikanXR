@@ -13,4 +13,8 @@ public:
 
 	// -- IGuiPanel
 	virtual bool init() override;
+
+protected:
+	// How the client's frames stand against the video, and the queue that takes
+	virtual void drawConnectedRows(const RemoteInvitationTextureSourceComponentPtr& component) override;
 };

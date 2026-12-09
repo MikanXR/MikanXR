@@ -10,12 +10,19 @@
 #include "Version.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <utility>
 
 namespace
 {
 const std::string k_connectionIdPrefix= "remote-";
+
+// The pace of the frame events sent to a remote client. Its pictures are decoded on the
+// processor, which keeps up with 30 a second. So a 30 fps video's frames all pass, with room
+// for their timing to wander, and every other frame of a 60 fps video does.
+const std::chrono::milliseconds k_frameEventInterval(30);
+const std::chrono::milliseconds k_frameEventSlack(16);
 
 // The close code of every remote disconnect, a normal closure. The reason says why.
 const std::string k_disconnectCloseCode= "1000";
@@ -136,6 +143,8 @@ void RemoteClientMessageTransport::onInvitationDisconnected(RemoteClientInvitati
 		return;
 	}
 
+	m_pairingInvitations.erase(invitationId);
+
 	const std::string connectionId= makeConnectionId(invitationId);
 
 	m_pendingRequestFrames.erase(std::remove_if(m_pendingRequestFrames.begin(), m_pendingRequestFrames.end(),
@@ -198,6 +207,7 @@ void RemoteClientMessageTransport::pollRequestFrames(std::vector<ClientRequestFr
 	// The connect handler made each new connection's state earlier in this tick, so its
 	// requests find the factory in place
 	bindTextureReceiverFactories();
+	enableFrameEventsForPairingClients();
 
 	outFrames.insert(outFrames.end(), m_pendingRequestFrames.begin(), m_pendingRequestFrames.end());
 	m_pendingRequestFrames.clear();
@@ -219,6 +229,36 @@ void RemoteClientMessageTransport::bindTextureReceiverFactories()
 			clientState->setTextureReceiverFactory(makeReceiverFactory(m_hostHolder, invitationId, clientState));
 			// A remote client renders on its own clock, and hears of its camera's changes instead
 			clientState->setTakesFrameEvents(false);
+		}
+	}
+}
+
+void RemoteClientMessageTransport::enableFrameEventsForPairingClients()
+{
+	MikanServer* mikanServer= MikanServer::getInstance();
+	IRemoteClientHostPtr host= m_hostHolder ? m_hostHolder->host : IRemoteClientHostPtr();
+	if (mikanServer == nullptr || host == nullptr)
+	{
+		return;
+	}
+
+	for (RemoteClientInvitationId invitationId : m_connectedInvitations)
+	{
+		RemoteClientStatus status;
+		if (m_pairingInvitations.count(invitationId) > 0 || !host->getStatus(invitationId, status)
+			|| !status.bCanPairFrames)
+		{
+			continue;
+		}
+
+		MikanClientConnectionStatePtr clientState= mikanServer->getConnectedClientState(makeConnectionId(invitationId));
+		if (clientState != nullptr)
+		{
+			// The client's frames come back under the index of the frame event they answer, so
+			// it is sent frame events as a local client is, and its camera's mode decides the rest
+			clientState->setFrameEventPace(k_frameEventInterval, k_frameEventSlack);
+			clientState->setTakesFrameEvents(true);
+			m_pairingInvitations.insert(invitationId);
 		}
 	}
 }

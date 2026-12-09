@@ -19,6 +19,10 @@ public:
 
 protected:
 	RemoteInvitationTextureSourceComponentPtr getRemoteInvitationTextureSourceComponent() const;
+	// More name and value rows under a connected invitation's own, for a derived panel
+	virtual void drawConnectedRows(const RemoteInvitationTextureSourceComponentPtr& component) {}
+	// Moves to the column the rows' values start in, and answers the width left for one
+	float beginRowValue() const;
 
 private:
 	void drawMaxBitrate(const RemoteInvitationTextureSourceComponentPtr& component);

@@ -42,9 +42,12 @@ public:
 	/// Reads the client's buffers for a published frame into the textures set above. False
 	/// when the read failed, and also when the transport delivers a frame's buffers after
 	/// its publish and they have not all arrived, in which case the frame is held pending.
+	/// False too for a transport whose frames announce themselves: those are read when they
+	/// arrive, under the index they carry, and the publish reads nothing.
 	bool readRenderTargetTextures(const int64_t newFrameIndex);
 	/// Reads the pending frame once its buffers have all arrived, giving its frame index.
-	/// A frame still incomplete past its deadline is dropped.
+	/// A frame still incomplete past its deadline is dropped. For a transport whose frames
+	/// announce themselves, reads the oldest frame that has arrived, one frame a call.
 	bool readPendingRenderTargetTextures(int64_t& outFrameIndex);
 
 	MikanClientGraphicsApi getClientGraphicsAPI() const { return m_descriptor.graphicsAPI; }

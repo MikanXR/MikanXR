@@ -25,6 +25,40 @@ public:
 	void discardFrame(int64_t frameIndex) override {}
 };
 
+// A receiver whose frames say their own index when they arrive
+class FakeAnnouncingReceiver : public ISharedTextureReceiver
+{
+public:
+	bool getFrameSize(uint32_t& outWidth, uint32_t& outHeight) override
+	{
+		outWidth= 64;
+		outHeight= 32;
+		return true;
+	}
+	bool hasFrame(int64_t frameIndex) override
+	{
+		askedFrameIndices.push_back(frameIndex);
+		return bHasArrivedFrame && frameIndex == arrivedFrameIndex;
+	}
+	bool receiveFrame(int64_t frameIndex, uint32_t glTextureId) override { return false; }
+	void discardFrame(int64_t frameIndex) override
+	{
+		discardedFrameIndices.push_back(frameIndex);
+		bHasArrivedFrame= false;
+	}
+	bool announcesFrames() override { return true; }
+	bool peekArrivedFrame(int64_t& outFrameIndex) override
+	{
+		outFrameIndex= arrivedFrameIndex;
+		return bHasArrivedFrame;
+	}
+
+	bool bHasArrivedFrame= false;
+	int64_t arrivedFrameIndex= 0;
+	std::vector<int64_t> askedFrameIndices;
+	std::vector<int64_t> discardedFrameIndices;
+};
+
 struct ReceiverRequest
 {
 	std::string senderName;
@@ -75,6 +109,7 @@ bool run_shared_texture_receiver_factory_tests()
 	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_all_buffers_unknown_api);
 	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_no_receiver_fails_without_fallback);
 	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_dispose_releases_receivers);
+	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_announced_frames);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -191,6 +226,42 @@ bool receiver_factory_test_dispose_releases_receivers()
 	int64_t pendingFrameIndex= 0;
 	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(2));
 	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(pendingFrameIndex));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool receiver_factory_test_announced_frames()
+{
+	UNIT_TEST_BEGIN("frames that announce themselves are read when they arrive, never on the publish")
+
+	std::shared_ptr<FakeAnnouncingReceiver> receiver= std::make_shared<FakeAnnouncingReceiver>();
+	SharedTextureReadAccessor accessor("remote_client", 4);
+	accessor.setReceiverFactory([receiver](const std::string&, SharedColorBufferType) -> ISharedTextureReceiverPtr
+								{ return receiver; });
+
+	const MikanRenderTargetDescriptor descriptor=
+		makeDescriptor(MikanClientGraphicsApi_OpenGL, MikanDepthBuffer_NODEPTH, MikanShadowBuffer_NOSHADOW);
+	success&= UNIT_TEST_CHECK(accessor.initialize(&descriptor));
+
+	// The publish crosses ahead of its frame: it reads nothing and nothing is asked for it
+	int64_t readFrameIndex= 0;
+	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(7));
+	success&= UNIT_TEST_CHECK(receiver->askedFrameIndices.empty());
+	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex));
+	success&= UNIT_TEST_CHECK(receiver->askedFrameIndices.empty());
+	success&= UNIT_TEST_CHECK(receiver->discardedFrameIndices.empty());
+
+	// The frame arrives under an index of its own, which is the one it is asked for by. With
+	// no texture to read it into, the read fails and the frame is let go, so the next is not
+	// held up behind it.
+	receiver->bHasArrivedFrame= true;
+	receiver->arrivedFrameIndex= 5;
+	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex));
+	success&= UNIT_TEST_CHECK(receiver->askedFrameIndices == std::vector<int64_t>{5});
+	success&= UNIT_TEST_CHECK(receiver->discardedFrameIndices == std::vector<int64_t>{5});
+	success&= UNIT_TEST_CHECK(accessor.getLastFrameRenderedIndex() == 0);
+
+	accessor.dispose();
 
 	UNIT_TEST_COMPLETE()
 }

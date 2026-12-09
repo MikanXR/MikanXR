@@ -30,6 +30,14 @@ public:
 
 	/// Lets go of the frame stamped with the index and every frame that arrived before it
 	virtual void discardFrame(int64_t frameIndex)= 0;
+
+	/// True for a receiver whose frames say their own index when they arrive, long after the
+	/// sender's word that it published them. Its frames are read as peekArrivedFrame gives
+	/// them, and never on the sender's word.
+	virtual bool announcesFrames() { return false; }
+
+	/// The index of the oldest frame that has arrived and is still held. False when none is.
+	virtual bool peekArrivedFrame(int64_t& outFrameIndex) { return false; }
 };
 using ISharedTextureReceiverPtr= std::shared_ptr<ISharedTextureReceiver>;
 

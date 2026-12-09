@@ -21,6 +21,7 @@
 #include "CaptureArchiveTests.h"
 #include "CaptureMarkerAlignmentTests.h"
 #include "ClientApiPropertySchemaTests.h"
+#include "ClientFrameTimingLogTests.h"
 #include "ComponentNamingTests.h"
 #include "CompositorGraphReferencesTests.h"
 #include "CompositorStreamRouteTests.h"
@@ -121,6 +122,7 @@ bool run_all_editor_unit_tests()
 	success&= run_capture_archive_tests();
 	success&= run_capture_marker_alignment_tests();
 	success&= run_client_api_property_schema_tests();
+	success&= run_client_frame_timing_log_tests();
 	success&= run_component_naming_tests();
 	success&= run_compositor_graph_references_tests();
 	success&= run_compositor_stream_route_tests();

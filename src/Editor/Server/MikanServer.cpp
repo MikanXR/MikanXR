@@ -1,6 +1,7 @@
 //-- includes -----
 #include "App.h"
 #include "AppSettingsConfig.h"
+#include "ClientFrameTimingLog.h"
 #include "CompositorRequestHandler.h"
 #include "CompositorStreamRequestHandler.h"
 #include "AssetUploadRequestHandler.h"
@@ -21,6 +22,7 @@
 #include "MikanScriptRequests.h"
 #include "MikanServer.h"
 #include "OpenRpcDocument.h"
+#include "PathUtils.h"
 #include "ProjectConfig.h"
 #include "PropertyRequestHandler.h"
 #include "RemoteControlManager.h"
@@ -68,6 +70,7 @@ MikanServer::MikanServer()
 	, m_scriptRequestHandler(new ScriptRequestHandler(this))
 	, m_textureSourceRequestHandler(new TextureSourceRequestHandler(this))
 	, m_videoSourceRequestHandler(new VideoSourceRequestHandler(this))
+	, m_clientFrameTimingLog(new ClientFrameTimingLog())
 {
 	m_messageServer->addTransport(std::make_shared<WebsocketClientMessageTransport>());
 
@@ -76,6 +79,7 @@ MikanServer::MikanServer()
 
 MikanServer::~MikanServer()
 {
+	delete m_clientFrameTimingLog;
 	delete m_videoSourceRequestHandler;
 	delete m_textureSourceRequestHandler;
 	delete m_markerRequestHandler;
@@ -247,6 +251,24 @@ void MikanServer::update()
 
 void MikanServer::shutdown()
 {
+	// A recording still open when the editor closes is kept beside the editor's log
+	if (m_clientFrameTimingLog->hasUnwrittenRecording())
+	{
+		std::filesystem::path csvPath;
+		size_t rowCount= 0;
+		std::string error;
+		if (m_clientFrameTimingLog->stopAndWrite(PathUtils::getProjectsRootDirectory() / "ClientFrameTiming.csv",
+												 csvPath, rowCount, error))
+		{
+			MIKAN_LOG_INFO("MikanServer::shutdown()")
+				<< "Wrote " << rowCount << " client frame timing rows to " << csvPath.string();
+		}
+		else
+		{
+			MIKAN_LOG_WARNING("MikanServer::shutdown()") << "Client frame timing rows not written: " << error;
+		}
+	}
+
 	m_clientConnections.clear();
 	m_messageServer->dispose();
 	m_httpMessageServer->dispose();

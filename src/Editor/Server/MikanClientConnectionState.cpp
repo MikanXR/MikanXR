@@ -6,6 +6,8 @@
 #include "PropertyNotifyDatabase.h"
 #include "ServerResponseHelpers.h"
 
+#include <algorithm>
+
 MikanClientConnectionState::MikanClientConnectionState(MikanServer* ownerServer, const std::string& connectionId)
 	: m_ownerServer(ownerServer)
 	, m_connectionId(connectionId)
@@ -55,7 +57,10 @@ void MikanClientConnectionState::publishCameraNewFrameEvent(MikanCameraID camera
 {
 	if (m_cameraEventGate.getTakesFrameEvents())
 	{
-		publishMikanJsonEvent(frameEventJson);
+		if (m_cameraEventGate.admitFrameEvent(cameraId, std::chrono::steady_clock::now()))
+		{
+			publishMikanJsonEvent(frameEventJson);
+		}
 	}
 	else if (m_cameraEventGate.admitPropertiesEvent(cameraId, propertiesEventJson))
 	{
@@ -71,6 +76,31 @@ void MikanClientConnectionState::publishCameraNewPropertiesEvent(MikanCameraID c
 }
 
 //-- ClientCameraEventGate -----
+bool ClientCameraEventGate::admitFrameEvent(MikanCameraID cameraId, std::chrono::steady_clock::time_point now)
+{
+	if (m_frameEventInterval.count() <= 0)
+	{
+		return true;
+	}
+
+	auto it= m_frameEventDueTimes.find(cameraId);
+	if (it == m_frameEventDueTimes.end())
+	{
+		m_frameEventDueTimes[cameraId]= now + m_frameEventInterval;
+		return true;
+	}
+
+	if (now < it->second)
+	{
+		return false;
+	}
+
+	// The next turn follows this one's, or this frame's own time when it came late, less the
+	// slack either way
+	it->second= std::max(it->second, now - m_frameEventSlack) + m_frameEventInterval;
+	return true;
+}
+
 bool ClientCameraEventGate::admitPropertiesEvent(MikanCameraID cameraId, const std::string& propertiesEventJson)
 {
 	// An event that failed to serialize is empty, and is never sent

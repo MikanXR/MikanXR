@@ -1,3 +1,4 @@
+#include "ClientFrameLagTracker.h"
 #include "RemoteClientServiceTests.h"
 #include "unit_test.h"
 
@@ -22,6 +23,8 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <chrono>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -37,6 +40,8 @@ public:
 		std::vector<std::string> sentMessages;
 		bool bHasPicture= false;
 		RemoteClientPicture picture;
+		// The pictures not yet taken in order, oldest first. The newest is picture above.
+		std::deque<RemoteClientPicture> orderedPictures;
 	};
 
 	RemoteClientInvitationId openInvitation(const RemoteClientSettings& settings) override
@@ -111,7 +116,24 @@ public:
 		if (bHasLastFrameIndex && it->second.picture.frameIndex <= lastFrameIndex)
 			return false;
 
+		// The newest take forgets every picture older than the newest
+		while (it->second.orderedPictures.size() > 1)
+		{
+			it->second.orderedPictures.pop_front();
+		}
+
 		outPicture= it->second.picture;
+		return true;
+	}
+
+	bool takeNextPicture(RemoteClientInvitationId invitationId, RemoteClientPicture& outPicture) override
+	{
+		auto it= m_invitations.find(invitationId);
+		if (it == m_invitations.end() || it->second.orderedPictures.empty())
+			return false;
+
+		outPicture= it->second.orderedPictures.front();
+		it->second.orderedPictures.pop_front();
 		return true;
 	}
 
@@ -164,6 +186,18 @@ public:
 		picture.auxHeight= height / 2;
 		picture.depthPixels.assign((size_t)picture.auxWidth * picture.auxHeight * 4, 0x40);
 		picture.shadowPixels.assign((size_t)picture.auxWidth * picture.auxHeight * 4, 0xff);
+	}
+
+	// A client's frame from an end that tells the index it was published under
+	void addPairedClientPicture(RemoteClientInvitationId invitationId, uint32_t width, uint32_t height,
+								uint32_t frameIndex, int64_t publishedIndex)
+	{
+		setClientPicture(invitationId, width, height, frameIndex);
+
+		Invitation& invitation= m_invitations[invitationId];
+		invitation.picture.bHasPublishedIndex= true;
+		invitation.picture.publishedIndex= publishedIndex;
+		invitation.orderedPictures.push_back(invitation.picture);
 	}
 
 	const std::vector<std::string>& getSentMessages(RemoteClientInvitationId invitationId)
@@ -1031,6 +1065,168 @@ bool remote_client_service_test_client_receivers()
 	UNIT_TEST_COMPLETE()
 }
 
+bool remote_client_service_test_paired_receivers()
+{
+	UNIT_TEST_BEGIN("a client whose frames say their published index is read in order, each under its own index")
+
+	FakeRemoteClientHostPtr host= std::make_shared<FakeRemoteClientHost>();
+	RemoteClientHostHolderPtr hostHolder= std::make_shared<RemoteClientHostHolder>();
+	hostHolder->host= host;
+
+	RemoteClientSettings settings;
+	settings.streamLayout= eRemoteClientStreamLayout::client;
+	const RemoteClientInvitationId invitationId= host->openInvitation(settings);
+
+	RemoteClientPictureFeedPtr feed= std::make_shared<RemoteClientPictureFeed>(hostHolder, invitationId);
+	RemoteVideoTextureReceiver colorReceiver(feed, eRemoteClientPicturePlane::color);
+	RemoteVideoTextureReceiver depthReceiver(feed, eRemoteClientPicturePlane::depth);
+	RemoteVideoTextureReceiver shadowReceiver(feed, eRemoteClientPicturePlane::shadow);
+	const auto consumeAll= [&](int64_t frameIndex)
+	{
+		colorReceiver.discardFrame(frameIndex);
+		depthReceiver.discardFrame(frameIndex);
+		shadowReceiver.discardFrame(frameIndex);
+	};
+
+	// Until a picture says its index nothing is announced, and a picture that says none never is
+	int64_t arrivedFrameIndex= 0;
+	success&= UNIT_TEST_CHECK(!colorReceiver.announcesFrames());
+	success&= UNIT_TEST_CHECK(!colorReceiver.peekArrivedFrame(arrivedFrameIndex));
+	host->setClientPicture(invitationId, 64, 32, 1);
+	success&= UNIT_TEST_CHECK(!colorReceiver.peekArrivedFrame(arrivedFrameIndex));
+	success&= UNIT_TEST_CHECK(!colorReceiver.announcesFrames());
+	success&= UNIT_TEST_CHECK(colorReceiver.hasFrame(777));
+	consumeAll(777);
+
+	// The first picture that says its index is announced under it, for every buffer
+	host->addPairedClientPicture(invitationId, 64, 32, 2, 100);
+	success&= UNIT_TEST_CHECK(colorReceiver.peekArrivedFrame(arrivedFrameIndex));
+	success&= UNIT_TEST_CHECK(arrivedFrameIndex == 100);
+	success&= UNIT_TEST_CHECK(colorReceiver.announcesFrames() && depthReceiver.announcesFrames());
+	success&=
+		UNIT_TEST_CHECK(colorReceiver.hasFrame(100) && depthReceiver.hasFrame(100) && shadowReceiver.hasFrame(100));
+
+	// It is that frame and no other, so the index of a publish that crossed ahead reads nothing
+	success&= UNIT_TEST_CHECK(!colorReceiver.hasFrame(101));
+	success&= UNIT_TEST_CHECK(!colorReceiver.hasFrame(-1));
+
+	// Two more arrive before it is consumed. It is not passed over for them.
+	host->addPairedClientPicture(invitationId, 64, 32, 3, 101);
+	host->addPairedClientPicture(invitationId, 64, 32, 4, 102);
+	success&= UNIT_TEST_CHECK(colorReceiver.peekArrivedFrame(arrivedFrameIndex) && arrivedFrameIndex == 100);
+	success&= UNIT_TEST_CHECK(depthReceiver.hasFrame(100));
+
+	// Consumed, the next in order follows, and the one after it: none twice, none skipped
+	consumeAll(100);
+	success&= UNIT_TEST_CHECK(colorReceiver.peekArrivedFrame(arrivedFrameIndex) && arrivedFrameIndex == 101);
+	success&= UNIT_TEST_CHECK(shadowReceiver.hasFrame(101) && !shadowReceiver.hasFrame(102));
+	consumeAll(101);
+	success&= UNIT_TEST_CHECK(colorReceiver.peekArrivedFrame(arrivedFrameIndex) && arrivedFrameIndex == 102);
+	consumeAll(102);
+	success&= UNIT_TEST_CHECK(!colorReceiver.peekArrivedFrame(arrivedFrameIndex));
+
+	// A frame the client published under no index is announced as -1, a free-running frame
+	host->addPairedClientPicture(invitationId, 64, 32, 5, -1);
+	success&= UNIT_TEST_CHECK(colorReceiver.peekArrivedFrame(arrivedFrameIndex) && arrivedFrameIndex == -1);
+	success&= UNIT_TEST_CHECK(colorReceiver.hasFrame(-1));
+	consumeAll(-1);
+
+	// A closed invitation announces nothing
+	host->addPairedClientPicture(invitationId, 64, 32, 6, 103);
+	host->closeInvitation(invitationId);
+	success&= UNIT_TEST_CHECK(!colorReceiver.peekArrivedFrame(arrivedFrameIndex));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_frame_event_interval()
+{
+	UNIT_TEST_BEGIN("a connection held to a pace of frame events is sent nothing for the frames over it")
+
+	const std::chrono::steady_clock::time_point start= std::chrono::steady_clock::now();
+	const auto at= [start](int milliseconds) { return start + std::chrono::milliseconds(milliseconds); };
+
+	// With no interval every frame event goes
+	ClientCameraEventGate openGate;
+	success&= UNIT_TEST_CHECK(openGate.admitFrameEvent(0, at(0)));
+	success&= UNIT_TEST_CHECK(openGate.admitFrameEvent(0, at(1)));
+
+	// A 60 fps video's frames go about every other one: over two seconds, half of them and no
+	// more than the pace allows
+	ClientCameraEventGate gate;
+	gate.setFrameEventPace(std::chrono::milliseconds(30), std::chrono::milliseconds(16));
+	int admittedCount= 0;
+	for (int frame= 0; frame < 120; ++frame)
+	{
+		admittedCount+= gate.admitFrameEvent(0, at(frame * 50 / 3)) ? 1 : 0;
+	}
+	success&= UNIT_TEST_CHECK(admittedCount >= 60 && admittedCount <= 67);
+
+	// A 30 fps video's frames all go, one that follows a late one closely among them
+	success&= UNIT_TEST_CHECK(gate.admitFrameEvent(1, at(0)));
+	success&= UNIT_TEST_CHECK(gate.admitFrameEvent(1, at(47)));
+	success&= UNIT_TEST_CHECK(gate.admitFrameEvent(1, at(67)));
+	success&= UNIT_TEST_CHECK(gate.admitFrameEvent(1, at(100)));
+	success&= UNIT_TEST_CHECK(gate.admitFrameEvent(1, at(133)));
+
+	// But no burst gets past the pace
+	success&= UNIT_TEST_CHECK(!gate.admitFrameEvent(1, at(135)));
+	success&= UNIT_TEST_CHECK(!gate.admitFrameEvent(1, at(140)));
+
+	// Each camera has its own turn
+	success&= UNIT_TEST_CHECK(gate.admitFrameEvent(2, at(136)));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool remote_client_service_test_frame_lag()
+{
+	UNIT_TEST_BEGIN("the worst lag of a client's frames lately is what the video frame queue has to cover")
+
+	const std::chrono::steady_clock::time_point start= std::chrono::steady_clock::now();
+	const auto at= [start](int milliseconds) { return start + std::chrono::milliseconds(milliseconds); };
+
+	// Nothing has landed
+	ClientFrameLagTracker tracker;
+	success&= UNIT_TEST_CHECK(!tracker.hasFrame());
+	success&= UNIT_TEST_CHECK(tracker.getRecentWorstLagFrames(at(0)) == -1);
+	success&= UNIT_TEST_CHECK(tracker.getNeededQueueSize(at(0)) == 0);
+
+	// A frame that lands while its own video frame is the newest needs a queue of one
+	tracker.noteFrame(0, at(0));
+	success&= UNIT_TEST_CHECK(tracker.hasFrame() && tracker.getLastLagFrames() == 0);
+	success&= UNIT_TEST_CHECK(tracker.getNeededQueueSize(at(0)) == 1);
+
+	// The worst stands over the frames that follow it, whatever the last one was
+	tracker.noteFrame(3, at(100));
+	tracker.noteFrame(1, at(200));
+	success&= UNIT_TEST_CHECK(tracker.getLastLagFrames() == 1);
+	success&= UNIT_TEST_CHECK(tracker.getRecentWorstLagFrames(at(200)) == 3);
+	success&= UNIT_TEST_CHECK(tracker.getNeededQueueSize(at(200)) == 4);
+
+	// It is still the worst one window later, and gone the window after
+	tracker.noteFrame(1, at(3100));
+	success&= UNIT_TEST_CHECK(tracker.getRecentWorstLagFrames(at(3100)) == 3);
+	tracker.noteFrame(1, at(6100));
+	success&= UNIT_TEST_CHECK(tracker.getRecentWorstLagFrames(at(6100)) == 1);
+	success&= UNIT_TEST_CHECK(tracker.getNeededQueueSize(at(6100)) == 2);
+
+	// With no frame for longer than it reaches back, there is no worst
+	success&= UNIT_TEST_CHECK(tracker.getRecentWorstLagFrames(at(20000)) == -1);
+	success&= UNIT_TEST_CHECK(tracker.hasFrame());
+
+	// A frame from ahead of the newest video frame is not behind it
+	tracker.noteFrame(-2, at(20100));
+	success&= UNIT_TEST_CHECK(tracker.getLastLagFrames() == 0);
+
+	// A client that goes back to running free has no lag
+	tracker.reset();
+	success&= UNIT_TEST_CHECK(!tracker.hasFrame());
+	success&= UNIT_TEST_CHECK(tracker.getNeededQueueSize(at(20200)) == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool remote_client_service_test_allowed_requests()
 {
 	UNIT_TEST_BEGIN("a remote connection reaches the requests it needs to read the editor's state, and no others")
@@ -1228,6 +1424,9 @@ bool run_remote_client_service_tests()
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_invitation_holder);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_stream_layout);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_client_receivers);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_paired_receivers);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_frame_event_interval);
+	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_frame_lag);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_allowed_requests);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_camera_event_gate);
 	UNIT_TEST_MODULE_CALL_TEST(remote_client_service_test_file_requests);

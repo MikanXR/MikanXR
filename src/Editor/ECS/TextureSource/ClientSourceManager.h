@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClientFrameLagTracker.h"
 #include "ClientTextureFrameQueue.h"
 #include "CompositorConstants.h"
 #include "MikanAPITypes.h"
@@ -30,6 +31,10 @@ public:
 		float publishRateHz= 0.f; // publishes per second over the last completed window
 		std::chrono::steady_clock::time_point rateWindowStart;
 		int rateWindowCount= 0;
+
+		// How late the client's frames land behind the video, for a client whose frames say
+		// which video frame they are for. It holds no frame for a client that runs free.
+		ClientFrameLagTracker frameLag;
 	};
 
 	explicit ClientSourceManager(int textureQueueSize= 3);
@@ -51,6 +56,10 @@ public:
 	// The first client, in client id order, with a source for the camera, for a graph that takes
 	// whichever client is rendering rather than naming one
 	bool getFirstClientIdForCamera(MikanCameraID cameraId, std::string& outClientId) const;
+	// The client's source for the first camera it renders, null when it has none
+	ClientSource* getFirstClientSourceForClient(const std::string& clientId) const;
+	// The video frame queue depth the camera's video source runs the compositor at, 0 when unknown
+	int getCameraQueueSize(MikanCameraID cameraId) const;
 	IMkTexturePtr getClientColorSourceTexture(const std::string& clientId, MikanCameraID cameraId,
 											  eTextureSourceColorType textureSourceColorType,
 											  int64_t frameIndex= -1) const;

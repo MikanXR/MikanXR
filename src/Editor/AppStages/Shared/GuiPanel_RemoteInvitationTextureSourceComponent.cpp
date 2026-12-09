@@ -142,6 +142,11 @@ void GuiPanel_RemoteInvitationTextureSourceComponent::drawFunctionButton(
 	}
 }
 
+float GuiPanel_RemoteInvitationTextureSourceComponent::beginRowValue() const
+{
+	return beginValueColumn(m_defaultGuiStyle);
+}
+
 void GuiPanel_RemoteInvitationTextureSourceComponent::drawInvitation(
 	const RemoteInvitationTextureSourceComponentPtr& component)
 {
@@ -222,6 +227,8 @@ void GuiPanel_RemoteInvitationTextureSourceComponent::drawInvitation(
 		MkGui::drawStaticTextProperty(m_defaultGuiStyle, locText("remoteClients.labelFrames"),
 									  locFormat("remoteClients.framesFmt", (unsigned long long)status.framesReceived,
 												(unsigned long long)status.framesUnshowable));
+
+		drawConnectedRows(component);
 	}
 
 	// Asked without loading the plugin, so a panel that is only looked at never loads it

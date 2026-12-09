@@ -6320,6 +6320,22 @@ msgstr ""
 
 #. Section: remoteClients
 #, c-format
+msgctxt "remoteClients.frameLagFmt"
+msgid "%d frames, needs a queue of %d, camera has %d"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.frameSyncFreeRunning"
+msgid "Free-running"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.frameSyncPaired"
+msgid "Paired with video frames"
+msgstr ""
+
+#. Section: remoteClients
+#, c-format
 msgctxt "remoteClients.framesFmt"
 msgid "%llu received, %llu unshowable"
 msgstr ""
@@ -6356,8 +6372,23 @@ msgid "Code"
 msgstr ""
 
 #. Section: remoteClients
+msgctxt "remoteClients.labelFrameLag"
+msgid "Frame Lag"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelFrameSync"
+msgid "Frame Sync"
+msgstr ""
+
+#. Section: remoteClients
 msgctxt "remoteClients.labelFrames"
 msgid "Frames"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.labelMissedFrames"
+msgid "Missed Frames"
 msgstr ""
 
 #. Section: remoteClients
@@ -6386,6 +6417,12 @@ msgid "Link too slow"
 msgstr ""
 
 #. Section: remoteClients
+#, c-format
+msgctxt "remoteClients.missedFramesFmt"
+msgid "%llu"
+msgstr ""
+
+#. Section: remoteClients
 msgctxt "remoteClients.noService"
 msgid "Remote clients are not available in this window."
 msgstr ""
@@ -6404,6 +6441,16 @@ msgstr ""
 #, c-format
 msgctxt "remoteClients.pictureSizeFmt"
 msgid "%u x %u"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.queueTooShort"
+msgid "Queue too short"
+msgstr ""
+
+#. Section: remoteClients
+msgctxt "remoteClients.queueTooShortTip"
+msgid "Raise the video source's frame queue size to the needed depth, or the client's frames arrive too late for their video frames"
 msgstr ""
 
 #. Section: remoteClients

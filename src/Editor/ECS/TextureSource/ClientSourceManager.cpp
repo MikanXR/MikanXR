@@ -91,6 +91,24 @@ bool ClientSourceManager::getFirstClientIdForCamera(MikanCameraID cameraId, std:
 	return false;
 }
 
+ClientSourceManager::ClientSource* ClientSourceManager::getFirstClientSourceForClient(const std::string& clientId) const
+{
+	for (const auto& [tableKey, clientSource] : m_clientSources.getMap())
+	{
+		if (clientSource->clientId == clientId)
+		{
+			return clientSource;
+		}
+	}
+
+	return nullptr;
+}
+
+int ClientSourceManager::getCameraQueueSize(MikanCameraID cameraId) const
+{
+	return m_queueSizeResolver ? m_queueSizeResolver(cameraId) : 0;
+}
+
 bool ClientSourceManager::getClientSourceDimensions(const std::string& clientId, MikanCameraID cameraId, int& outWidth,
 													int& outHeight) const
 {
@@ -337,8 +355,22 @@ void ClientSourceManager::onClientRenderTargetUpdated(const char* clientId, Mika
 		clientSource->textureQueue->advanceWriteIndex(frameIndex);
 		clientSource->frameIndex= frameIndex;
 
-		// Publish rate over a one second window
 		const auto now= std::chrono::steady_clock::now();
+
+		// A frame rendered for a video frame is measured against the newest video frame
+		// queued. One published under no index belongs to a client that runs free.
+		int64_t newestVideoFrameIndex= 0;
+		if (frameIndex < 0)
+		{
+			clientSource->frameLag.reset();
+		}
+		else if (MikanServer::getInstance()->getCameraRequestHandler()->getNewestFrameEventIndex(cameraId,
+																								 newestVideoFrameIndex))
+		{
+			clientSource->frameLag.noteFrame((int)std::max<int64_t>(newestVideoFrameIndex - frameIndex, 0), now);
+		}
+
+		// Publish rate over a one second window
 		if (clientSource->publishCount == 0)
 			clientSource->rateWindowStart= now;
 		clientSource->publishCount++;

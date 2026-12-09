@@ -3,6 +3,7 @@
 #include "CameraComponent.h"
 #include "CameraObjectSystem.h"
 #include "CameraRequestHandler.h"
+#include "ClientFrameTimingLog.h"
 #include "CompositorComponent.h"
 #include "CompositorObjectSystem.h"
 #include "MikanCameraEvents.h"
@@ -281,6 +282,9 @@ void CameraRequestHandler::frameRenderedHandler(const ClientRequest& request, Cl
 		return;
 	}
 
+	m_owner->getClientFrameTimingLog()->recordPublish(request.connectionId, frameRenderedRequest.camera_id,
+													  frameRenderedRequest.frame_index);
+
 	MikanClientConnectionStatePtr clientState= m_owner->getConnectedClientState(request.connectionId);
 	if (clientState)
 	{
@@ -360,6 +364,9 @@ void CameraRequestHandler::getCameraPropertiesHandler(const ClientRequest& reque
 // -- Camera Events -----
 void CameraRequestHandler::publishCameraNewFrameEvent(const MikanCameraNewFrameEvent& newFrameEvent)
 {
+	m_owner->getClientFrameTimingLog()->recordEvent(newFrameEvent.camera_id, newFrameEvent.frame);
+	m_newestFrameEventIndices[newFrameEvent.camera_id]= newFrameEvent.frame;
+
 	const std::string frameEventJson= mikanEventToJsonRpc(newFrameEvent);
 	// Made only once a connection that takes no frame events needs it
 	std::string propertiesEventJson;
@@ -385,6 +392,18 @@ void CameraRequestHandler::publishCameraNewFrameEvent(const MikanCameraNewFrameE
 
 		connection->publishCameraNewFrameEvent(newFrameEvent.camera_id, frameEventJson, propertiesEventJson);
 	}
+}
+
+bool CameraRequestHandler::getNewestFrameEventIndex(MikanCameraID cameraId, int64_t& outFrameIndex) const
+{
+	auto it= m_newestFrameEventIndices.find(cameraId);
+	if (it == m_newestFrameEventIndices.end())
+	{
+		return false;
+	}
+
+	outFrameIndex= it->second;
+	return true;
 }
 
 void CameraRequestHandler::publishCameraNewPropertiesEvent(const MikanCameraNewPropertiesEvent& propertiesEvent)
