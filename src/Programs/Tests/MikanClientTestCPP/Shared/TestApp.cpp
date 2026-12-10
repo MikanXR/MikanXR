@@ -3,7 +3,11 @@
 #include "TestGraphicsContext_DX.h"
 #endif
 #include "TestGraphicsContext_GL.h"
+#if defined(__APPLE__)
+#include "TestGraphicsContext_Metal.h"
+#else
 #include "TestGraphicsContext_VK.h"
+#endif
 #include "TestCameraRenderTarget.h"
 #include "TestFrameDump.h"
 #include "TestMikanClient.h"
@@ -93,7 +97,13 @@ bool TestApp::startup(int argc, char** argv)
 		return false;
 	}
 
-	// Create the graphics context based on command line arguments (if provided)
+	// Create the graphics context based on command line arguments (if provided). The first argument
+	// names the graphics API, OpenGL when absent:
+	//   -gl     OpenGL, on every platform
+	//   -dx     Direct3D 11, on Windows
+	//   -vk     Vulkan, on Windows and Linux
+	//   -glx    OpenGL through a GLX context, on Linux
+	//   -metal  Metal, on macOS
 	if (argc > 1)
 	{
 		std::string graphicsApiArg= argv[1];
@@ -107,6 +117,11 @@ bool TestApp::startup(int argc, char** argv)
 		{
 			m_graphicsContext= std::make_unique<TestGraphicsContext_DX>(this);
 		}
+#elif defined(__APPLE__)
+		else if (graphicsApiArg == "-metal")
+		{
+			m_graphicsContext= std::make_unique<TestGraphicsContext_Metal>(this);
+		}
 #else
 		else if (graphicsApiArg == "-glx")
 		{
@@ -116,10 +131,12 @@ bool TestApp::startup(int argc, char** argv)
 			m_graphicsContext= std::move(glContext);
 		}
 #endif
+#if !defined(__APPLE__)
 		else if (graphicsApiArg == "-vk")
 		{
 			m_graphicsContext= std::make_unique<TestGraphicsContext_VK>(this);
 		}
+#endif
 		else
 		{
 			MIKAN_LOG_WARNING("startup") << "Invalid graphics API argument: " << graphicsApiArg << ". Using defaults.";

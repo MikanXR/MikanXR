@@ -42,6 +42,7 @@ OPENCV_VERSION="4.10.0"
 FFMPEG_VERSION="7.1.1"
 ONNXRUNTIME_VERSION="1.20.1"
 BREAKPAD_VERSION="v2026.07.24"
+SYPHON_COMMIT="f4761677a45b8034a3c2069ec0f3d2553da81fba"
 CEF_VERSION="145.0.27+g4ddda2e+chromium-145.0.7632.117"
 LUA_VERSION="5.4.7"
 GSTREAMER_VERSION="1.26.10"
@@ -301,6 +302,55 @@ if [[ ! -d breakpad ]]; then
 	(cd breakpad-src/src && find client common google_breakpad -name '*.h' -print0 | cpio -0pdm "${DEPS_DIR}/breakpad/include/breakpad" 2> /dev/null)
 	cp breakpad-src/LICENSE breakpad/LICENSE
 	rm -rf breakpad-src breakpad-build
+	IN_PROGRESS_DIR=""
+fi
+
+# Syphon, the shared texture transport, at a commit of its main branch, since the last tagged
+# release has no Metal server. Built as a static library with every Objective-C class,
+# protocol, and category renamed, so a host process that loads a Syphon of its own never
+# holds two classes of one name.
+if [[ ! -d syphon ]]; then
+	download "https://github.com/Syphon/Syphon-Framework/archive/${SYPHON_COMMIT}.tar.gz" syphon.tar.gz
+	mkdir -p syphon-src syphon-build
+	tar -xzf syphon.tar.gz -C syphon-src --strip-components=1
+	rm syphon.tar.gz
+	# The Metal server loads its shader from the framework bundle's compiled library, which a
+	# static build has none of
+	patch -d syphon-src -p1 < "${ROOT_DIR}/tools/patches/syphon-metal-shader-from-source.patch"
+
+	IN_PROGRESS_DIR="${DEPS_DIR}/syphon"
+	mkdir -p syphon/lib syphon/include/Syphon
+	cp syphon-src/*.h syphon/include/Syphon/
+
+	# The renames, forced into every Syphon source here and included ahead of the Syphon
+	# headers by the code that uses them. The two method names are those of the categories
+	# Syphon adds to Foundation classes.
+	syphon_prefix_header="${DEPS_DIR}/syphon/include/SyphonClassPrefix.h"
+	{
+		echo "#pragma once"
+		grep -h -o '^@implementation [A-Za-z_]*' syphon-src/*.m | awk '{print $2}' | grep '^Syphon' | sort -u \
+			| sed 's/.*/#define & Mikan&/'
+		grep -h -o '^@protocol [A-Za-z_]*' syphon-src/*.h | awk '{print $2}' | sort -u \
+			| sed 's/.*/#define & Mikan&/'
+		grep -h -o '^@implementation [A-Za-z_]* *([A-Za-z_]*)' syphon-src/*.m | sed 's/.*(\(.*\))/\1/' | sort -u \
+			| sed 's/.*/#define & Mikan&/'
+		echo "#define pimpedVersionForSyphon MikanPimpedVersionForSyphon"
+		echo "#define indexOfDescriptionForSyphonServerUUID MikanIndexOfDescriptionForSyphonServerUUID"
+	} > "${syphon_prefix_header}"
+
+	syphon_flags=(-arch "${ARCH}" -O2 -fvisibility=hidden -DSYPHON_CORE_SHARE -DGL_SILENCE_DEPRECATION
+		-Wno-deprecated-declarations -include "${syphon_prefix_header}" -Isyphon-src -Isyphon/include)
+	for source in syphon-src/*.m; do
+		clang "${syphon_flags[@]}" -fobjc-arc -fobjc-weak -include syphon-src/Syphon_Prefix.pch \
+			-c "${source}" -o "syphon-build/$(basename "${source}").o"
+	done
+	for source in syphon-src/*.c; do
+		clang "${syphon_flags[@]}" -std=gnu99 -c "${source}" -o "syphon-build/$(basename "${source}").o"
+	done
+	ar rcs syphon/lib/libSyphon.a syphon-build/*.o
+
+	cp syphon-src/License.txt syphon/LICENSE
+	rm -rf syphon-src syphon-build
 	IN_PROGRESS_DIR=""
 fi
 

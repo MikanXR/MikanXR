@@ -546,7 +546,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps
-          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/macos_extract_gstreamer.py') }}
+          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/patches/syphon-metal-shader-from-source.patch', 'tools/macos_extract_gstreamer.py') }}
 
       - name: Fetch dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'
@@ -618,6 +618,70 @@ jobs:
       # signs dist/MacArm64/Mikan.app
       - name: Install
         run: cmake --install build
+
+      # A sender and a receiver in two processes, through the Syphon writers
+      # and the receiver the editor reads clients with. The receiver checks
+      # the pixels, the row order, and that frames advance. Then the depth a
+      # Metal sender's device depth packs to, and the half float color that
+      # travels 8-bit with the sRGB transfer applied.
+      - name: Run the shared texture loopback
+        timeout-minutes: 5
+        run: |
+          loopback_test="${GITHUB_WORKSPACE}/build/bin/MikanSharedTextureTest"
+          cd "${RUNNER_TEMP}"
+          loopback() {
+            "${loopback_test}" -recv -w 640 -h 360 -n 60 -wait 30 $1 > loopback_recv.out 2>&1 &
+            recv_pid=$!
+            sleep 2
+            "${loopback_test}" -w 640 -h 360 -n 100000 $2 > loopback_send.out 2>&1 &
+            send_pid=$!
+            recv_exit=0
+            wait "${recv_pid}" || recv_exit=$?
+            kill "${send_pid}" 2>/dev/null || true
+            wait "${send_pid}" 2>/dev/null || true
+            cat loopback_send.out loopback_recv.out
+            return "${recv_exit}"
+          }
+          loopback "" ""
+          loopback "-buffer depth" "-streams 3"
+          loopback "" "-metal"
+          loopback "-buffer depth -packed" "-metal -streams 2"
+          loopback "-encoded" "-f rgba16f"
+          loopback "-encoded" "-metal -f rgba16f"
+
+      # The client SDK tree has to serve a client from wherever it is
+      # unpacked. It is moved out of the workspace, a client is built
+      # against that copy alone, and the client is run, which loads every
+      # SDK library. A header that does not stand alone fails the build,
+      # and a library that resolves outside the tree, keeps a run path into
+      # the workspace, or does not verify fails the check.
+      - name: Install the client SDK
+        run: cmake --build build --target INSTALL_CLIENT_SDK
+
+      - name: Build and run against the relocated client SDK
+        run: |
+          mv dist/ClientSDK/MacArm64 "${RUNNER_TEMP}/MikanClientSDK"
+          cmake -S src/Programs/Tests/ClientSdkConsumer -B "${RUNNER_TEMP}/ClientSdkConsumer" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DMIKAN_CLIENT_SDK_DIR="${RUNNER_TEMP}/MikanClientSDK"
+          cmake --build "${RUNNER_TEMP}/ClientSdkConsumer"
+          unresolved=$(for binary in "${RUNNER_TEMP}/ClientSdkConsumer/ClientSdkConsumer" "${RUNNER_TEMP}"/MikanClientSDK/lib/*.dylib; do
+            otool -L "${binary}" | tail -n +2 | awk '{ print $1 }' | while IFS= read -r name; do
+              case "${name}" in
+                (/usr/lib/*|/System/Library/*) ;;
+                (@rpath/*|@loader_path/*)
+                  test -f "${RUNNER_TEMP}/MikanClientSDK/lib/${name#*/}" || echo "${binary}: ${name}" ;;
+                (*) echo "${binary}: ${name}" ;;
+              esac
+            done
+            otool -l "${binary}" | awk '/LC_RPATH/ { getline; getline; print $2 }' | grep -F "${GITHUB_WORKSPACE}" | sed "s|^|${binary}: run path |" || true
+            codesign --verify --strict "${binary}" 2>/dev/null || echo "${binary}: signature does not verify"
+          done)
+          if [ -n "${unresolved}" ]; then
+            echo "Libraries that do not resolve inside the client SDK tree:"
+            echo "${unresolved}"
+            exit 1
+          fi
+          "${RUNNER_TEMP}/ClientSdkConsumer/ClientSdkConsumer"
 
       # The installed bundle carries everything it loads: the Chromium
       # framework, the five helper apps, the resources, GStreamer's plugins

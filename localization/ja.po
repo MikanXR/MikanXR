@@ -18,6 +18,12 @@ msgctxt "CEFTextureSourceComponent.show_texture_source_settings"
 msgid "Show Browser Window"
 msgstr "ブラウザーウィンドウを表示"
 
+#. Section: SpoutOutputComponent
+#, fuzzy
+msgctxt "SpoutOutputComponent.spout_output_name"
+msgid "{transport} Output Name"
+msgstr "{transport} 出力名"
+
 #. Section: alignCameraByOriginMarker
 #, fuzzy
 msgctxt "alignCameraByOriginMarker.alignmentComplete"
@@ -5449,11 +5455,6 @@ msgid "Add Spot Light"
 msgstr "スポットライトを追加"
 
 #. Section: project
-msgctxt "project.outlinerAddSpoutOutput"
-msgid "Add Spout Output"
-msgstr ""
-
-#. Section: project
 #, fuzzy
 msgctxt "project.outlinerAddSpoutSource"
 msgid "Add Spout Texture Source"
@@ -5464,6 +5465,11 @@ msgstr "Spoutテクスチャソースを追加"
 msgctxt "project.outlinerAddStage"
 msgid "Add Stage"
 msgstr "ステージを追加"
+
+#. Section: project
+msgctxt "project.outlinerAddTransportOutput"
+msgid "Add {transport} Output"
+msgstr ""
 
 #. Section: project
 #, fuzzy

@@ -253,8 +253,8 @@ static SharedColorBufferType toSharedShadowAsColorBufferType(MikanShadowBufferTy
 	}
 }
 
-// Reads a client's buffers through the shared texture library's receivers, on a platform
-// whose transport queues frames stamped with their frame index. A frame is read only when
+// Reads a client's buffers through the shared texture library's receivers, whether the
+// transport queues frames stamped with their frame index or holds the latest one. A frame is read only when
 // every buffer the client allocated has arrived for it, so its color, depth, and shadow
 // never come from different frames.
 class ReceiverTextureReader
@@ -425,13 +425,14 @@ static ISharedTextureReceiverPtr createLocalSharedTextureReceiver(const std::str
 	return createSharedTextureReceiver(senderName, bufferType, logCallback);
 }
 
-// Every client API whose frames arrive as Spout senders. The reader opens a sender by name, so
-// what the client rendered with only decides whether its writer could produce one.
+// Every client API whose frames arrive as senders of the platform's transport. The reader opens
+// a sender by name, so what the client rendered with only decides whether its writer could
+// produce one.
 static bool isSpoutBackedGraphicsApi(MikanClientGraphicsApi graphicsAPI)
 {
 	return graphicsAPI == MikanClientGraphicsApi_Direct3D9 || graphicsAPI == MikanClientGraphicsApi_Direct3D11
 		   || graphicsAPI == MikanClientGraphicsApi_Direct3D12 || graphicsAPI == MikanClientGraphicsApi_OpenGL
-		   || graphicsAPI == MikanClientGraphicsApi_Vulkan;
+		   || graphicsAPI == MikanClientGraphicsApi_Metal || graphicsAPI == MikanClientGraphicsApi_Vulkan;
 }
 
 bool SharedTextureReadAccessor::initialize(const MikanRenderTargetDescriptor* descriptor)

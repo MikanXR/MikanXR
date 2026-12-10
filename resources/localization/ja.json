@@ -2,12 +2,15 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1422,
-		"translatedCount": 867,
+		"stringCount": 1423,
+		"translatedCount": 868,
 		"reviewedCount": 1
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "ブラウザーウィンドウを表示"
+	},
+	"SpoutOutputComponent": {
+		"spout_output_name": "{transport} 出力名"
 	},
 	"alignCameraByOriginMarker": {
 		"alignmentComplete": "カメラの位置合わせが完了しました！",
@@ -1025,9 +1028,9 @@
 		"outlinerAddScript": "スクリプトを追加",
 		"outlinerAddSequence": "シーケンスを追加",
 		"outlinerAddSpotLight": "スポットライトを追加",
-		"outlinerAddSpoutOutput": "Add Spout Output",
 		"outlinerAddSpoutSource": "Spoutテクスチャソースを追加",
 		"outlinerAddStage": "ステージを追加",
+		"outlinerAddTransportOutput": "Add {transport} Output",
 		"outlinerAddUSBSource": "USB映像ソースを追加",
 		"outlinerAddVRTracking": "SteamVRトラッキングボリュームを追加",
 		"outlinerCamerasGroup": "カメラ",

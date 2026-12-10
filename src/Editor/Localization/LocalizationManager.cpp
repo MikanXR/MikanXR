@@ -27,6 +27,33 @@ static const char* k_manifestFileStem= "manifest";
 
 LocalizationManager* LocalizationManager::s_instance= nullptr;
 
+static const std::string k_transportPlaceholder= "{transport}";
+
+// Replaces every "{transport}" with the platform's shared texture transport name
+static std::string expandTransportPlaceholder(const std::string& text)
+{
+	std::string expanded= text;
+	const std::string transportName= getSharedTextureTransportName();
+	size_t pos= expanded.find(k_transportPlaceholder);
+	while (pos != std::string::npos)
+	{
+		expanded.replace(pos, k_transportPlaceholder.size(), transportName);
+		pos= expanded.find(k_transportPlaceholder, pos + transportName.size());
+	}
+	return expanded;
+}
+
+static size_t countTransportPlaceholders(const std::string& text)
+{
+	size_t count= 0;
+	for (size_t pos= text.find(k_transportPlaceholder); pos != std::string::npos;
+		 pos= text.find(k_transportPlaceholder, pos + k_transportPlaceholder.size()))
+	{
+		++count;
+	}
+	return count;
+}
+
 // Extracts the ordered printf conversion sequence of a format string as
 // normalized tokens ("d", "ld", "f", "s", ...; '*' width/precision emit an
 // extra "d"). Returns false on a malformed specifier.
@@ -317,6 +344,11 @@ void LocalizationManager::finalizeLanguage(Language& language)
 				{
 					addLoadWarning(language.info.code + ": '" + key + "' printf specifiers do not match en");
 				}
+				else if (countTransportPlaceholders(translated) != countTransportPlaceholders(englishText))
+				{
+					addLoadWarning(language.info.code + ": '" + key + "' does not carry " + k_transportPlaceholder
+								   + " as en does");
+				}
 				else
 				{
 					text= translated;
@@ -332,11 +364,16 @@ void LocalizationManager::finalizeLanguage(Language& language)
 				addLoadWarning("en: '" + key + "' has a malformed printf specifier");
 		}
 
+		// Expanded here, after validation, so every fetch hands out the final
+		// text while rawStrings keeps the placeholder the tables carry
+		const std::string expandedText= expandTransportPlaceholder(text);
+		const std::string expandedEnglishText= expandTransportPlaceholder(englishText);
+
 		StringEntry entry;
-		entry.text= text;
-		entry.label= text + "##" + key;
-		entry.windowTitle= text + "###" + englishText;
-		entry.keyWindowTitle= key + "###" + englishText;
+		entry.text= expandedText;
+		entry.label= expandedText + "##" + key;
+		entry.windowTitle= expandedText + "###" + expandedEnglishText;
+		entry.keyWindowTitle= key + "###" + expandedEnglishText;
 		language.entries[key]= std::move(entry);
 	}
 }
@@ -540,6 +577,17 @@ const char* locWindowTitle(const char* key)
 {
 	LocalizationManager* manager= LocalizationManager::getInstance();
 	return manager != nullptr ? manager->fetchWindowTitle(key) : key;
+}
+
+const char* getSharedTextureTransportName()
+{
+#if defined(_WIN32)
+	return "Spout";
+#elif defined(__APPLE__)
+	return "Syphon";
+#else
+	return "PipeWire";
+#endif
 }
 
 std::string locResolveDescriptorKey(const std::string& entityClassName, const std::string& sharedSection,

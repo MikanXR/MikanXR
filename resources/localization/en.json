@@ -2,12 +2,15 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1422,
-		"translatedCount": 1422,
-		"reviewedCount": 1422
+		"stringCount": 1423,
+		"translatedCount": 1423,
+		"reviewedCount": 1423
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
+	},
+	"SpoutOutputComponent": {
+		"spout_output_name": "{transport} Output Name"
 	},
 	"alignCameraByOriginMarker": {
 		"alignmentComplete": "Camera aligned successfully!",
@@ -1025,9 +1028,9 @@
 		"outlinerAddScript": "Add Script",
 		"outlinerAddSequence": "Add Sequence",
 		"outlinerAddSpotLight": "Add Spot Light",
-		"outlinerAddSpoutOutput": "Add Spout Output",
 		"outlinerAddSpoutSource": "Add Spout Texture Source",
 		"outlinerAddStage": "Add Stage",
+		"outlinerAddTransportOutput": "Add {transport} Output",
 		"outlinerAddUSBSource": "Add USB Video Source",
 		"outlinerAddVRTracking": "Add SteamVR Tracking Volume",
 		"outlinerCamerasGroup": "Cameras",

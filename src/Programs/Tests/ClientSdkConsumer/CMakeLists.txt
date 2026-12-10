@@ -20,6 +20,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 get_filename_component(_repo_root "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
 if(WIN32)
 	set(_sdk_arch_label "Win64")
+elseif(APPLE)
+	set(_sdk_arch_label "MacArm64")
 else()
 	set(_sdk_arch_label "Linux64")
 endif()
@@ -40,6 +42,10 @@ foreach(library IN LISTS _sdk_libraries)
 		set_target_properties(mikan::${library} PROPERTIES
 			IMPORTED_LOCATION "${MIKAN_CLIENT_SDK_DIR}/bin/${library}.dll"
 			IMPORTED_IMPLIB "${MIKAN_CLIENT_SDK_DIR}/lib/${library}.lib"
+			INTERFACE_INCLUDE_DIRECTORIES "${MIKAN_CLIENT_SDK_DIR}/include")
+	elseif(APPLE)
+		set_target_properties(mikan::${library} PROPERTIES
+			IMPORTED_LOCATION "${MIKAN_CLIENT_SDK_DIR}/lib/lib${library}.dylib"
 			INTERFACE_INCLUDE_DIRECTORIES "${MIKAN_CLIENT_SDK_DIR}/include")
 	else()
 		set_target_properties(mikan::${library} PROPERTIES

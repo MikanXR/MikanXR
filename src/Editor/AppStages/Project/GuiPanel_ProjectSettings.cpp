@@ -328,6 +328,8 @@ void GuiPanel_ProjectSettings::onGui()
 	}
 
 	// -- Logging ----
+#ifdef _WIN32
+	// The section holds only the Spout log relay, and Spout exists only on Windows
 	if (MkGui::drawPropertySheetHeader(m_defaultGuiStyle, locText("projectSettings.sectionLogging")))
 	{
 		// Spout log relay (Spout's own diagnostics, folded into the editor log)
@@ -347,6 +349,7 @@ void GuiPanel_ProjectSettings::onGui()
 			ImGui::SetTooltip("%s", locText("projectSettings.spoutLoggingTooltip"));
 		}
 	}
+#endif // _WIN32
 
 	// -- Assets ----
 	if (MkGui::drawPropertySheetHeader(m_defaultGuiStyle, locText("projectSettings.sectionAssets")))

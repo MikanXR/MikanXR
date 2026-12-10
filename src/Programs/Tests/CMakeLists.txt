@@ -1,6 +1,6 @@
 # Step into the subdirectories
 # The C++ client test needs a shared texture transport to write through
-if(WIN32 OR MIKAN_PIPEWIRE_FOUND)
+if(WIN32 OR MIKAN_PIPEWIRE_FOUND OR MIKAN_SYPHON_FOUND)
   MESSAGE(STATUS "Stepping into MikanClientTestCPP")
   add_subdirectory(MikanClientTestCPP)
 else()
@@ -16,7 +16,7 @@ elseif(WIN32 OR MIKAN_PIPEWIRE_FOUND)
 else()
   MESSAGE(STATUS "Skipping MikanClientTestCSharp (no shared texture transport)")
 endif()
-if(MIKAN_PIPEWIRE_FOUND)
+if(MIKAN_PIPEWIRE_FOUND OR MIKAN_SYPHON_FOUND)
   MESSAGE(STATUS "Stepping into SharedTextureTest")
   add_subdirectory(SharedTextureTest)
 endif()
