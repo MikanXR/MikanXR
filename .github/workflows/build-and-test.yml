@@ -619,6 +619,36 @@ jobs:
       - name: Install
         run: cmake --install build
 
+      # A sender and a receiver in two processes, through the Syphon writers
+      # and the receiver the editor reads clients with. The receiver checks
+      # the pixels, the row order, and that frames advance. Then the depth a
+      # Metal sender's device depth packs to, and the half float color that
+      # travels 8-bit with the sRGB transfer applied.
+      - name: Run the shared texture loopback
+        timeout-minutes: 5
+        run: |
+          loopback_test="${GITHUB_WORKSPACE}/build/bin/MikanSharedTextureTest"
+          cd "${RUNNER_TEMP}"
+          loopback() {
+            "${loopback_test}" -recv -w 640 -h 360 -n 60 -wait 30 $1 > loopback_recv.out 2>&1 &
+            recv_pid=$!
+            sleep 2
+            "${loopback_test}" -w 640 -h 360 -n 100000 $2 > loopback_send.out 2>&1 &
+            send_pid=$!
+            recv_exit=0
+            wait "${recv_pid}" || recv_exit=$?
+            kill "${send_pid}" 2>/dev/null || true
+            wait "${send_pid}" 2>/dev/null || true
+            cat loopback_send.out loopback_recv.out
+            return "${recv_exit}"
+          }
+          loopback "" ""
+          loopback "-buffer depth" "-streams 3"
+          loopback "" "-metal"
+          loopback "-buffer depth -packed" "-metal -streams 2"
+          loopback "-encoded" "-f rgba16f"
+          loopback "-encoded" "-metal -f rgba16f"
+
       # The installed bundle carries everything it loads: the Chromium
       # framework, the five helper apps, the resources, GStreamer's plugins
       # and plugin scanner, and every library its binaries name. A signature
