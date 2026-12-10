@@ -167,7 +167,7 @@ build\bin\unit_test_suite_cpp.exe
 
 - On Linux and macOS both run from the repo root, where the tests find `resources/`: `build/bin/MikanCmd -runTests` and `build/bin/unit_test_suite_cpp`.
 
-- The C# bindings have their own suite, built by `dotnet` and run in both CI jobs: `cmake --build build --target unit_test_suite_csharp`, then `build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp` (`.exe` on Windows). Run it after a change to `bindings/csharp` or the C# generator.
+- The C# bindings have their own suite, built by `dotnet` and run in every CI job: `cmake --build build --target unit_test_suite_csharp`, then `build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp` (`.exe` on Windows, and with `DOTNET_ROOT=/opt/homebrew/opt/dotnet@10/libexec` on macOS, where Homebrew's .NET is off the `PATH`). Run it after a change to `bindings/csharp` or the C# generator.
 
 The crash reporter is exercised by crashing on purpose (see [debugging.md](./debugging.md)):
 
@@ -209,10 +209,16 @@ The harness renders on frame events alone, so it publishes nothing for a camera 
 
 On macOS the harness is `build/bin/MikanClientTestCPP`, run from `build/bin`. `-gl` makes a 4.1 core context through SDL and `-metal` renders with Metal, each writing Syphon servers. `-vk`, `-dx`, and `-probe` are not offered. `-dump` writes the client's own target with `-metal` and nothing with `-gl`, whose backend has no readback. `MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1` turns on Metal's validation for a run.
 
-`MikanClientTestCSharp` is the same harness over the C# bindings, with a Direct3D 11 backend (`-dx`, Windows only and the default there) and an OpenGL backend (`-gl`, the only one on Linux). `--managed` runs it over the managed websocket transport, which publishes nothing. On Linux it runs from the build tree with the native libraries on the loader path, and its GLFW window makes its context through EGL, so it sends DMA-BUFs:
+`MikanClientTestCSharp` is the same harness over the C# bindings, with a Direct3D 11 backend (`-dx`, Windows only and the default there) and an OpenGL backend (`-gl`, the only one on Linux and macOS). `--managed` runs it over the managed websocket transport, which publishes nothing. On Linux it runs from the build tree with the native libraries on the loader path, and its GLFW window makes its context through EGL, so it sends DMA-BUFs:
 
 ```
 LD_LIBRARY_PATH=build/bin build/dotnet/bin/MikanClientTestCSharp/release/MikanClientTestCSharp -gl
+```
+
+On macOS it runs the same way, with the context GLFW makes itself and a Syphon server per buffer:
+
+```
+DOTNET_ROOT=/opt/homebrew/opt/dotnet@10/libexec DYLD_LIBRARY_PATH=$PWD/build/bin build/dotnet/bin/MikanClientTestCSharp/release/MikanClientTestCSharp -gl
 ```
 
 `MikanSharedTextureTest` is a headless sender and receiver on the shared texture library, built on Linux and macOS. The sender publishes a test pattern that carries the frame index in its pixels, and the receiver asks for each frame by index, as the editor does, and checks pixels, row order, and index together. Each makes its context on a render node, or through GLX with `-glx`:
