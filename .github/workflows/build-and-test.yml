@@ -546,7 +546,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps
-          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/macos_extract_gstreamer.py') }}
+          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/patches/syphon-metal-shader-from-source.patch', 'tools/macos_extract_gstreamer.py') }}
 
       - name: Fetch dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'

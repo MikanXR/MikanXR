@@ -8,10 +8,10 @@
 #include <stdint.h>
 #include <string>
 
-/// Receives one sender's frames on a platform whose shared texture transport carries a
-/// queue of frames, each stamped with the frame index it was rendered for. Every call is
-/// made on the thread whose OpenGL context the frames are copied into, with that context
-/// current.
+/// Receives one sender's frames. A transport that carries a queue of frames stamps each with
+/// the frame index it was rendered for. One that holds only the sender's latest frame
+/// answers for any index once a frame exists. Every call is made on the thread whose OpenGL
+/// context the frames are copied into, with that context current.
 class ISharedTextureReceiver
 {
 public:
@@ -24,7 +24,7 @@ public:
 	virtual bool hasFrame(int64_t frameIndex)= 0;
 
 	/// Copies the frame stamped with the index into a GL_TEXTURE_2D of the frame's size, the
-	/// frame's first row at the texture's first row. Frames that arrived before it are let go.
+	/// top row of the picture at the texture's first row. Frames that arrived before it are let go.
 	/// False when the frame is not held.
 	virtual bool receiveFrame(int64_t frameIndex, uint32_t glTextureId)= 0;
 

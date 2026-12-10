@@ -14,13 +14,16 @@
 // What a backend reads from the accessor that owns it: the render target it was created for, the
 // client's device, and the Spout sender names. The accessor owns this and outlives its backend,
 // so a backend holds it by reference and re-reads it per frame rather than copying at init.
+// The descriptor's buffer types are the ones asked for until init returns, and the ones sent
+// after it.
 struct SharedTextureWriterContext
 {
 	const SharedTextureDescriptor* descriptor= nullptr;
 	void* apiDeviceInterface= nullptr;
-	// Optional native command queue (e.g. ID3D12CommandQueue*) the client renders on. When provided
-	// for D3D12, the D3D11On12 device is created against this queue so the shared-texture copy is
-	// serialized on the GPU after the client's rendering, instead of racing it on a separate queue.
+	// Optional native command queue (ID3D12CommandQueue*, id<MTLCommandQueue>) the client renders
+	// on. When provided for D3D12, the D3D11On12 device is created against this queue so the
+	// shared-texture copy is serialized on the GPU after the client's rendering, instead of racing
+	// it on a separate queue. The Metal writer encodes its copies on it for the same reason.
 	void* apiCommandQueueInterface= nullptr;
 	std::string colorSenderName;
 	std::string depthSenderName;
@@ -43,7 +46,7 @@ public:
 	virtual bool writeShadowFrameTexture(void* apiTexturePtr)= 0;
 	// Called once the client has written every buffer of a frame. A backend whose transport
 	// carries the frame index with the pixels sends them here. One whose senders always hold
-	// the latest write has nothing to do.
+	// the latest write has nothing to send, though it may wait here for its copies to land.
 	virtual void publishFrame(int64_t /*frameIndex*/) {}
 	virtual void* getPackDepthTextureResourcePtr() const= 0;
 };
@@ -54,6 +57,7 @@ ISharedTextureWriterBackendPtr createOpenGLTextureWriter(const SharedTextureWrit
 ISharedTextureWriterBackendPtr createDX11TextureWriter(const SharedTextureWriterContext& context);
 ISharedTextureWriterBackendPtr createDX12TextureWriter(const SharedTextureWriterContext& context);
 ISharedTextureWriterBackendPtr createVulkanTextureWriter(const SharedTextureWriterContext& context);
+ISharedTextureWriterBackendPtr createMetalTextureWriter(const SharedTextureWriterContext& context);
 
 // -- Spout log policy -----
 // Spout writes its diagnostics to a console it allocates itself, which pops a second

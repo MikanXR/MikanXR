@@ -118,6 +118,9 @@ bool SharedTextureWriteAccessor::initialize(const SharedTextureDescriptor* descr
 	case SharedClientGraphicsApi::Vulkan:
 		m_backend= createVulkanTextureWriter(m_context);
 		break;
+	case SharedClientGraphicsApi::Metal:
+		m_backend= createMetalTextureWriter(m_context);
+		break;
 	default:
 		break;
 	}
@@ -133,6 +136,24 @@ bool SharedTextureWriteAccessor::initialize(const SharedTextureDescriptor* descr
 	{
 		m_renderTargetDescriptor.depth_buffer_type= SharedDepthBufferType::PACK_DEPTH_RGBA;
 	}
+
+#if defined(MIKAN_SHARED_TEXTURE_SYPHON)
+	// A Syphon surface carries 8 bits a channel, so a half float buffer is sent as 8-bit and
+	// the descriptor says what the receiver gets. The backend has read the type it was asked
+	// for by now.
+	const bool bHalfFloatColor= m_renderTargetDescriptor.color_buffer_type == SharedColorBufferType::RGBA16F;
+	const bool bHalfFloatShadow= m_renderTargetDescriptor.shadow_buffer_type == SharedShadowBufferType::RGBA16F;
+	if (m_bIsInitialized && (bHalfFloatColor || bHalfFloatShadow))
+	{
+		m_logger.log(SharedTextureLogLevel::info,
+					 "SharedTextureWriteAccessor::initialize() - Syphon carries 8-bit buffers, so the half float "
+					 "buffers are sent as 8-bit: color loses its range above 1, and a shadow factor is clamped to 1");
+		if (bHalfFloatColor)
+			m_renderTargetDescriptor.color_buffer_type= SharedColorBufferType::RGBA32;
+		if (bHalfFloatShadow)
+			m_renderTargetDescriptor.shadow_buffer_type= SharedShadowBufferType::RGBA32;
+	}
+#endif
 
 	return m_bIsInitialized;
 }

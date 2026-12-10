@@ -77,12 +77,12 @@ struct SharedTextureDescriptor
 	SharedClientGraphicsApi graphicsAPI= SharedClientGraphicsApi::UNKNOWN;
 	// Whether the sender is one other applications should offer a person to pick, where the
 	// transport draws that line. A client's render target is not: only the editor reads it.
-	// A Spout sender is always listed.
+	// A Spout sender and a Syphon server are always listed.
 	bool bListedAsSource= false;
 	// Whether the OpenGL textures handed to the write calls already hold the picture's top
 	// row first. An OpenGL texture normally holds the bottom row first, and a writer whose
-	// transport is top row first turns it over. The PipeWire writer reads this. The Spout
-	// writer does not, and always turns the texture over.
+	// transport is top row first turns it over. The PipeWire writer and the Syphon OpenGL writer read this.
+	// The Spout writer does not, and always turns the texture over.
 	bool bTopRowFirst= false;
 };
 

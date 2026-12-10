@@ -541,6 +541,19 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endif()
 endif()
 
+# Syphon, the shared texture transport on macOS, built by the InitialSetup script as a static
+# library whose Objective-C classes are renamed
+set(MIKAN_SYPHON_FOUND OFF)
+if (APPLE)
+  set (SYPHON_DIR ${ROOT_DIR}/deps/syphon)
+  if (NOT EXISTS "${SYPHON_DIR}/lib/libSyphon.a")
+    message(FATAL_ERROR "Syphon was not found in ${SYPHON_DIR}. Run the InitialSetup script.")
+  endif()
+  set (SYPHON_INCLUDE_DIRS ${SYPHON_DIR}/include)
+  set (SYPHON_LIBRARIES ${SYPHON_DIR}/lib/libSyphon.a)
+  set(MIKAN_SYPHON_FOUND ON)
+endif()
+
 # Nlohmann JSON
 set (NLOHMANN_JSON_INCLUDE_DIR ${ROOT_DIR}/thirdparty/nlohmann_json/include)
 
