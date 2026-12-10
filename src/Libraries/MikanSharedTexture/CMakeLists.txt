@@ -37,13 +37,8 @@ file(GLOB MIKAN_SHARED_TEXTURE_PUBLIC
 
 # The writer backends are Spout over DirectX shared handles on Windows, PipeWire video nodes
 # where PipeWire is found, and Syphon servers where Syphon is. A factory no backend is built
-# for comes from one file that reports the transport unavailable.
-set(MIKAN_SHARED_TEXTURE_UNAVAILABLE_SRC
-    "${CMAKE_CURRENT_LIST_DIR}/Private/UnavailableTextureWriter.cpp"
-)
-if (WIN32)
-  list(REMOVE_ITEM MIKAN_SHARED_TEXTURE_PRIVATE_SRC ${MIKAN_SHARED_TEXTURE_UNAVAILABLE_SRC})
-else()
+# for comes from UnavailableTextureWriter.cpp, which reports the transport unavailable.
+if (NOT WIN32)
   file(GLOB MIKAN_SHARED_TEXTURE_SPOUT_WRITER_SRC
       "${CMAKE_CURRENT_LIST_DIR}/Private/Spout*TextureWriter.cpp"
       "${CMAKE_CURRENT_LIST_DIR}/Private/SharedTextureWriterBackend.cpp"
