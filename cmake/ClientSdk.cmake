@@ -30,13 +30,15 @@
 #     include/              the same headers
 #     lib/                  libMikanClientAPI.dylib and its runtime dependency closure, each
 #                           looking beside itself for the others
+#     bindings/csharp/      MikanClientCSharp.dll and its references (when a dotnet SDK is available)
+#     bindings/csharp/src/  the C# binding sources
+#     bindings/typescript/  the compiled @mikanxr/client package (when npm is available)
 #     licenses/             the notices of third-party code linked into those libraries
 #     version.txt
 #
 # A shared library is what a client links and what it loads, so the Linux and macOS trees
 # have one folder where the Windows tree has two. Libraries the distro provides (PipeWire,
 # GBM, EGL) are not in the Linux tree, and the system frameworks are not in the macOS one.
-# The macOS tree carries no bindings.
 #
 # INSTALL installs the SDK along with everything else. INSTALL_CLIENT_SDK builds and installs
 # the SDK alone:
@@ -61,13 +63,6 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 		string(APPEND MIKAN_CLIENT_SDK_LABEL "_libcxx")
 	endif()
 	set(MIKAN_CLIENT_SDK_INSTALL_PATH "${MIKAN_ROOT_INSTALL_PATH}/ClientSDK/${MIKAN_CLIENT_SDK_LABEL}")
-
-	# The macOS tree ships the native client surface alone
-	if(APPLE)
-		set(_sdk_ships_bindings OFF)
-	else()
-		set(_sdk_ships_bindings ON)
-	endif()
 
 	# The native client surface. All of MikanClientAPI/Public, plus the headers of the two
 	# libraries it reaches into. MikanCoreCAPI.h is the core C API the C# bindings call, and
@@ -228,7 +223,7 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 
 	# Only defined when npm was found. The package is its manifest and the compiled output,
 	# minus the compiled tests.
-	if(_sdk_ships_bindings AND TARGET MikanClientTypeScript)
+	if(TARGET MikanClientTypeScript)
 		install(FILES "${ROOT_DIR}/bindings/typescript/package.json"
 			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bindings/typescript"
 			COMPONENT ClientSDK)
@@ -241,18 +236,16 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 	# The binding sources ship whatever the generator, since a Unity host compiles them itself
 	# against its own Newtonsoft.Json rather than loading the built assembly. The
 	# hand-written runtime, the generated types, and the serializers; not the test project.
-	if(_sdk_ships_bindings)
-		install(DIRECTORY "${ROOT_DIR}/bindings/csharp/"
-			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bindings/csharp/src"
-			COMPONENT ClientSDK
-			FILES_MATCHING PATTERN "*.cs"
-			PATTERN "Tests" EXCLUDE
-			PATTERN "bin" EXCLUDE
-			PATTERN "obj" EXCLUDE)
-	endif()
+	install(DIRECTORY "${ROOT_DIR}/bindings/csharp/"
+		DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bindings/csharp/src"
+		COMPONENT ClientSDK
+		FILES_MATCHING PATTERN "*.cs"
+		PATTERN "Tests" EXCLUDE
+		PATTERN "bin" EXCLUDE
+		PATTERN "obj" EXCLUDE)
 
 	# Only defined where a dotnet SDK was found
-	if(_sdk_ships_bindings AND TARGET MikanClientCSharp)
+	if(TARGET MikanClientCSharp)
 		mikan_dotnet_output_dir(_sdk_csharp_output_dir MikanClientCSharp)
 		install(FILES "${_sdk_csharp_output_dir}/MikanClientCSharp.dll"
 			DESTINATION "${MIKAN_CLIENT_SDK_INSTALL_PATH}/bindings/csharp"
@@ -266,7 +259,7 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 
 	set(_sdk_install_commands
 		COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --config $<CONFIG> --component ClientSDK)
-	if(_sdk_ships_bindings AND TARGET MikanClientCSharp)
+	if(TARGET MikanClientCSharp)
 		list(APPEND _sdk_install_commands
 			COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --config $<CONFIG> --component ClientSDKCSharp)
 	endif()
@@ -278,10 +271,10 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 		${MIKAN_CLIENT_SDK_LINKED_TARGETS}
 		${MIKAN_CLIENT_SDK_RUNTIME_TARGETS}
 		Refureku)
-	if(_sdk_ships_bindings AND TARGET MikanClientTypeScript)
+	if(TARGET MikanClientTypeScript)
 		add_dependencies(INSTALL_CLIENT_SDK MikanClientTypeScript)
 	endif()
-	if(_sdk_ships_bindings AND TARGET MikanClientCSharp)
+	if(TARGET MikanClientCSharp)
 		add_dependencies(INSTALL_CLIENT_SDK MikanClientCSharp)
 	endif()
 	set_target_properties(INSTALL_CLIENT_SDK PROPERTIES FOLDER "Packaging")
