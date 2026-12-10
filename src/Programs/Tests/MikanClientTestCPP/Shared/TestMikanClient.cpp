@@ -48,6 +48,12 @@ bool TestMikanClient::init(const char* szClientName)
 	m_mikanApi->setGraphicsDeviceInterface(m_graphicsContext->getGraphicsApi(),
 										   m_graphicsContext->getGraphicsDeviceInterface());
 
+	void* graphicsCommandQueue= m_graphicsContext->getGraphicsCommandQueueInterface();
+	if (graphicsCommandQueue != nullptr)
+	{
+		m_mikanApi->setGraphicsCommandQueueInterface(m_graphicsContext->getGraphicsApi(), graphicsCommandQueue);
+	}
+
 	// Create a default camera render target to render to when we aren't connected to Mikan
 	m_graphicsContext->getOrAddCameraRenderTarget(INVALID_MIKAN_ID);
 

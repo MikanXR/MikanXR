@@ -32,6 +32,22 @@ file(GLOB MIKAN_CLIENT_TEST_VK_SRC
 )
 source_group("Vulkan" FILES ${MIKAN_CLIENT_TEST_VK_SRC})
 
+# Metal Source: Objective-C++, built on macOS alone
+set(MIKAN_CLIENT_TEST_METAL_SRC "")
+if (APPLE)
+  file(GLOB MIKAN_CLIENT_TEST_METAL_SRC
+      "${CMAKE_CURRENT_LIST_DIR}/Metal/*.h"
+      "${CMAKE_CURRENT_LIST_DIR}/Metal/*.mm"
+  )
+  # The Objective-C++ sources hold Metal objects in C++ structures, which needs reference
+  # counting done by the compiler, and their framework headers stay out of a unity translation unit
+  file(GLOB MIKAN_CLIENT_TEST_METAL_OBJCXX_SRC "${CMAKE_CURRENT_LIST_DIR}/Metal/*.mm")
+  set_source_files_properties(${MIKAN_CLIENT_TEST_METAL_OBJCXX_SRC} PROPERTIES
+      COMPILE_OPTIONS "-fobjc-arc"
+      SKIP_UNITY_BUILD_INCLUSION ON)
+  source_group("Metal" FILES ${MIKAN_CLIENT_TEST_METAL_SRC})
+endif()
+
 # Vulkan shaders: HLSL compiled to SPIR-V by the Windows SDK's dxc, which carries the -spirv backend.
 # The .hlsl files are listed for the IDE only; the FXC build step must not run on them.
 file(GLOB MIKAN_CLIENT_TEST_VK_SHADER_SRC "${CMAKE_CURRENT_LIST_DIR}/Vulkan/Shaders/*.hlsl")
@@ -44,8 +60,9 @@ set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/OpenGL/TestEglWindowConte
     PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 # volk is compiled into the executable so it carries no link-time Vulkan dependency
-set_source_files_properties(${VOLK_SOURCE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
-source_group("ThirdParty" FILES ${VOLK_SOURCE})
+set(MIKAN_CLIENT_TEST_VOLK_SRC ${VOLK_SOURCE})
+set_source_files_properties(${MIKAN_CLIENT_TEST_VOLK_SRC} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+source_group("ThirdParty" FILES ${MIKAN_CLIENT_TEST_VOLK_SRC})
 
 # The Spout receiver of the frame dump: the same in-tree spoutDX sources the shared texture DLL
 # compiles, so the harness reads its own sender back the way the editor does
@@ -65,6 +82,13 @@ if (NOT WIN32)
       "${CMAKE_CURRENT_LIST_DIR}/Shared/TestSpoutProbe.cpp")
 endif()
 
+# macOS has no Vulkan path, so neither the Vulkan backend nor volk is built there
+if (APPLE)
+  set(MIKAN_CLIENT_TEST_VK_SRC "")
+  set(MIKAN_CLIENT_TEST_VK_SHADER_SRC "")
+  set(MIKAN_CLIENT_TEST_VOLK_SRC "")
+endif()
+
 set(MIKAN_CLIENT_TEST_SRC
     ${MIKAN_CLIENT_TEST_APP_SRC}
     ${MIKAN_CLIENT_TEST_SHARED_SRC}
@@ -72,7 +96,8 @@ set(MIKAN_CLIENT_TEST_SRC
     ${MIKAN_CLIENT_TEST_GL_SRC}
     ${MIKAN_CLIENT_TEST_VK_SRC}
     ${MIKAN_CLIENT_TEST_VK_SHADER_SRC}
-    ${VOLK_SOURCE}
+    ${MIKAN_CLIENT_TEST_METAL_SRC}
+    ${MIKAN_CLIENT_TEST_VOLK_SRC}
     ${MIKAN_CLIENT_TEST_SPOUT_DX_SRC}
 )
 
@@ -110,6 +135,14 @@ if (WIN32)
     dxguid
     comctl32
     ${SDL2MAIN_LIBRARY})
+elseif (APPLE)
+  list(APPEND MIKAN_CLIENT_TEST_INCL_DIRS ${CMAKE_CURRENT_LIST_DIR}/Metal)
+
+  # The OpenGL context is the one SDL makes, and the Metal path draws into SDL's Metal layer
+  list(APPEND MIKAN_CLIENT_TEST_REQ_LIBS
+    "-framework Metal"
+    "-framework QuartzCore"
+    "-framework Foundation")
 else()
   # The OpenGL context is made through EGL on the X11 window SDL makes
   list(APPEND MIKAN_CLIENT_TEST_REQ_LIBS OpenGL::EGL X11::X11)
@@ -136,10 +169,14 @@ SET_TARGET_PROPERTIES(MikanClientTestCPP PROPERTIES FOLDER Test WIN32_EXECUTABLE
 
 # Locate a SPIR-V capable dxc. The Windows SDK's dxc.exe is built without SPIR-V codegen, so only the
 # DirectXShaderCompiler release under deps/ (fetched by the InitialSetup scripts) or an explicit
-# -DDXC_EXECUTABLE=<path> qualifies.
-find_program(DXC_EXECUTABLE NAMES dxc HINTS "${ROOT_DIR}/deps/dxc/bin/x64" "${ROOT_DIR}/deps/dxc/bin" NO_DEFAULT_PATH)
+# -DDXC_EXECUTABLE=<path> qualifies. macOS has no Vulkan path and needs none.
+if (NOT APPLE)
+  find_program(DXC_EXECUTABLE NAMES dxc HINTS "${ROOT_DIR}/deps/dxc/bin/x64" "${ROOT_DIR}/deps/dxc/bin" NO_DEFAULT_PATH)
+endif()
 
-if (DXC_EXECUTABLE)
+if (APPLE)
+  # No SPIR-V shaders to build
+elseif (DXC_EXECUTABLE)
   set(MIKAN_CLIENT_TEST_SPV_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${MIKAN_CLIENT_TEST_SPV_DIR})
 

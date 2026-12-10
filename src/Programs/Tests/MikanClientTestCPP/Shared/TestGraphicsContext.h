@@ -32,6 +32,9 @@ public:
 	// Graphics API Interface
 	virtual MikanClientGraphicsApi getGraphicsApi() const= 0;
 	virtual void* getGraphicsDeviceInterface() const= 0;
+	// The queue the shared texture writer encodes its copies on, so they run after the rendering
+	// they read. An API whose writer needs no queue answers nullptr.
+	virtual void* getGraphicsCommandQueueInterface() const { return nullptr; }
 	virtual struct SDL_Window* getSDLWindow() const= 0;
 	virtual TestCameraRenderTargetPtr allocateCameraRenderTarget(int cameraId)= 0;
 	virtual bool create(int windowWidth, int windowHeight)= 0;
