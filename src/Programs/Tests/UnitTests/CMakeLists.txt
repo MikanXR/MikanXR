@@ -23,6 +23,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   )
 endif()
 
+# Likewise the parts of the AVFoundation plugin that need no camera
+if(APPLE)
+  list(APPEND UNIT_TEST_SRC
+    ${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFDeviceInfo.h
+    ${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/AVFDeviceInfo.cpp
+    ${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/UvcCameraControl.h
+    ${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR}/UvcCameraControl.cpp
+  )
+endif()
+
 # The SteamVR plugin's settings file handling, reconnect schedule, and tracking origin math, which have no SteamVR in them
 list(APPEND UNIT_TEST_SRC
   ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private/SteamVRSettingsProfile.h
@@ -142,6 +152,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_V4L2_VIDEO_AVAILABLE)
   target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_COMMON_V4L2VIDEO_INCLUDE_DIR})
   target_link_libraries(unit_test_suite_cpp JPEG::JPEG)
+endif()
+if(APPLE)
+  target_compile_definitions(unit_test_suite_cpp PRIVATE MIKAN_AVF_VIDEO_AVAILABLE)
+  target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_COMMON_AVFVIDEO_INCLUDE_DIR})
+  target_link_libraries(unit_test_suite_cpp "-framework IOKit" "-framework CoreFoundation")
 endif()
 target_include_directories(unit_test_suite_cpp PRIVATE ${MIKAN_PLUGINS_DIR}/MikanSteamVR/Private)
 if(MIKAN_PIPEWIRE_FOUND)

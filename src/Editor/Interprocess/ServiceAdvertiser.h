@@ -14,10 +14,10 @@
 /// accepts connections from other machines, since a loopback-only server is of
 /// no use to a phone.
 ///
-/// Uses the DNS-SD API built into Windows (windns.h, Windows 10 1903 and later),
-/// which needs no Bonjour install. Registration completes on a system thread
-/// pool callback, so each registration is a heap object that outlives the call
-/// that started it until its completion has fired.
+/// The registration is one source file per platform: the DNS-SD API built into
+/// Windows (windns.h, Windows 10 1903 and later), which needs no Bonjour install, the
+/// responder daemon of macOS (dns_sd.h), and the Avahi daemon on Linux. Each keeps its
+/// own state in a DnsSdRegistration.
 struct DnsSdRegistration;
 
 class ServiceAdvertiser
@@ -49,12 +49,12 @@ public:
 	void startup(class MainWindow* ownerWindow);
 
 	/// Re-registers when the HTTP port, the remote access setting, or the set of
-	/// ARKit base ports changed, and reaps registrations whose withdrawal has
-	/// completed. Called once per frame on the main thread.
+	/// ARKit base ports changed, and collects whatever the platform's service has
+	/// answered since the last call. Called once per frame on the main thread.
 	void poll(float deltaSeconds);
 
-	/// Withdraws the advertisement, waiting briefly for the system to confirm
-	/// so no completion callback is left in flight at exit.
+	/// Withdraws the advertisement and returns with no callback from the
+	/// platform's service left in flight.
 	void shutdown();
 
 	bool isAdvertising() const;

@@ -94,6 +94,30 @@ struct GStreamerImpl
 		return ss.str();
 	}
 
+	// The software pipeline's decoder carries this name, so an error on the bus can be told
+	// apart from one any other element raised
+	static constexpr const char* k_softwareDecoderName= "decoder";
+
+	// The decoders the software pipeline is tried with, in order. Which of them a GStreamer
+	// install carries varies. VideoToolbox decodes on the GPU where the Mac's GPU has the
+	// codec and in software where it does not, and hands back system memory either way.
+	static constexpr const char* k_softwareDecoderElements[]= {
+#if defined(__APPLE__)
+		"vtdec_hw",
+		"vtdec",
+#endif
+		"openh264dec",
+		"avdec_h264",
+	};
+	static constexpr int k_softwareDecoderCount=
+		static_cast<int>(sizeof(k_softwareDecoderElements) / sizeof(k_softwareDecoderElements[0]));
+
+	static bool isSoftwareDecoderError(GstMessage* msg)
+	{
+		return GST_MESSAGE_TYPE(msg) == GST_MESSAGE_ERROR && GST_MESSAGE_SRC(msg) != nullptr
+			   && strcmp(GST_OBJECT_NAME(GST_MESSAGE_SRC(msg)), k_softwareDecoderName) == 0;
+	}
+
 	// openh264dec is 8-bit 4:2:0-only (see MikanARKitVideoDevice.h's own note) -
 	// a reasonable software-only fallback since it's the only vendor-agnostic
 	// H.264 decoder confirmed to load in-process on this project's GStreamer
@@ -116,7 +140,7 @@ struct GStreamerImpl
 		   << "! rtpjitterbuffer latency=" << k_jitterBufferLatencyMs << " "
 		   << "! rtph264depay name=depay "
 		   << "! h264parse "
-		   << "! " << decoderElement << " "
+		   << "! " << decoderElement << " name=" << k_softwareDecoderName << " "
 		   << "! videoconvert "
 		   << "! video/x-raw,format=BGR "
 		   << "! appsink name=sink";
@@ -159,6 +183,22 @@ struct GStreamerImpl
 		return bHasWidth && bHasHeight && outWidth > 0 && outHeight > 0;
 	}
 
+	static void logBusError(GstMessage* msg)
+	{
+		GError* error= nullptr;
+		gchar* debugInfo= nullptr;
+		gst_message_parse_error(msg, &error, &debugInfo);
+
+		MIKAN_LOG_ERROR("MikanARKitVideoDevice::busCallback")
+			<< "Error from element " << GST_OBJECT_NAME(msg->src) << ": "
+			<< (error != nullptr ? error->message : "unknown");
+		MIKAN_LOG_ERROR("MikanARKitVideoDevice::busCallback")
+			<< "Debug info: " << (debugInfo != nullptr ? debugInfo : "none");
+
+		g_clear_error(&error);
+		g_free(debugInfo);
+	}
+
 	static gboolean busCallback(GstBus*, GstMessage* msg, gpointer userData)
 	{
 		auto* videoDevice= reinterpret_cast<MikanARKitVideoDevice*>(userData);
@@ -173,19 +213,7 @@ struct GStreamerImpl
 		break;
 		case GST_MESSAGE_ERROR:
 		{
-			GError* error= nullptr;
-			gchar* debugInfo= nullptr;
-			gst_message_parse_error(msg, &error, &debugInfo);
-
-			MIKAN_LOG_ERROR("MikanARKitVideoDevice::busCallback")
-				<< "Error from element " << GST_OBJECT_NAME(msg->src) << ": "
-				<< (error != nullptr ? error->message : "unknown");
-			MIKAN_LOG_ERROR("MikanARKitVideoDevice::busCallback")
-				<< "Debug info: " << (debugInfo != nullptr ? debugInfo : "none");
-
-			g_clear_error(&error);
-			g_free(debugInfo);
-
+			logBusError(msg);
 			videoDevice->close();
 		}
 		break;
@@ -287,17 +315,20 @@ bool MikanARKitVideoDevice::openOnThread()
 #endif
 
 	// The software pipeline, when the hardware tier is not built, not usable on this
-	// machine, or failed to build. Which H.264 decoder a GStreamer install carries varies, so
-	// each is tried in turn. An explicit element name makes a missing one fail right here.
+	// machine, or failed to build. Each decoder is tried in turn, starting past the ones
+	// that failed on an earlier open. An explicit element name makes a missing one fail
+	// right here.
 	if (m_impl->pipeline == nullptr)
 	{
-		static const char* const k_softwareDecoderElements[]= {"openh264dec", "avdec_h264"};
-		for (const char* decoderElement : k_softwareDecoderElements)
+		for (int decoderIndex= m_firstSoftwareDecoderIndex; decoderIndex < GStreamerImpl::k_softwareDecoderCount;
+			 ++decoderIndex)
 		{
+			const char* decoderElement= GStreamerImpl::k_softwareDecoderElements[decoderIndex];
 			GError* error= nullptr;
 			m_impl->pipeline= gst_parse_launch(m_impl->buildSoftwarePipelineString(decoderElement).c_str(), &error);
 			if (error == nullptr)
 			{
+				m_softwareDecoderIndex= decoderIndex;
 				MIKAN_LOG_INFO("MikanARKitVideoDevice::openOnThread") << "Software decode through " << decoderElement;
 				break;
 			}
@@ -316,8 +347,17 @@ bool MikanARKitVideoDevice::openOnThread()
 
 		if (m_impl->pipeline == nullptr)
 		{
-			MIKAN_LOG_ERROR("MikanARKitVideoDevice::openOnThread")
-				<< "No software H.264 decoder is installed (GStreamer's openh264 or libav plugin)";
+			if (m_firstSoftwareDecoderIndex > 0)
+			{
+				MIKAN_LOG_ERROR("MikanARKitVideoDevice::openOnThread")
+					<< "No software H.264 decoder is left to try after "
+					<< GStreamerImpl::k_softwareDecoderElements[m_firstSoftwareDecoderIndex - 1] << " failed";
+			}
+			else
+			{
+				MIKAN_LOG_ERROR("MikanARKitVideoDevice::openOnThread")
+					<< "No software H.264 decoder is installed (GStreamer's applemedia, openh264 or libav plugin)";
+			}
 			return false;
 		}
 	}
@@ -404,6 +444,12 @@ void MikanARKitVideoDevice::update(float deltaSeconds)
 
 				m_openState= eOpenState::open;
 
+				// The listeners of a restarted pipeline never saw the device close
+				if (m_bRestartingPipeline)
+				{
+					m_bRestartingPipeline= false;
+				}
+				else
 				{
 					std::lock_guard<std::mutex> lock(m_listenersMutex);
 					for (IARKitVideoDeviceListener* listener : m_listeners)
@@ -419,6 +465,8 @@ void MikanARKitVideoDevice::update(float deltaSeconds)
 			else
 			{
 				m_openState= eOpenState::failed;
+				m_bRestartingPipeline= false;
+				m_firstSoftwareDecoderIndex= 0;
 			}
 		}
 		return;
@@ -432,11 +480,35 @@ void MikanARKitVideoDevice::update(float deltaSeconds)
 	while (GstMessage* msg=
 			   gst_bus_pop_filtered(m_impl->bus, static_cast<GstMessageType>(GST_MESSAGE_ERROR | GST_MESSAGE_EOS)))
 	{
+		// A decoder can build and then refuse the stream once the first frame's format
+		// reaches it. The pipeline is rebuilt with the next decoder in the list, and the
+		// listeners keep the device. With no decoder left the error closes the device.
+		const int nextDecoderIndex= m_softwareDecoderIndex + 1;
+		if (m_decodeTier == eDecodeTier::software && !m_bReceivedFrameSinceOpen
+			&& GStreamerImpl::isSoftwareDecoderError(msg) && nextDecoderIndex < GStreamerImpl::k_softwareDecoderCount)
+		{
+			const bool bWasStreaming= m_streamingStatus == eVideoStreamingStatus::started
+									  || m_streamingStatus == eVideoStreamingStatus::pendingStart;
+
+			GStreamerImpl::logBusError(msg);
+			gst_message_unref(msg);
+
+			MIKAN_LOG_WARNING("MikanARKitVideoDevice::update")
+				<< "Decoder " << GStreamerImpl::k_softwareDecoderElements[m_softwareDecoderIndex]
+				<< " failed before its first frame, trying the next decoder";
+			restartPipeline(nextDecoderIndex, bWasStreaming);
+
+			return;
+		}
+
 		GStreamerImpl::busCallback(m_impl->bus, msg, this);
 		gst_message_unref(msg);
 
 		if (m_openState != eOpenState::open)
-			return; // busCallback triggered close()
+		{
+			// busCallback triggered close()
+			return;
+		}
 	}
 
 	if (m_streamingStatus != eVideoStreamingStatus::started && m_streamingStatus != eVideoStreamingStatus::pendingStart)
@@ -448,6 +520,7 @@ void MikanARKitVideoDevice::update(float deltaSeconds)
 	if (sample != nullptr)
 	{
 		m_timeSinceLastFrameSeconds= 0.0f;
+		m_bReceivedFrameSinceOpen= true;
 
 		GstBuffer* buffer= gst_sample_get_buffer(sample);
 		GstCaps* caps= gst_sample_get_caps(sample);
@@ -635,11 +708,28 @@ void MikanARKitVideoDevice::close()
 		m_listeners.clear();
 	}
 
+	teardownPipeline();
+
+	m_firstSoftwareDecoderIndex= 0;
+	m_bRestartingPipeline= false;
+}
+
+void MikanARKitVideoDevice::restartPipeline(int firstSoftwareDecoderIndex, bool bStreamAfterOpen)
+{
+	teardownPipeline();
+
+	m_firstSoftwareDecoderIndex= firstSoftwareDecoderIndex;
+	m_bRestartingPipeline= true;
+	m_pendingStreamStartAfterOpen= bStreamAfterOpen;
+	open();
+}
+
+void MikanARKitVideoDevice::teardownPipeline()
+{
 	m_openState= eOpenState::closed;
 	m_streamingStatus= eVideoStreamingStatus::stopped;
 	m_timeSinceLastFrameSeconds= 0.0f;
-
-	m_bLoggedFirstHardwareFrame= false;
+	m_bReceivedFrameSinceOpen= false;
 
 	// Always retry hardware first on the next open() - driver/GPU availability
 	// can change between sessions (see eDecodeTier's own comment), so a
@@ -653,6 +743,8 @@ void MikanARKitVideoDevice::close()
 	// rebuilt on next successful decode", matching how m_impl->pipeline itself is
 	// unconditionally torn down and rebuilt below.
 #if defined(MIKAN_ARKIT_CUDA_TIER)
+	m_bLoggedFirstHardwareFrame= false;
+
 	if (m_bTexturePipelineInitialized)
 	{
 		m_colorTexture.shutdown();

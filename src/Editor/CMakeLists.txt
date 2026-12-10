@@ -435,17 +435,23 @@ file(GLOB MIKAN_INTERPROCESS_SRC
     "${CMAKE_CURRENT_LIST_DIR}/Interprocess/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Interprocess/*.h"
 )
-# The DNS-SD registration is one file per platform: the Windows API, the Avahi daemon
-# where its client library was found, and otherwise a file that never advertises.
+# The DNS-SD registration is one file per platform: the Windows API, the responder daemon
+# of macOS, the Avahi daemon where its client library was found, and otherwise a file that
+# never advertises.
+set(MIKAN_SERVICE_ADVERTISER_SRC
+  "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserBonjour.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserUnavailable.cpp")
+list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC ${MIKAN_SERVICE_ADVERTISER_SRC})
 if (WIN32)
-  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserUnavailable.cpp")
-  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp")
+  list(APPEND MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp")
+elseif (APPLE)
+  list(APPEND MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserBonjour.cpp")
 elseif (MIKAN_AVAHI_FOUND)
-  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp")
-  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserUnavailable.cpp")
+  list(APPEND MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp")
 else()
-  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp")
-  list(REMOVE_ITEM MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp")
+  list(APPEND MIKAN_INTERPROCESS_SRC "${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserUnavailable.cpp")
 endif()
 source_group("Interprocess" FILES ${MIKAN_INTERPROCESS_SRC})
 
@@ -788,6 +794,8 @@ elseif(APPLE)
   # The system frameworks the Chromium wrapper calls. Chromium's own framework is loaded
   # from the bundle at run time and is not linked.
   list(APPEND MIKAN_REQ_LIBS ${CEF_STANDARD_LIBS})
+  # The computer name the DNS-SD registration is labeled with
+  list(APPEND MIKAN_REQ_LIBS "-framework SystemConfiguration" "-framework CoreFoundation")
   list(APPEND MIKAN_INCL_DIRS ${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutUnavailable)
 else()
   # Spout exists on Windows only. Elsewhere the editor's Spout users compile against a
@@ -808,6 +816,7 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SharedTexture
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/SpoutLogRelay.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiser.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserAvahi.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/ServiceAdvertiserBonjour.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 # Carries windows.h for the computer name
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/RemoteClientService.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 

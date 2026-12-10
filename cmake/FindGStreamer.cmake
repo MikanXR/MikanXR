@@ -28,10 +28,19 @@ endif()
 set(GSTREAMER_ABI_VERSION "1.0")
 
 
-# Find the main library
-find_package(PkgConfig)
+# With MIKAN_GSTREAMER_ROOT_ONLY the search is GSTREAMER_ROOT and nothing else: no
+# pkg-config and no default paths, so a copy a package manager installed is never found.
+set(_MIKAN_GSTREAMER_FIND_SCOPE)
+if (MIKAN_GSTREAMER_ROOT_ONLY)
+    set(_MIKAN_GSTREAMER_FIND_SCOPE NO_DEFAULT_PATH)
+endif ()
 
-if (PKG_CONFIG_FOUND)
+# Find the main library
+if (NOT MIKAN_GSTREAMER_ROOT_ONLY)
+    find_package(PkgConfig)
+endif ()
+
+if (PKG_CONFIG_FOUND AND NOT MIKAN_GSTREAMER_ROOT_ONLY)
     pkg_check_modules(PKG_GSTREAMER gstreamer-${GSTREAMER_ABI_VERSION})
     execute_process(
 				COMMAND ${PKG_CONFIG_EXECUTABLE} --variable pluginsdir gstreamer-${GSTREAMER_ABI_VERSION}
@@ -53,17 +62,21 @@ endif ()
 
 find_library(GSTREAMER_LIBRARY
              NAMES gstreamer-${GSTREAMER_ABI_VERSION}
-             HINTS ${PKG_GSTREAMER_LIBRARY_DIRS} ${PKG_GSTREAMER_LIBDIR} ${GSTREAMER_ROOT}/lib)
+             HINTS ${PKG_GSTREAMER_LIBRARY_DIRS} ${PKG_GSTREAMER_LIBDIR} ${GSTREAMER_ROOT}/lib
+             ${_MIKAN_GSTREAMER_FIND_SCOPE})
 
 find_path(GSTREAMER_INCLUDE_DIR
           gst/gst.h
           HINTS ${PKG_GSTREAMER_INCLUDE_DIRS} ${PKG_GSTREAMER_INCLUDEDIR} ${GSTREAMER_ROOT}/include
-          PATH_SUFFIXES gstreamer-${GSTREAMER_ABI_VERSION})
+          PATH_SUFFIXES gstreamer-${GSTREAMER_ABI_VERSION}
+          ${_MIKAN_GSTREAMER_FIND_SCOPE})
 
 find_path(GSTREAMER_INCLUDE_DIR_ARCH
           gst/gstconfig.h
           HINTS ${PKG_GSTREAMER_INCLUDE_DIRS} ${PKG_GSTREAMER_INCLUDEDIR} ${GSTREAMER_ROOT}/lib/gstreamer-1.0/include
-          PATH_SUFFIXES gstreamer-${GSTREAMER_ABI_VERSION})
+                ${GSTREAMER_ROOT}/include
+          PATH_SUFFIXES gstreamer-${GSTREAMER_ABI_VERSION}
+          ${_MIKAN_GSTREAMER_FIND_SCOPE})
 
 if (GSTREAMER_INCLUDE_DIR_ARCH)
     set(GSTREAMER_INCLUDE_DIR ${GSTREAMER_INCLUDE_DIR} ${GSTREAMER_INCLUDE_DIR_ARCH})

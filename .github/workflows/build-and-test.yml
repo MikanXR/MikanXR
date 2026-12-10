@@ -538,14 +538,15 @@ jobs:
       - name: Install build tools
         run: ./InitialSetup_macOS.sh --brew --skip-deps
 
-      # Keyed on the setup script and the patch it applies. A miss builds
-      # FFmpeg and OpenCV from source, which is most of an uncached run.
+      # Keyed on the setup script, the patch it applies, and the tool that
+      # trims the GStreamer package. A miss builds FFmpeg and OpenCV from
+      # source, which is most of an uncached run, and fetches GStreamer.
       - name: Cache dependencies
         id: cache-deps
         uses: actions/cache@v4
         with:
           path: deps
-          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch') }}
+          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/macos_extract_gstreamer.py') }}
 
       - name: Fetch dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'
@@ -559,10 +560,13 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-
 
+      # GStreamer is required, so a configure that does not find the copy in
+      # deps fails here and the two plugins that link it cannot drop out
       - name: Generate project files
         run: >
           ./tools/GenerateProjectFiles_macOS.sh
           -DMIKAN_TRACY=OFF
+          -DMIKAN_WITH_GSTREAMER=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -616,9 +620,9 @@ jobs:
         run: cmake --install build
 
       # The installed bundle carries everything it loads: the Chromium
-      # framework, the five helper apps, the resources, and every library
-      # its binaries name. A signature that does not verify does not run
-      # on arm64.
+      # framework, the five helper apps, the resources, GStreamer's plugins
+      # and plugin scanner, and every library its binaries name. A signature
+      # that does not verify does not run on arm64.
       - name: Check the application bundle
         run: |
           app=dist/MacArm64/Mikan.app
@@ -627,6 +631,8 @@ jobs:
           for suffix in "" " (Alerts)" " (GPU)" " (Plugin)" " (Renderer)"; do
             test -x "${app}/Contents/Frameworks/Mikan Helper${suffix}.app/Contents/MacOS/Mikan Helper${suffix}"
           done
+          test -x "${app}/Contents/MacOS/gst-plugin-scanner"
+          test -f "${app}/Contents/Frameworks/gstreamer/libgstapplemedia.dylib"
           codesign --verify --deep --strict "${app}"
           python3 tools/macos_check_bundle.py "${app}"
 
@@ -639,7 +645,10 @@ jobs:
 
       # Starts the installed editor, waits for its automation server,
       # captures the main window, and quits. A startup that dies or never
-      # answers fails the step, with the editor's log in the output.
+      # answers fails the step, with the editor's log in the output. The
+      # three video plugins have to come up: the two that use GStreamer
+      # on the copy in the bundle, and the camera one with no camera and
+      # no camera access, which a runner has neither of.
       - name: Start the editor
         timeout-minutes: 5
         run: |
@@ -670,9 +679,31 @@ jobs:
             kill "${editor_pid}" 2>/dev/null || true
             exit 1
           fi
-          automate "app info" "window list" "screenshot window 0 ${RUNNER_TEMP}/mikan_window.png" "app quit"
+          automate "app info" "window list" "screenshot window 0 ${RUNNER_TEMP}/mikan_window.png"
+          # The three video device managers load on worker threads, so their
+          # lines are waited for before the editor is told to quit
+          managers_ready=false
+          for attempt in $(seq 1 30); do
+            managers_ready=true
+            for manager in "Network video device manager is ready" "ARKit video device manager is ready" "USB video device manager is ready"; do
+              if ! grep -q "${manager}" "${HOME}/Documents/MikanXR/MikanXR.log"; then
+                managers_ready=false
+                missing_manager="${manager}"
+              fi
+            done
+            if [ "${managers_ready}" = "true" ]; then
+              break
+            fi
+            sleep 1
+          done
+          automate "app quit"
           wait "${editor_pid}" || { echo "The editor did not exit cleanly"; show_log; exit 1; }
           test -s "${RUNNER_TEMP}/mikan_window.png"
+          if [ "${managers_ready}" != "true" ]; then
+            echo "Missing from the editor's log: ${missing_manager}"
+            show_log
+            exit 1
+          fi
           grep "GlGraphicsContext::startup" "${HOME}/Documents/MikanXR/MikanXR.log" || true
 
       # Crashes MikanCmd on purpose and requires a report that reads back

@@ -16,10 +16,17 @@ if(GLIB2_INCLUDE_DIR AND GLIB2_LIBRARIES)
     set(GLIB2_FIND_QUIETLY TRUE)
 endif(GLIB2_INCLUDE_DIR AND GLIB2_LIBRARIES)
 
-if (NOT WIN32)
+# With MIKAN_GSTREAMER_ROOT_ONLY the search is GSTREAMER_ROOT and nothing else: no
+# pkg-config and no default paths, so a copy a package manager installed is never found.
+set(_MIKAN_GSTREAMER_FIND_SCOPE)
+if (MIKAN_GSTREAMER_ROOT_ONLY)
+    set(_MIKAN_GSTREAMER_FIND_SCOPE NO_DEFAULT_PATH)
+endif ()
+
+if (NOT WIN32 AND NOT MIKAN_GSTREAMER_ROOT_ONLY)
    find_package(PkgConfig REQUIRED)
    pkg_check_modules(PKG_GLIB REQUIRED glib-2.0)
-endif(NOT WIN32)
+endif()
 
 if (NOT GSTREAMER_ROOT)
     if (CMAKE_SIZEOF_VOID_P MATCHES "8")
@@ -35,16 +42,19 @@ endif ()
 
 find_path(GLIB2_MAIN_INCLUDE_DIR glib.h
           PATH_SUFFIXES glib-2.0
-          HINTS ${PKG_GLIB_INCLUDE_DIRS} ${PKG_GLIB_INCLUDEDIR} ${GSTREAMER_ROOT}/include)
+          HINTS ${PKG_GLIB_INCLUDE_DIRS} ${PKG_GLIB_INCLUDEDIR} ${GSTREAMER_ROOT}/include
+          ${_MIKAN_GSTREAMER_FIND_SCOPE})
 
 # search the glibconfig.h include dir under the same root where the library is found
 find_library(GLIB2_LIBRARIES
              NAMES glib-2.0
-             HINTS ${PKG_GLIB_LIBRARY_DIRS} ${PKG_GLIB_LIBDIR} ${GSTREAMER_ROOT}/lib)
+             HINTS ${PKG_GLIB_LIBRARY_DIRS} ${PKG_GLIB_LIBDIR} ${GSTREAMER_ROOT}/lib
+             ${_MIKAN_GSTREAMER_FIND_SCOPE})
 
 find_path(GLIB2_INTERNAL_INCLUDE_DIR glibconfig.h
           PATH_SUFFIXES glib-2.0/include ../lib/glib-2.0/include
-          HINTS ${PKG_GLIB_INCLUDE_DIRS} ${PKG_GLIB_LIBRARIES} ${CMAKE_SYSTEM_LIBRARY_PATH} ${GSTREAMER_ROOT}/lib)
+          HINTS ${PKG_GLIB_INCLUDE_DIRS} ${PKG_GLIB_LIBRARIES} ${CMAKE_SYSTEM_LIBRARY_PATH} ${GSTREAMER_ROOT}/lib
+          ${_MIKAN_GSTREAMER_FIND_SCOPE})
 
 set(GLIB2_INCLUDE_DIR ${GLIB2_MAIN_INCLUDE_DIR})
 

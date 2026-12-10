@@ -44,7 +44,7 @@ On macOS (arm64, Xcode installed):
 ./InitialSetup_macOS.sh
 ```
 
-The first form installs the build tools with Homebrew and then fills `deps/`. The second fills `deps/` only. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds FFmpeg, OpenCV, the SDL libraries, and Breakpad from source.
+The first form installs the build tools with Homebrew and then fills `deps/`. The second fills `deps/` only. Either skips a dependency already there, and `--clean` removes `build/` and `deps/` first. The first run builds FFmpeg, OpenCV, the SDL libraries, and Breakpad from source, and downloads the GStreamer packages, about 580 MB, of which 37 MB is kept.
 
 ```
 git submodule update --init --recursive

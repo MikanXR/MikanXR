@@ -92,6 +92,13 @@ public:
 protected:
 	bool openOnThread();
 
+	// Releases the pipeline and its decode state. The listeners are not told.
+	void teardownPipeline();
+
+	// Rebuilds the pipeline starting at the given software decoder, with the listeners
+	// kept and not told, so whoever holds this device goes on receiving its frames
+	void restartPipeline(int firstSoftwareDecoderIndex, bool bStreamAfterOpen);
+
 #if defined(MIKAN_ARKIT_CUDA_TIER)
 	// Called from update()'s appsink-pull site once per successfully-decoded CUDA
 	// frame (ticket E3). Resizes the CUDA-GL luma/chroma textures on dimension
@@ -163,6 +170,14 @@ private:
 	// this header stays free of GStreamer includes, matching
 	// MikanGStreamerVideoDevice.h's m_impl pattern.
 	struct GStreamerImpl* m_impl;
+
+	// The software decoder the open pipeline was built with, and the first one a restart of
+	// the pipeline tries. A decoder that fails before its first frame restarts the pipeline
+	// past it. A close or a failed open puts the start back at the head of the list.
+	int m_softwareDecoderIndex= 0;
+	int m_firstSoftwareDecoderIndex= 0;
+	bool m_bReceivedFrameSinceOpen= false;
+	bool m_bRestartingPipeline= false;
 
 	static constexpr float k_streamTimeoutSeconds= 10.0f;
 	float m_timeSinceLastFrameSeconds= 0.0f;

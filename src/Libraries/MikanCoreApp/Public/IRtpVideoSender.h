@@ -62,6 +62,7 @@ enum class eRtpEncoderTier
 	none,
 	nvenc,
 	amf,
+	videotoolbox,
 	openh264
 };
 
@@ -73,6 +74,8 @@ inline const char* rtpEncoderTierName(eRtpEncoderTier tier)
 		return "nvenc";
 	case eRtpEncoderTier::amf:
 		return "amf";
+	case eRtpEncoderTier::videotoolbox:
+		return "videotoolbox";
 	case eRtpEncoderTier::openh264:
 		return "openh264";
 	default:

@@ -44,6 +44,9 @@ ONNXRUNTIME_VERSION="1.20.1"
 BREAKPAD_VERSION="v2026.07.24"
 CEF_VERSION="145.0.27+g4ddda2e+chromium-145.0.7632.117"
 LUA_VERSION="5.4.7"
+GSTREAMER_VERSION="1.26.10"
+GSTREAMER_RUNTIME_SHA256="48898f1969dc79f8d0523a717215e30d7fd5cb58640a810a824410c684353abc"
+GSTREAMER_DEVEL_SHA256="fee92b27b495b74117a215067cb4df8520fefd016acecaba305b548720f0837d"
 
 BREW_PACKAGES=(cmake ninja nasm pkg-config ccache)
 
@@ -182,8 +185,9 @@ if [[ ! -d lua ]]; then
 fi
 
 # FFmpeg, built from source with the containers and codecs the editor uses and no external
-# library, which keeps it under the LGPL. The configure line is InitialSetup.sh's. Each
-# library is named by run path, so the app finds the copies it ships.
+# library, which keeps it under the LGPL. The configure line is InitialSetup.sh's, with
+# VideoToolbox, the system's own encoder, added so a recording is H.264. Each library is
+# named by run path, so the app finds the copies it ships.
 if [[ ! -d ffmpeg ]]; then
 	download "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" ffmpeg.tar.xz
 	mkdir -p ffmpeg-src
@@ -203,7 +207,8 @@ if [[ ! -d ffmpeg ]]; then
 			--enable-demuxer=mov,avi,matroska \
 			--enable-muxer=mp4,mov,avi,matroska \
 			--enable-decoder=h264,hevc,mpeg4,mjpeg,rawvideo \
-			--enable-encoder=mpeg4,mjpeg,rawvideo \
+			--enable-videotoolbox \
+			--enable-encoder=mpeg4,mjpeg,rawvideo,h264_videotoolbox \
 			--enable-parser=h264,hevc,mpeg4video,mjpeg \
 			--enable-bsf=h264_mp4toannexb,hevc_mp4toannexb
 		make -j "${JOBS}"
@@ -306,6 +311,36 @@ if [[ ! -d onnxruntime ]]; then
 	mkdir -p onnxruntime
 	tar -xzf onnxruntime.tgz -C onnxruntime --strip-components=1
 	rm onnxruntime.tgz
+	IN_PROGRESS_DIR=""
+fi
+
+# GStreamer, from the project's own macOS packages at the version the Windows setup installs.
+# Nothing is installed: the two packages are unpacked, and the plugins, libraries and headers
+# Mikan uses are copied out for this architecture. A package holds component packages, each
+# with a part of one prefix as its payload.
+if [[ ! -d gstreamer ]]; then
+	gstreamer_url="https://gstreamer.freedesktop.org/data/pkg/osx/${GSTREAMER_VERSION}"
+	download "${gstreamer_url}/gstreamer-1.0-${GSTREAMER_VERSION}-universal.pkg" gstreamer-runtime.pkg
+	download "${gstreamer_url}/gstreamer-1.0-devel-${GSTREAMER_VERSION}-universal.pkg" gstreamer-devel.pkg
+	echo "${GSTREAMER_RUNTIME_SHA256}  gstreamer-runtime.pkg" | shasum -a 256 --check
+	echo "${GSTREAMER_DEVEL_SHA256}  gstreamer-devel.pkg" | shasum -a 256 --check
+
+	rm -rf gstreamer-pkg
+	mkdir gstreamer-pkg
+	pkgutil --expand-full gstreamer-runtime.pkg gstreamer-pkg/runtime
+	pkgutil --expand-full gstreamer-devel.pkg gstreamer-pkg/devel
+	rm gstreamer-runtime.pkg gstreamer-devel.pkg
+	for payload in gstreamer-pkg/runtime/*.pkg/Payload gstreamer-pkg/devel/*.pkg/Payload; do
+		for folder in bin include lib libexec share; do
+			if [[ -d "${payload}/${folder}" ]]; then
+				ditto "${payload}/${folder}" "gstreamer-pkg/root/${folder}"
+			fi
+		done
+	done
+
+	IN_PROGRESS_DIR="${DEPS_DIR}/gstreamer"
+	python3 "${ROOT_DIR}/tools/macos_extract_gstreamer.py" gstreamer-pkg/root "${DEPS_DIR}/gstreamer" --arch "${ARCH}"
+	rm -rf gstreamer-pkg
 	IN_PROGRESS_DIR=""
 fi
 

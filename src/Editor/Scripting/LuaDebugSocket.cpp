@@ -57,9 +57,11 @@ LuaDebugSocket::LuaDebugSocket(uint16_t port)
 	int optval= 1;
 	::setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&optval), sizeof(optval));
 
+	// A debugger attaches from this machine. Loopback keeps the listener, which
+	// is open on every run, off the network.
 	sockaddr_in addr{};
 	addr.sin_family= AF_INET;
-	addr.sin_addr.s_addr= INADDR_ANY;
+	addr.sin_addr.s_addr= htonl(INADDR_LOOPBACK);
 	addr.sin_port= htons(port);
 
 	if (::bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR
@@ -72,7 +74,7 @@ LuaDebugSocket::LuaDebugSocket(uint16_t port)
 
 	setNonBlocking(listener);
 	m_listenSocket= static_cast<SocketHandle>(listener);
-	MIKAN_LOG_INFO("LuaDebugSocket") << "Listening for Lua debugger on port " << port;
+	MIKAN_LOG_INFO("LuaDebugSocket") << "Listening for Lua debugger on 127.0.0.1 port " << port;
 }
 
 LuaDebugSocket::~LuaDebugSocket() { close(); }

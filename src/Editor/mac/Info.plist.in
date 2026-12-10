@@ -24,6 +24,14 @@
 	<string>${MIKAN_BUNDLE_VERSION}</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.video</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Mikan shows and calibrates the cameras you add as video sources.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Mikan receives video from phones and cameras on your network, sends its output to them, and lets the MikanXR phone app find this computer.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_mikanxr._tcp</string>
+	</array>
 	<key>LSEnvironment</key>
 	<dict>
 		<key>MallocNanoZone</key>

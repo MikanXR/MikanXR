@@ -57,7 +57,7 @@ FetchContent_MakeAvailable(dylib)
 FetchContent_Declare(
     MikanCommon
     GIT_REPOSITORY "https://github.com/MikanXR/MikanCommon"
-    GIT_TAG        "e193d005a8c4700ab8efc6584a1cfb1eecdebee8"
+    GIT_TAG        "4eff82ef330c102159e6d08a07b26cb987b2d703"
 )
 FetchContent_MakeAvailable(MikanCommon)
 include(${mikancommon_SOURCE_DIR}/cmake/MikanCommonSources.cmake)
@@ -353,6 +353,14 @@ set (IXWEBSOCKET_INCLUDE_DIR ${IXWEBSOCKET_DIR})
 # them otherwise, ON makes a missing GStreamer a configure error (release builds), and OFF
 # skips them (CI's test build). MIKAN_GSTREAMER_ENABLED is the resolved answer everything
 # downstream reads: MIKAN_WITH_GSTREAMER itself holds the string AUTO, which if() reads as true.
+# On macOS GStreamer is the trimmed copy InitialSetup_macOS.sh puts in deps, and no other:
+# the find modules skip pkg-config and the default search paths, so a copy a package
+# manager installed is never linked.
+if(APPLE)
+  set(GSTREAMER_ROOT "${ROOT_DIR}/deps/gstreamer")
+  set(MIKAN_GSTREAMER_ROOT_ONLY ON)
+endif()
+
 set(MIKAN_WITH_GSTREAMER AUTO CACHE STRING "Build the GStreamer video plugins: AUTO, ON or OFF")
 set_property(CACHE MIKAN_WITH_GSTREAMER PROPERTY STRINGS AUTO ON OFF)
 
@@ -365,7 +373,7 @@ if(MIKAN_WITH_GSTREAMER STREQUAL "AUTO")
     set(MIKAN_GSTREAMER_ENABLED ON)
     MESSAGE(STATUS "GStreamer found - building the GStreamer video plugins")
   else()
-    MESSAGE(STATUS "GStreamer not found - building without MikanGStreamerVideo and MikanARKitVideo (install it with tools/SetupDevEnvironment.bat)")
+    MESSAGE(STATUS "GStreamer not found - building without MikanGStreamerVideo and MikanARKitVideo (install it with tools/SetupDevEnvironment.bat, or on macOS InitialSetup_macOS.sh)")
   endif()
 elseif(MIKAN_WITH_GSTREAMER)
   set(MIKAN_GSTREAMER_ENABLED ON)
@@ -497,8 +505,9 @@ else()
   set(MIKAN_WITH_ARKIT_VIDEO OFF)
 endif()
 
-# Avahi, through which the editor advertises itself on the network where the DNS-SD
-# registration is not the Windows one. Without it the editor is built to never advertise.
+# Avahi, through which the editor advertises itself on the network on Linux. Windows
+# and macOS register with the system's own DNS-SD service. A Linux build without Avahi
+# never advertises.
 set(MIKAN_AVAHI_FOUND OFF)
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(PkgConfig QUIET)

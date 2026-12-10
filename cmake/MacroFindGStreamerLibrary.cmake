@@ -16,7 +16,11 @@ macro(find_gstreamer_library _name _header _abi_version)
         set(_GSTREAMER_${_upper_name}_QUIET FALSE)
     endif()
 
-    if (PKG_CONFIG_FOUND)
+    # With MIKAN_GSTREAMER_ROOT_ONLY the search is GSTREAMER_ROOT and nothing else
+    set(_GSTREAMER_${_upper_name}_FIND_SCOPE)
+    if (MIKAN_GSTREAMER_ROOT_ONLY)
+        set(_GSTREAMER_${_upper_name}_FIND_SCOPE NO_DEFAULT_PATH)
+    elseif (PKG_CONFIG_FOUND)
         pkg_check_modules(PKG_GSTREAMER_${_upper_name} gstreamer-${_lower_name}-${_abi_version})
     endif()
 
@@ -37,6 +41,7 @@ macro(find_gstreamer_library _name _header _abi_version)
                  HINTS ${PKG_GSTREAMER_${_upper_name}_LIBRARY_DIRS}
                        ${PKG_GSTREAMER_${_upper_name}_LIBDIR}
                        ${GSTREAMER_ROOT}/lib
+                 ${_GSTREAMER_${_upper_name}_FIND_SCOPE}
     )
 
     find_path(GSTREAMER_${_upper_name}_INCLUDE_DIR
@@ -45,6 +50,7 @@ macro(find_gstreamer_library _name _header _abi_version)
                     ${PKG_GSTREAMER_${_upper_name}_INCLUDEDIR}
                     ${GSTREAMER_ROOT}/include
               PATH_SUFFIXES gstreamer-${_abi_version}
+              ${_GSTREAMER_${_upper_name}_FIND_SCOPE}
     )
 
     if (GSTREAMER_${_upper_name}_LIBRARY AND GSTREAMER_${_upper_name}_INCLUDE_DIR)

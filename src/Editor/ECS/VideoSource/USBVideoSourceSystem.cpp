@@ -21,8 +21,7 @@
 #if defined(__linux__)
 #define USB_VIDEO_DEVICE_MODULE_NAME "MikanV4L2Video"
 #elif defined(__APPLE__)
-// No backend yet, which the manager reports as unavailable
-#define USB_VIDEO_DEVICE_MODULE_NAME ""
+#define USB_VIDEO_DEVICE_MODULE_NAME "MikanAVFVideo"
 #else
 #define USB_VIDEO_DEVICE_MODULE_NAME "MikanWMFVideo"
 #endif
