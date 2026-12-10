@@ -2,6 +2,8 @@
 #include "MarigoldInference.h"
 
 #include "Logger.h"
+#include "ModelRepository.h"
+#include "OnnxGraphPolicy.h"
 #include "OnnxSession.h"
 
 #include <opencv2/opencv.hpp>
@@ -16,6 +18,7 @@
 //-- constants -----
 namespace
 {
+const char* k_modelFamily= "marigold";
 const char* k_vaeEncoderFileName= "vae_encoder.onnx";
 const char* k_vaeDecoderFileName= "vae_decoder.onnx";
 const char* k_unetIidFileName= "unet_iid_lighting.onnx";
@@ -47,10 +50,21 @@ struct MarigoldInference::Impl
 	// -- helpers --------------------------------------------------------
 	/// The sessions are loaded one at a time, each for its own step, so the pipeline needs
 	/// the memory of its largest model rather than of all of them together
-	bool loadSession(OnnxSession& session, const char* fileName)
+	bool loadSession(OnnxSession& session, const char* fileName, int64_t height= 0, int64_t width= 0)
 	{
 		const std::filesystem::path path= std::filesystem::path(config.modelDirectory) / fileName;
-		return session.create(path.string(), config.preferGpu ? "gpu" : "cpu");
+		const bool bUseGpu= config.preferGpu && OnnxGraphPolicy::usesGpuProvider(k_modelFamily, fileName);
+
+		// The names the export gives the open dimensions of each graph's first input
+		OnnxSession::GpuCompileConfig compileConfig;
+		if (bUseGpu && height > 0 && width > 0)
+		{
+			const bool bIsEncoder= std::string(fileName) == k_vaeEncoderFileName;
+			compileConfig.fixedDimensions= {{bIsEncoder ? "H" : "h", height}, {bIsEncoder ? "W" : "w", width}};
+			compileConfig.cacheRoot= ModelRepository::getCompiledGraphsRoot();
+		}
+
+		return session.create(path.string(), bUseGpu ? "gpu" : "cpu", compileConfig);
 	}
 
 	/// Releases a session when its step ends, by whichever path
@@ -298,8 +312,8 @@ bool MarigoldInference::startup(const Config& config)
 		}
 	}
 
-	m_impl->activeEp=
-		config.preferGpu && OnnxSession::isGpuProviderAvailable() ? OnnxSession::getGpuProviderName() : "CPU";
+	const bool bUnetOnGpu= config.preferGpu && OnnxGraphPolicy::usesGpuProvider(k_modelFamily, k_unetIidFileName);
+	m_impl->activeEp= bUnetOnGpu && OnnxSession::isGpuProviderAvailable() ? OnnxSession::getGpuProviderName() : "CPU";
 
 	// Empty text embedding. Marigold tokenizes the empty prompt with
 	// padding="do_not_pad", so this is [1,2,1024], NOT the usual 77 tokens.
@@ -424,7 +438,7 @@ bool MarigoldInference::run(const cv::Mat& bgrImage, Result& outResult, const St
 	int latentH= 0, latentW= 0;
 	{
 		Impl::ScopedSession encoderScope{m_impl->vaeEncoder};
-		if (!m_impl->loadSession(m_impl->vaeEncoder, k_vaeEncoderFileName)
+		if (!m_impl->loadSession(m_impl->vaeEncoder, k_vaeEncoderFileName, preprocessed.rows, preprocessed.cols)
 			|| !m_impl->encodeImage(preprocessed, imageLatent, latentH, latentW))
 		{
 			MIKAN_LOG_ERROR("MarigoldInference::run") << "VAE encode failed";
@@ -455,7 +469,7 @@ bool MarigoldInference::run(const cv::Mat& bgrImage, Result& outResult, const St
 
 	// The decoder serves every decode below, and is set aside while the normals UNet runs
 	Impl::ScopedSession decoderScope{m_impl->vaeDecoder};
-	if (!m_impl->loadSession(m_impl->vaeDecoder, k_vaeDecoderFileName))
+	if (!m_impl->loadSession(m_impl->vaeDecoder, k_vaeDecoderFileName, latentH, latentW))
 	{
 		MIKAN_LOG_ERROR("MarigoldInference::run") << "VAE decoder failed to load";
 		return false;
@@ -501,7 +515,7 @@ bool MarigoldInference::run(const cv::Mat& bgrImage, Result& outResult, const St
 			return false;
 		}
 	}
-	if (!m_impl->loadSession(m_impl->vaeDecoder, k_vaeDecoderFileName))
+	if (!m_impl->loadSession(m_impl->vaeDecoder, k_vaeDecoderFileName, latentH, latentW))
 	{
 		MIKAN_LOG_ERROR("MarigoldInference::run") << "VAE decoder failed to load";
 		return false;

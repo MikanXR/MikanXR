@@ -2,6 +2,7 @@
 #include "MoGeInference.h"
 
 #include "Logger.h"
+#include "OnnxGraphPolicy.h"
 #include "OnnxSession.h"
 
 #include <opencv2/opencv.hpp>
@@ -216,7 +217,8 @@ bool MoGeInference::startup(const Config& config)
 		return false;
 	}
 
-	const std::string preferredEp= config.preferGpu ? "gpu" : "cpu";
+	const std::string preferredEp=
+		config.preferGpu && OnnxGraphPolicy::usesGpuProvider("moge2", k_mogeModelFileName) ? "gpu" : "cpu";
 	if (!m_impl->session.create(modelPath.string(), preferredEp))
 		return false;
 

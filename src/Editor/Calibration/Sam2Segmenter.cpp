@@ -1,6 +1,7 @@
 //-- includes -----
 #include "Sam2Segmenter.h"
 #include "Logger.h"
+#include "OnnxGraphPolicy.h"
 #include "OnnxSession.h"
 
 #include <opencv2/imgproc.hpp>
@@ -90,13 +91,16 @@ bool Sam2Segmenter::startup(const Config& config)
 		}
 	}
 
-	const std::string preferredEp= config.preferGpu ? "gpu" : "cpu";
-	if (!m_impl->encoder->create(encoderPath.string(), preferredEp))
+	const bool bEncoderOnGpu=
+		config.preferGpu && OnnxGraphPolicy::usesGpuProvider("sam2", Sam2SegmenterInternal::k_encoderFile);
+	const bool bDecoderOnGpu=
+		config.preferGpu && OnnxGraphPolicy::usesGpuProvider("sam2", Sam2SegmenterInternal::k_decoderFile);
+	if (!m_impl->encoder->create(encoderPath.string(), bEncoderOnGpu ? "gpu" : "cpu"))
 	{
 		MIKAN_LOG_ERROR("Sam2Segmenter::startup") << "Failed to load " << encoderPath.string();
 		return false;
 	}
-	if (!m_impl->decoder->create(decoderPath.string(), preferredEp))
+	if (!m_impl->decoder->create(decoderPath.string(), bDecoderOnGpu ? "gpu" : "cpu"))
 	{
 		MIKAN_LOG_ERROR("Sam2Segmenter::startup") << "Failed to load " << decoderPath.string();
 		return false;

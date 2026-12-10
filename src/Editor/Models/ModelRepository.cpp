@@ -23,6 +23,11 @@ namespace ModelRepository
 {
 std::filesystem::path getUserModelsRoot() { return PathUtils::getLocalDataDirectory() / "MikanXR" / "models"; }
 
+std::filesystem::path getCompiledGraphsRoot()
+{
+	return PathUtils::getLocalDataDirectory() / "MikanXR" / "compiled_graphs";
+}
+
 std::filesystem::path getDownloadDirectory(eModelId id)
 {
 	const ModelCatalogEntry* entry= ModelCatalog::findEntry(id);

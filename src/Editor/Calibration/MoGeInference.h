@@ -32,7 +32,8 @@ public:
 		/// Fetched by tools/fetch_moge2_onnx.py.
 		std::string modelDirectory;
 
-		/// Try the GPU provider first, falling back to CPU. CPU works but is ~7x slower.
+		/// Try the GPU provider first where OnnxGraphPolicy gives it the graph, falling back to
+		/// CPU. CPU works but is ~7x slower.
 		bool preferGpu= true;
 
 		/// Number of base ViT tokens. More is finer detail and slower inference.

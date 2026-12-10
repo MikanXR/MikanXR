@@ -26,7 +26,7 @@ public:
 		/// Directory holding encoder.onnx and decoder.onnx
 		std::string modelDirectory;
 
-		/// Try the GPU provider first, falling back to CPU
+		/// Try the GPU provider first for the graphs OnnxGraphPolicy gives it, falling back to CPU
 		bool preferGpu= true;
 	};
 
