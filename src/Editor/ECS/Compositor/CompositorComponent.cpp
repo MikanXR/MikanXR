@@ -560,7 +560,15 @@ void CompositorComponent::updateVideoSourceStreaming()
 
 		if (desiredDistortionSource != currentDistortionSource)
 		{
-			startVideoSourceStreaming(desiredDistortionSource);
+			// A camera that lost its video source leaves nothing to stream
+			if (desiredDistortionSource)
+			{
+				startVideoSourceStreaming(desiredDistortionSource);
+			}
+			else
+			{
+				stopVideoSourceStreaming();
+			}
 		}
 	}
 	else
