@@ -12,6 +12,11 @@ msgctxt "CEFTextureSourceComponent.show_texture_source_settings"
 msgid "Show Browser Window"
 msgstr ""
 
+#. Section: SpoutOutputComponent
+msgctxt "SpoutOutputComponent.spout_output_name"
+msgid "{transport} Output Name"
+msgstr ""
+
 #. Section: alignCameraByOriginMarker
 msgctxt "alignCameraByOriginMarker.alignmentComplete"
 msgid "Camera aligned successfully!"
@@ -4920,11 +4925,6 @@ msgid "Add Spot Light"
 msgstr ""
 
 #. Section: project
-msgctxt "project.outlinerAddSpoutOutput"
-msgid "Add Spout Output"
-msgstr ""
-
-#. Section: project
 msgctxt "project.outlinerAddSpoutSource"
 msgid "Add Spout Texture Source"
 msgstr ""
@@ -4932,6 +4932,11 @@ msgstr ""
 #. Section: project
 msgctxt "project.outlinerAddStage"
 msgid "Add Stage"
+msgstr ""
+
+#. Section: project
+msgctxt "project.outlinerAddTransportOutput"
+msgid "Add {transport} Output"
 msgstr ""
 
 #. Section: project

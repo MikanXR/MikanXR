@@ -297,6 +297,53 @@ bool localization_test_descriptor_labels_have_keys()
 	UNIT_TEST_COMPLETE()
 }
 
+bool localization_test_transport_placeholder_expands()
+{
+	UNIT_TEST_BEGIN("the transport placeholder is replaced by the platform's transport name")
+
+	LocalizationManager manager;
+	if (!startupTestManager(manager))
+	{
+		fprintf(stdout, "    FAILED: manager startup\n");
+		manager.shutdown();
+		success= false;
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::string placeholder= "{transport}";
+	const std::string transportName= getSharedTextureTransportName();
+	const std::map<std::string, std::string>* englishStrings= manager.getRawStrings("en");
+	success&= UNIT_TEST_CHECK(englishStrings != nullptr);
+
+	int carrierCount= 0;
+	if (englishStrings != nullptr)
+	{
+		for (const auto& [key, rawText] : *englishStrings)
+		{
+			if (rawText.find(placeholder) == std::string::npos)
+				continue;
+
+			++carrierCount;
+			const std::string text= manager.fetchText(key.c_str());
+			if (text.find(placeholder) != std::string::npos || text.find(transportName) == std::string::npos)
+			{
+				fprintf(stdout, "    FAILED: '%s' reads '%s'\n", key.c_str(), text.c_str());
+				success= false;
+			}
+		}
+	}
+	success&= UNIT_TEST_CHECK(carrierCount > 0);
+
+	// The output name's label is the per-class one, which carries the placeholder. The
+	// shared one keeps the text builds without the placeholder show.
+	success&= UNIT_TEST_CHECK(locResolveDescriptorKey("SpoutOutputComponent", "properties", "spout_output_name")
+							  == "SpoutOutputComponent.spout_output_name");
+
+	manager.shutdown();
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_localization_unit_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("localization")
@@ -306,5 +353,6 @@ bool run_localization_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(localization_test_glyph_coverage);
 	UNIT_TEST_MODULE_CALL_TEST(localization_test_glyph_ranges_file_is_current);
 	UNIT_TEST_MODULE_CALL_TEST(localization_test_descriptor_labels_have_keys);
+	UNIT_TEST_MODULE_CALL_TEST(localization_test_transport_placeholder_expands);
 	UNIT_TEST_MODULE_END()
 }

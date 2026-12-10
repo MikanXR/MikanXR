@@ -209,4 +209,3 @@ Each is tracked in [plan.md](../plan.md).
 ## Open questions
 
 - [ ] Which alpha convention OBS's Syphon source expects from the editor's output. The Linux node is premultiplied because obs-pwvideo assumes it, and the Windows Spout output keeps its own convention.
-- [ ] What the Spout output's labels read on macOS. The same question is open for Linux, where the component publishes a PipeWire node under strings that say Spout.

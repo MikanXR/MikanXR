@@ -97,6 +97,25 @@ Add the key to `resources/localization/en.json`, then run `sync`. The key reache
 
 ---
 
+## The transport placeholder
+
+A table string may carry the token `{transport}`. `LocalizationManager::finalizeLanguage` replaces it when a table loads with `getSharedTextureTransportName()` (`LocText.h`), the name of the transport the build's shared textures travel on:
+
+- `Spout` on Windows
+- `PipeWire` on Linux
+- `Syphon` on macOS
+
+Every fetch helper returns the replaced text, the property sheet's descriptor labels included, so a call site does nothing for it. The name is a product name and is not translated. The token is not a printf specifier, so it gets no `c-format` flag. A translation carries it as many times as English does and puts it where the name belongs, which the table load and `tools/localization.py check` both enforce. `getRawStrings` keeps the token.
+
+Two keys carry it:
+
+- `project.outlinerAddTransportOutput`
+- `SpoutOutputComponent.spout_output_name`, the per-class label of the output's name
+
+## Changing a string builds in the field already show
+
+A build overlays the CDN's tables on its bundled ones key by key, English included, so the text under a key on `main` reaches every installed build. A change that an older build cannot display, such as a placeholder it does not replace, goes under a new key, and the old key keeps its text or leaves the table, where a build falls back to what it bundles. That is why `properties.spout_output_name` still reads "Spout Output Name" beside the per-class key above. The same overlay hides a branch's new English text on a development machine whose cache came from `main`, until the cache under the user data folder's `localization` is moved aside.
+
 ## Adding a language
 
 Registering a language is one command. Making it render is a feature, because the font atlas is baked into the build: `MkGuiTheme::loadFonts` loads Mochiy Pop One over `getJapaneseGlyphRanges`, and `getUiGlyphRanges` is the set every string is checked against. A language outside those ranges needs a font that covers it and a range table to match before its catalog is worth filling.
@@ -114,6 +133,7 @@ Three layers, cheapest first.
 	- generated files are current
 	- no `##` in any string
 	- printf specifiers match English
+	- the `{transport}` placeholder appears as many times as in English
 	- every `windows.*` key has non-empty and unique English text
 	- every codepoint of every string and native name is inside the baked glyph ranges
 - `run_localization_unit_tests` in `MikanCmd -runTests` is the backstop and the authority. It loads the real tables through the real loader and runs the same rules against the real range table.

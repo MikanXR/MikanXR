@@ -220,9 +220,18 @@ def validate_english(flat_english, problems):
             window_titles[text] = key
 
 
+# The editor replaces this token with the name of the platform's shared texture
+# transport when it loads a table, so a translation has to carry it as English does
+TRANSPORT_PLACEHOLDER = "{transport}"
+
+
 def validate_translation(code, key, english_text, translated, problems):
     if "##" in translated:
         problems.append(f"{code}: '{key}' contains ## (reserved for ImGui IDs)")
+        return
+
+    if english_text.count(TRANSPORT_PLACEHOLDER) != translated.count(TRANSPORT_PLACEHOLDER):
+        problems.append(f"{code}: '{key}' does not carry {TRANSPORT_PLACEHOLDER} as en does")
         return
 
     english_ok, english_specs = parse_printf_specs(english_text)

@@ -436,8 +436,12 @@ void GuiPanel_ProjectOutliner::drawSelectedNodeActions(ProjectOutlinerNodePtr se
 
 		if (drawAddButton("outlinerAddClientSource", ICON_FK_PLUG, "project.outlinerAddClientSource"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addClientTextureSource(pm); });
+#ifdef _WIN32
+		// A Spout texture source receives only on Windows. A project that already
+		// holds one still lists it on every platform.
 		if (drawAddButton("outlinerAddSpoutSource", ICON_FK_SHARE_ALT, "project.outlinerAddSpoutSource"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addSpoutTextureSource(pm); });
+#endif // _WIN32
 		if (drawAddButton("outlinerAddCEFSource", ICON_FK_CHROME, "project.outlinerAddCEFSource"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addCEFTextureSource(pm); });
 		if (drawAddButton("outlinerAddRemoteSpoutSource", ICON_FK_RSS, "project.outlinerAddRemoteSpoutSource"))
@@ -462,7 +466,7 @@ void GuiPanel_ProjectOutliner::drawSelectedNodeActions(ProjectOutlinerNodePtr se
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addScript(pm); });
 		break;
 	case eOutlinerNodeKind::folderOutputs:
-		if (drawAddButton("outlinerAddSpoutOutput", ICON_FK_SIGN_OUT, "project.outlinerAddSpoutOutput"))
+		if (drawAddButton("outlinerAddSpoutOutput", ICON_FK_SIGN_OUT, "project.outlinerAddTransportOutput"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addSpoutOutput(pm); });
 		if (drawAddButton("outlinerAddRTPOutput", ICON_FK_WIFI, "project.outlinerAddRTPOutput"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addRTPOutput(pm); });
