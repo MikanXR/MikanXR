@@ -216,6 +216,7 @@ On macOS a shared texture is a Syphon server. Any Syphon client lists the server
 
 - A server that is never listed, or a receiver that never links, in a process with no window: nothing turns its main run loop. Syphon's directory lives on distributed notifications delivered there.
 - `SyphonTextureReceiver` logs "linked to the server" when it finds its sender and "is gone" when the server retires. A client that connects and never links has not allocated its render target, which a test client does on its first frame event.
+- The editor's output can be checked with no screen through OBS's websocket server: a `syphon-input` source whose `uuid` setting is the server's, and `SaveSourceScreenshot` of the scene.
 - `SyphonMetalTextureWriter` logs once when the client set no command queue. Its copies then have no order against the client's rendering, and a frame can be read before it is drawn.
 - The half float line from `SharedTextureWriteAccessor::initialize` means a client asked for `RGBA16F` and is sending 8-bit.
 
