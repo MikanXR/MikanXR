@@ -24,6 +24,13 @@ if [ -n "${MIKAN_COMMON_DIR:-}" ]; then
 	MIKAN_COMMON_OVERRIDE=("-DFETCHCONTENT_SOURCE_DIR_MIKANCOMMON=${MIKAN_COMMON_DIR}")
 fi
 
+# The .NET SDK InitialSetup_macOS.sh --brew installs, which Homebrew leaves off the PATH. Without
+# it cmake takes whichever dotnet the PATH has, and skips the C# projects when there is none.
+DOTNET_OVERRIDE=()
+if [ -x "/opt/homebrew/opt/dotnet@10/bin/dotnet" ]; then
+	DOTNET_OVERRIDE=("-DDOTNET_EXECUTABLE=/opt/homebrew/opt/dotnet@10/bin/dotnet")
+fi
+
 # The libraries InitialSetup_macOS.sh built, which the find modules search before the system.
 # A framework of the same name installed on the machine is looked at last.
 PREFIX_PATH="${DEPS_ROOT_PATH}/sdl2;${DEPS_ROOT_PATH}/sdl2_image;${DEPS_ROOT_PATH}/sdl2_ttf"
@@ -44,4 +51,5 @@ cmake -S "${REPO_ROOT_PATH}" -B "${BUILD_ROOT_PATH}" -G Ninja \
 	-DCMAKE_LIBRARY_OUTPUT_DIRECTORY="${BUILD_ROOT_PATH}/bin" \
 	-DCMAKE_UNITY_BUILD=ON \
 	${MIKAN_COMMON_OVERRIDE[@]+"${MIKAN_COMMON_OVERRIDE[@]}"} \
+	${DOTNET_OVERRIDE[@]+"${DOTNET_OVERRIDE[@]}"} \
 	"$@"

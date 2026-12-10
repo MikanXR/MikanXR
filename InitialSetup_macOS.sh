@@ -50,7 +50,9 @@ GSTREAMER_VERSION="1.26.10"
 GSTREAMER_RUNTIME_SHA256="48898f1969dc79f8d0523a717215e30d7fd5cb58640a810a824410c684353abc"
 GSTREAMER_DEVEL_SHA256="fee92b27b495b74117a215067cb4df8520fefd016acecaba305b548720f0837d"
 
-BREW_PACKAGES=(cmake ninja nasm pkg-config ccache)
+# dotnet@10 is the SDK the C# projects build with. Homebrew leaves a versioned formula off the
+# PATH, so GenerateProjectFiles_macOS.sh names it to cmake.
+BREW_PACKAGES=(cmake ninja nasm pkg-config ccache dotnet@10)
 
 DO_BREW=0
 DO_CLEAN=0
