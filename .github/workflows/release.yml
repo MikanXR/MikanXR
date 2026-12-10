@@ -732,3 +732,225 @@ jobs:
             build-steamrt/dist/Mikan_*_Linux64.tar.gz
             build-steamrt/dist/Mikan_*_Linux64_symbols.tar.gz
             build-steamrt/dist/Mikan_*_Linux64_ClientSDK.tar.gz
+
+  # The macOS editor, signed with the Developer ID, notarized, and stapled, so the download
+  # opens with no Gatekeeper override. A manual run does all of that too and publishes
+  # nothing. Without the signing secrets, which a fork does not have, the bundle is signed
+  # ad hoc and is not notarized.
+  release-macos:
+    runs-on: macos-15
+
+    env:
+      HAS_BRANDING_KEY: ${{ secrets.MIKAN_BRANDING_DEPLOY_KEY != '' }}
+      HAS_SIGNING_SECRETS: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 != '' && secrets.MACOS_DEVELOPER_ID_P12_PASSWORD != '' && secrets.MACOS_NOTARY_KEY_P8_BASE64 != '' && secrets.MACOS_NOTARY_KEY_ID != '' && secrets.MACOS_NOTARY_ISSUER_ID != '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Checkout branding
+        if: env.HAS_BRANDING_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: MikanXR/MikanBranding
+          ref: v2
+          ssh-key: ${{ secrets.MIKAN_BRANDING_DEPLOY_KEY }}
+          path: branding/official
+          persist-credentials: false
+
+      - name: Require branding for a tagged release
+        if: github.repository_owner == 'MikanXR' && startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ ! -f branding/official/mikanxr/icon.ico ]; then
+            echo "::error::A tagged MikanXR release needs the branding checkout, and it is missing. Check the MIKAN_BRANDING_DEPLOY_KEY secret."
+            exit 1
+          fi
+
+      - name: Require the signing secrets for a tagged release
+        if: github.repository_owner == 'MikanXR' && startsWith(github.ref, 'refs/tags/') && env.HAS_SIGNING_SECRETS != 'true'
+        run: |
+          echo "::error::A tagged MikanXR release is signed and notarized, and one of the five MACOS_ secrets is missing."
+          exit 1
+
+      # The same submodule set the test build's macOS job inits
+      - name: Init required submodules
+        run: |
+          git submodule update --init --depth=1 \
+            thirdparty/openvr \
+            thirdparty/glm \
+            thirdparty/Configuru \
+            thirdparty/stb \
+            thirdparty/fast-cpp-csv-parser \
+            thirdparty/LuaBridge3 \
+            thirdparty/imgui \
+            thirdparty/imgui-node-editor \
+            thirdparty/ImGuizmo \
+            thirdparty/fast_obj \
+            thirdparty/cgltf \
+            thirdparty/IXWebSocket \
+            thirdparty/readerwriterqueue \
+            thirdparty/nlohmann_json \
+            thirdparty/Vulkan-Headers \
+            thirdparty/volk
+          git submodule update --init --recursive --depth=1 thirdparty/Refureku
+
+      - name: Check the tag against Version.h
+        if: github.event_name == 'push'
+        run: |
+          version_part() {
+            grep -E "^#define[[:space:]]+MIKAN_RELEASE_VERSION_$1[[:space:]]" src/Editor/AppCore/Version.h | sed -E 's/.*"([^"]*)".*/\1/'
+          }
+          expected="v$(version_part YEAR).$(version_part MONTH).$(version_part DAY)$(version_part REVISION)"
+          if [ "$expected" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match src/Editor/AppCore/Version.h, which says $expected."
+            exit 1
+          fi
+
+      - name: Install build tools
+        run: ./InitialSetup_macOS.sh --brew --skip-deps
+
+      # The key the test build's macOS job saves under, so a release
+      # restores what a build of main has already fetched and built
+      - name: Cache dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/patches/syphon-metal-shader-from-source.patch', 'tools/macos_extract_gstreamer.py') }}
+
+      - name: Fetch dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: ./InitialSetup_macOS.sh
+
+      # The certificate goes into a keychain made for this run, which the
+      # last step deletes. The key partition list is what lets codesign use
+      # the private key with no prompt.
+      - name: Import the Developer ID certificate
+        if: env.HAS_SIGNING_SECRETS == 'true'
+        env:
+          P12_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="${RUNNER_TEMP}/mikan-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          echo "${P12_BASE64}" | base64 --decode > "${RUNNER_TEMP}/developer-id.p12"
+          security create-keychain -p "${keychain_password}" "${keychain}"
+          security set-keychain-settings -lut 21600 "${keychain}"
+          security unlock-keychain -p "${keychain_password}" "${keychain}"
+          security import "${RUNNER_TEMP}/developer-id.p12" -P "${P12_PASSWORD}" -f pkcs12 -T /usr/bin/codesign -k "${keychain}"
+          rm "${RUNNER_TEMP}/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "${keychain_password}" "${keychain}" > /dev/null
+          security list-keychains -d user -s "${keychain}" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "${keychain}" | awk -F '"' '/Developer ID Application/ { print $2; exit }')"
+          if [ -z "${identity}" ]; then
+            echo "::error::The imported certificate holds no Developer ID Application identity."
+            exit 1
+          fi
+          echo "MIKAN_RELEASE_IDENTITY=${identity}" >> "${GITHUB_ENV}"
+
+      - name: Generate project files
+        run: >
+          ./tools/GenerateProjectFiles_macOS.sh
+          -DMIKAN_TRACY=OFF
+          -DMIKAN_WITH_GSTREAMER=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      # Run from the workspace root, where the tests find resources/
+      - name: Run MikanCmd tests
+        run: build/bin/MikanCmd -runTests
+
+      - name: Run C++ unit tests
+        run: build/bin/unit_test_suite_cpp
+
+      - name: Run C# unit tests
+        run: |
+          export DOTNET_ROOT="$(brew --prefix dotnet@10)/libexec"
+          build/dotnet/bin/unit_test_suite_csharp/release/unit_test_suite_csharp
+
+      # Writes the symbol files, strips the installed binaries, and
+      # assembles and signs dist/MacArm64/Mikan.app. The build above signed
+      # its own bundle ad hoc, and only this installed one is signed for
+      # the release.
+      - name: Install and sign
+        env:
+          MIKAN_CODESIGN_IDENTITY: ${{ env.MIKAN_RELEASE_IDENTITY || '-' }}
+          MIKAN_CODESIGN_RELEASE: ${{ env.HAS_SIGNING_SECRETS == 'true' && '1' || '0' }}
+        run: |
+          cmake --install build
+          cmake --build build --target INSTALL_CLIENT_SDK
+          if [ "${MIKAN_CODESIGN_RELEASE}" = "1" ]; then
+            tools/macos_sign_bundle.sh --libraries dist/ClientSDK/MacArm64/lib
+          fi
+
+      - name: Check the application bundle
+        run: |
+          app=dist/MacArm64/Mikan.app
+          codesign --verify --deep --strict "${app}"
+          python3 tools/macos_check_bundle.py ${{ env.HAS_SIGNING_SECRETS == 'true' && '--release' || '' }} "${app}"
+          for library in dist/ClientSDK/MacArm64/lib/*.dylib; do
+            codesign --verify --strict "${library}"
+          done
+
+      # The signed bundle's own programs, run away from the workspace. The
+      # hardened runtime is what a release adds to the bundle the test
+      # build checks, so the suite and an editor start run under it here.
+      - name: Run the bundled MikanCmd tests
+        run: |
+          cd "${RUNNER_TEMP}"
+          "${GITHUB_WORKSPACE}/dist/MacArm64/Mikan.app/Contents/MacOS/MikanCmd" -runTests
+
+      - name: Start the editor
+        timeout-minutes: 5
+        run: tools/macos_check_editor_start.sh dist/MacArm64/Mikan.app
+
+      # The ticket is stapled to the installed bundle, so the zip the next
+      # step makes from it is the stapled one
+      - name: Notarize
+        if: env.HAS_SIGNING_SECRETS == 'true'
+        timeout-minutes: 60
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+          MIKAN_NOTARY_KEY: ${{ runner.temp }}/notary-key.p8
+          MIKAN_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MIKAN_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          echo "${NOTARY_KEY_P8_BASE64}" | base64 --decode > "${MIKAN_NOTARY_KEY}"
+          tools/macos_notarize.sh dist/MacArm64/Mikan.app dist/ClientSDK/MacArm64/lib
+
+      - name: Package
+        run: cmake --build build --target PACKAGE_APP PACKAGE_SYMBOLS PACKAGE_CLIENT_SDK
+
+      - name: Remove the signing keychain and the notary key
+        if: always()
+        run: |
+          security delete-keychain "${RUNNER_TEMP}/mikan-signing.keychain-db" 2>/dev/null || true
+          rm -f "${RUNNER_TEMP}/notary-key.p8" "${RUNNER_TEMP}/developer-id.p12"
+
+      - name: Upload release artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MikanXR-Release-macOS
+          path: |
+            dist/Mikan_*_MacArm64.zip
+            dist/Mikan_*_MacArm64_symbols.tar.gz
+            dist/Mikan_*_MacArm64_ClientSDK.tar.gz
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # A tag push only. The other platforms' jobs draft the same release,
+      # and each job that arrives after the first adds its files to it.
+      - name: Draft the GitHub release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/Mikan_*_MacArm64.zip
+            dist/Mikan_*_MacArm64_symbols.tar.gz
+            dist/Mikan_*_MacArm64_ClientSDK.tar.gz
