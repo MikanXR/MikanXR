@@ -29,6 +29,8 @@ macOS gates three things the editor does behind a prompt, and each fails quietly
 
 An ad hoc signature changes with every build, so macOS treats each rebuild as a new app and asks again. A build signed with a certificate keeps its grants: set `MIKAN_CODESIGN_IDENTITY` to a signing identity before building ([build.md](./build.md)).
 
+The editor's browser never reads the login keychain. Chromium keeps the key for saved cookies and logins in a keychain item named "Chromium Safe Storage", which every application built on Chromium shares, and macOS shows a dialog before an application with another signature reads it. `MikanCefApp` passes `use-mock-keychain` on macOS, since the browsers run with no cache path and save neither. A feature that keeps a browser signed in across restarts has to drop the switch.
+
 GStreamer's plugin registry on macOS is `~/Library/Caches/MikanXR/gstreamer-registry.bin`. Deleting it forces a rescan, and `deps/gstreamer/bin/gst-inspect-1.0` lists what the trimmed runtime carries when run with the four `GST_` variables [videosources.md](./videosources.md) names.
 
 The logger flushes every line, so the file is complete up to a crash, which is what lets the crash handler copy it into the report (see [Crash reports](#crash-reports)).
