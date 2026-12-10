@@ -22,7 +22,10 @@ public:
 	inline ID3D11ShaderResourceView* getColorTextureSRV() const { return m_colorTargetSRV; }
 	inline ID3D11ShaderResourceView* getFloatDepthTextureSRV() const { return m_floatDepthTargetSRV; }
 
-	inline bool getIsInitialized() const { m_colorTargetTexture != nullptr&& m_floatDepthTargetTexture != nullptr; }
+	inline bool getIsInitialized() const
+	{
+		return m_colorTargetTexture != nullptr && m_floatDepthTargetTexture != nullptr;
+	}
 
 	const DirectX::XMFLOAT3& getCameraPosition() const { return m_cameraPosition; }
 	const DirectX::XMFLOAT3& getCameraForward() const { return m_cameraForward; }
