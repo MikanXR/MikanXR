@@ -718,67 +718,13 @@ jobs:
           "${GITHUB_WORKSPACE}/dist/MacArm64/Mikan.app/Contents/MacOS/MikanCmd" -runTests
 
       # Starts the installed editor, waits for its automation server,
-      # captures the main window, and quits. A startup that dies or never
-      # answers fails the step, with the editor's log in the output. The
-      # three video plugins have to come up: the two that use GStreamer
-      # on the copy in the bundle, and the camera one with no camera and
-      # no camera access, which a runner has neither of.
+      # captures the main window, and quits. The three video plugins have
+      # to come up: the two that use GStreamer on the copy in the bundle,
+      # and the camera one with no camera and no camera access, which a
+      # runner has neither of.
       - name: Start the editor
         timeout-minutes: 5
-        run: |
-          cd "${RUNNER_TEMP}"
-          "${GITHUB_WORKSPACE}/dist/MacArm64/Mikan.app/Contents/MacOS/Mikan" -automationServer > editor.out 2>&1 &
-          editor_pid=$!
-          automate() { python3 "${GITHUB_WORKSPACE}/tools/automate.py" "$@"; }
-          show_log() {
-            echo "===== editor output ====="
-            cat editor.out || true
-            echo "===== MikanXR.log ====="
-            cat "${HOME}/Documents/MikanXR/MikanXR.log" 2>/dev/null || true
-          }
-          started=false
-          for attempt in $(seq 1 60); do
-            if automate "app info" > /dev/null 2>&1; then
-              started=true
-              break
-            fi
-            if ! kill -0 "${editor_pid}" 2>/dev/null; then
-              break
-            fi
-            sleep 2
-          done
-          if [ "${started}" != "true" ]; then
-            echo "The editor did not start"
-            show_log
-            kill "${editor_pid}" 2>/dev/null || true
-            exit 1
-          fi
-          automate "app info" "window list" "screenshot window 0 ${RUNNER_TEMP}/mikan_window.png"
-          # The three video device managers load on worker threads, so their
-          # lines are waited for before the editor is told to quit
-          managers_ready=false
-          for attempt in $(seq 1 30); do
-            managers_ready=true
-            for manager in "Network video device manager is ready" "ARKit video device manager is ready" "USB video device manager is ready"; do
-              if ! grep -q "${manager}" "${HOME}/Documents/MikanXR/MikanXR.log"; then
-                managers_ready=false
-                missing_manager="${manager}"
-              fi
-            done
-            if [ "${managers_ready}" = "true" ]; then
-              break
-            fi
-            sleep 1
-          done
-          automate "app quit"
-          wait "${editor_pid}" || { echo "The editor did not exit cleanly"; show_log; exit 1; }
-          test -s "${RUNNER_TEMP}/mikan_window.png"
-          if [ "${managers_ready}" != "true" ]; then
-            echo "Missing from the editor's log: ${missing_manager}"
-            show_log
-            exit 1
-          fi
-          grep "GlGraphicsContext::startup" "${HOME}/Documents/MikanXR/MikanXR.log" || true
+        run: tools/macos_check_editor_start.sh dist/MacArm64/Mikan.app
 
       # Crashes MikanCmd on purpose and requires a report that reads back
       # by name. The built MikanCmd is the one crashed. The stack overflow
