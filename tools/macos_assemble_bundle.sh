@@ -45,7 +45,9 @@ copy_libraries "${DEPS_DIR}/opencv/lib" 'libopencv_*.dylib'
 copy_libraries "${DEPS_DIR}/opencv/lib" 'libOrbbecSDK*.dylib'
 copy_libraries "${DEPS_DIR}/ffmpeg/lib" 'libav*.dylib'
 copy_libraries "${DEPS_DIR}/ffmpeg/lib" 'libsw*.dylib'
-copy_libraries "${DEPS_DIR}/onnxruntime/lib" 'libonnxruntime*.dylib'
+# The versioned names alone: the archive's unversioned name is a second whole copy that no
+# binary names
+copy_libraries "${DEPS_DIR}/onnxruntime/lib" 'libonnxruntime.*.dylib'
 for library in "$@"; do
 	cp -af "${library}" "${FRAMEWORKS}/"
 done

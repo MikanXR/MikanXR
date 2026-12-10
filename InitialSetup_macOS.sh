@@ -40,7 +40,8 @@ LIBHARU_VERSION="2.4.5"
 LIBPNG_VERSION="1.6.43"
 OPENCV_VERSION="4.10.0"
 FFMPEG_VERSION="7.1.1"
-ONNXRUNTIME_VERSION="1.20.1"
+ONNXRUNTIME_VERSION="1.32.0"
+ONNXRUNTIME_SHA256="8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043"
 BREAKPAD_VERSION="v2026.07.24"
 SYPHON_COMMIT="f4761677a45b8034a3c2069ec0f3d2553da81fba"
 CEF_VERSION="145.0.27+g4ddda2e+chromium-145.0.7632.117"
@@ -357,6 +358,7 @@ fi
 # ONNX Runtime, the release archive for Apple silicon, which carries the CoreML provider
 if [[ ! -d onnxruntime ]]; then
 	download "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-osx-arm64-${ONNXRUNTIME_VERSION}.tgz" onnxruntime.tgz
+	echo "${ONNXRUNTIME_SHA256}  onnxruntime.tgz" | shasum -a 256 --check
 	IN_PROGRESS_DIR="${DEPS_DIR}/onnxruntime"
 	mkdir -p onnxruntime
 	tar -xzf onnxruntime.tgz -C onnxruntime --strip-components=1
