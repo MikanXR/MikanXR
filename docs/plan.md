@@ -203,6 +203,10 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The macOS crash summary has no exception type, fault address, or thread id, since Breakpad's macOS handler gives its callback none of them. The minidump records all three.
 	- [ ] The C# projects and their suite have not been built on macOS. They arrive with the client bindings phase.
 	- [ ] A Vulkan writer for `MikanSharedTexture` on macOS, through MoltenVK. The port builds Metal and OpenGL writers.
+	- [ ] A Syphon texture source, reading any Syphon server as a texture source the way the Spout texture source reads a sender on Windows. Linux has the same gap for PipeWire nodes.
+	- [ ] `SpoutGLDepthTexturePacker` leaves the host's OpenGL context changed after a float depth write (vertex array, active texture and its binding, clear color), on Linux and macOS alike. The other transport passes restore what they touch.
+	- [ ] `MikanClientTestCPP -dump` writes nothing with `-gl`, since the OpenGL backend has no readback of its camera target.
+	- [ ] The client SDK trees ship Refureku and glad as binaries with no license notice. The macOS tree carries Syphon's under `licenses/`, and the other two trees have no such folder.
 	- [ ] A Steam depot and a macOS MikanLauncher. The port ships a notarized download, and MikanTrack and MikanStudio have no macOS builds for the launcher to start.
 	- [ ] The macOS usage strings for the camera and the local network are English only. Localized ones need an `InfoPlist.strings` per language in the bundle.
 	- [ ] HEVC from the phone. The ARKit receive pipeline is H.264 only on every platform, and VideoToolbox decodes both.

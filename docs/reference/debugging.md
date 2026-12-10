@@ -210,6 +210,17 @@ Two things to know when the consumer is OBS with obs-pwvideo:
 - With WirePlumber 0.4, which Ubuntu 24.04 ships, a source whose target node is missing gets linked to the default video source, which on a laptop is the webcam. It happens when OBS starts before the editor, and when the editor restarts while OBS runs. `pw-link -l` shows the link, and `pw-link -d <output> <input>` removes it. Restarting OBS with the editor already running links it to the right node.
 - OBS's websocket `GetSourceScreenshot` returns an empty image for a PipeWire Video Source that is drawing correctly in the preview, so a drive cannot check OBS's picture that way.
 
+## Syphon shared textures
+
+On macOS a shared texture is a Syphon server. Any Syphon client lists the servers, a client's buffers included, as `<name>` under the application that owns them.
+
+- A server that is never listed, or a receiver that never links, in a process with no window: nothing turns its main run loop. Syphon's directory lives on distributed notifications delivered there.
+- `SyphonTextureReceiver` logs "linked to the server" when it finds its sender and "is gone" when the server retires. A client that connects and never links has not allocated its render target, which a test client does on its first frame event.
+- `SyphonMetalTextureWriter` logs once when the client set no command queue. Its copies then have no order against the client's rendering, and a frame can be read before it is drawn.
+- The half float line from `SharedTextureWriteAccessor::initialize` means a client asked for `RGBA16F` and is sending 8-bit.
+
+`MikanSharedTextureTest` ([commands.md](./commands.md)) is a sender with known content to test a receiver against.
+
 ## SteamVR tracking
 
 The plugin logs under `MikanSteamVRManager::connect` when it connects and when an attempt fails, with SteamVR's own reason. Attempts never stop, so a failure is logged once and again only when the reason changes. "SteamVR is not running. Tracking resumes when it is started." means SteamVR quit or was killed after the editor connected, and the editor is waiting for someone to start it. SteamVR's side of the story is in its log folder, `<Steam>/logs` (`~/.steam/debian-installation/logs` for the Debian Steam package):

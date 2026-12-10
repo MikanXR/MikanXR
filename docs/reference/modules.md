@@ -43,6 +43,16 @@ On Linux the writers are PipeWire video nodes in place of Spout senders, built w
 
 `PipeWireTextureReceiver.cpp` is the receiving end, exported as `ISharedTextureReceiver` (`SharedTextureReceiver.h`) and used by the editor's reader and by `MikanSharedTextureTest`. On Windows the factory returns nothing, since a Spout sender is opened through Spout's own library. `PipeWireOpenGLTextureWriter.cpp` and `PipeWireVulkanTextureWriter.cpp` are the writers on top of them, the second with `VulkanDepthPacker` for float depth. It loads OpenGL itself through glad when the host has not, since a client application draws through its own loader. `SpoutGLDepthTexturePacker` is plain OpenGL and is built there too.
 
+On macOS the writers are Syphon servers, with Syphon's sources linked in statically from `deps/syphon` under renamed classes. The files are Objective-C++ and stay out of the unity build:
+
+- `SyphonOpenGLTextureWriter.mm`: the OpenGL writer, which also carries the editor's output
+- `SyphonMetalTextureWriter.mm`: the Metal writer
+- `SyphonTextureReceiver.mm`: the receiving end, an `ISharedTextureReceiver` that holds the latest frame
+- `Syphon/SyphonMetalDepthPacker`: float depth packed by a Metal pass
+- `Syphon/SyphonGlColorEncoder` and `Syphon/SyphonMetalColorEncoder`: half float color drawn 8-bit with the sRGB transfer
+- `Syphon/SyphonGlSupport`: loading OpenGL and the state guard around a copy
+- `Syphon/SyphonHeaders.h`: the one include of Syphon, behind the header that renames its classes
+
 ### MikanCoreApp
 Process/plugin plumbing shared by editor and clients: `Logger`, `WorkerThread`, `ThreadUtils`, `CrashHandler` (the minidump crash reporter the two executables install; wraps `dbghelp`), `FatalStartupError` and `DiscreteGpuPreference` (see [debugging.md](./debugging.md)), `SteadyClock` and `TimedSampleHistory` (the clock and the time-stamped ring a tracking plugin keeps its pose sets in), and the plugin module system. `Logger`, `WorkerThread`, `ThreadUtils`, `MikanProfiler.h`, `IVideoDevice`, `IUsbVideoDevice` and `IUsbVideoDeviceManager` are MikanCommon's `COREAPP` and `VIDEO` sets, compiled into this DLL ([build.md](./build.md)). `MikanProfiler.h` defines the `MIKAN_PROFILE_*` macros every target opens its profiler zones through, the shared capture backends among them. They are empty unless the build carries the Tracy client ([debugging.md](./debugging.md#profiling-tracy)). Defines `IMikanModule` (the plugin interface: `startup()`/`shutdown()` plus the exported C entry points `AllocatePluginModule`/`FreePluginModule`) and `IMikanModuleManager` (`getMikanModuleManager()->getModule<T>(name)`). Also declares the per-device-category module interfaces plugins implement: `IUsbVideoDeviceModule`, `INetworkVideoDeviceModule`, `IVRDeviceModule`, and the device interfaces (`IVideoDevice`, `IUsbVideoDevice`, `INetworkVideoDevice`, `IVRDevice`) with their managers. `IARKitVideoDeviceModule` / `IARKitVideoDevice` sit alongside them. Wraps `dylib` for runtime DLL loading. Links `MikanUtility`. Linked by `MikanClientAPI`, `MikanRenderer`, `MikanWindow`, `MikanGUI`, all plugins, `MikanEditor`, programs.
 
@@ -116,7 +126,7 @@ Before connecting on Linux it marks the process's sockets close-on-exec, since t
 
 - `Tests/UnitTests` (target `unit_test_suite_cpp`): C++ unit test executable. Links the client libraries plus `MikanMath` and `MikanOnnx` (the latter for the spherical harmonic fit and ONNX session modules). Has its own Refureku pre-build target. It additionally compiles `ARKitVideoDeviceManagerLoader` from the editor tree and, when `MIKAN_WITH_ARKIT_VIDEO` is on, the plugin's `CudaGLInterop` sources directly; its CMakeLists documents why `ARKitRTPHeaderExtension` must not be dual-compiled (GObject type registration is process-global).
 
-- `Tests/MikanClientTestCPP`: interactive client test app exercising the client API end to end, with DirectX 11, OpenGL, and Vulkan render paths (`-dx`, `-gl`, `-vk`; SDL2 window, `d3d11`/`d3dcompiler`, and volk over a Vulkan 1.3 device whose cube shader dxc compiles to SPIR-V at build time).
+- `Tests/MikanClientTestCPP`: interactive client test app exercising the client API end to end, with DirectX 11, OpenGL, and Vulkan render paths (`-dx`, `-gl`, `-vk`; SDL2 window, `d3d11`/`d3dcompiler`, and volk over a Vulkan 1.3 device whose cube shader dxc compiles to SPIR-V at build time). On macOS the paths are OpenGL and Metal (`-gl`, `-metal`), the Metal one compiling its shaders from source at run time.
 
 - `Tests/MikanClientTestCSharp`: the same interactive client test over the C# bindings, with a Direct3D 11 path on Windows (WinForms and SharpDX on .NET Framework 4.7.2) and an OpenGL path everywhere (a GLFW window and OpenGL through Silk.NET). Its window sits behind `ITestWindow`, which each backend implements.
 

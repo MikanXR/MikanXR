@@ -205,13 +205,15 @@ MikanClientTestCPP.exe -vk
 
 On Linux the harness is `build/bin/MikanClientTestCPP`, built where PipeWire is found and run from `build/bin`. `-gl` makes its context through EGL, which is what sends DMA-BUFs, and `-glx` makes it through SDL, which on X11 is GLX and sends memory buffers. `-vk` picks the discrete GPU, or the integrated one with `MIKAN_VULKAN_INTEGRATED` set, which puts the client on another GPU than an editor on the discrete one. `-dx` and `-probe` are Windows only, and `-dump` writes the client's own target and not the senders.
 
+On macOS the harness is `build/bin/MikanClientTestCPP`, run from `build/bin`. `-gl` makes a 4.1 core context through SDL and `-metal` renders with Metal, each writing Syphon servers. `-vk`, `-dx`, and `-probe` are not offered. `-dump` writes the client's own target with `-metal` and nothing with `-gl`, whose backend has no readback. `MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1` turns on Metal's validation for a run.
+
 `MikanClientTestCSharp` is the same harness over the C# bindings, with a Direct3D 11 backend (`-dx`, Windows only and the default there) and an OpenGL backend (`-gl`, the only one on Linux). `--managed` runs it over the managed websocket transport, which publishes nothing. On Linux it runs from the build tree with the native libraries on the loader path, and its GLFW window makes its context through EGL, so it sends DMA-BUFs:
 
 ```
 LD_LIBRARY_PATH=build/bin build/dotnet/bin/MikanClientTestCSharp/release/MikanClientTestCSharp -gl
 ```
 
-`MikanSharedTextureTest` is a headless sender and receiver on the shared texture library, also Linux only. The sender publishes a test pattern that carries the frame index in its pixels, and the receiver asks for each frame by index, as the editor does, and checks pixels, row order, and index together. Each makes its context on a render node, or through GLX with `-glx`:
+`MikanSharedTextureTest` is a headless sender and receiver on the shared texture library, built on Linux and macOS. The sender publishes a test pattern that carries the frame index in its pixels, and the receiver asks for each frame by index, as the editor does, and checks pixels, row order, and index together. Each makes its context on a render node, or through GLX with `-glx`:
 
 ```
 build/bin/MikanSharedTextureTest -recv -node /dev/dri/renderD129 -name Probe
@@ -224,6 +226,19 @@ The receiver exits 0 when every frame it received verified. An independent consu
 gst-launch-1.0 pipewiresrc autoconnect=false client-name=ProbeRecv num-buffers=20 ! video/x-raw,format=RGBA ! filesink location=probe.raw
 pw-link Probe_color:output_1 ProbeRecv:input_1
 ```
+
+On macOS a Syphon server holds only its latest frame and a sender has no word of a receiver, so the sender sends its frames whether or not anything reads them and the receiver verifies whichever frame is current each time it looks. Start the receiver first. `-metal` sends from Metal textures, with the depth as device depth for the writer to pack:
+
+```
+build/bin/MikanSharedTextureTest -recv -n 120 &
+build/bin/MikanSharedTextureTest -n 600
+build/bin/MikanSharedTextureTest -recv -buffer depth -packed -n 120 &
+build/bin/MikanSharedTextureTest -metal -streams 2 -n 600
+build/bin/MikanSharedTextureTest -recv -encoded -n 120 &
+build/bin/MikanSharedTextureTest -metal -f rgba16f -n 600
+```
+
+`-buffer` picks the color, depth, or shadow server. `-packed` checks the depth a Metal sender's device depth packs to in place of the pattern, and `-encoded` checks a half float sender's color, which arrives 8-bit with the sRGB transfer applied.
 
 The receiver also reads a sender that is not this program: `-any` takes frames whatever their index, and `-dump <file>` writes the last one as raw RGBA, first row first. `-recv -any -name MikanXR -dump out.raw` reads the editor's output node that way.
 

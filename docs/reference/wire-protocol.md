@@ -335,6 +335,42 @@ The editor's own output goes out through the same OpenGL writer, with two differ
 
 - **Memory path.** A device created without the DMA-BUF extensions, or a receiver on another GPU, gets memory buffers. The frame is converted in a scratch image, read into a host-visible buffer, and copied into the memory buffer when the fence signals.
 
+On macOS the transport is Syphon, behind the same accessor and the same C API. Each buffer type is one Syphon server named as its Spout sender is. Syphon is built from source into `MikanSharedTexture` with its Objective-C classes renamed (`MikanSyphon...`), so a host application that loads its own Syphon framework has no class in common with it ([build.md](./build.md)).
+
+- **A server holds the latest frame.** A Syphon server is one IOSurface that the next write draws over, as a Spout sender is one texture. No frame index travels with the pixels, and a write succeeds whether or not anything reads the server.
+
+- **The main run loop has to turn.** A server announces itself, and a client hears of servers and of new frames, through distributed notifications delivered on the main run loop. A process that never turns it is never found and never finds. An SDL or AppKit application turns it when it gathers events, which the editor and every windowed client do.
+
+- **A surface is 8-bit BGRA.** A half float color buffer is drawn into an 8-bit one with the sRGB transfer applied, since 8-bit color is sRGB encoded where half float color is linear ([compositor.md](./compositor.md)). A half float shadow buffer is copied as it is, which clamps a factor above 1. The accessor logs it at each allocation, and the descriptor `Mikan_GetCameraRenderTargetDescriptor` gives back names `RGBA32` for both, so the editor allocates what it receives.
+
+- **A surface's first row is the bottom of the picture.** That is how an OpenGL application publishes to Syphon, so every buffer and the editor's output read upright in any Syphon client. The OpenGL writer publishes a client's texture as it is, and one whose descriptor says `bTopRowFirst` as flipped. The Metal writer publishes every texture as flipped, since a Metal texture's first row is the top.
+
+- **Servers are public.** A private Syphon server is not found by name, so a client's buffers are listed beside the editor's output wherever Syphon servers are offered. `bListedAsSource` has no effect here.
+
+- **Two servers may share a name.** Syphon lists both. The receiver takes the one listed last.
+
+`SyphonOpenGLTextureWriter.mm` is the OpenGL writer. It makes its servers on the CGL context current when the render target is allocated, not on the device pointer the client set, and packs float depth with the pass the other OpenGL writers use. A write flushes the client's commands before it publishes, since a server draws from a context of its own that shares the client's objects.
+
+`SyphonMetalTextureWriter.mm` is the Metal writer. A Metal client's contract:
+
+- The device interface for `MikanClientGraphicsApi_Metal` is its `id<MTLDevice>`.
+
+- `Mikan_SetGraphicsCommandQueueInterface` takes its `id<MTLCommandQueue>`, set before the render target is allocated. The writer encodes its copies on that queue, so they run after the rendering the client committed before them. Without one the writer makes a queue of its own, which gives no such order, and says so in the log.
+
+- A texture pointer is an `id<MTLTexture>` with `MTLTextureUsageShaderRead`, alive until the publish call returns. Color is `BGRA32` from `MTLPixelFormatBGRA8Unorm`. An sRGB format is read through its linear twin, so the stored texels cross unchanged.
+
+- Depth is `FLOAT_DEVICE_DEPTH` from a depth format such as `MTLPixelFormatDepth32Float`, 0 at the near plane and 1 at the far, with the depth attachment stored by the pass that drew it. `SyphonMetalDepthPacker` linearizes it as the Direct3D packer does. `FLOAT_SCENE_DEPTH` is read from the red channel of a color format.
+
+- Each frame the client commits its own command buffer for the camera's targets, then writes, then publishes. No buffer the client has enqueued on that queue may be left uncommitted at the publish call, since the writer's buffer would wait behind it. The writes of a frame share one command buffer. Publishing commits it and waits for it to complete, since Syphon tells a server's clients of a frame in the buffer's completion handler. The wait measured about 2 ms a frame on an M3 Max.
+
+- `Mikan_GetCameraPackDepthTextureResourcePtr` gives the packed depth as an `id<MTLTexture>`, once a float depth frame has been written.
+
+A Vulkan client has no writer on macOS and its allocation fails.
+
+The editor reads these servers through the same `ISharedTextureReceiver` (`SyphonTextureReceiver.mm`), as a receiver that does not announce its frames. It reports a frame for any index once the server has published one, so `readRenderTargetTextures` reads on the publish request, and a publish that arrives before the server is found pends by the rule above. A copy attaches the frame's rectangle texture to a read framebuffer and blits it turned over into the ring's texture, so the editor holds the top row first as it does on Linux.
+
+The editor's own output goes out through the OpenGL writer as the server `<spout_output_name>_color`, and reads upright in a Syphon client.
+
 ## Model geometry over HTTP
 
 Model stencil and model shape geometry is served by `ModelGeometryRequestHandler` on the HTTP message server rather than over the websocket. A model runs to megabytes, and a websocket response that size stalls the connection it shares with every other request and event.
