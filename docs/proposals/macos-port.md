@@ -109,7 +109,7 @@ These were chosen while drafting and not put to a decision. Each stands until co
 
 These are steps for the maintainer, outside the repo.
 
-- [ ] Add the Developer ID Application certificate and the App Store Connect API key to the repo's Actions secrets. Both exist, and the release phase names the secrets.
+- [x] Add the Developer ID Application certificate and the App Store Connect API key to the repo's Actions secrets. The release job reads them as the five `MACOS_` secrets [build.md](../reference/build.md) lists.
 - [x] Install Homebrew on the Mac. Needed by the first phase.
 - [x] Install Unreal 5.9 and Unity 2022.3 on the Mac. Needed by the clients phase.
 
