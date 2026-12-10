@@ -19,6 +19,18 @@ The editor's log names the graphics driver once at startup, in a `GlGraphicsCont
 
 On macOS the editor's log is `~/Documents/MikanXR/MikanXR.log`, and Chromium's own processes log to `chrome_debug.log` in `~/Library/Caches/MikanXR/cef`.
 
+macOS gates three things the editor does behind a prompt, and each fails quietly when the answer is missing:
+
+- **Documents.** A `Mikan.app` started from Finder or with `open` waits inside `log_init`, before any window, until the prompt for the Documents folder is answered. An editor started from a shell inherits the shell's access and does not ask.
+
+- **Camera.** With no answer the camera list is empty. A refusal logs "Camera access was not granted" once. An editor started from a remote shell is refused with no prompt, since the prompt is attributed to the process that started it.
+
+- **Local network.** The DNS-SD registration is held until the prompt is answered, so the log shows neither "Advertising" nor a failure. `/usr/bin/log show --info --predicate 'process == "mDNSResponder"'` shows the policy as pending. A refusal logs a line naming the Privacy setting.
+
+An ad hoc signature changes with every build, so macOS treats each rebuild as a new app and asks again.
+
+GStreamer's plugin registry on macOS is `~/Library/Caches/MikanXR/gstreamer-registry.bin`. Deleting it forces a rescan, and `deps/gstreamer/bin/gst-inspect-1.0` lists what the trimmed runtime carries when run with the four `GST_` variables [videosources.md](./videosources.md) names.
+
 The logger flushes every line, so the file is complete up to a crash, which is what lets the crash handler copy it into the report (see [Crash reports](#crash-reports)).
 
 ---
@@ -271,7 +283,7 @@ The GPU timer queries belong to one GL context, the main window's, which `MainWi
 
 - **Automation server.** A loopback TCP text command channel on port 21120 for driving and inspecting a running `Mikan.exe`: stage control, property read/write, function invokes, screenshots, Lua eval, and log tail. Off by default, so launch with `-automationServer` or turn it on in the project settings panel. See [automation.md](./automation.md).
 
-- **Lua debugger.** `LuaDebugServer` listens on TCP 21110 (LRDB protocol, VSCode `vscode-lrdb` extension). Open the project folder in VSCode, set breakpoints in any project script file, and run the generated "Attach to MikanXR Lua" launch configuration; the project's script context is already hooked, since it attaches itself when its Lua state is created. `lrdb_break()` forces a programmatic break. Details in [scripting.md](./scripting.md).
+- **Lua debugger.** `LuaDebugServer` listens on TCP 21110 (LRDB protocol, VSCode `vscode-lrdb` extension). It listens on loopback only, so the debugger runs on the same machine as the editor. Open the project folder in VSCode, set breakpoints in any project script file, and run the generated "Attach to MikanXR Lua" launch configuration; the project's script context is already hooked, since it attaches itself when its Lua state is created. `lrdb_break()` forces a programmatic break. Details in [scripting.md](./scripting.md).
 
 - **Lua errors.** Every script failure is logged with its Lua traceback and opens the script error dialog in the editor, where an entry with a resolved file and line opens the code editor there. A load error (a file that fails to run, defines no `ScriptBehavior` class, or throws in `init`) disposes the whole script state; a trigger, HTTP trigger, message, sequence, or coroutine error leaves it running. Details in [scripting.md](./scripting.md).
 

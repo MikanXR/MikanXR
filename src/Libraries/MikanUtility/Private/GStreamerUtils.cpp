@@ -7,6 +7,10 @@
 
 #if defined WIN32 || defined _WIN32 || defined WINCE
 #include <windows.h>
+#elif defined(__APPLE__)
+#include "PathUtils.h"
+
+#include <cstdlib>
 #endif
 
 // -- private helpers -----
@@ -114,6 +118,73 @@ void prependToProcessPath(const std::filesystem::path& dir)
 	const std::wstring newPathList= pathList.empty() ? dir.wstring() : dir.wstring() + L";" + pathList;
 	SetEnvironmentVariableW(L"PATH", newPathList.c_str());
 }
+#elif defined(__APPLE__)
+// macOS has no installed GStreamer to find. The runtime is the trimmed copy that ships in
+// the application bundle, or in a build tree the one the setup script put in deps.
+struct AppleRuntime
+{
+	std::filesystem::path libraryDir;
+	std::filesystem::path pluginDir;
+	std::filesystem::path scannerPath;
+};
+
+bool isPluginDir(const std::filesystem::path& dir)
+{
+	std::error_code error;
+	return std::filesystem::exists(dir / "libgstcoreelements.dylib", error);
+}
+
+AppleRuntime locateAppleRuntime()
+{
+	AppleRuntime runtime;
+
+	// <name>.app/Contents/MacOS/<executable>, with the libraries in Contents/Frameworks.
+	// The plugin folder has no period in its name, since code signing reads a folder with
+	// one as a bundle.
+	const std::filesystem::path programsDir= PathUtils::getModulePath();
+	const std::filesystem::path frameworksDir= programsDir.parent_path() / "Frameworks";
+	if (isPluginDir(frameworksDir / "gstreamer"))
+	{
+		runtime.libraryDir= frameworksDir;
+		runtime.pluginDir= frameworksDir / "gstreamer";
+		runtime.scannerPath= programsDir / "gst-plugin-scanner";
+		return runtime;
+	}
+
+	// A build tree sits inside the checkout, a few folders below the one that holds deps
+	static constexpr int k_maxParentDepth= 8;
+	std::filesystem::path dir= programsDir;
+	for (int depth= 0; depth < k_maxParentDepth && dir.has_relative_path(); ++depth)
+	{
+		const std::filesystem::path root= dir / "deps" / "gstreamer";
+		if (isPluginDir(root / "lib" / "gstreamer-1.0"))
+		{
+			runtime.libraryDir= root / "lib";
+			runtime.pluginDir= root / "lib" / "gstreamer-1.0";
+			runtime.scannerPath= root / "libexec" / "gstreamer-1.0" / "gst-plugin-scanner";
+			return runtime;
+		}
+
+		dir= dir.parent_path();
+	}
+
+	return runtime;
+}
+
+// GStreamer reads these when it starts. The plugin path is this runtime's folder and no
+// other, so plugins a package manager installed are never mixed in, and the registry is a
+// file of Mikan's own, so it never holds another GStreamer's plugin list.
+void pointGStreamerAtRuntime(const AppleRuntime& runtime)
+{
+	const std::filesystem::path registryDir= PathUtils::getLocalDataDirectory() / "MikanXR";
+	std::error_code error;
+	std::filesystem::create_directories(registryDir, error);
+
+	setenv("GST_PLUGIN_SYSTEM_PATH_1_0", runtime.pluginDir.c_str(), 1);
+	setenv("GST_PLUGIN_PATH_1_0", "", 1);
+	setenv("GST_PLUGIN_SCANNER_1_0", runtime.scannerPath.c_str(), 1);
+	setenv("GST_REGISTRY_1_0", (registryDir / "gstreamer-registry.bin").c_str(), 1);
+}
 #endif
 } // namespace
 
@@ -132,6 +203,22 @@ bool ensureRuntimeLoadable(std::filesystem::path& outRuntimeDir)
 					   s_runtimeDir= locateRuntimeDir();
 					   if (!s_runtimeDir.empty())
 						   prependToProcessPath(s_runtimeDir);
+				   });
+
+	outRuntimeDir= s_runtimeDir;
+	return !s_runtimeDir.empty();
+#elif defined(__APPLE__)
+	static std::once_flag s_onceFlag;
+	static std::filesystem::path s_runtimeDir;
+	std::call_once(s_onceFlag,
+				   []()
+				   {
+					   const AppleRuntime runtime= locateAppleRuntime();
+					   if (!runtime.pluginDir.empty())
+					   {
+						   pointGStreamerAtRuntime(runtime);
+						   s_runtimeDir= runtime.libraryDir;
+					   }
 				   });
 
 	outRuntimeDir= s_runtimeDir;

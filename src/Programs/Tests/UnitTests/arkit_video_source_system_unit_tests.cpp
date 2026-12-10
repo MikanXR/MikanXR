@@ -232,7 +232,7 @@ static bool arkit_video_source_system_test_independent_instances()
 	UNIT_TEST_COMPLETE()
 }
 
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__APPLE__)
 static bool arkit_video_source_system_test_full_open_close_cycle_via_loaded_plugin()
 {
 	UNIT_TEST_BEGIN("ticket C1's own verification target: real open/close cycle against the loaded plugin")
@@ -372,7 +372,7 @@ bool run_arkit_video_source_system_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(arkit_video_source_system_test_repeated_update_while_initializing_is_safe);
 	UNIT_TEST_MODULE_CALL_TEST(arkit_video_source_system_test_manager_ready_callback_fires_on_success);
 	UNIT_TEST_MODULE_CALL_TEST(arkit_video_source_system_test_independent_instances);
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__APPLE__)
 	UNIT_TEST_MODULE_CALL_TEST(arkit_video_source_system_test_full_open_close_cycle_via_loaded_plugin);
 #endif
 	// Must run last - see its own comment and the file-level comment.

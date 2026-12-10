@@ -6,7 +6,8 @@
 # The install rules leave Mikan.app in the install folder with the Chromium framework and
 # the helper applications in it, and beside it MikanCmd, the editor's own libraries, and the
 # resources folder. This moves those into the bundle, copies in the libraries under deps/
-# and each library named on the command line, points every run path inside the bundle, and
+# and each library named on the command line, with GStreamer's plugins and plugin scanner
+# when the build has the plugins that use them, points every run path inside the bundle, and
 # signs the result. The bundle then runs from any folder on a Mac with no checkout.
 
 set -euo pipefail
@@ -49,6 +50,21 @@ for library in "$@"; do
 	cp -af "${library}" "${FRAMEWORKS}/"
 done
 
+# GStreamer, for a build that has a plugin linking it. Its libraries sit with the others, its
+# plugins in a folder of their own that the editor names as the plugin path, and the program
+# it scans them with beside the editor. The folder has no period in its name, since code
+# signing reads a folder with one as a bundle.
+GSTREAMER_DIR="${DEPS_DIR}/gstreamer"
+GSTREAMER_PLUGINS="${FRAMEWORKS}/gstreamer"
+GSTREAMER_SCANNER="${PROGRAMS}/gst-plugin-scanner"
+rm -rf "${GSTREAMER_PLUGINS}" "${GSTREAMER_SCANNER}"
+if [[ -f "${FRAMEWORKS}/libMikanGStreamerVideo.dylib" || -f "${FRAMEWORKS}/libMikanARKitVideo.dylib" ]]; then
+	copy_libraries "${GSTREAMER_DIR}/lib" '*.dylib'
+	mkdir -p "${GSTREAMER_PLUGINS}"
+	find "${GSTREAMER_DIR}/lib/gstreamer-1.0" -maxdepth 1 -name '*.dylib' -exec cp -af {} "${GSTREAMER_PLUGINS}/" \;
+	cp -af "${GSTREAMER_DIR}/libexec/gstreamer-1.0/gst-plugin-scanner" "${GSTREAMER_SCANNER}"
+fi
+
 # Every run path a binary was built with names a folder of the build machine
 set_run_path() {
 	local binary="$1"
@@ -60,11 +76,16 @@ set_run_path() {
 	install_name_tool -add_rpath "${run_path}" "${binary}"
 }
 
-for program in "${PROGRAMS}/Mikan" "${PROGRAMS}/MikanCmd"; do
+while IFS= read -r -d '' program; do
 	set_run_path "${program}" "@executable_path/../Frameworks"
-done
+done < <(find "${PROGRAMS}" -maxdepth 1 -type f -print0)
 while IFS= read -r -d '' library; do
 	set_run_path "${library}" "@loader_path"
 done < <(find "${FRAMEWORKS}" -maxdepth 1 -type f -name '*.dylib' -print0)
+if [[ -d "${GSTREAMER_PLUGINS}" ]]; then
+	while IFS= read -r -d '' plugin; do
+		set_run_path "${plugin}" "@loader_path/.."
+	done < <(find "${GSTREAMER_PLUGINS}" -maxdepth 1 -type f -name '*.dylib' -print0)
+fi
 
 "${ROOT_DIR}/tools/macos_sign_bundle.sh" "${APP}"

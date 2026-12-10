@@ -29,3 +29,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   MESSAGE(STATUS "Stepping into MikanV4L2Video")
   add_subdirectory(MikanV4L2Video)
 endif()
+# AVFoundation is the macOS USB camera backend, loaded there in MikanWMFVideo's place.
+if(APPLE)
+  MESSAGE(STATUS "Stepping into MikanAVFVideo")
+  add_subdirectory(MikanAVFVideo)
+endif()

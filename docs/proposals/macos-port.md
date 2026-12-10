@@ -58,9 +58,9 @@ Windows and Linux stay the shipping platforms throughout. Every phase lands on m
 
 - **Tracking.** The phone only. `MikanARKitVideo` already delivers a pose with each video frame, so a tracked camera on macOS is a phone running MikanARStreamer. USB and network cameras are static, calibrated once with no tracker. No tracking plugin is written for this port.
 
-- **Phone decode.** The plugin keeps its GStreamer pipeline. VideoToolbox's `vtdec` decodes in hardware and hands NV12 frames in system memory to the upload path the software tier already uses. The CUDA interop tier is not built. A tier that keeps decoded frames on the GPU is built only if a measurement of this one says it is needed.
+- **Phone decode.** The plugin keeps its GStreamer pipeline. VideoToolbox's `vtdec` decodes in hardware and hands NV12 frames in system memory, which the software tier converts to packed BGR and uploads as it does on the other platforms. The CUDA interop tier is not built. Measured at 1920x1440 and 60 fps on an M3 Max, the decode holds the frame rate and the conversion to BGR costs about 0.6 of a core. A tier that uploads the two NV12 planes, or keeps decoded frames on the GPU, is built only if that cost is judged too high.
 
-- **USB video.** A new AVFoundation plugin, sibling of `MikanWMFVideo` and `MikanV4L2Video`, under the existing plugin module contract. It lists, opens, and streams cameras through a capture session, Continuity Camera devices included.
+- **USB video.** A new AVFoundation plugin, sibling of `MikanWMFVideo` and `MikanV4L2Video`, under the existing plugin module contract. It lists, opens, and streams cameras through a capture session, Continuity Camera devices included. A USB camera is identified by its vendor id, product id, and serial number, so a saved source finds its camera on any port. A camera with no serial number, the built-in camera, and a Continuity Camera use AVFoundation's id.
 
 - **Camera controls.** AVFoundation on macOS exposes almost no controls for an external UVC camera. The plugin carries a small IOKit USB layer that sends UVC control requests for exposure, gain, white balance, and focus, since an auto exposure that drifts undermines calibration and keying.
 
@@ -170,7 +170,7 @@ Each phase lands on main and ends with both test suites passing on Windows, on t
 	- ImGui with multi-viewports
 	- the macOS install rules
 
-3. **Video sources.** Done when a USB camera calibrates through the lens intrinsics flow with its exposure held by the UVC layer, and a phone streams video and poses through the ARKit source.
+3. **Video sources.** In. Done when a USB camera calibrates through the lens intrinsics flow with its exposure held by the UVC layer, and a phone streams video and poses through the ARKit source.
 	- the AVFoundation plugin and its UVC control layer
 	- camera and local network permission prompts and their usage strings
 	- GStreamer in `deps/`, and `MikanGStreamerVideo` verified
@@ -204,7 +204,7 @@ Each is tracked in [plan.md](../plan.md).
 - A Vulkan writer through MoltenVK.
 - A Steam depot and a macOS MikanLauncher.
 - Receiving remote clients, together with Linux.
-- A phone decode tier that keeps frames on the GPU, if the `vtdec` measurement asks for one.
+- A phone decode tier that skips the conversion to BGR, if its measured cost is judged too high.
 
 ## Open questions
 

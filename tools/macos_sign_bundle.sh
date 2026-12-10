@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Signs an application bundle for the machine it was built on, from the inside out: the
-# libraries, the Chromium framework, the helper applications, then the bundle itself.
+# libraries, GStreamer's plugins where the bundle has them, the Chromium framework, the
+# helper applications, then the bundle itself.
 #
 # Usage: tools/macos_sign_bundle.sh <path to Mikan.app>
 #
@@ -23,6 +24,12 @@ sign() {
 while IFS= read -r -d '' library; do
 	sign "${library}"
 done < <(find "${FRAMEWORKS}" -maxdepth 1 -type f -name '*.dylib' -print0)
+
+if [[ -d "${FRAMEWORKS}/gstreamer" ]]; then
+	while IFS= read -r -d '' plugin; do
+		sign "${plugin}"
+	done < <(find "${FRAMEWORKS}/gstreamer" -maxdepth 1 -type f -name '*.dylib' -print0)
+fi
 
 while IFS= read -r -d '' framework; do
 	sign "${framework}"

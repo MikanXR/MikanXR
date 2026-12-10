@@ -25,6 +25,9 @@ struct RtpSenderGStreamerImpl
 	static constexpr TierDesc k_tiers[]= {
 		{eRtpEncoderTier::nvenc, "nvcudah264enc", "NV12"},
 		{eRtpEncoderTier::amf, "amfh264enc", "NV12"},
+#if defined(__APPLE__)
+		{eRtpEncoderTier::videotoolbox, "vtenc_h264", "NV12"},
+#endif
 		{eRtpEncoderTier::openh264, "openh264enc", "I420"},
 	};
 	static constexpr int k_tierCount= static_cast<int>(sizeof(k_tiers) / sizeof(k_tiers[0]));
@@ -63,6 +66,10 @@ struct RtpSenderGStreamerImpl
 		case eRtpEncoderTier::amf:
 			ss << "amfh264enc name=enc usage=ultra-low-latency rate-control=cbr"
 			   << " bitrate=" << settings.bitrateKbps << " gop-size=" << settings.gopFrames;
+			break;
+		case eRtpEncoderTier::videotoolbox:
+			ss << "vtenc_h264 name=enc realtime=true allow-frame-reordering=false"
+			   << " bitrate=" << settings.bitrateKbps << " max-keyframe-interval=" << settings.gopFrames;
 			break;
 		case eRtpEncoderTier::openh264:
 			// openh264enc takes bits per second rather than kbit
