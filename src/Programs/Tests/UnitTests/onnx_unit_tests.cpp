@@ -64,6 +64,8 @@ bool onnx_test_graph_policy()
 	success&= UNIT_TEST_CHECK(OnnxGraphPolicy::usesGpuProvider("marigold", "vae_decoder.onnx"));
 	success&= UNIT_TEST_CHECK(!OnnxGraphPolicy::usesGpuProvider("marigold", "unet_iid_lighting.onnx"));
 	success&= UNIT_TEST_CHECK(!OnnxGraphPolicy::usesGpuProvider("moge2", "model.onnx"));
+	success&= UNIT_TEST_CHECK(OnnxGraphPolicy::usesGpuProvider("sam2", "encoder.onnx"));
+	success&= UNIT_TEST_CHECK(!OnnxGraphPolicy::usesGpuProvider("sam2", "decoder.onnx"));
 	success&= UNIT_TEST_CHECK(!OnnxGraphPolicy::usesGpuProvider("sam2", "vae_decoder.onnx"));
 #else
 	success&= UNIT_TEST_CHECK(OnnxGraphPolicy::usesGpuProvider("marigold", "unet_iid_lighting.onnx"));

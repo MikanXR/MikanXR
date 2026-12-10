@@ -1,6 +1,7 @@
 //-- includes -----
 #include "Sam2Segmenter.h"
 #include "Logger.h"
+#include "ModelRepository.h"
 #include "OnnxGraphPolicy.h"
 #include "OnnxSession.h"
 
@@ -95,7 +96,13 @@ bool Sam2Segmenter::startup(const Config& config)
 		config.preferGpu && OnnxGraphPolicy::usesGpuProvider("sam2", Sam2SegmenterInternal::k_encoderFile);
 	const bool bDecoderOnGpu=
 		config.preferGpu && OnnxGraphPolicy::usesGpuProvider("sam2", Sam2SegmenterInternal::k_decoderFile);
-	if (!m_impl->encoder->create(encoderPath.string(), bEncoderOnGpu ? "gpu" : "cpu"))
+
+	// The encoder's input size is fixed by its export, so a compiled graph needs no dimensions
+	OnnxSession::GpuCompileConfig encoderCompileConfig;
+	if (bEncoderOnGpu)
+		encoderCompileConfig.cacheRoot= ModelRepository::getCompiledGraphsRoot();
+
+	if (!m_impl->encoder->create(encoderPath.string(), bEncoderOnGpu ? "gpu" : "cpu", encoderCompileConfig))
 	{
 		MIKAN_LOG_ERROR("Sam2Segmenter::startup") << "Failed to load " << encoderPath.string();
 		return false;

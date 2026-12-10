@@ -50,7 +50,7 @@ public:
 
 	bool getIsInitialized() const { return m_bIsInitialized; }
 
-	/// "DirectML", "CUDA", or "CPU" of the encoder session, which is the one that costs
+	/// "DirectML", "CUDA", "CoreML", or "CPU" of the encoder session, which is the one that costs
 	const char* getActiveExecutionProvider() const;
 
 	/// Encodes a CV_8UC3 BGR frame of any size. The frame's size is remembered
