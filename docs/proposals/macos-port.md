@@ -1,6 +1,6 @@
 # Proposal: macOS port
 
-The decisions below are accepted and no phase has started. This document records the goal of the macOS port, the decisions it rests on, the assumptions made while drafting, what each phase delivers, and what is deferred. It follows the shape of [linux-port.md](./linux-port.md), whose landing rules and module seams it reuses. The build as it stands is described in [build.md](../reference/build.md).
+The decisions below are accepted. [plan.md](../plan.md) says which phases are in. This document records the goal of the macOS port, the decisions it rests on, the assumptions made while drafting, what each phase delivers, and what is deferred. It follows the shape of [linux-port.md](./linux-port.md), whose landing rules and module seams it reuses. The build as it stands is described in [build.md](../reference/build.md).
 
 ## Goal
 
@@ -66,7 +66,7 @@ Windows and Linux stay the shipping platforms throughout. Every phase lands on m
 
 ### Runtime services
 
-- **ONNX Runtime.** The pinned 1.20.1, whose arm64 macOS build carries the CoreML execution provider, with CPU fallback. CoreML takes the subgraphs it supports and leaves the rest on the CPU, so the phase's done condition includes a measurement of each model against a CPU-only run. A model that is slower or wrong on CoreML is pinned to the CPU.
+- **ONNX Runtime.** The arm64 macOS build, which carries the CoreML execution provider, with CPU fallback. It was planned at the 1.20.1 the other platforms pin and landed at 1.32.0, since no graph beat the CPU on the older provider. CoreML takes the subgraphs it supports and leaves the rest on the CPU, so the phase's done condition includes a measurement of each model against a CPU-only run. A model that is slower or wrong on CoreML is pinned to the CPU.
 
 - **Crash reports.** Breakpad, as on Linux, so all three platforms write minidump files and macOS reuses the source build, `dump_syms`, and the symbolizing CI step. `MikanCmd -crash` runs on arm64 macOS in the first phase. That check passes for a bad access, an abort, and a stack overflow. The stack overflow case needs one patch to Breakpad's stack copy, which the setup script applies. Breakpad's macOS handler is in maintenance, and Crashpad is the alternative if it stops working on a later macOS.
 
@@ -147,7 +147,7 @@ The macOS column is the plan, not a record, apart from the rows the headless bui
 | Shared textures | Spout2 2.007h | PipeWire | Syphon, source build |
 | libclang, for the reflection generator | vendored in Kodgen | distro package | Xcode's toolchain |
 | CEF | 145.0.27 | the same build's Linux tarball | the same build's macOS arm64 tarball |
-| ONNX Runtime | 1.20.1 DirectML | 1.20.1 GPU for Linux | 1.20.1 for macOS arm64, with CoreML |
+| ONNX Runtime | 1.20.1 DirectML | 1.20.1 GPU for Linux | 1.32.0 for macOS arm64, with CoreML |
 | OpenVR | submodule | `linux64` binaries | none |
 | Breakpad | none | `v2026.07.24` source build | the same source build |
 | .NET SDK, for the C# bindings | 10 | 10 | 10 |

@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "onnxruntime_cxx_api.h"
@@ -25,13 +27,30 @@ public:
 	OnnxSession(const OnnxSession&)= delete;
 	OnnxSession& operator=(const OnnxSession&)= delete;
 
+	// What a GPU provider that compiles a graph for its device is told about the graph.
+	// Only CoreML is such a provider. DirectML and CUDA run the graph as it is and ignore
+	// all of it, and so does a CPU session.
+	struct GpuCompileConfig
+	{
+		// The size of each named dimension the model's inputs leave open. CoreML takes a
+		// graph whole only when these leave no shape in it open.
+		std::vector<std::pair<std::string, int64_t>> fixedDimensions;
+
+		// The folder compiled graphs are kept under between sessions, one subfolder per
+		// model file and set of dimensions. Empty compiles the graph for every session.
+		std::filesystem::path cacheRoot;
+	};
+
 	// Loads the model at modelPath.
-	// preferredEp: "gpu" tries the platform's GPU execution provider first,
-	// which is DirectML on the high-performance adapter on Windows and CUDA on
-	// Linux, with the session options that provider requires; on ANY failure it logs and falls back to
-	// a plain CPU session. Anything else ("cpu", empty) goes straight to CPU.
+	// preferredEp: "gpu" tries the platform's GPU execution provider first, which is
+	// DirectML on the high-performance adapter on Windows, CUDA on Linux, and CoreML on
+	// macOS, with the session options that provider requires. On a failure that throws it
+	// logs and falls back to a plain CPU session. Anything else ("cpu", empty) goes
+	// straight to CPU. On macOS "gpu" is for the graphs OnnxGraphPolicy names, since a
+	// graph CoreML cannot build can end the process with nothing thrown.
 	// Returns false if the model can't be loaded at all.
-	bool create(const std::string& modelPath, const std::string& preferredEp);
+	bool create(const std::string& modelPath, const std::string& preferredEp,
+				const GpuCompileConfig& compileConfig= GpuCompileConfig());
 
 	// Drops the model and the memory its provider holds for it, which on a GPU
 	// provider is the device memory. The session can be created again.
@@ -39,7 +58,7 @@ public:
 
 	bool isValid() const { return m_session != nullptr; }
 
-	// "DirectML", "CUDA", or "CPU" (or "none" before create succeeds)
+	// "DirectML", "CUDA", "CoreML", or "CPU" (or "none" before create succeeds)
 	const char* activeEp() const { return m_activeEp.c_str(); }
 
 	size_t getInputCount() const { return m_inputNames.size(); }
@@ -94,7 +113,7 @@ private:
 	static Ort::Env& getSharedEnv();
 
 	void cacheIoMetadata();
-	void logModelInfo(const std::string& modelPath) const;
+	void logModelInfo(const std::string& modelPath, double createSeconds) const;
 
 	std::unique_ptr<Ort::Session> m_session;
 	// Held rather than constructed per call so requestTerminate() has something

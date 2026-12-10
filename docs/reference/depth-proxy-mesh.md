@@ -23,6 +23,8 @@ The graph runs under both the CPU and DirectML execution providers with **identi
 
 On Linux the GPU provider is CUDA ([build.md](./build.md)). On a GTX 1060 with 6 GB the headless command takes 6.4 s on CUDA against 26 s on the CPU for a 1920x1440 frame at 3600 tokens, model load included, at a peak of 3.5 GB of GPU memory, and the two meshes differ by 0.06 mm at most at a mean depth of 1 m.
 
+On macOS MoGe-2 runs on the CPU, 8 s for the same frame size on an M3 Max, model load included. Its token count is an input, which leaves the graph's shapes open, and CoreML does not run it: with the GPU the system's Metal graph compiler ends the process as the session is built, and without it the run fails at over 50 GB of memory.
+
 `tools/moge2_onnx_pipeline.py` is the **executable specification for the C++ port** (`MoGeInference`): preprocessing, the forward pass, and the metric recovery below map 1:1. The C++ implementation was validated against it per-vertex to 0.001% at p99.
 
 ## Metric recovery needs the calibrated FOV

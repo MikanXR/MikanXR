@@ -1,7 +1,9 @@
 #include "OnnxSession.h"
 
+#include <chrono>
 #include <filesystem>
 #include <sstream>
+#include <system_error>
 
 #include "Logger.h"
 #include "OnnxProviders.h"
@@ -21,12 +23,48 @@ const Ort::MemoryInfo& OnnxSession::getCpuMemoryInfo()
 	return s_memoryInfo;
 }
 
-bool OnnxSession::isGpuProviderAvailable() { return OnnxProviders::isGpuProviderAvailable(); }
+bool OnnxSession::isGpuProviderAvailable()
+{
+	// A provider reports through the environment's logger as it is attached
+	getSharedEnv();
+
+	return OnnxProviders::isGpuProviderAvailable();
+}
 
 const char* OnnxSession::getGpuProviderName() { return OnnxProviders::getGpuProviderName(); }
 
-bool OnnxSession::create(const std::string& modelPath, const std::string& preferredEp)
+// The folder one model's compiled graph is kept in for one set of dimensions, which the
+// provider makes if it keeps one. The name carries the model file's size and write time, so
+// a model replaced in place is compiled again.
+static std::filesystem::path getCompiledGraphDirectory(const std::filesystem::path& modelPath,
+													   const OnnxSession::GpuCompileConfig& compileConfig)
 {
+	if (compileConfig.cacheRoot.empty())
+		return std::filesystem::path();
+
+	std::error_code errorCode;
+	const uintmax_t fileSize= std::filesystem::file_size(modelPath, errorCode);
+	if (errorCode)
+		return std::filesystem::path();
+	const std::filesystem::file_time_type writeTime= std::filesystem::last_write_time(modelPath, errorCode);
+	if (errorCode)
+		return std::filesystem::path();
+
+	std::ostringstream name;
+	const std::chrono::seconds writeSeconds=
+		std::chrono::duration_cast<std::chrono::seconds>(writeTime.time_since_epoch());
+	name << modelPath.stem().string() << "_" << fileSize << "_" << (long long)writeSeconds.count();
+	for (const std::pair<std::string, int64_t>& fixedDimension : compileConfig.fixedDimensions)
+		name << "_" << fixedDimension.first << fixedDimension.second;
+
+	return compileConfig.cacheRoot / name.str();
+}
+
+bool OnnxSession::create(const std::string& modelPath, const std::string& preferredEp,
+						 const GpuCompileConfig& compileConfig)
+{
+	const std::chrono::steady_clock::time_point createStart= std::chrono::steady_clock::now();
+
 	// ONNX Runtime takes the path in the platform's native character type, which is the one
 	// std::filesystem::path stores
 	const std::filesystem::path fsPath(modelPath);
@@ -39,11 +77,18 @@ bool OnnxSession::create(const std::string& modelPath, const std::string& prefer
 	{
 		try
 		{
+			// Made before the provider is attached, which reports through its logger
+			Ort::Env& env= getSharedEnv();
+
+			OnnxProviders::GpuProviderConfig providerConfig;
+			providerConfig.fixedDimensions= compileConfig.fixedDimensions;
+			providerConfig.compiledModelCacheDirectory= getCompiledGraphDirectory(fsPath, compileConfig).string();
+
 			Ort::SessionOptions sessionOptions;
 			sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-			OnnxProviders::appendGpuProvider(sessionOptions);
+			OnnxProviders::appendGpuProvider(sessionOptions, providerConfig);
 
-			m_session= std::make_unique<Ort::Session>(getSharedEnv(), fsPath.c_str(), sessionOptions);
+			m_session= std::make_unique<Ort::Session>(env, fsPath.c_str(), sessionOptions);
 			m_activeEp= OnnxProviders::getGpuProviderName();
 		}
 		catch (const std::exception& e)
@@ -86,7 +131,8 @@ bool OnnxSession::create(const std::string& modelPath, const std::string& prefer
 		return false;
 	}
 
-	logModelInfo(modelPath);
+	const std::chrono::duration<double> createSeconds= std::chrono::steady_clock::now() - createStart;
+	logModelInfo(modelPath, createSeconds.count());
 	return true;
 }
 
@@ -144,10 +190,12 @@ static std::string shapeToString(const std::vector<int64_t>& shape)
 	return ss.str();
 }
 
-void OnnxSession::logModelInfo(const std::string& modelPath) const
+void OnnxSession::logModelInfo(const std::string& modelPath, double createSeconds) const
 {
 	std::ostringstream ss;
-	ss << "Loaded " << modelPath << " (EP: " << m_activeEp << ")";
+	ss.setf(std::ios::fixed);
+	ss.precision(2);
+	ss << "Loaded " << modelPath << " (EP: " << m_activeEp << ") in " << createSeconds << " s";
 	for (size_t i= 0; i < m_inputNames.size(); ++i)
 		ss << " | in " << m_inputNames[i] << " " << shapeToString(m_inputShapes[i]);
 	for (size_t i= 0; i < m_outputNames.size(); ++i)

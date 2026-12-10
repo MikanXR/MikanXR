@@ -19,6 +19,10 @@ namespace ModelRepository
 /// %LOCALAPPDATA%/MikanXR/models. Where a download lands.
 std::filesystem::path getUserModelsRoot();
 
+/// MikanXR/compiled_graphs beside the models folder. Where an execution provider that
+/// compiles a graph for its device keeps the result between sessions.
+std::filesystem::path getCompiledGraphsRoot();
+
 /// Where a download would install this model.
 std::filesystem::path getDownloadDirectory(eModelId id);
 
