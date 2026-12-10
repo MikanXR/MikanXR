@@ -6,7 +6,7 @@ namespace MikanXR
 	// reads a camera's color, depth and shadow buffers from. MikanNativeRenderTargetWriter hands
 	// the work to MikanClientCore.dll. A managed client supplies its own, writing senders named
 	// "<clientId>_camera<N>_color", "_depth" and "_shadow" through whatever Spout library its
-	// engine already carries.
+	// engine already carries. On macOS the senders are Syphon servers of the same names.
 	//
 	// MikanRenderTargetAPI routes the render target requests here before anything reaches the
 	// wire, so a client calls MikanAPI.SendRequest with the generated request types either way.

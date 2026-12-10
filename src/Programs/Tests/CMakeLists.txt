@@ -10,7 +10,7 @@ endif()
 # texture transport to write through
 if(NOT DOTNET_EXECUTABLE)
   MESSAGE(STATUS "Skipping MikanClientTestCSharp (no dotnet SDK found)")
-elseif(WIN32 OR MIKAN_PIPEWIRE_FOUND)
+elseif(WIN32 OR MIKAN_PIPEWIRE_FOUND OR MIKAN_SYPHON_FOUND)
   MESSAGE(STATUS "Stepping into MikanClientTestCSharp")
   add_subdirectory(MikanClientTestCSharp)
 else()

@@ -26,7 +26,8 @@ namespace MikanXR
 	public class MikanCoreNative
 	{
 		// Named without an extension or a prefix, which each runtime adds for its platform:
-		// MikanClientCore.dll on Windows and libMikanClientCore.so on Linux
+		// MikanClientCore.dll on Windows, libMikanClientCore.so on Linux, and
+		// libMikanClientCore.dylib on macOS
 		public const string k_nativeLibrary= "MikanClientCore";
 
 		// UnmanagedType.LPUTF8Str by value. netstandard2.0 does not declare it, and every

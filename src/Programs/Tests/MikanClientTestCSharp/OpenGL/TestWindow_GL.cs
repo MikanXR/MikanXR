@@ -6,7 +6,8 @@ namespace Mikan
 {
 	// A GLFW window with an OpenGL 4.1 core context. On Linux the context is made through EGL,
 	// since the shared texture writer can only hand a texture to the editor without a copy from
-	// an EGL context.
+	// an EGL context. On macOS it is the context GLFW makes itself, which is the one the shared
+	// texture writer reads as current.
 	public unsafe class TestWindow_GL : ITestWindow
 	{
 		private Glfw _glfw;
@@ -42,7 +43,7 @@ namespace Mikan
 			_glfw.WindowHint(WindowHintOpenGlProfile.OpenGlProfile, OpenGlProfile.Core);
 			_glfw.WindowHint(WindowHintBool.OpenGLForwardCompat, true);
 			_glfw.WindowHint(WindowHintBool.Resizable, false);
-			if (!TestPlatform.IsWindows)
+			if (TestPlatform.IsLinux)
 			{
 				_glfw.WindowHint(WindowHintContextApi.ContextCreationApi, ContextApi.EglContextApi);
 			}
