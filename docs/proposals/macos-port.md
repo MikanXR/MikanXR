@@ -78,7 +78,7 @@ Windows and Linux stay the shipping platforms throughout. Every phase lands on m
 
 - **C# bindings.** `MikanClientCSharp` and `MikanClientTestCSharp -gl` under `dotnet`, as on Linux. The native import already names `MikanClientCore` with no extension.
 
-- **Unreal plugin.** `MikanXR_UE` on Unreal's Metal RHI, in its own repo, proven in its Unreal 5.8 test project.
+- **Unreal plugin.** `MikanXR_UE` on Unreal's Metal RHI, in its own repo, proven in its test project on Unreal 5.9, the version Epic's launcher offered when the phase ran. The project's engine association stays 5.8, which Windows and Linux use.
 
 - **Unity package.** `MikanXR_Unity` with KlakSyphon in place of KlakSpout on macOS, in its own repo. Its Windows hosts, VNyan and Warudo, have no macOS builds, so the proof is a bare test project on Unity 2022.3 with the built-in render pipeline on Metal.
 
@@ -111,7 +111,7 @@ These are steps for the maintainer, outside the repo.
 
 - [ ] Add the Developer ID Application certificate and the App Store Connect API key to the repo's Actions secrets. Both exist, and the release phase names the secrets.
 - [x] Install Homebrew on the Mac. Needed by the first phase.
-- [ ] Install Unreal 5.8 and Unity 2022.3 on the Mac. Needed by the clients phase.
+- [ ] Install Unreal 5.9 and Unity 2022.3 on the Mac. Needed by the clients phase.
 
 ## What macOS does not have yet
 
@@ -189,7 +189,7 @@ Each phase lands on main and ends with both test suites passing on Windows, on t
 
 6. **Client bindings.** Done when a C# client, the Unreal plugin, and the Unity package each connect and publish on macOS, and each one's layer is seen in a composite.
 	- `MikanClientCSharp` and `MikanClientTestCSharp -gl` under `dotnet`
-	- `MikanXR_UE` on Unreal 5.8's Metal RHI
+	- `MikanXR_UE` on Unreal 5.9's Metal RHI
 	- `MikanXR_Unity` with KlakSyphon, and its Unity 2022.3 test project
 
 7. **Release.** Done when the macOS job in `release.yml` attaches a signed, notarized, and stapled `Mikan.app` to a release, and that download opens on a Mac with no Gatekeeper override.

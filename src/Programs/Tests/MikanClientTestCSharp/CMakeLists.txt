@@ -16,7 +16,8 @@ mikan_dotnet_output_dir(MIKAN_CSHARP_TEST_OUTPUT_DIR MikanClientTestCSharp)
 
 # On Windows the native libraries the bindings load are copied beside the client, since a
 # DLL is looked for in the folder of the program that loads it. On Linux the client runs
-# from the build tree with LD_LIBRARY_PATH naming the folder the libraries are built into.
+# from the build tree with LD_LIBRARY_PATH naming the folder the libraries are built into,
+# and on macOS with DYLD_LIBRARY_PATH.
 if(WIN32)
 	# The Mikan libraries copied below import the profiler client when they carry it
 	set(MIKAN_CSHARP_TEST_PROFILER_LIBRARY)
