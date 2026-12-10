@@ -27,7 +27,7 @@ macOS gates three things the editor does behind a prompt, and each fails quietly
 
 - **Local network.** The DNS-SD registration is held until the prompt is answered, so the log shows neither "Advertising" nor a failure. `/usr/bin/log show --info --predicate 'process == "mDNSResponder"'` shows the policy as pending. A refusal logs a line naming the Privacy setting.
 
-An ad hoc signature changes with every build, so macOS treats each rebuild as a new app and asks again.
+An ad hoc signature changes with every build, so macOS treats each rebuild as a new app and asks again. A build signed with a certificate keeps its grants: set `MIKAN_CODESIGN_IDENTITY` to a signing identity before building ([build.md](./build.md)).
 
 GStreamer's plugin registry on macOS is `~/Library/Caches/MikanXR/gstreamer-registry.bin`. Deleting it forces a rescan, and `deps/gstreamer/bin/gst-inspect-1.0` lists what the trimmed runtime carries when run with the four `GST_` variables [videosources.md](./videosources.md) names.
 
