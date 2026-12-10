@@ -150,9 +150,11 @@ The baseline is arm64 on macOS 14 or newer, built with Xcode's Apple clang. The 
 		- Breakpad `v2026.07.24`
 		- Syphon, at a pinned commit of `Syphon/Syphon-Framework`, as the static library `deps/syphon/lib/libSyphon.a`
 	- Downloaded:
-		- ONNX Runtime 1.20.1 (`osx-arm64`)
+		- ONNX Runtime 1.32.0 (`osx-arm64`), checked against a pinned SHA-256
 		- the `macosarm64` build of the same CEF version, whose framework the application bundle carries and the editor loads at run time
 		- GStreamer 1.26.10, the runtime and development packages the GStreamer project publishes for macOS, each checked against a pinned SHA-256
+
+- **ONNX Runtime is newer on macOS than on the other two platforms.** Windows and Linux stay on 1.20.1. At 1.20.1 the CoreML provider takes too few of the models' operators for any graph to beat the CPU, and it has no cache for the graphs it compiles. The archive's `libonnxruntime.dylib` is a second whole copy of the library, not a link, so `tools/macos_assemble_bundle.sh` copies only the versioned names, which are the ones the binaries load.
 
 - **Breakpad carries one patch.** `tools/patches/breakpad-mac-stack-overflow.patch` is applied to the source before it is built. Without it a stack overflow writes an unreadable dump, because the generator copies the stack from a stack pointer that sits in the unreadable guard pages. The patch starts the copy at the first readable address above them. The client library is compiled from the macOS source list directly, `dump_syms` through its Xcode project, and `minidump_stackwalk` through `configure`. The two tools keep the signature their build gave them: stripping `dump_syms` invalidates it, and the system then kills the tool as it starts.
 

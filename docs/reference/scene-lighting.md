@@ -34,7 +34,7 @@ Normals come out of the model in **camera space** and must be rotated into the c
 
 ## Models
 
-Two checkpoints, run in-process through ONNX Runtime with the platform's GPU execution provider, DirectML on Windows and CUDA on Linux.
+Two checkpoints, run in-process through ONNX Runtime with the platform's GPU execution provider, DirectML on Windows and CUDA on Linux. On macOS the two VAE graphs run on CoreML and the rest on the CPU.
 
 | Checkpoint | Role |
 |---|---|
@@ -365,6 +365,8 @@ The estimator is held by the AppStage rather than the object system, so nothing 
 The estimator's four models are 5 GB of fp32 weights together: the VAE encoder, the IID UNet at 3.5 GB, the VAE decoder, and MoGe-2 at 1.3 GB. Held at once they leave a 6 GB card nothing to work in, and on the CPU the estimate passes 9.8 GB of resident memory. So `startup` only checks that the model files are there and reads the scheduler, and `estimate` loads each model for its step and releases it before the next: encoder, UNet, decoder, then MoGe-2. `OnnxSession::release` is what gives the device memory back. An estimate therefore pays every model load again, where it used to pay them once per stage entry, and `getActiveExecutionProvider` is the expected provider until the first estimate has run.
 
 On a GTX 1060 with 6 GB under CUDA the headless estimate takes 22 s at a peak of 5.9 GB of GPU memory. On the CPU it takes 125 s at a peak of 7.5 GB of resident memory. The two agree to 0.00005 in every spherical harmonic coefficient. The CUDA provider's arena grows by what each request asks for and its convolution search is the heuristic one, since the defaults of both spend device memory a small card does not have.
+
+On an M3 Max the headless estimate takes 22 s with the VAE encoder and decoder on CoreML, against 42 s with every model on the CPU, at a peak of 7.7 GB of resident memory against 8.4 GB. The two agree to 0.00001 in every spherical harmonic coefficient. The decoder is the gain, about 20 s on the CPU and 1.3 s on CoreML. Each VAE session is created with the frame's padded size as fixed dimensions, which is what lets CoreML take the graph as one partition, and its compiled form is kept under `compiled_graphs` ([modules.md](./modules.md)). A size seen for the first time costs 2 to 4 s more and about 660 MB of cache for the pair. The UNet stays on the CPU: on CoreML it takes 285 s to compile and 52 s to load from the cache, which an estimate pays every time. MoGe-2 stays on the CPU as well ([depth-proxy-mesh.md](./depth-proxy-mesh.md)).
 
 ---
 
