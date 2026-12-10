@@ -48,7 +48,14 @@ if [[ -d "${FRAMEWORKS}/gstreamer" ]]; then
 	done < <(find "${FRAMEWORKS}/gstreamer" -maxdepth 1 -type f -name '*.dylib' -print0)
 fi
 
+# Signing a framework seals the libraries inside it and does not sign them, so those are
+# signed first
 while IFS= read -r -d '' framework; do
+	if [[ -d "${framework}/Libraries" ]]; then
+		while IFS= read -r -d '' library; do
+			sign "${library}"
+		done < <(find "${framework}/Libraries" -maxdepth 1 -type f -name '*.dylib' -print0)
+	fi
 	sign "${framework}"
 done < <(find "${FRAMEWORKS}" -maxdepth 1 -type d -name '*.framework' -print0)
 
