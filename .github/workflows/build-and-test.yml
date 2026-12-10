@@ -649,6 +649,40 @@ jobs:
           loopback "-encoded" "-f rgba16f"
           loopback "-encoded" "-metal -f rgba16f"
 
+      # The client SDK tree has to serve a client from wherever it is
+      # unpacked. It is moved out of the workspace, a client is built
+      # against that copy alone, and the client is run, which loads every
+      # SDK library. A header that does not stand alone fails the build,
+      # and a library that resolves outside the tree, keeps a run path into
+      # the workspace, or does not verify fails the check.
+      - name: Install the client SDK
+        run: cmake --build build --target INSTALL_CLIENT_SDK
+
+      - name: Build and run against the relocated client SDK
+        run: |
+          mv dist/ClientSDK/MacArm64 "${RUNNER_TEMP}/MikanClientSDK"
+          cmake -S src/Programs/Tests/ClientSdkConsumer -B "${RUNNER_TEMP}/ClientSdkConsumer" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DMIKAN_CLIENT_SDK_DIR="${RUNNER_TEMP}/MikanClientSDK"
+          cmake --build "${RUNNER_TEMP}/ClientSdkConsumer"
+          unresolved=$(for binary in "${RUNNER_TEMP}/ClientSdkConsumer/ClientSdkConsumer" "${RUNNER_TEMP}"/MikanClientSDK/lib/*.dylib; do
+            otool -L "${binary}" | tail -n +2 | awk '{ print $1 }' | while IFS= read -r name; do
+              case "${name}" in
+                (/usr/lib/*|/System/Library/*) ;;
+                (@rpath/*|@loader_path/*)
+                  test -f "${RUNNER_TEMP}/MikanClientSDK/lib/${name#*/}" || echo "${binary}: ${name}" ;;
+                (*) echo "${binary}: ${name}" ;;
+              esac
+            done
+            otool -l "${binary}" | awk '/LC_RPATH/ { getline; getline; print $2 }' | grep -F "${GITHUB_WORKSPACE}" | sed "s|^|${binary}: run path |" || true
+            codesign --verify --strict "${binary}" 2>/dev/null || echo "${binary}: signature does not verify"
+          done)
+          if [ -n "${unresolved}" ]; then
+            echo "Libraries that do not resolve inside the client SDK tree:"
+            echo "${unresolved}"
+            exit 1
+          fi
+          "${RUNNER_TEMP}/ClientSdkConsumer/ClientSdkConsumer"
+
       # The installed bundle carries everything it loads: the Chromium
       # framework, the five helper apps, the resources, GStreamer's plugins
       # and plugin scanner, and every library its binaries name. A signature
