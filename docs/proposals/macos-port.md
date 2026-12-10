@@ -111,7 +111,7 @@ These are steps for the maintainer, outside the repo.
 
 - [ ] Add the Developer ID Application certificate and the App Store Connect API key to the repo's Actions secrets. Both exist, and the release phase names the secrets.
 - [x] Install Homebrew on the Mac. Needed by the first phase.
-- [ ] Install Unreal 5.9 and Unity 2022.3 on the Mac. Needed by the clients phase.
+- [x] Install Unreal 5.9 and Unity 2022.3 on the Mac. Needed by the clients phase.
 
 ## What macOS does not have yet
 
