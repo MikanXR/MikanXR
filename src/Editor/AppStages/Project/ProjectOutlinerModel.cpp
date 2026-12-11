@@ -12,10 +12,10 @@
 #include "CameraObjectSystem.h"
 #include "CEFTextureSourceComponent.h"
 #include "RemoteClientTextureSourceComponent.h"
-#include "RemoteSpoutTextureSourceComponent.h"
+#include "RemoteSharedTextureSourceComponent.h"
 #include "CEFTextureSourceSystem.h"
 #include "RemoteClientTextureSourceSystem.h"
-#include "RemoteSpoutTextureSourceSystem.h"
+#include "RemoteSharedTextureSourceSystem.h"
 #include "ClientTextureSourceComponent.h"
 #include "ClientTextureSourceSystem.h"
 #include "CompositorComponent.h"
@@ -94,7 +94,7 @@ static const char* pickNodeIcon(eOutlinerNodeKind kind, const std::string& compo
 		return ICON_FK_SHARE_ALT;
 	if (componentClassName == CEFTextureSourceComponent::k_componentClassName)
 		return ICON_FK_CHROME;
-	if (componentClassName == RemoteSpoutTextureSourceComponent::k_componentClassName)
+	if (componentClassName == RemoteSharedTextureSourceComponent::k_componentClassName)
 		return ICON_FK_RSS;
 	if (componentClassName == RemoteClientTextureSourceComponent::k_componentClassName)
 		return ICON_FK_GLOBE;
@@ -294,8 +294,8 @@ void ProjectOutlinerModel::rebuild(ProjectManagerPtr projectManager)
 	if (auto sys= projectManager->getSystemOfType<CEFTextureSourceSystem>())
 		sys->visitComponents([&](CEFTextureSourceComponentPtr comp)
 							 { addComponentNode(sourcesFolder, eOutlinerNodeKind::textureSource, comp); });
-	if (auto sys= projectManager->getSystemOfType<RemoteSpoutTextureSourceSystem>())
-		sys->visitComponents([&](RemoteSpoutTextureSourceComponentPtr comp)
+	if (auto sys= projectManager->getSystemOfType<RemoteSharedTextureSourceSystem>())
+		sys->visitComponents([&](RemoteSharedTextureSourceComponentPtr comp)
 							 { addComponentNode(sourcesFolder, eOutlinerNodeKind::textureSource, comp); });
 	if (auto sys= projectManager->getSystemOfType<RemoteClientTextureSourceSystem>())
 		sys->visitComponents([&](RemoteClientTextureSourceComponentPtr comp)

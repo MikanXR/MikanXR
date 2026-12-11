@@ -79,9 +79,9 @@ class RemoteClientTextureSourceSystem;
 using RemoteClientTextureSourceSystemPtr= std::shared_ptr<RemoteClientTextureSourceSystem>;
 using RemoteClientTextureSourceSystemWeakPtr= std::weak_ptr<RemoteClientTextureSourceSystem>;
 
-class RemoteSpoutTextureSourceSystem;
-using RemoteSpoutTextureSourceSystemPtr= std::shared_ptr<RemoteSpoutTextureSourceSystem>;
-using RemoteSpoutTextureSourceSystemWeakPtr= std::weak_ptr<RemoteSpoutTextureSourceSystem>;
+class RemoteSharedTextureSourceSystem;
+using RemoteSharedTextureSourceSystemPtr= std::shared_ptr<RemoteSharedTextureSourceSystem>;
+using RemoteSharedTextureSourceSystemWeakPtr= std::weak_ptr<RemoteSharedTextureSourceSystem>;
 
 class StageObjectSystem;
 using StageObjectSystemPtr= std::shared_ptr<StageObjectSystem>;

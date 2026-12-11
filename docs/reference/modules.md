@@ -162,7 +162,7 @@ Subdirectories (each is a source group, not a separate target):
 - `Interprocess` is the server-side transport: `InterprocessMessageServerMux` (the client message server the handlers register with) over its `IClientMessageTransport`s, and what sits beside it:
 	- `WebsocketClientMessageTransport` (ixwebsocket)
 	- `RemoteClientService`, the `MikanRemoteClient` plugin's host and its invitations
-	- `RemoteClientInvitation`, one invitation held for its owner, which a Remote Spout texture source is
+	- `RemoteClientInvitation`, one invitation held for its owner, which a Remote Shared texture source is
 	- `RemoteClientMessageTransport`, the connections of remote Mikan clients
 	- `RemoteVideoTextureReceiver`, a remote Mikan client's pictures as its color buffer
 	- `HttpInterprocessMessageServer`

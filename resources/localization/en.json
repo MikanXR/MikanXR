@@ -1023,7 +1023,7 @@
 		"outlinerAddQuadStencil": "Add Quad Stencil",
 		"outlinerAddRTPOutput": "Add RTP Output",
 		"outlinerAddRemoteClientSource": "Add Remote Client Texture Source",
-		"outlinerAddRemoteSpoutSource": "Add Remote Spout Texture Source",
+		"outlinerAddRemoteSharedSource": "Add Remote Shared Texture Source",
 		"outlinerAddScene": "Add Scene",
 		"outlinerAddScript": "Add Script",
 		"outlinerAddSequence": "Add Sequence",

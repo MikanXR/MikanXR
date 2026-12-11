@@ -8,7 +8,7 @@
 #include "CameraObjectSystem.h"
 #include "CEFTextureSourceSystem.h"
 #include "RemoteClientTextureSourceSystem.h"
-#include "RemoteSpoutTextureSourceSystem.h"
+#include "RemoteSharedTextureSourceSystem.h"
 #include "ClientTextureSourceSystem.h"
 #include "CompositorComponent.h"
 #include "CompositorObjectSystem.h"
@@ -95,9 +95,9 @@ int addCEFTextureSource(ProjectManagerPtr projectManager)
 	return sys ? componentIdOrInvalid(sys->addNewObjectByTypedDefinition()) : INVALID_MIKAN_ID;
 }
 
-int addRemoteSpoutTextureSource(ProjectManagerPtr projectManager)
+int addRemoteSharedTextureSource(ProjectManagerPtr projectManager)
 {
-	auto sys= projectManager->getSystemOfType<RemoteSpoutTextureSourceSystem>();
+	auto sys= projectManager->getSystemOfType<RemoteSharedTextureSourceSystem>();
 	return sys ? componentIdOrInvalid(sys->addNewObjectByTypedDefinition()) : INVALID_MIKAN_ID;
 }
 

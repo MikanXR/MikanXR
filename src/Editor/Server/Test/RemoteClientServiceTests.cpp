@@ -15,7 +15,7 @@
 #include "RemoteClientService.h"
 #include "RemoteClientTextureSourceComponent.h"
 #include "RemoteInvitationKeeper.h"
-#include "RemoteSpoutTextureSourceComponent.h"
+#include "RemoteSharedTextureSourceComponent.h"
 #include "RemoteVideoTextureReceiver.h"
 #include "ServerResponseHelpers.h"
 #include "TextureSourceSettings/TextureSourceDisplayBuffer.h"
@@ -754,7 +754,7 @@ bool remote_client_service_test_source_requests()
 
 	success&= checkSourceRequest<RemoteClientTextureSourceComponent, RemoteClientTextureSourceDefinition>(
 		eRemoteClientInvitationKind::client, eRemoteClientStreamLayout::client);
-	success&= checkSourceRequest<RemoteSpoutTextureSourceComponent, RemoteSpoutTextureSourceDefinition>(
+	success&= checkSourceRequest<RemoteSharedTextureSourceComponent, RemoteSharedTextureSourceDefinition>(
 		eRemoteClientInvitationKind::picture, eRemoteClientStreamLayout::picture);
 
 	UNIT_TEST_COMPLETE()
@@ -1435,8 +1435,8 @@ bool remote_client_service_test_source_standing()
 	success&= UNIT_TEST_CHECK(getRemoteSourceStanding(true, status, true) == eRemoteSourceStanding::ended);
 
 	// A source with no invitation reports the same through the component
-	auto source= std::make_shared<RemoteSpoutTextureSourceComponent>(MikanObjectWeakPtr());
-	source->setDefinition(std::make_shared<RemoteSpoutTextureSourceDefinition>());
+	auto source= std::make_shared<RemoteSharedTextureSourceComponent>(MikanObjectWeakPtr());
+	source->setDefinition(std::make_shared<RemoteSharedTextureSourceDefinition>());
 	success&= UNIT_TEST_CHECK(source->getStanding() == eRemoteSourceStanding::notInvited);
 	success&= UNIT_TEST_CHECK(std::string(getRemoteSourceStandingName(source->getStanding())) == "not_invited");
 
@@ -1508,22 +1508,22 @@ bool remote_client_service_test_source_preview()
 
 	// Both sources offer the function the settings stage opens from, beside their own four
 	success&= UNIT_TEST_CHECK(
-		hasFunction<RemoteSpoutTextureSourceComponent>(TextureSourceComponent::k_showTextureSourceSettingsFunctionId));
+		hasFunction<RemoteSharedTextureSourceComponent>(TextureSourceComponent::k_showTextureSourceSettingsFunctionId));
 	success&= UNIT_TEST_CHECK(
 		hasFunction<RemoteClientTextureSourceComponent>(TextureSourceComponent::k_showTextureSourceSettingsFunctionId));
 	success&= UNIT_TEST_CHECK(hasFunction<RemoteClientTextureSourceComponent>(
 		RemoteInvitationTextureSourceComponent::k_openInvitationFunctionId));
 
-	// A Spout picture is color and alpha. A client's has depth and shadow too.
-	auto spoutSource= std::make_shared<RemoteSpoutTextureSourceComponent>(MikanObjectWeakPtr());
+	// A shared texture picture is color and alpha. A client's has depth and shadow too.
+	auto pictureSource= std::make_shared<RemoteSharedTextureSourceComponent>(MikanObjectWeakPtr());
 	auto clientSource= std::make_shared<RemoteClientTextureSourceComponent>(MikanObjectWeakPtr());
-	success&= UNIT_TEST_CHECK(!spoutSource->getHasDepthAndShadowSources());
+	success&= UNIT_TEST_CHECK(!pictureSource->getHasDepthAndShadowSources());
 	success&= UNIT_TEST_CHECK(clientSource->getHasDepthAndShadowSources());
 	// With no client there is no camera to keep rendering
 	success&= UNIT_TEST_CHECK(clientSource->getPreviewCameraId() == INVALID_MIKAN_ID);
 
-	const auto spoutBuffers= getOfferedDisplayBuffers(spoutSource->getHasDepthAndShadowSources());
-	success&= UNIT_TEST_CHECK(spoutBuffers.size() == 2);
+	const auto pictureBuffers= getOfferedDisplayBuffers(pictureSource->getHasDepthAndShadowSources());
+	success&= UNIT_TEST_CHECK(pictureBuffers.size() == 2);
 	success&= UNIT_TEST_CHECK(isDisplayBufferOffered(eTextureSourceDisplayBufferType::Alpha, false));
 	success&= UNIT_TEST_CHECK(!isDisplayBufferOffered(eTextureSourceDisplayBufferType::Depth, false));
 	success&= UNIT_TEST_CHECK(!isDisplayBufferOffered(eTextureSourceDisplayBufferType::Shadow, false));

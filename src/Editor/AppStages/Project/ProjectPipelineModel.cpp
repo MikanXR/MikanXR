@@ -225,7 +225,7 @@ PipelineStatus computePresentStatus(const PipelineNode& node)
 							  makeKeyText("pipeline.reasonBrowserLoading"));
 		}
 		return makeStatus(ePipelineState::running, makeKeyText("pipeline.valueReady"));
-	case ePipelineBox::remoteSpoutTextureSource:
+	case ePipelineBox::remoteSharedTextureSource:
 	case ePipelineBox::remoteClientTextureSource:
 		// Each step short of pictures arriving names what it waits on
 		switch ((ePipelineRemoteSourceVariant)facts.variant)

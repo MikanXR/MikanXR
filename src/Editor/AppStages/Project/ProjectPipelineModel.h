@@ -77,7 +77,7 @@ enum class ePipelineBox : int
 	firstClientTextureSource,
 	spoutTextureSource,
 	cefTextureSource,
-	remoteSpoutTextureSource,
+	remoteSharedTextureSource,
 	remoteClientTextureSource,
 	unresolvedTextureSource,
 	stencils,

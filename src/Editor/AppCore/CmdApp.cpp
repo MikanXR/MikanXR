@@ -42,6 +42,7 @@
 #include "LightEnvironmentPersistenceTests.h"
 #include "LocalizationTests.h"
 #include "ProjectHierarchyMigrationTests.h"
+#include "ProjectLegacyNamesTests.h"
 #include "TransformDefinitionRotationTests.h"
 #include "MaterialCompilerTests.h"
 #include "MatteTrackTests.h"
@@ -141,6 +142,7 @@ bool run_all_editor_unit_tests()
 	success&= run_legacy_content_migration_tests();
 	success&= run_legacy_take_migration_tests();
 	success&= run_project_hierarchy_migration_tests();
+	success&= run_project_legacy_names_tests();
 	success&= run_transform_definition_rotation_tests();
 	success&= run_light_environment_persistence_tests();
 	success&= run_localization_unit_tests();

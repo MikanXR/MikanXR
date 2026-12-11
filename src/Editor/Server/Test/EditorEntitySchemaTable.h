@@ -67,7 +67,7 @@
 #include "Stencil/StencilComponent.h"
 #include "TextureSource/CEFTextureSourceComponent.h"
 #include "TextureSource/RemoteClientTextureSourceComponent.h"
-#include "TextureSource/RemoteSpoutTextureSourceComponent.h"
+#include "TextureSource/RemoteSharedTextureSourceComponent.h"
 #include "TextureSource/ClientTextureSourceComponent.h"
 #include "Output/RTPOutputComponent.h"
 #include "Output/SpoutOutputComponent.h"
@@ -132,7 +132,7 @@ inline const SchemaTestEntry k_schemaTestEntries[]= {
 	SCHEMA_ENTRY(QuadStencilComponent, MikanQuadStencilComponentValues),
 	SCHEMA_ENTRY(StencilComponent, MikanStencilComponentValues),
 	SCHEMA_ENTRY(CEFTextureSourceComponent, MikanCEFTextureSourceValues),
-	SCHEMA_ENTRY(RemoteSpoutTextureSourceComponent, MikanTextureSourceValues),
+	SCHEMA_ENTRY(RemoteSharedTextureSourceComponent, MikanTextureSourceValues),
 	SCHEMA_ENTRY(RemoteClientTextureSourceComponent, MikanTextureSourceValues),
 	SCHEMA_ENTRY(ClientTextureSourceComponent, MikanClientTextureSourceValues),
 	SCHEMA_ENTRY(OutputComponent, MikanOutputComponentValues),

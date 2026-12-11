@@ -3,28 +3,29 @@
 #include "IRemoteClientHost.h"
 #include "RemoteInvitationTextureSourceComponent.h"
 
-class RemoteSpoutTextureSourceDefinition : public RemoteInvitationTextureSourceDefinition
+class RemoteSharedTextureSourceDefinition : public RemoteInvitationTextureSourceDefinition
 {
 public:
-	RemoteSpoutTextureSourceDefinition();
-	RemoteSpoutTextureSourceDefinition(MikanTextureSourceID TextureSourceId);
+	RemoteSharedTextureSourceDefinition();
+	RemoteSharedTextureSourceDefinition(MikanTextureSourceID TextureSourceId);
 };
 
-// A Spout sender on another machine, sent by MikanTap. The source's invitation is of the
-// picture kind. While its client is connected its newest picture is this source's texture.
-class RemoteSpoutTextureSourceComponent : public RemoteInvitationTextureSourceComponent
+// A shared texture on another machine (a Spout sender, a PipeWire node or a Syphon server),
+// sent by MikanTap. The source's invitation is of the picture kind. While its client is
+// connected its newest picture is this source's texture.
+class RemoteSharedTextureSourceComponent : public RemoteInvitationTextureSourceComponent
 {
 public:
-	RemoteSpoutTextureSourceComponent(MikanObjectWeakPtr owner);
-	virtual ~RemoteSpoutTextureSourceComponent();
+	RemoteSharedTextureSourceComponent(MikanObjectWeakPtr owner);
+	virtual ~RemoteSharedTextureSourceComponent();
 
-	inline RemoteSpoutTextureSourceDefinitionPtr getRemoteSpoutTextureSourceDefinition() const
+	inline RemoteSharedTextureSourceDefinitionPtr getRemoteSharedTextureSourceDefinition() const
 	{
-		return std::static_pointer_cast<RemoteSpoutTextureSourceDefinition>(m_definition);
+		return std::static_pointer_cast<RemoteSharedTextureSourceDefinition>(m_definition);
 	}
 	virtual void update(float deltaSeconds) override;
 
-	inline static const std::string k_componentClassName= "RemoteSpoutTextureSourceComponent";
+	inline static const std::string k_componentClassName= "RemoteSharedTextureSourceComponent";
 	virtual std::string getComponentClassName() const override { return k_componentClassName; }
 
 	// A picture has arrived and is this source's texture

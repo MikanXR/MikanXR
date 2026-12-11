@@ -1,4 +1,4 @@
-#include "RemoteSpoutTextureSourceComponent.h"
+#include "RemoteSharedTextureSourceComponent.h"
 #include "IMkTexture.h"
 #include "RemoteClientInvitation.h"
 #include "RemoteClientService.h"
@@ -14,31 +14,31 @@ bool isUsablePicture(const RemoteClientPicture& picture)
 }
 } // namespace
 
-// -- RemoteSpoutTextureSourceDefinition ------
-RemoteSpoutTextureSourceDefinition::RemoteSpoutTextureSourceDefinition()
+// -- RemoteSharedTextureSourceDefinition ------
+RemoteSharedTextureSourceDefinition::RemoteSharedTextureSourceDefinition()
 	: RemoteInvitationTextureSourceDefinition()
 {
 }
 
-RemoteSpoutTextureSourceDefinition::RemoteSpoutTextureSourceDefinition(MikanTextureSourceID textureSourceId)
+RemoteSharedTextureSourceDefinition::RemoteSharedTextureSourceDefinition(MikanTextureSourceID textureSourceId)
 	: RemoteInvitationTextureSourceDefinition(textureSourceId)
 {
 }
 
-// -- RemoteSpoutTextureSourceComponent -----
-RemoteSpoutTextureSourceComponent::RemoteSpoutTextureSourceComponent(MikanObjectWeakPtr owner)
+// -- RemoteSharedTextureSourceComponent -----
+RemoteSharedTextureSourceComponent::RemoteSharedTextureSourceComponent(MikanObjectWeakPtr owner)
 	: RemoteInvitationTextureSourceComponent(owner)
 {
 }
 
-RemoteSpoutTextureSourceComponent::~RemoteSpoutTextureSourceComponent()= default;
+RemoteSharedTextureSourceComponent::~RemoteSharedTextureSourceComponent()= default;
 
-eRemoteClientInvitationKind RemoteSpoutTextureSourceComponent::getInvitationKind() const
+eRemoteClientInvitationKind RemoteSharedTextureSourceComponent::getInvitationKind() const
 {
 	return eRemoteClientInvitationKind::picture;
 }
 
-void RemoteSpoutTextureSourceComponent::update(float deltaSeconds)
+void RemoteSharedTextureSourceComponent::update(float deltaSeconds)
 {
 	RemoteInvitationTextureSourceComponent::update(deltaSeconds);
 
@@ -55,7 +55,7 @@ void RemoteSpoutTextureSourceComponent::update(float deltaSeconds)
 		return;
 	}
 
-	MIKAN_PROFILE_SCOPE("RemoteSpoutTextureSource: upload color texture");
+	MIKAN_PROFILE_SCOPE("RemoteSharedTextureSource: upload color texture");
 
 	const int textureWidth= m_colorTexture ? m_colorTexture->getTextureWidth() : 0;
 	const int textureHeight= m_colorTexture ? m_colorTexture->getTextureHeight() : 0;
@@ -78,9 +78,9 @@ void RemoteSpoutTextureSourceComponent::update(float deltaSeconds)
 										  (size_t)m_stagingPicture.width * (size_t)m_stagingPicture.height * 4);
 }
 
-void RemoteSpoutTextureSourceComponent::onInvitationReleased() { freeColorTexture(); }
+void RemoteSharedTextureSourceComponent::onInvitationReleased() { freeColorTexture(); }
 
-void RemoteSpoutTextureSourceComponent::freeColorTexture()
+void RemoteSharedTextureSourceComponent::freeColorTexture()
 {
 	if (m_colorTexture)
 	{
@@ -90,7 +90,7 @@ void RemoteSpoutTextureSourceComponent::freeColorTexture()
 }
 
 // -- Texture Source Interface ---
-IMkTexturePtr RemoteSpoutTextureSourceComponent::getClientColorSourceTexture(
+IMkTexturePtr RemoteSharedTextureSourceComponent::getClientColorSourceTexture(
 	MikanCameraID cameraId, eTextureSourceColorType textureSourceColorType, int64_t frameIndex) const
 {
 	return m_colorTexture;

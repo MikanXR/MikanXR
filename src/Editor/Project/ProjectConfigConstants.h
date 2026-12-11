@@ -64,7 +64,7 @@ enum class eTextureSourceType : int
 	client,
 	spout,
 	cef,
-	remoteSpout,
+	remoteShared,
 	remoteClient,
 
 	COUNT

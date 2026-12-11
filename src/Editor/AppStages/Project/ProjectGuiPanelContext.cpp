@@ -21,7 +21,7 @@
 #include "Shared/GuiPanel_ScriptComponent.h"
 #include "Shared/GuiPanel_CEFTextureSourceComponent.h"
 #include "Shared/GuiPanel_RemoteClientTextureSourceComponent.h"
-#include "Shared/GuiPanel_RemoteSpoutTextureSourceComponent.h"
+#include "Shared/GuiPanel_RemoteSharedTextureSourceComponent.h"
 #include "Shared/GuiPanel_RTPOutputComponent.h"
 #include "Shared/GuiPanel_SpoutOutputComponent.h"
 #include "Shared/GuiPanel_SpoutTextureSourceComponent.h"
@@ -120,8 +120,8 @@ bool ProjectGuiPanelContext::init()
 	m_cefTextureSourcePanel= m_ownerAppStage->addGuiPanel<GuiPanel_CEFTextureSourceComponent>();
 	m_cefTextureSourcePanel->init();
 
-	m_remoteSpoutTextureSourcePanel= m_ownerAppStage->addGuiPanel<GuiPanel_RemoteSpoutTextureSourceComponent>();
-	m_remoteSpoutTextureSourcePanel->init();
+	m_remoteSharedTextureSourcePanel= m_ownerAppStage->addGuiPanel<GuiPanel_RemoteSharedTextureSourceComponent>();
+	m_remoteSharedTextureSourcePanel->init();
 
 	m_remoteClientTextureSourcePanel= m_ownerAppStage->addGuiPanel<GuiPanel_RemoteClientTextureSourceComponent>();
 	m_remoteClientTextureSourcePanel->init();

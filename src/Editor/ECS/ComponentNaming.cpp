@@ -24,7 +24,7 @@
 #include "Stencil/QuadStencilComponent.h"
 #include "TextureSource/CEFTextureSourceComponent.h"
 #include "TextureSource/RemoteClientTextureSourceComponent.h"
-#include "TextureSource/RemoteSpoutTextureSourceComponent.h"
+#include "TextureSource/RemoteSharedTextureSourceComponent.h"
 #include "TextureSource/ClientTextureSourceComponent.h"
 #include "Output/RTPOutputComponent.h"
 #include "Output/SpoutOutputComponent.h"
@@ -56,7 +56,7 @@ const std::vector<ComponentNamePrefixEntry>& getComponentNamePrefixEntries()
 		{ClientTextureSourceComponent::k_componentClassName, "SRC"},
 		{SpoutTextureSourceComponent::k_componentClassName, "SRC"},
 		{CEFTextureSourceComponent::k_componentClassName, "SRC"},
-		{RemoteSpoutTextureSourceComponent::k_componentClassName, "SRC"},
+		{RemoteSharedTextureSourceComponent::k_componentClassName, "SRC"},
 		{RemoteClientTextureSourceComponent::k_componentClassName, "SRC"},
 		{VRTrackingVolumeComponent::k_componentClassName, "VOL"},
 		{MarkerTrackingVolumeComponent::k_componentClassName, "VOL"},
