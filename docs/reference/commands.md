@@ -143,6 +143,20 @@ cmake --build build --parallel
 cmake --install build
 ```
 
+A macOS install signs the bundle ad hoc. Signing it as the release job does takes the Developer ID identity from the keychain, in a desktop session, since the keychain refuses its key to one that came in over ssh. Notarizing takes an App Store Connect API key:
+
+```
+export MIKAN_CODESIGN_IDENTITY="Developer ID Application: <team name> (<team id>)"
+export MIKAN_CODESIGN_RELEASE=1
+tools/macos_sign_bundle.sh dist/MacArm64/Mikan.app
+python3 tools/macos_check_bundle.py --release dist/MacArm64/Mikan.app
+tools/macos_check_editor_start.sh dist/MacArm64/Mikan.app            # starts the editor, waits for its video plugins, quits
+
+export MIKAN_NOTARY_KEY=<path of the .p8 file> MIKAN_NOTARY_KEY_ID=<key id> MIKAN_NOTARY_ISSUER_ID=<issuer id>
+tools/macos_notarize.sh dist/MacArm64/Mikan.app                      # submit, staple, and ask Gatekeeper
+cmake --build build --target PACKAGE_APP                             # zip the stapled bundle
+```
+
 ---
 
 ## Run tests
