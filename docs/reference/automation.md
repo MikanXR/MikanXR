@@ -221,10 +221,10 @@ The CSV's header is `kind,connection,camera_id,index,time_us`, with `time_us` in
 
 `remote status` replies whether remote clients are available, the reason when they are not, the relay URL, and how many invitations are open. The `MikanRemoteClient` plugin loads the first time it is needed, so this is what reports a build without it or a plugin that failed to load ([remote-clients.md](./remote-clients.md)).
 
-Invitations belong to Remote Spout and Remote Client texture sources, which the generic commands drive. A Remote Client source takes the same commands under `RemoteClientTextureSourceSystem` and `RemoteClientTextureSourceComponent`. Once its client is connected and has allocated a render target, `client stats` lists it under the client's own id, as it lists a local client.
+Invitations belong to Remote Shared and Remote Client texture sources, which the generic commands drive. A Remote Client source takes the same commands under `RemoteClientTextureSourceSystem` and `RemoteClientTextureSourceComponent`. Once its client is connected and has allocated a render target, `client stats` lists it under the client's own id, as it lists a local client.
 
-- `component create RemoteSpoutTextureSourceSystem RemoteSpoutTextureSourceComponent` adds a source and replies its id
-- `function invoke RemoteSpoutTextureSourceSystem <id> open_invitation` opens its invitation, and `property get ... <id> lobby_code` reads the code a moment later
+- `component create RemoteSharedTextureSourceSystem RemoteSharedTextureSourceComponent` adds a source and replies its id
+- `function invoke RemoteSharedTextureSourceSystem <id> open_invitation` opens its invitation, and `property get ... <id> lobby_code` reads the code a moment later
 - `property get ... <id> invitation_state` replies `none`, `opening`, `waitingForClient`, `clientWaiting`, `connecting`, `connected` or `ended`
 - `function invoke ... <id> accept_client` and `reject_client` answer the client that waits, and `close_invitation` ends the invitation and turns `keep_invitation_open` off
 - `property set ... <id> max_bitrate_kbps <n>` and `force_relay true` apply to the next invitation the source opens

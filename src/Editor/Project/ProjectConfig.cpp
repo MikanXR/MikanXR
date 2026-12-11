@@ -34,7 +34,7 @@
 #include "SpoutTextureSourceSystem.h"
 #include "CEFTextureSourceSystem.h"
 #include "RemoteClientTextureSourceSystem.h"
-#include "RemoteSpoutTextureSourceSystem.h"
+#include "RemoteSharedTextureSourceSystem.h"
 #include "StringUtils.h"
 #include "SinglecastDelegate.h"
 #include "TrackingMountObjectSystem.h"
@@ -46,6 +46,11 @@
 const int ProjectConfig::k_transientIdStart= 0;
 const int ProjectConfig::k_transientIdMaxRange= 1000;
 const std::string ProjectConfig::k_componentIdAllocatorPropertyId= "persistentIDAllocator";
+
+// The names the Remote Shared texture source's system and pool were saved under while it was
+// the Remote Spout texture source
+static const char* const k_legacyRemoteSpoutSystemKey= "RemoteSpoutTextureSourceSystem";
+static const char* const k_legacyRemoteSpoutPoolKey= "RemoteSpoutTextureSourceComponentPool";
 
 ProjectConfig::ProjectConfig(const std::string& fnamebase)
 	: CommonConfig(fnamebase)
@@ -86,7 +91,7 @@ ProjectConfig::ProjectConfig(const std::string& fnamebase)
 	spoutConfig=
 		addTypedDefinition<SpoutTextureSourceSystemDefinition, SpoutTextureSourceSystem>(persistentIDAllocator);
 	cefConfig= addTypedDefinition<CEFTextureSourceSystemDefinition, CEFTextureSourceSystem>(persistentIDAllocator);
-	remoteSpoutConfig= addTypedDefinition<RemoteSpoutTextureSourceSystemDefinition, RemoteSpoutTextureSourceSystem>(
+	remoteSharedConfig= addTypedDefinition<RemoteSharedTextureSourceSystemDefinition, RemoteSharedTextureSourceSystem>(
 		persistentIDAllocator);
 	remoteClientConfig= addTypedDefinition<RemoteClientTextureSourceSystemDefinition, RemoteClientTextureSourceSystem>(
 		persistentIDAllocator);
@@ -160,6 +165,23 @@ void ProjectConfig::readFromJSON(const configuru::Config& pt)
 				childConfigPtr->readFromJSON(child_pt);
 			}
 		}
+	}
+
+	// A project saved while the Remote Shared texture source was the Remote Spout texture
+	// source holds its sources under the old system and pool names. The next save writes
+	// them under the current ones.
+	const std::string& remoteSharedSystemKey= remoteSharedConfig->getConfigName();
+	if (!pt.has_key(remoteSharedSystemKey) && pt.has_key(k_legacyRemoteSpoutSystemKey))
+	{
+		configuru::Config system_pt= configuru::Config::object();
+		for (const auto& pair : pt[k_legacyRemoteSpoutSystemKey].as_object())
+		{
+			const bool bIsLegacyPool= pair.key() == k_legacyRemoteSpoutPoolKey;
+			system_pt[bIsLegacyPool ? RemoteSharedTextureSourceSystemDefinition::k_componentPoolPropertyId
+									: pair.key()]= pair.value();
+		}
+
+		remoteSharedConfig->readFromJSON(system_pt);
 	}
 
 	// Mark the component ID allocator as safe to allocate

@@ -2,7 +2,7 @@
 
 A remote client is a sender on another machine whose pictures reach the editor over a peer connection. MikanTap is the sender, in one of two modes:
 
-- **Spout mode.** A person on another PC points MikanTap at a transparent Spout2 sender, and its picture is the texture of a Remote Spout Texture Source in the editor, with color and alpha and no depth or shadow.
+- **Spout mode.** A person on another PC points MikanTap at a transparent Spout2 sender, and its picture is the texture of a Remote Shared Texture Source in the editor, with color and alpha and no depth or shadow.
 
 - **Client mode.** A Mikan client on the other PC, such as MikanStudio, connects to MikanTap as it would to the editor. MikanTap passes its requests on and sends its color, depth and shadow as video, and the client's render target is what a Remote Client Texture Source gives the compositor.
 
@@ -26,7 +26,7 @@ Nothing in `MikanClientAPI` or `MikanClientCore` changes for a remote client.
 
 - **`RemoteInvitationTextureSourceComponent`** (`src/Editor/ECS/TextureSource`) is the base of the two texture sources. It owns one invitation, the saved code and secret, the Keep Invitation Open switch, and the properties and functions that drive them.
 
-- **`RemoteSpoutTextureSourceComponent`** is the source for Spout mode. It owns a texture and copies each picture into it.
+- **`RemoteSharedTextureSourceComponent`** is the source for Spout mode. It owns a texture and copies each picture into it. It was the Remote Spout Texture Source through editor release `v2026.12.07`. `ProjectConfig::readFromJSON` reads a project's sources from the old system and pool names, and a graph's texture source property reads the old `remote_spout` type. A save writes the current names.
 
 - **`RemoteClientTextureSourceComponent`** is the source for client mode. It owns no texture: it reads the connected client's render target from the client sources.
 
@@ -62,15 +62,15 @@ An invitation serves one client and its lobby closes with it, so each invitation
 
 An invitation has a kind, `eRemoteClientInvitationKind`, given when it is opened:
 
-- **`picture`**: the client sends pictures and nothing else. It raises no client connection, and anything it sends on the message channel is dropped. A Remote Spout source opens this kind.
+- **`picture`**: the client sends pictures and nothing else. It raises no client connection, and anything it sends on the message channel is dropped. A Remote Shared source opens this kind.
 
 - **`client`**: the client is a Mikan client behind a tap. Once connected it is a client connection. A Remote Client source opens this kind.
 
 The kind sets the stream layout the invitation asks for, `eRemoteClientStreamLayout` in `RemoteClientSettings`. A tap in the other mode names the other layout and is turned away when the link opens, with a reason that says which mode each end is in.
 
-## The Remote Spout texture source
+## The Remote Shared texture source
 
-A Remote Spout Texture Source is added from the Sources folder like a Spout or CEF source, and wired into a compositor graph with a color node. Like every texture source it names no camera: the compositor that reads it passes its own, and this source ignores it. One source therefore serves any scene.
+A Remote Shared Texture Source is added from the Sources folder like a Spout or CEF source, and wired into a compositor graph with a color node. Like every texture source it names no camera: the compositor that reads it passes its own, and this source ignores it. One source therefore serves any scene.
 
 - **The invitation belongs to the source.** `open_invitation` opens one, `accept_client` and `reject_client` answer the client that waits on it, and `close_invitation` ends it. An invitation serves one client, so an ended one is replaced by opening again. The invitation is not saved with the project, and each session opens its own.
 
@@ -116,7 +116,7 @@ The source's panel (`GuiPanel_RemoteInvitationTextureSourceComponent`, which the
 
 `show_texture_source_settings` on either remote source pushes `AppStage_TextureSourceSettings`, the stage the local Spout and client sources preview in. It draws one buffer of the source across the viewport, beside the source's own panel, so the invitation can be opened, answered and closed from the stage and the link's figures are in view with the picture.
 
-- **What is drawn is what the compositor reads.** The stage asks the source through the texture getters a graph node uses, so a Remote Spout source shows the texture it owns and a Remote Client source shows the client's render target as rebuilt from the atlas. The atlas itself never reaches the editor and is not shown.
+- **What is drawn is what the compositor reads.** The stage asks the source through the texture getters a graph node uses, so a Remote Shared source shows the texture it owns and a Remote Client source shows the client's render target as rebuilt from the atlas. The atlas itself never reaches the editor and is not shown.
 
 - **The buffers.** The stage's Display Buffer choice offers Color and Alpha for every source, and Depth and Shadow for a source that says it carries them (`TextureSourceComponent::getHasDepthAndShadowSources`), which a Remote Client source and a local client source do. Alpha is the color buffer's alpha as a gray. Depth is drawn unpacked. Shadow is drawn as the opaque picture it is.
 
@@ -228,7 +228,7 @@ Behind a camera whose effective frame sync mode is video-frame sync, a remote cl
 
 ## The Remote Client texture source
 
-A Remote Client Texture Source is added from the Sources folder and wired into a compositor graph with color and depth nodes, as a local client's source is. It shares everything about its invitation with the Remote Spout source: the functions, the code that stays, the Keep Invitation Open switch, the saved and live properties, the panel and the accept question.
+A Remote Client Texture Source is added from the Sources folder and wired into a compositor graph with color and depth nodes, as a local client's source is. It shares everything about its invitation with the Remote Shared source: the functions, the code that stays, the Keep Invitation Open switch, the saved and live properties, the panel and the accept question.
 
 - **It holds no texture.** A graph node asks it for a camera's color, depth or shadow, and it gives what `ClientSourceManager` holds for the connected client's id and that camera. With no client connected, or one that has yet to say who it is, it gives nothing and the node's fallback draws.
 
@@ -251,9 +251,9 @@ What an accepted remote client can read is the scene it renders into: stages, sc
 ## Limits
 
 - The editor receives on Windows only. The plugin decodes with the Microsoft H.264 decoder.
-- A remote Spout source has color and alpha only, in 8 bits, up to 2048 pixels wide.
+- A Remote Shared source has color and alpha only, in 8 bits, up to 2048 pixels wide.
 - A remote client's color is fitted to 1920 pixels wide, and its depth and shadow are half that size each way.
-- A remote Spout source's pictures are free-running. A remote client's are paired with the editor's video frames only at up to about 30 frames a second, and only when the video queue covers the link's round trip.
+- A Remote Shared source's pictures are free-running. A remote client's are paired with the editor's video frames only at up to about 30 frames a second, and only when the video queue covers the link's round trip.
 - A paired client's picture that stops changing is not sent again in finer detail, since a repeat of a published index is dropped on arrival.
 - One remote client of an application at a time: a second with the same client id is refused.
 - A model's geometry is read and answered on the main thread.

@@ -17,7 +17,7 @@ int addFileVideoSource(ProjectManagerPtr projectManager);
 int addClientTextureSource(ProjectManagerPtr projectManager);
 int addSpoutTextureSource(ProjectManagerPtr projectManager);
 int addCEFTextureSource(ProjectManagerPtr projectManager);
-int addRemoteSpoutTextureSource(ProjectManagerPtr projectManager);
+int addRemoteSharedTextureSource(ProjectManagerPtr projectManager);
 int addRemoteClientTextureSource(ProjectManagerPtr projectManager);
 int addMarker(ProjectManagerPtr projectManager);
 int addVRTrackingVolume(ProjectManagerPtr projectManager);

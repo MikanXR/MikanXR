@@ -67,7 +67,7 @@ public:
 	RTPOutputSystemDefinitionPtr rtpOutputSystemDefinition;
 	SpoutTextureSourceSystemDefinitionPtr spoutConfig;
 	CEFTextureSourceSystemDefinitionPtr cefConfig;
-	RemoteSpoutTextureSourceSystemDefinitionPtr remoteSpoutConfig;
+	RemoteSharedTextureSourceSystemDefinitionPtr remoteSharedConfig;
 	RemoteClientTextureSourceSystemDefinitionPtr remoteClientConfig;
 	StageObjectSystemDefinitionPtr stageConfig;
 	TrackingMountObjectSystemDefinitionPtr trackingMountSystemConfig;

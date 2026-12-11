@@ -244,7 +244,7 @@ bool isComponentLabeledBox(ePipelineBox box)
 	case ePipelineBox::clientTextureSource:
 	case ePipelineBox::spoutTextureSource:
 	case ePipelineBox::cefTextureSource:
-	case ePipelineBox::remoteSpoutTextureSource:
+	case ePipelineBox::remoteSharedTextureSource:
 	case ePipelineBox::remoteClientTextureSource:
 	case ePipelineBox::stencil:
 	case ePipelineBox::shape:
@@ -580,7 +580,7 @@ bool project_pipeline_model_test_texture_sources()
 
 	// A remote source names what it waits on at each step short of pictures arriving
 	const int remoteIndex= addTestNode(sources, "remote", ePipelineNodeKind::member,
-									   ePipelineBox::remoteSpoutTextureSource, ePipelineStage::compositor, nullptr, 3);
+									   ePipelineBox::remoteSharedTextureSource, ePipelineStage::compositor, nullptr, 3);
 	success&= expectOwnStatus(sources, "remote", ePipelineState::degraded, "pipeline.valueNotInvited",
 							  "pipeline.reasonRemoteNotInvited");
 	sources.nodes[remoteIndex].facts.variant= (int)ePipelineRemoteSourceVariant::waitingForClient;

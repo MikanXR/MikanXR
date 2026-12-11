@@ -7,7 +7,7 @@
 #include "CameraComponent.h"
 #include "CEFTextureSourceComponent.h"
 #include "RemoteClientTextureSourceComponent.h"
-#include "RemoteSpoutTextureSourceComponent.h"
+#include "RemoteSharedTextureSourceComponent.h"
 #include "ClientTextureSourceComponent.h"
 #include "CommonConfig.h"
 #include "CompositorComponent.h"
@@ -51,7 +51,7 @@
 #include "Shared/GuiPanel_CameraComponent.h"
 #include "Shared/GuiPanel_CEFTextureSourceComponent.h"
 #include "Shared/GuiPanel_RemoteClientTextureSourceComponent.h"
-#include "Shared/GuiPanel_RemoteSpoutTextureSourceComponent.h"
+#include "Shared/GuiPanel_RemoteSharedTextureSourceComponent.h"
 #include "Shared/GuiPanel_ClientTextureSourceComponent.h"
 #include "Shared/GuiPanel_CompositorComponent.h"
 #include "Shared/GuiPanel_DMXFixtureGroupComponent.h"
@@ -444,9 +444,9 @@ void GuiPanel_ProjectOutliner::drawSelectedNodeActions(ProjectOutlinerNodePtr se
 #endif // _WIN32
 		if (drawAddButton("outlinerAddCEFSource", ICON_FK_CHROME, "project.outlinerAddCEFSource"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addCEFTextureSource(pm); });
-		if (drawAddButton("outlinerAddRemoteSpoutSource", ICON_FK_RSS, "project.outlinerAddRemoteSpoutSource"))
+		if (drawAddButton("outlinerAddRemoteSharedSource", ICON_FK_RSS, "project.outlinerAddRemoteSharedSource"))
 			deferAddAction([](ProjectManagerPtr pm)
-						   { return ProjectOutlinerActions::addRemoteSpoutTextureSource(pm); });
+						   { return ProjectOutlinerActions::addRemoteSharedTextureSource(pm); });
 		if (drawAddButton("outlinerAddRemoteClientSource", ICON_FK_GLOBE, "project.outlinerAddRemoteClientSource"))
 			deferAddAction([](ProjectManagerPtr pm)
 						   { return ProjectOutlinerActions::addRemoteClientTextureSource(pm); });
@@ -793,8 +793,8 @@ GuiPanel_MikanComponent* GuiPanel_ProjectOutliner::getPanelForComponentClass(
 		return m_context->getSpoutTextureSourcePanel();
 	if (componentClassName == CEFTextureSourceComponent::k_componentClassName)
 		return m_context->getCEFTextureSourcePanel();
-	if (componentClassName == RemoteSpoutTextureSourceComponent::k_componentClassName)
-		return m_context->getRemoteSpoutTextureSourcePanel();
+	if (componentClassName == RemoteSharedTextureSourceComponent::k_componentClassName)
+		return m_context->getRemoteSharedTextureSourcePanel();
 	if (componentClassName == RemoteClientTextureSourceComponent::k_componentClassName)
 		return m_context->getRemoteClientTextureSourcePanel();
 	if (componentClassName == MarkerComponent::k_componentClassName)
@@ -858,7 +858,7 @@ void GuiPanel_ProjectOutliner::clearComponentPanels()
 	m_context->getClientTextureSourcePanel()->setComponent(nullptr);
 	m_context->getSpoutTextureSourcePanel()->setComponent(nullptr);
 	m_context->getCEFTextureSourcePanel()->setComponent(nullptr);
-	m_context->getRemoteSpoutTextureSourcePanel()->setComponent(nullptr);
+	m_context->getRemoteSharedTextureSourcePanel()->setComponent(nullptr);
 	m_context->getRemoteClientTextureSourcePanel()->setComponent(nullptr);
 	m_context->getMarkerPanel()->setComponent(nullptr);
 	m_context->getVRTrackingVolumePanel()->setComponent(nullptr);

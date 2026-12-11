@@ -1023,7 +1023,7 @@
 		"outlinerAddQuadStencil": "クアッドステンシルを追加",
 		"outlinerAddRTPOutput": "Add RTP Output",
 		"outlinerAddRemoteClientSource": "Add Remote Client Texture Source",
-		"outlinerAddRemoteSpoutSource": "Add Remote Spout Texture Source",
+		"outlinerAddRemoteSharedSource": "Add Remote Shared Texture Source",
 		"outlinerAddScene": "シーンを追加",
 		"outlinerAddScript": "スクリプトを追加",
 		"outlinerAddSequence": "シーケンスを追加",

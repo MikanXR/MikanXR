@@ -14,7 +14,7 @@
 //     false everywhere once its invitation is closed. Its copy into a texture needs GL and is
 //     not covered here.
 //   - an invitation's kind names the stream layout the host opens it with
-//   - a Remote Client source asks for a client invitation and a Remote Spout source for a
+//   - a Remote Client source asks for a client invitation and a Remote Shared source for a
 //     picture one, each with its definition's bitrate, relay choice, secret and held code
 //   - a client's color, depth and shadow receivers read one shared picture, depth and shadow at
 //     the aux size, and a newer picture is taken only once every receiver has consumed the

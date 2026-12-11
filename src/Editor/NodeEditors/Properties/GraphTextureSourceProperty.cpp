@@ -15,12 +15,12 @@
 
 #include "CEFTextureSourceComponent.h"
 #include "RemoteClientTextureSourceComponent.h"
-#include "RemoteSpoutTextureSourceComponent.h"
+#include "RemoteSharedTextureSourceComponent.h"
 #include "ClientTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
 #include "CEFTextureSourceSystem.h"
 #include "RemoteClientTextureSourceSystem.h"
-#include "RemoteSpoutTextureSourceSystem.h"
+#include "RemoteSharedTextureSourceSystem.h"
 #include "ClientTextureSourceSystem.h"
 #include "SpoutTextureSourceSystem.h"
 #include "TextureSourceQueries.h"
@@ -60,11 +60,11 @@ public:
 			}
 		}
 		break;
-		case eTextureSourceType::remoteSpout:
+		case eTextureSourceType::remoteShared:
 		{
-			auto remoteSpoutTextureSourceSystem= ownerGraph->getObjectSystemOfType<RemoteSpoutTextureSourceSystem>();
-			for (auto it= remoteSpoutTextureSourceSystem->getComponentMap().begin();
-				 it != remoteSpoutTextureSourceSystem->getComponentMap().end(); it++)
+			auto remoteSharedTextureSourceSystem= ownerGraph->getObjectSystemOfType<RemoteSharedTextureSourceSystem>();
+			for (auto it= remoteSharedTextureSourceSystem->getComponentMap().begin();
+				 it != remoteSharedTextureSourceSystem->getComponentMap().end(); it++)
 			{
 				auto textureSourcePtr= it->second.lock();
 				if (textureSourcePtr == textureSourceComponent)
@@ -158,6 +158,8 @@ private:
 };
 
 // -- GraphTextureSourcePropertyConfig -----
+static const char* const k_legacyRemoteSpoutTextureSourceTypeString= "remote_spout";
+
 configuru::Config GraphTextureSourcePropertyConfig::writeToJSON()
 {
 	configuru::Config pt= GraphPropertyConfig::writeToJSON();
@@ -174,11 +176,12 @@ void GraphTextureSourcePropertyConfig::readFromJSON(const configuru::Config& pt)
 {
 	const std::string textureSourceTypeString=
 		pt.get_or<std::string>("texture_source_type", k_textureSourceTypeStrings[(int)eTextureSourceType::spout]);
-	// A graph saved while the type table had no name for remote Spout sources wrote theirs as
-	// an empty type
+	// A graph saved while the Remote Shared texture source was the Remote Spout texture source
+	// wrote its type under the old name, and one saved while the type table had no name for
+	// it wrote an empty type
 	textureSourceType=
-		textureSourceTypeString.empty()
-			? eTextureSourceType::remoteSpout
+		(textureSourceTypeString.empty() || textureSourceTypeString == k_legacyRemoteSpoutTextureSourceTypeString)
+			? eTextureSourceType::remoteShared
 			: StringUtils::FindEnumValue<eTextureSourceType>(textureSourceTypeString, k_textureSourceTypeStrings);
 	textureSourceName= pt.get_or<std::string>("texture_source_name", "");
 
@@ -206,13 +209,13 @@ bool GraphTextureSourceProperty::loadFromConfig(GraphPropertyConfigConstPtr prop
 				m_textureSourceType= eTextureSourceType::cef;
 			}
 			break;
-			case eTextureSourceType::remoteSpout:
+			case eTextureSourceType::remoteShared:
 			{
-				auto remoteSpoutTextureSourceSystem=
-					getOwnerGraph()->getObjectSystemOfType<RemoteSpoutTextureSourceSystem>();
-				setTextureSourceComponent(remoteSpoutTextureSourceSystem->getTypedComponentByName(
+				auto remoteSharedTextureSourceSystem=
+					getOwnerGraph()->getObjectSystemOfType<RemoteSharedTextureSourceSystem>();
+				setTextureSourceComponent(remoteSharedTextureSourceSystem->getTypedComponentByName(
 					textureSourcePropConfig->textureSourceName));
-				m_textureSourceType= eTextureSourceType::remoteSpout;
+				m_textureSourceType= eTextureSourceType::remoteShared;
 			}
 			break;
 			case eTextureSourceType::remoteClient:

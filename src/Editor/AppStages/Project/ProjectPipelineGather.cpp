@@ -43,7 +43,7 @@
 #include "SharedTextureReader.h"
 #include "SpoutOutputComponent.h"
 #include "RemoteClientTextureSourceComponent.h"
-#include "RemoteSpoutTextureSourceComponent.h"
+#include "RemoteSharedTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
 #include "StageComponent.h"
 #include "TextureSourceQueries.h"
@@ -597,7 +597,7 @@ void gatherTextureSources(ProjectManagerPtr projectManager, ClientSourceManager*
 			const ePipelineBox remoteBox=
 				std::dynamic_pointer_cast<RemoteClientTextureSourceComponent>(remoteSource) != nullptr
 					? ePipelineBox::remoteClientTextureSource
-					: ePipelineBox::remoteSpoutTextureSource;
+					: ePipelineBox::remoteSharedTextureSource;
 			const int memberIndex= addNode(snapshot, memberId, ePipelineNodeKind::member, remoteBox,
 										   ePipelineStage::compositor, sourcesIndex);
 			PipelineNode& member= snapshot.nodes[memberIndex];

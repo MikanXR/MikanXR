@@ -181,10 +181,10 @@ using RemoteClientTextureSourceDefinitionPtr= std::shared_ptr<RemoteClientTextur
 using RemoteClientTextureSourceDefinitionConstPtr= std::shared_ptr<const RemoteClientTextureSourceDefinition>;
 using RemoteClientTextureSourceDefinitionWeakPtr= std::weak_ptr<RemoteClientTextureSourceDefinition>;
 
-class RemoteSpoutTextureSourceDefinition;
-using RemoteSpoutTextureSourceDefinitionPtr= std::shared_ptr<RemoteSpoutTextureSourceDefinition>;
-using RemoteSpoutTextureSourceDefinitionConstPtr= std::shared_ptr<const RemoteSpoutTextureSourceDefinition>;
-using RemoteSpoutTextureSourceDefinitionWeakPtr= std::weak_ptr<RemoteSpoutTextureSourceDefinition>;
+class RemoteSharedTextureSourceDefinition;
+using RemoteSharedTextureSourceDefinitionPtr= std::shared_ptr<RemoteSharedTextureSourceDefinition>;
+using RemoteSharedTextureSourceDefinitionConstPtr= std::shared_ptr<const RemoteSharedTextureSourceDefinition>;
+using RemoteSharedTextureSourceDefinitionWeakPtr= std::weak_ptr<RemoteSharedTextureSourceDefinition>;
 
 class CEFTextureSourceComponent;
 using CEFTextureSourceComponentPtr= std::shared_ptr<CEFTextureSourceComponent>;
@@ -201,10 +201,10 @@ using RemoteClientTextureSourceComponentPtr= std::shared_ptr<RemoteClientTexture
 using RemoteClientTextureSourceComponentConstPtr= std::shared_ptr<const RemoteClientTextureSourceComponent>;
 using RemoteClientTextureSourceComponentWeakPtr= std::weak_ptr<RemoteClientTextureSourceComponent>;
 
-class RemoteSpoutTextureSourceComponent;
-using RemoteSpoutTextureSourceComponentPtr= std::shared_ptr<RemoteSpoutTextureSourceComponent>;
-using RemoteSpoutTextureSourceComponentConstPtr= std::shared_ptr<const RemoteSpoutTextureSourceComponent>;
-using RemoteSpoutTextureSourceComponentWeakPtr= std::weak_ptr<RemoteSpoutTextureSourceComponent>;
+class RemoteSharedTextureSourceComponent;
+using RemoteSharedTextureSourceComponentPtr= std::shared_ptr<RemoteSharedTextureSourceComponent>;
+using RemoteSharedTextureSourceComponentConstPtr= std::shared_ptr<const RemoteSharedTextureSourceComponent>;
+using RemoteSharedTextureSourceComponentWeakPtr= std::weak_ptr<RemoteSharedTextureSourceComponent>;
 
 class TextureSourceDefinition;
 using TextureSourceDefinitionPtr= std::shared_ptr<TextureSourceDefinition>;

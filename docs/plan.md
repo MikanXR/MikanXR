@@ -51,7 +51,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The Linux package by hand in Steam, as a non-Steam shortcut under Steam Linux Runtime 4.0: Launch All from the launcher's window, MikanStudio compositing through the packaged editor, and the Browse dialog. Driven so far through the launcher's drive inside the runtime, which starts and stops the three apps
 	- [ ] MikanStudio sets the package's Steam app id. It sets none, so a packaged run comes up under app 480
 - [ ] itch.io package, the release route while Steam's developer onboarding is pending. The Windows channel is pushed. MikanStudio's collab session runs off Steam through the relay service, and the Package action assembles an itch.io tree per platform and pushes the channels its `publish_itch` input names with butler on a manual run. Next:
-	- [ ] A Windows push with the launcher's current pins. The pushed channel predates the `v2026.12.07` editor and MikanTap, so it has no Remote Spout texture source and no Remote Sender row. After the push, the site's how-to page on showing a picture from another PC names the row
+	- [ ] A Windows push with the launcher's current pins. The pushed channel predates the `v2026.12.07` editor and MikanTap, so it has no Remote Shared texture source and no Remote Sender row. After the push, the site's how-to page on showing a picture from another PC names the row
 	- [ ] The Linux channel. It waits on MikanXR and MikanTrack releases from their `nvidia-runtime-fetch` branches, which ship the fetch script in place of the cuda tarball and bundle `libjpeg.so.62` so the editor starts outside the Steam Linux Runtime, then the launcher's pins moved to them and a run with `publish_itch=linux`
 	- [ ] The launcher's window is taller than a 1080-line screen at the laptop's scale once its NVIDIA GPU row offers the download, and it has no scrolling
 	- [ ] What a player's own system must provide for the Linux package. It is checked on Linux Mint 22.3 alone, where the tree resolves every library
@@ -235,7 +235,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Which events a remote connection receives. Frame events are paced, and every other event the editor publishes still goes over the link, whatever the client asked for.
 	- [ ] Two remote clients of one application cannot both be served, since the client sources are keyed by client id alone.
 	- [ ] A model's geometry is read and sent to a tap on the main thread, a file of megabytes at a time.
-	- [ ] The Pipeline box of a Remote Client source uses the Remote Spout source's wording.
+	- [ ] The Pipeline box of a Remote Client source uses the Remote Shared source's wording.
 	- [ ] A raw atlas view in the texture source settings stage. The decoded atlas is dropped inside MikanTap's receiver, so it would have to cross `IRemoteClientHost`.
 	- [ ] A local client source's settings stage opens behind a camera dialog that no automation command answers, so only the remote and Spout sources' previews can be driven.
 	- [ ] The editor's release zip ships `datachannel.dll` with no notice or license text for it.

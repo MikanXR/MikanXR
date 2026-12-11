@@ -52,7 +52,7 @@ Two bundled client graphs differ only in that convention: `ue_client_shadow_grap
 
 `ue_client_matte_graph.compgraph` is the UE graph with occlusion decided in the compositor: the client colour layer draws through `rgbInvAlphaClientDepthMask`, whose `clientRGBA` is the sensor grain output, `clientDepth` the `DepthTextureSourceNode`, and `videoDepth` a `MatteDepthRefineNode` on the `DepthMaskNode`'s output. It is for a stencil whose `client_holdout` is off, so the client's colour and depth arrive unoccluded ([occlusion-matte.md](./occlusion-matte.md)).
 
-A `RemoteSpoutTextureSourceComponent` is a Spout sender on another machine, whose pictures arrive through an invitation the source owns ([remote-clients.md](./remote-clients.md)). It owns its texture as the Spout and CEF sources do.
+A `RemoteSharedTextureSourceComponent` is a shared texture on another machine, sent by MikanTap, whose pictures arrive through an invitation the source owns ([remote-clients.md](./remote-clients.md)). It owns its texture as the Spout and CEF sources do.
 
 A `RemoteClientTextureSourceComponent` is a Mikan client on another machine, reached the same way. It owns no texture. `ColorTextureSourceNode` and `DepthTextureSourceNode` read it as they read a `ClientTextureSourceComponent`, and it gives them the connected client's color, shadow and depth for the compositor's camera. Its depth and shadow are half the color's size. Its frames are stamped with the frame index each picture carries when the tap can pair, so the nodes get the queued frame's as they do for a local client, and with -1 otherwise, so the nodes get the newest ([remote-clients.md](./remote-clients.md)).
 

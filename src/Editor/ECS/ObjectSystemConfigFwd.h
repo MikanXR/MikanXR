@@ -98,10 +98,11 @@ using RemoteClientTextureSourceSystemDefinitionConstPtr=
 	std::shared_ptr<const RemoteClientTextureSourceSystemDefinition>;
 using RemoteClientTextureSourceSystemDefinitionWeakPtr= std::weak_ptr<RemoteClientTextureSourceSystemDefinition>;
 
-class RemoteSpoutTextureSourceSystemDefinition;
-using RemoteSpoutTextureSourceSystemDefinitionPtr= std::shared_ptr<RemoteSpoutTextureSourceSystemDefinition>;
-using RemoteSpoutTextureSourceSystemDefinitionConstPtr= std::shared_ptr<const RemoteSpoutTextureSourceSystemDefinition>;
-using RemoteSpoutTextureSourceSystemDefinitionWeakPtr= std::weak_ptr<RemoteSpoutTextureSourceSystemDefinition>;
+class RemoteSharedTextureSourceSystemDefinition;
+using RemoteSharedTextureSourceSystemDefinitionPtr= std::shared_ptr<RemoteSharedTextureSourceSystemDefinition>;
+using RemoteSharedTextureSourceSystemDefinitionConstPtr=
+	std::shared_ptr<const RemoteSharedTextureSourceSystemDefinition>;
+using RemoteSharedTextureSourceSystemDefinitionWeakPtr= std::weak_ptr<RemoteSharedTextureSourceSystemDefinition>;
 
 class StageObjectSystemDefinition;
 using StageObjectSystemDefinitionPtr= std::shared_ptr<StageObjectSystemDefinition>;

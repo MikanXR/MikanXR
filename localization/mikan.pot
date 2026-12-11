@@ -4900,8 +4900,8 @@ msgid "Add Remote Client Texture Source"
 msgstr ""
 
 #. Section: project
-msgctxt "project.outlinerAddRemoteSpoutSource"
-msgid "Add Remote Spout Texture Source"
+msgctxt "project.outlinerAddRemoteSharedSource"
+msgid "Add Remote Shared Texture Source"
 msgstr ""
 
 #. Section: project

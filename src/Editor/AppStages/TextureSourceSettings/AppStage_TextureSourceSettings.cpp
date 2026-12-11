@@ -13,7 +13,7 @@
 #include "TextureSourceSettings/AppStage_TextureSourceSettings.h"
 #include "Shared/GuiPanel_ClientTextureSourceComponent.h"
 #include "Shared/GuiPanel_RemoteClientTextureSourceComponent.h"
-#include "Shared/GuiPanel_RemoteSpoutTextureSourceComponent.h"
+#include "Shared/GuiPanel_RemoteSharedTextureSourceComponent.h"
 #include "Shared/GuiPanel_SpoutTextureSourceComponent.h"
 #include "LocText.h"
 #include "MainMenu/AppStage_MainMenu.h"
@@ -25,7 +25,7 @@
 #include "MkGuiStyleManager.h"
 #include "MulticastDelegate.h"
 #include "RemoteClientTextureSourceComponent.h"
-#include "RemoteSpoutTextureSourceComponent.h"
+#include "RemoteSharedTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
 #include "ProjectConfig.h"
 #include "TextStyle.h"
@@ -114,9 +114,9 @@ void AppStage_TextureSourceSettings::addTextureSourcePanel(TextureSourceComponen
 	{
 		panel= addGuiPanel<GuiPanel_SpoutTextureSourceComponent>();
 	}
-	else if (std::dynamic_pointer_cast<RemoteSpoutTextureSourceComponent>(textureSourceComponent))
+	else if (std::dynamic_pointer_cast<RemoteSharedTextureSourceComponent>(textureSourceComponent))
 	{
-		panel= addGuiPanel<GuiPanel_RemoteSpoutTextureSourceComponent>();
+		panel= addGuiPanel<GuiPanel_RemoteSharedTextureSourceComponent>();
 	}
 	else if (std::dynamic_pointer_cast<RemoteClientTextureSourceComponent>(textureSourceComponent))
 	{
