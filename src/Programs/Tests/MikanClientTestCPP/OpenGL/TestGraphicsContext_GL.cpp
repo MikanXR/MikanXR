@@ -61,11 +61,9 @@ public:
 
 	SDL_Window* getSDLWindow() const { return m_sdlWindow; }
 
-	void setWindowSize(int width, int height)
-	{
-		m_windowWidth= width;
-		m_windowHeight= height;
-	}
+	// The viewport covers the window's framebuffer, which on a high DPI display has more
+	// pixels than the window has points
+	void updatePixelSize() { SDL_GetWindowSizeInPixels(m_sdlWindow, &m_windowWidth, &m_windowHeight); }
 
 	// -- IMkGraphicsContext --
 	virtual eGraphicsAPI getGraphicsAPI() const override { return eGraphicsAPI::OpenGL; }
@@ -173,6 +171,8 @@ public:
 		if (!createSdlContext())
 			return false;
 #endif
+
+		updatePixelSize();
 
 		{
 			// The EGL context exists on Linux alone, so only there is its resolver a choice
@@ -442,10 +442,7 @@ void TestGraphicsContext_GL::recreateMainRenderTarget()
 {
 	// SDL automatically resizes the OpenGL default framebuffer (framebuffer 0)
 	// We just need to update the viewport to match the new window size
-	int newWidth, newHeight;
-	SDL_GetWindowSize(getSDLWindow(), &newWidth, &newHeight);
-
-	getTestMkWindow()->setWindowSize(newWidth, newHeight);
+	getTestMkWindow()->updatePixelSize();
 }
 
 void TestGraphicsContext_GL::renderMainTarget() const
