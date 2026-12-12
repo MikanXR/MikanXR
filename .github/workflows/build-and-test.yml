@@ -570,6 +570,14 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
+      # MikanRemoteClient is named on its own so the plugin cannot drop
+      # out of the build unnoticed: AUTO enables it here, since the deps
+      # step builds OpenSSL, and this step fails if it did not. The
+      # MikanCmd tests load the plugin, and nothing MikanCmd depends on
+      # builds it.
+      - name: Build MikanRemoteClient
+        run: cmake --build build --target MikanRemoteClient --parallel
+
       - name: Build MikanCmd
         run: cmake --build build --target MikanCmd --parallel
 
