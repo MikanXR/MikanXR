@@ -117,6 +117,8 @@ These reach every object system and component through the property and function 
 
 A component id of `-1` targets the system itself in `property get`/`set` and `function invoke`.
 
+`function invoke SceneObjectSystem <sceneId> export_blender_shot` starts a shot export of the scene's take, or opens a message box with the refusal. The export is done when its folder appears under the project's `exports` ([shot-export.md](./shot-export.md)).
+
 A `property set` mutates the component's definition, and the project autosave persists it to the project file a few seconds later. A drive that mutates project state restores the original value and waits out the autosave cooldown before quitting, or its last write may not be the one on disk.
 
 Value syntax for `property get`/`set`:

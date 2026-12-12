@@ -64,6 +64,10 @@ function SceneComponent:captureSceneLighting() end
 --- Open the depth mesh capture tool through the scene's camera.
 function SceneComponent:captureDepthMesh() end
 
+--- Export the take the scene's camera plays, its camera track, the scene's model
+--- stencils, and its lighting as a shot folder for the Blender add-on.
+function SceneComponent:exportBlenderShot() end
+
 --- Get the compositor this scene owns.
 ---@return CompositorComponent
 function SceneComponent:getCompositor() end

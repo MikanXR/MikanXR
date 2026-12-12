@@ -130,7 +130,7 @@ Before connecting on Linux it marks the process's sockets close-on-exec, since t
 
 - `Tests/MikanClientTestCSharp`: the same interactive client test over the C# bindings, with a Direct3D 11 path on Windows (WinForms and SharpDX on .NET Framework 4.7.2) and an OpenGL path everywhere (a GLFW window and OpenGL through Silk.NET). Its window sits behind `ITestWindow`, which each backend implements.
 
-The editor unit tests are not a Program: they live in `src/Editor/Server/Test`, `src/Editor/Calibration/Test`, `src/Editor/Capture/Test`, `src/Editor/Reconstruction/Test`, and `src/Editor/Asset/Test` and run via `MikanCmd.exe -runTests` (see [commands.md](./commands.md)). They need the editor's own types, which is why they cannot move into `unit_test_suite_cpp`.
+The editor unit tests are not a Program: they live in `src/Editor/Server/Test`, `src/Editor/Calibration/Test`, `src/Editor/Capture/Test`, `src/Editor/Export/Test`, `src/Editor/Reconstruction/Test`, and `src/Editor/Asset/Test` and run via `MikanCmd.exe -runTests` (see [commands.md](./commands.md)). They need the editor's own types, which is why they cannot move into `unit_test_suite_cpp`.
 
 ---
 
