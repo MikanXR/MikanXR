@@ -22,6 +22,10 @@ public:
 	inline ID3D11ShaderResourceView* getColorTextureSRV() const { return m_colorTargetSRV; }
 	inline ID3D11ShaderResourceView* getFloatDepthTextureSRV() const { return m_floatDepthTargetSRV; }
 
+	inline ID3D11Texture2D* getShadowTexture() const { return m_shadowTargetTexture; }
+	inline ID3D11RenderTargetView* getShadowTargetView() const { return m_shadowTargetView; }
+	inline ID3D11ShaderResourceView* getShadowTextureSRV() const { return m_shadowTargetSRV; }
+
 	inline bool getIsInitialized() const
 	{
 		return m_colorTargetTexture != nullptr && m_floatDepthTargetTexture != nullptr;
@@ -43,6 +47,7 @@ protected:
 	virtual void freeGraphicsAPIResources() override;
 	virtual void* getGraphicsApiColorTexturePtr() const override;
 	virtual void* getGraphicsApiDepthTexturePtr() const override;
+	virtual void* getGraphicsApiShadowTexturePtr() const override;
 
 	virtual void updateCameraViewMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent) override;
 	virtual void updateCameraProjectionMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent) override;
@@ -59,6 +64,11 @@ private:
 	ID3D11Texture2D* m_floatDepthTargetTexture= nullptr;
 	ID3D11DepthStencilView* m_floatDepthTargetView= nullptr;
 	ID3D11ShaderResourceView* m_floatDepthTargetSRV= nullptr;
+
+	// Direct3D11 Shadow Target, drawn in the shadow scene
+	ID3D11Texture2D* m_shadowTargetTexture= nullptr;
+	ID3D11RenderTargetView* m_shadowTargetView= nullptr;
+	ID3D11ShaderResourceView* m_shadowTargetSRV= nullptr;
 
 	DirectX::XMMATRIX m_projMatrix;
 	DirectX::XMMATRIX m_viewMatrix;

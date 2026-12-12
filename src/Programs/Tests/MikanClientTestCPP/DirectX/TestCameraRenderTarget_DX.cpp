@@ -24,6 +24,9 @@ TestCameraRenderTarget_DX::~TestCameraRenderTarget_DX()
 	assert(m_colorTargetTexture == nullptr);
 	assert(m_colorTargetView == nullptr);
 	assert(m_colorTargetSRV == nullptr);
+	assert(m_shadowTargetTexture == nullptr);
+	assert(m_shadowTargetView == nullptr);
+	assert(m_shadowTargetSRV == nullptr);
 	assert(!m_bHasAllocatedRemoteTexture);
 }
 
@@ -42,6 +45,14 @@ bool TestCameraRenderTarget_DX::createGraphicsAPIResources(int textureWidth, int
 										  &m_floatDepthTargetView, &m_floatDepthTargetSRV))
 	{
 		MIKAN_LOG_ERROR("MikanCameraRenderTarget::createDirectXResources") << "Failed to create depth render target";
+		return false;
+	}
+
+	// Create the shadow render target texture, with the color target's format and size
+	if (!createColorRenderTargetResources(m_d3dDevice, textureWidth, textureHeight, &m_shadowTargetTexture,
+										  &m_shadowTargetView, &m_shadowTargetSRV))
+	{
+		MIKAN_LOG_ERROR("MikanCameraRenderTarget::createDirectXResources") << "Failed to create shadow render target";
 		return false;
 	}
 
@@ -88,11 +99,31 @@ void TestCameraRenderTarget_DX::freeGraphicsAPIResources()
 		m_floatDepthTargetTexture->Release();
 		m_floatDepthTargetTexture= nullptr;
 	}
+
+	if (m_shadowTargetSRV)
+	{
+		m_shadowTargetSRV->Release();
+		m_shadowTargetSRV= nullptr;
+	}
+
+	if (m_shadowTargetView)
+	{
+		m_shadowTargetView->Release();
+		m_shadowTargetView= nullptr;
+	}
+
+	if (m_shadowTargetTexture)
+	{
+		m_shadowTargetTexture->Release();
+		m_shadowTargetTexture= nullptr;
+	}
 }
 
 void* TestCameraRenderTarget_DX::getGraphicsApiColorTexturePtr() const { return m_colorTargetTexture; }
 
 void* TestCameraRenderTarget_DX::getGraphicsApiDepthTexturePtr() const { return m_floatDepthTargetTexture; }
+
+void* TestCameraRenderTarget_DX::getGraphicsApiShadowTexturePtr() const { return m_shadowTargetTexture; }
 
 void TestCameraRenderTarget_DX::updateCameraViewMatrix(const MikanCameraNewFrameEvent& newFrameEvent)
 {
