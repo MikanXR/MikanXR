@@ -61,6 +61,17 @@ bool TestCameraRenderTarget_VK::createGraphicsAPIResources(int textureWidth, int
 		return false;
 	}
 
+	// The shadow target is rendered to, blitted to the window, and handed to Mikan's writer, which
+	// moves it by a blit
+	const VkImageUsageFlags shadowUsage= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	if (!vulkanContext->createImage(textureWidth, textureHeight, TestGraphicsContext_VK::k_colorFormat, shadowUsage,
+									VK_IMAGE_ASPECT_COLOR_BIT, m_shadowImage, m_shadowMemory, m_shadowImageView))
+	{
+		MIKAN_LOG_ERROR("TestCameraRenderTarget_VK::createGraphicsAPIResources") << "Failed to create shadow target";
+		return false;
+	}
+	m_bHasShadowContents= false;
+
 	m_mikanColorTexture.image= m_colorImage;
 	m_mikanColorTexture.layout= VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 	m_mikanColorTexture.format= TestGraphicsContext_VK::k_colorFormat;
@@ -71,6 +82,9 @@ bool TestCameraRenderTarget_VK::createGraphicsAPIResources(int textureWidth, int
 	m_mikanDepthTexture.image= m_depthColorImage;
 	m_mikanDepthTexture.format= VK_FORMAT_R32_SFLOAT;
 
+	m_mikanShadowTexture= m_mikanColorTexture;
+	m_mikanShadowTexture.image= m_shadowImage;
+
 	return true;
 }
 
@@ -80,6 +94,8 @@ void TestCameraRenderTarget_VK::freeGraphicsAPIResources()
 	m_height= 0;
 	m_mikanColorTexture= {};
 	m_mikanDepthTexture= {};
+	m_mikanShadowTexture= {};
+	m_bHasShadowContents= false;
 
 	auto vulkanContext= std::static_pointer_cast<TestGraphicsContext_VK>(m_ownerContext.lock());
 	if (vulkanContext)
@@ -88,6 +104,7 @@ void TestCameraRenderTarget_VK::freeGraphicsAPIResources()
 		vulkanContext->destroyImage(m_colorImage, m_colorMemory, m_colorImageView);
 		vulkanContext->destroyImage(m_depthImage, m_depthMemory, m_depthImageView);
 		vulkanContext->destroyImage(m_depthColorImage, m_depthColorMemory, m_depthColorImageView);
+		vulkanContext->destroyImage(m_shadowImage, m_shadowMemory, m_shadowImageView);
 		vulkanContext->destroyBuffer(m_depthTransferBuffer, m_depthTransferMemory);
 	}
 }
@@ -105,6 +122,11 @@ void* TestCameraRenderTarget_VK::getGraphicsApiColorTexturePtr() const
 void* TestCameraRenderTarget_VK::getGraphicsApiDepthTexturePtr() const
 {
 	return m_depthColorImage != VK_NULL_HANDLE ? (void*)&m_mikanDepthTexture : nullptr;
+}
+
+void* TestCameraRenderTarget_VK::getGraphicsApiShadowTexturePtr() const
+{
+	return m_shadowImage != VK_NULL_HANDLE ? (void*)&m_mikanShadowTexture : nullptr;
 }
 
 void TestCameraRenderTarget_VK::updateCameraViewMatrix(const MikanCameraNewFrameEvent& newFrameEvent)
