@@ -230,9 +230,8 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] MikanTap on macOS, and the editor receiving on macOS and Linux. The tap is arm64 on macOS 14 or newer, with no Homebrew library linked: VideoToolbox for the encoder and decoder, a Metal atlas pass, Syphon's Metal client for capture, an AppKit and Metal window, and libdatachannel built from source over a static OpenSSL 3.
 		- [ ] Phase 5, client mode: a Mac tap's client paired with a tracked camera, with occlusion and shadow looked at. `MikanClientTestCPP -metal` and `-gl` already reach the editor through a Mac tap.
 		- [ ] Phase 6: the notarized `MikanTap_<version>_MacArm64.zip` from the Release workflow, and `v0.4.0`.
-		- [ ] Phase 7, the plugin on macOS: OpenSSL in `InitialSetup_macOS.sh`, `MikanRemoteClient` in `Mikan.app`, a Windows tap received on the Mac.
 		- [ ] Phase 8, the plugin on Linux: the MikanTap decoder against the FFmpeg in `deps/`, a Windows tap received on Linux.
-		- [ ] Phase 9: the plugin on in the macOS and Linux CI and release jobs, and remote-clients.md without its Windows-only limit.
+		- [ ] Phase 9: the plugin required in the macOS release job, whose bundle is then signed and notarized with it inside, and on in the Linux jobs. remote-clients.md gets the Mac zip and a sender by platform.
 	- [ ] A MikanTap release that carries the published index. The editor pins the MikanTap commit that has it, and the newest released tap, `v0.3.0`, runs free against it.
 	- [ ] Frame pairing behind a 60 fps video. A remote client gets about 30 frame events a second, so every other frame draws its newest picture. Not measured, since no 60 fps take with a pose track was at hand.
 	- [ ] A paired client's still picture is not refined, since the editor drops a repeat of a published index.

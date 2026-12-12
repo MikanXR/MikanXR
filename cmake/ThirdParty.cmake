@@ -652,30 +652,44 @@ if (WIN32)
 endif()
 
 # Remote clients: the MikanRemoteClient plugin, which reaches clients on other machines through
-# the MikanTap libraries over libdatachannel. AUTO builds it on Windows when the libdatachannel
-# package InitialSetup_x64.bat unpacks is under deps/, ON makes a missing package or another
-# platform a configure error, and OFF skips it. MIKAN_REMOTE_CLIENT_ENABLED is the resolved
-# answer everything downstream reads: MIKAN_WITH_REMOTE_CLIENT itself holds the string AUTO,
-# which if() reads as true.
+# the MikanTap libraries over libdatachannel. What it needs under deps/ differs by platform:
+# on Windows the libdatachannel package InitialSetup_x64.bat unpacks, and on macOS the static
+# OpenSSL InitialSetup_macOS.sh builds, which libdatachannel is then built from source against.
+# AUTO builds the plugin when that is there, ON makes its absence or another platform a
+# configure error, and OFF skips it. MIKAN_REMOTE_CLIENT_ENABLED is the resolved answer
+# everything downstream reads: MIKAN_WITH_REMOTE_CLIENT itself holds the string AUTO, which
+# if() reads as true.
 set(MIKAN_WITH_REMOTE_CLIENT AUTO CACHE STRING "Build the remote client plugin: AUTO, ON or OFF")
 set_property(CACHE MIKAN_WITH_REMOTE_CLIENT PROPERTY STRINGS AUTO ON OFF)
 
 set(LIBDATACHANNEL_DIR ${ROOT_DIR}/deps/libdatachannel/libdatachannel-v0.25.0-windows-x64)
 set(LIBDATACHANNEL_CONFIG_DIR ${LIBDATACHANNEL_DIR}/lib/cmake/LibDataChannel)
+set(REMOTE_CLIENT_OPENSSL_DIR ${ROOT_DIR}/deps/openssl)
+
+# Why the plugin cannot be built here, or empty when it can
+set(REMOTE_CLIENT_MISSING "")
+if(WIN32)
+  if(NOT EXISTS "${LIBDATACHANNEL_CONFIG_DIR}/LibDataChannelConfig.cmake")
+    set(REMOTE_CLIENT_MISSING "libdatachannel was not found in ${LIBDATACHANNEL_DIR} (fetch it with InitialSetup_x64.bat)")
+  endif()
+elseif(APPLE)
+  if(NOT EXISTS "${REMOTE_CLIENT_OPENSSL_DIR}/lib/libssl.a")
+    set(REMOTE_CLIENT_MISSING "OpenSSL was not found in ${REMOTE_CLIENT_OPENSSL_DIR} (build it with InitialSetup_macOS.sh)")
+  endif()
+else()
+  set(REMOTE_CLIENT_MISSING "the remote client plugin is not built on this platform")
+endif()
+
 set(MIKAN_REMOTE_CLIENT_ENABLED OFF)
 if(MIKAN_WITH_REMOTE_CLIENT STREQUAL "AUTO")
-  if(NOT WIN32)
-    MESSAGE(STATUS "Not building MikanRemoteClient - the remote client plugin is Windows only")
-  elseif(NOT EXISTS "${LIBDATACHANNEL_CONFIG_DIR}/LibDataChannelConfig.cmake")
-    MESSAGE(STATUS "libdatachannel not found in ${LIBDATACHANNEL_DIR} - building without MikanRemoteClient (fetch it with InitialSetup_x64.bat)")
+  if(REMOTE_CLIENT_MISSING)
+    MESSAGE(STATUS "Not building MikanRemoteClient - ${REMOTE_CLIENT_MISSING}")
   else()
     set(MIKAN_REMOTE_CLIENT_ENABLED ON)
   endif()
 elseif(MIKAN_WITH_REMOTE_CLIENT)
-  if(NOT WIN32)
-    MESSAGE(FATAL_ERROR "MIKAN_WITH_REMOTE_CLIENT=ON, but the remote client plugin is Windows only")
-  elseif(NOT EXISTS "${LIBDATACHANNEL_CONFIG_DIR}/LibDataChannelConfig.cmake")
-    MESSAGE(FATAL_ERROR "MIKAN_WITH_REMOTE_CLIENT=ON, but libdatachannel was not found in ${LIBDATACHANNEL_DIR}. Run InitialSetup_x64.bat.")
+  if(REMOTE_CLIENT_MISSING)
+    MESSAGE(FATAL_ERROR "MIKAN_WITH_REMOTE_CLIENT=ON, but ${REMOTE_CLIENT_MISSING}")
   endif()
   set(MIKAN_REMOTE_CLIENT_ENABLED ON)
 else()
@@ -683,28 +697,38 @@ else()
 endif()
 
 if(MIKAN_REMOTE_CLIENT_ENABLED)
-  # The package ships a Release build only, which every configuration uses
-  find_package(LibDataChannel REQUIRED CONFIG PATHS ${LIBDATACHANNEL_CONFIG_DIR} NO_DEFAULT_PATH)
-  set (LIBDATACHANNEL_SHARED_LIBRARIES ${LIBDATACHANNEL_DIR}/bin/datachannel.dll)
+  if(WIN32)
+    # The package ships a Release build only, which every configuration uses. MikanTap takes
+    # it in place of looking for its own.
+    find_package(LibDataChannel REQUIRED CONFIG PATHS ${LIBDATACHANNEL_CONFIG_DIR} NO_DEFAULT_PATH)
+    set (LIBDATACHANNEL_SHARED_LIBRARIES ${LIBDATACHANNEL_DIR}/bin/datachannel.dll)
+    set(MIKANTAP_LIBDATACHANNEL_DIR ${LIBDATACHANNEL_CONFIG_DIR})
+  elseif(APPLE)
+    # MikanTap fetches libdatachannel's source and builds it as a static library against this
+    # OpenSSL, so the plugin has no library to carry
+    set(MIKANTAP_OPENSSL_DIR ${REMOTE_CLIENT_OPENSSL_DIR} CACHE PATH "" FORCE)
+  endif()
 
-  # MikanTap provides the link and picture layers. Only its libraries are wanted, built against
-  # the package found above, which it takes in place of looking for its own. The editor only
-  # decodes, so the encoder header folder points where no header is and the NVIDIA encoder
-  # builds to a stub. The pin is a full commit, so a build is reproducible. Setting
+  # MikanTap provides the link and picture layers. Only its libraries are wanted. The editor
+  # only decodes, so the encoder header folder points where no header is and the NVIDIA
+  # encoder builds to a stub. The pin is a full commit, so a build is reproducible. Setting
   # FETCHCONTENT_SOURCE_DIR_MIKANTAP builds against a local checkout in its place, and the
   # status line below shows which was used.
   set(MIKANTAP_BUILD_TOOLS OFF)
   set(MIKANTAP_BUILD_TESTS OFF)
-  set(MIKANTAP_LIBDATACHANNEL_DIR ${LIBDATACHANNEL_CONFIG_DIR})
   set(MIKANTAP_NVENC_INCLUDE_DIR ${CMAKE_BINARY_DIR}/mikantap-no-nvenc)
   FetchContent_Declare(
       MikanTap
       GIT_REPOSITORY "https://github.com/MikanXR/MikanTap"
-      GIT_TAG        "74f3e810850900118a4d1b7ef82c1b0075e35b52"
+      GIT_TAG        "dc243f556362d7ea83569236dc3339dd718f3431"
   )
+  # The unity build is the editor's choice. Neither MikanTap's sources nor those of the
+  # libdatachannel it builds on macOS are written for it.
+  set (REMOTE_CLIENT_SAVED_UNITY_BUILD "${CMAKE_UNITY_BUILD}")
+  set (CMAKE_UNITY_BUILD OFF)
   FetchContent_MakeAvailable(MikanTap)
-  # The unity build is the editor's choice and MikanTap's sources are not written for it
-  set_target_properties(mikantap_transport mikantap_codec PROPERTIES UNITY_BUILD OFF FOLDER ThirdParty/MikanTap)
+  set (CMAKE_UNITY_BUILD "${REMOTE_CLIENT_SAVED_UNITY_BUILD}")
+  set_target_properties(mikantap_transport mikantap_codec PROPERTIES FOLDER ThirdParty/MikanTap)
   MESSAGE(STATUS "Building MikanRemoteClient against MikanTap sources: ${mikantap_SOURCE_DIR}")
 endif()
 

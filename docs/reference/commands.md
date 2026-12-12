@@ -85,7 +85,7 @@ To build against a local MikanCommon checkout in place of the pinned commit, set
 cmake -UFETCHCONTENT_SOURCE_DIR_MIKANCOMMON build
 ```
 
-`MIKAN_TAP_DIR` does the same for MikanTap, which the remote client plugin builds against on Windows. Clear it with:
+`MIKAN_TAP_DIR` does the same for MikanTap, which the remote client plugin builds against. Clear it with:
 
 ```
 cmake -UFETCHCONTENT_SOURCE_DIR_MIKANTAP build

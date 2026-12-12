@@ -44,6 +44,8 @@ ONNXRUNTIME_VERSION="1.32.0"
 ONNXRUNTIME_SHA256="8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043"
 BREAKPAD_VERSION="v2026.07.24"
 SYPHON_COMMIT="f4761677a45b8034a3c2069ec0f3d2553da81fba"
+OPENSSL_VERSION="3.5.4"
+OPENSSL_SHA256="967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99"
 CEF_VERSION="145.0.27+g4ddda2e+chromium-145.0.7632.117"
 LUA_VERSION="5.4.7"
 GSTREAMER_VERSION="1.26.10"
@@ -354,6 +356,31 @@ if [[ ! -d syphon ]]; then
 
 	cp syphon-src/License.txt syphon/LICENSE
 	rm -rf syphon-src syphon-build
+	IN_PROGRESS_DIR=""
+fi
+
+# OpenSSL, as static libraries, for the libdatachannel the remote client plugin is built with.
+# macOS has no OpenSSL of its own. Only the libraries are built, and the folder OpenSSL would
+# read certificates from is one no machine has, so nothing a machine happens to hold there is
+# ever trusted.
+if [[ ! -d openssl ]]; then
+	download "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz" openssl.tar.gz
+	echo "${OPENSSL_SHA256}  openssl.tar.gz" | shasum -a 256 --check
+	mkdir -p openssl-src
+	tar -xzf openssl.tar.gz -C openssl-src --strip-components=1
+	rm openssl.tar.gz
+
+	IN_PROGRESS_DIR="${DEPS_DIR}/openssl"
+	(
+		cd openssl-src
+		./Configure "darwin64-${ARCH}-cc" no-shared no-tests no-apps no-docs \
+			"-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
+			--prefix="${DEPS_DIR}/openssl" --openssldir=/nonexistent/mikan-openssl > /dev/null
+		make -j"${JOBS}" > /dev/null
+		make install_sw > /dev/null
+	)
+	cp openssl-src/LICENSE.txt openssl/LICENSE
+	rm -rf openssl-src
 	IN_PROGRESS_DIR=""
 fi
 

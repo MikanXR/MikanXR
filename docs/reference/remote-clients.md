@@ -246,11 +246,11 @@ What an accepted remote client can read is the scene it renders into: stages, sc
 
 ## Build
 
-`MIKAN_WITH_REMOTE_CLIENT` builds the plugin ([build.md](./build.md)). It is on by default on Windows when libdatachannel is in `deps/`, and the release build requires it. A build without the plugin starts normally, and `RemoteClientService` reports remote clients as unavailable with the reason.
+`MIKAN_WITH_REMOTE_CLIENT` builds the plugin ([build.md](./build.md)). It is on by default on Windows when libdatachannel is in `deps/` and on macOS when OpenSSL is in `deps/`, and the Windows release build requires it. A build without the plugin starts normally, and `RemoteClientService` reports remote clients as unavailable with the reason.
 
 ## Limits
 
-- The editor receives on Windows only. The plugin decodes with the Microsoft H.264 decoder.
+- The editor receives on Windows and macOS, and not on Linux. The plugin decodes with the Microsoft H.264 decoder on Windows and with VideoToolbox on macOS.
 - A Remote Shared source has color and alpha only, in 8 bits, up to 2048 pixels wide.
 - A remote client's color is fitted to 1920 pixels wide, and its depth and shadow are half that size each way.
 - A Remote Shared source's pictures are free-running. A remote client's are paired with the editor's video frames only at up to about 30 frames a second, and only when the video queue covers the link's round trip.
