@@ -726,6 +726,9 @@ if(MIKAN_REMOTE_CLIENT_ENABLED)
   # libdatachannel it builds on macOS are written for it.
   set (REMOTE_CLIENT_SAVED_UNITY_BUILD "${CMAKE_UNITY_BUILD}")
   set (CMAKE_UNITY_BUILD OFF)
+  # A library declared with no type stays static. libdatachannel declares BUILD_SHARED_LIBS
+  # on, and in a new build tree that makes every such library configured after it shared.
+  set (BUILD_SHARED_LIBS OFF CACHE BOOL "Build a library declared with no type as a shared library")
   FetchContent_MakeAvailable(MikanTap)
   set (CMAKE_UNITY_BUILD "${REMOTE_CLIENT_SAVED_UNITY_BUILD}")
   set_target_properties(mikantap_transport mikantap_codec PROPERTIES FOLDER ThirdParty/MikanTap)
