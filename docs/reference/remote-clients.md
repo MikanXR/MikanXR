@@ -2,7 +2,7 @@
 
 A remote client is a sender on another machine whose pictures reach the editor over a peer connection. MikanTap is the sender, in one of two modes:
 
-- **Spout mode.** A person on another PC points MikanTap at a transparent Spout2 sender, and its picture is the texture of a Remote Shared Texture Source in the editor, with color and alpha and no depth or shadow.
+- **Spout mode.** A person on another machine points MikanTap at a transparent shared texture sender, and its picture is the texture of a Remote Shared Texture Source in the editor, with color and alpha and no depth or shadow.
 
 - **Client mode.** A Mikan client on the other PC, such as MikanStudio, connects to MikanTap as it would to the editor. MikanTap passes its requests on and sends its color, depth and shadow as video, and the client's render target is what a Remote Client Texture Source gives the compositor.
 
@@ -12,7 +12,12 @@ Nothing in `MikanClientAPI` or `MikanClientCore` changes for a remote client.
 
 ## The pieces
 
-- **MikanTap** (`MikanXR/MikanTap`) runs on the other machine. It holds the transport and codec libraries both ends use, and the app that reads a Spout sender or stands in for the editor and sends what it gets. A collaborator gets it as `MikanTap_<version>_Win64.zip` from the repository's [releases page](https://github.com/MikanXR/MikanTap/releases), extracts it into a folder of its own and runs `MikanTap.exe`. Nothing needs installing.
+- **MikanTap** (`MikanXR/MikanTap`) runs on the other machine. It holds the transport and codec libraries both ends use, and the app that reads a Spout sender or stands in for the editor and sends what it gets. A collaborator gets it from the repository's [releases page](https://github.com/MikanXR/MikanTap/releases), and nothing needs installing. What it reads as a sender, and how it is had, differ by platform:
+	- Windows: a Spout2 sender. `MikanTap_<version>_Win64.zip`, extracted into a folder of its own, holds `MikanTap.exe`
+	- macOS: a Syphon server, named as its application's name and then its own. `MikanTap_<version>_MacArm64.zip` holds the signed and notarized `MikanTap` app, for Apple silicon on macOS 14 or newer
+	- Linux: a PipeWire video node. There is no release, so it is built from source
+
+	The wire is the same on all three, so a tap on one platform sends to an editor on another. A Mikan client in client mode publishes its color, depth and shadow as three of the platform's senders, which the tap reads in their place.
 
 - **MikanRelay** (`MikanXR/MikanRelay`) is where the two ends meet. The editor opens a lobby and gets a code, the person at the other end types the code, and the lobby carries the few messages that set the peer connection up. The lobby also hands out TURN servers when the relay holds a key for them.
 
@@ -246,7 +251,7 @@ What an accepted remote client can read is the scene it renders into: stages, sc
 
 ## Build
 
-`MIKAN_WITH_REMOTE_CLIENT` builds the plugin ([build.md](./build.md)). It is on by default on Windows when libdatachannel is in `deps/`, on macOS when OpenSSL is in `deps/`, and on Linux when FFmpeg is in `deps/`, and the Windows release build requires it. A build without the plugin starts normally, and `RemoteClientService` reports remote clients as unavailable with the reason.
+`MIKAN_WITH_REMOTE_CLIENT` builds the plugin ([build.md](./build.md)). It is on by default on Windows when libdatachannel is in `deps/`, on macOS when OpenSSL is in `deps/`, and on Linux when FFmpeg is in `deps/`, and every release build requires it. A build without the plugin starts normally, and `RemoteClientService` reports remote clients as unavailable with the reason.
 
 ## Limits
 
