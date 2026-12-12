@@ -674,6 +674,7 @@ jobs:
           -DMIKAN_WITH_GSTREAMER=ON
           -DMIKAN_TRACY=OFF
           -DMIKAN_BUNDLE_RUNTIME=ON
+          -DMIKAN_WITH_REMOTE_CLIENT=ON
 
       - name: Build and install
         run: |
@@ -855,6 +856,7 @@ jobs:
           ./tools/GenerateProjectFiles_macOS.sh
           -DMIKAN_TRACY=OFF
           -DMIKAN_WITH_GSTREAMER=ON
+          -DMIKAN_WITH_REMOTE_CLIENT=ON
 
       - name: Build
         run: cmake --build build --parallel

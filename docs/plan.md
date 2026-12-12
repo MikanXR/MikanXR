@@ -229,7 +229,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Remote clients, what the first version leaves out ([remote-clients.md](./reference/remote-clients.md)):
 	- [ ] MikanTap on macOS, and the editor receiving on macOS and Linux. The tap is arm64 on macOS 14 or newer, with no Homebrew library linked: VideoToolbox for the encoder and decoder, a Metal atlas pass, Syphon's Metal client for capture, an AppKit and Metal window, and libdatachannel built from source over a static OpenSSL 3.
 		- [ ] Phase 5, client mode: a Mac tap's client paired with a tracked camera, with occlusion and shadow looked at. `MikanClientTestCPP -metal` and `-gl` already reach the editor through a Mac tap.
-		- [ ] Phase 9: the plugin required in the macOS release job, whose bundle is then signed and notarized with it inside, and required in the Linux release job. remote-clients.md gets the Mac zip and a sender by platform.
 	- [ ] Frame pairing behind a 60 fps video. A remote client gets about 30 frame events a second, so every other frame draws its newest picture. Not measured, since no 60 fps take with a pose track was at hand.
 	- [ ] A paired client's still picture is not refined, since the editor drops a repeat of a published index.
 	- [ ] The video queue is sized by hand from the Remote Client source's readout. Nothing resizes it, and the queue delays every client on that camera.
