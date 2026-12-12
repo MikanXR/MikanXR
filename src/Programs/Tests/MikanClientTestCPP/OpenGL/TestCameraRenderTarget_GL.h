@@ -18,6 +18,9 @@ public:
 	inline bool getIsInitialized() const { return (bool)m_frameBuffer; }
 	IMkTexturePtr getColorTexture() const;
 	IMkTexturePtr getDepthTexture() const;
+	IMkTexturePtr getShadowTexture() const;
+	// An RGBA8 target the size of the color one, whose rows run the same way as the color target's
+	inline IMkFrameBufferPtr getShadowFrameBuffer() const { return m_shadowFrameBuffer; }
 
 	const glm::vec3& getCameraPosition() const { return m_cameraPosition; }
 	const glm::vec3& getCameraForward() const { return m_cameraForward; }
@@ -33,6 +36,7 @@ protected:
 	virtual void freeGraphicsAPIResources() override;
 	virtual void* getGraphicsApiColorTexturePtr() const override;
 	virtual void* getGraphicsApiDepthTexturePtr() const override;
+	virtual void* getGraphicsApiShadowTexturePtr() const override;
 
 	virtual void updateCameraViewMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent) override;
 	virtual void updateCameraProjectionMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent) override;
@@ -42,6 +46,8 @@ private:
 
 	// Mikan Color and Depth Target
 	IMkFrameBufferPtr m_frameBuffer;
+	// The shadow scene's shadow target
+	IMkFrameBufferPtr m_shadowFrameBuffer;
 	IMkState* m_mkState= nullptr;
 
 	glm::mat4 m_projMatrix;
