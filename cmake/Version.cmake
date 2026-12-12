@@ -4,7 +4,7 @@
 
 # The version lives in the header as string-literal parts (calendar style, zero
 # padded, so integers would not do). This reads the same parts back so every
-# name CMake produces (dist/version.txt, the zips, the installer) matches the
+# name CMake produces (dist/version.txt, the zips) matches the
 # string the binaries carry.
 set(MIKAN_VERSION_HEADER_FILE "${ROOT_DIR}/src/Editor/AppCore/Version.h")
 

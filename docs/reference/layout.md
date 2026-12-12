@@ -16,22 +16,22 @@ MikanXR/
 ├── GenerateProjectFiles_X64_VS2026.bat # configures build/ with the "Visual Studio 18 2026" generator (via tools/GenerateProjectFiles_X64.bat)
 ├── CLAUDE.md / README.md / CONTRIBUTING.md / LICENSE
 ├── .github/workflows/build-and-test.yml # CI: Linux format-check and localization-check jobs + Windows Ninja build/test job
-├── .github/workflows/release.yml       # tag-triggered release: Release build with GStreamer, tests, app zip + symbols zip + client SDK zip + installer as a draft release
+├── .github/workflows/release.yml       # tag-triggered release: Release build with GStreamer, tests, app zip + symbols zip + client SDK zip as a draft release
 ├── .gitmodules                         # submodule list (all under thirdparty/)
 ├── .claude/agents/                     # the delegated agents, one file per role, each binding its model, its tools, and its standing rules
-├── cmake/                              # CMake modules: Environment, Version, ThirdParty, Branding, Installer, ClientSdk, Symbols, LinuxRuntimeBundle, LinuxPackage, MacBundle, ClangFormat, Localization, DotNet, Find*.cmake, toolchains/
+├── cmake/                              # CMake modules: Environment, Version, ThirdParty, Branding, ClientSdk, Symbols, LinuxRuntimeBundle, LinuxPackage, MacBundle, ClangFormat, Localization, DotNet, Find*.cmake, toolchains/
 ├── src/                                # all first-party C++ source (the only tree clang-format touches)
 ├── bindings/                           # generated client bindings for C# and TypeScript
 ├── thirdparty/                         # git submodules + a few vendored libs, built from source or used header-only
 ├── deps/                               # prebuilt binary dependencies downloaded by InitialSetup_x64.bat (not in git)
 ├── build/                              # CMake binary dir (build/Mikan.sln, object files, built exes; not in git)
-├── dist/                               # install prefix (dist/Win64, PDBs under dist/symbols, the client SDK under dist/ClientSDK) written by the INSTALL target; version.txt; the packaging zips and the installer
+├── dist/                               # install prefix (dist/Win64, PDBs under dist/symbols, the client SDK under dist/ClientSDK) written by the INSTALL target; version.txt; the packaging zips
 ├── branding/                           # app icon and splash image: generic/ is committed, official/ is a gitignored checkout of the private MikanXR/MikanBranding
 ├── resources/                          # runtime assets: calibration patterns, config, dnn models, fonts, icons, gui_styles, localization, lua-definitions
 ├── localization/                       # gettext catalogs translators own; resources/localization is generated from them
 ├── models/                             # ONNX checkpoints for the ML capture tools (gitignored, produced by tools/*.py)
 ├── .venv/                              # repo-local Python environment created by tools/SetupDevEnvironment.bat (gitignored)
-├── templates/                          # installer_win64.iss.in (Inno Setup script template, filled in by cmake/Installer.cmake)
+├── templates/                          # linux/ (the mikan.sh, mikancmd.sh and mikan-env.sh launch scripts the Linux install copies)
 ├── tools/                              # checked-in helper tools: 7zip/7za.exe (used by InitialSetup), Spout2, and the Python model tools
 └── docs/                               # documentation, including this reference set
 ```
@@ -136,5 +136,5 @@ Client-side binding packages consumed by external applications. Generated portio
 
 - `build/`: everything under it, including `build/RfkGenerated` (Refureku reflection output) and `build/_deps/mikancommon-src` and `build/_deps/mikantap-src` (the fetched MikanCommon and MikanTap sources, changed in their own repos and never here)
 - `deps/`: recreated by `InitialSetup_x64.bat`
-- `dist/`: populated by the `INSTALL` target and the installer
+- `dist/`: populated by the `INSTALL` target and the packaging targets
 - `bindings/csharp/Generated`, `bindings/typescript/types`, `bindings/typescript/dist`

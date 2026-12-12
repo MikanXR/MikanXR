@@ -5,30 +5,27 @@
 ::
 ::   1. Git, CMake, Node.js (TypeScript bindings), the .NET 10 SDK (C# bindings), and
 ::      Python 3.12 through winget
-::   2. Inno Setup (installer packaging) through winget, only with -innosetup
-::   3. The Visual Studio components the build needs, added to every 2022 or newer
+::   2. The Visual Studio components the build needs, added to every 2022 or newer
 ::      instance missing one. Visual Studio itself is never installed: with no 2022 or
 ::      newer instance the script stops and says what to install.
-::   4. GStreamer's runtime and devel MSIs (tools\InstallGStreamer.bat), unless -nogstreamer
-::   5. The CUDA Toolkit headers and driver import library MikanARKitVideo builds against,
+::   3. GStreamer's runtime and devel MSIs (tools\InstallGStreamer.bat), unless -nogstreamer
+::   4. The CUDA Toolkit headers and driver import library MikanARKitVideo builds against,
 ::      unless -nocuda. That plugin needs GStreamer too, so -nogstreamer implies -nocuda.
-::   6. A repo-local Python virtual environment at .venv holding tools\requirements.txt
+::   5. A repo-local Python virtual environment at .venv holding tools\requirements.txt
 ::
 :: GStreamer and CUDA install machine-wide and each asks for elevation when the shell is
 :: not already elevated.
 ::
-:: Usage: tools\SetupDevEnvironment.bat [-innosetup] [-nogstreamer] [-nocuda]
+:: Usage: tools\SetupDevEnvironment.bat [-nogstreamer] [-nocuda]
 
 setlocal EnableExtensions EnableDelayedExpansion
 
 :: This script lives in <repo>\tools, so the repo root is one level up
 for %%I in ("%~dp0..") do set "REPO_ROOT=%%~fI"
 
-set "WANT_INNOSETUP="
 set "WANT_GSTREAMER=1"
 set "WANT_CUDA=1"
 for %%A in (%*) do (
-  if /i "%%~A"=="-innosetup" set "WANT_INNOSETUP=1"
   if /i "%%~A"=="-nogstreamer" set "WANT_GSTREAMER="
   if /i "%%~A"=="-nocuda" set "WANT_CUDA="
 )
@@ -53,11 +50,6 @@ call :winget_install OpenJS.NodeJS.LTS "Node.js LTS"
 call :winget_install Microsoft.DotNet.SDK.10 ".NET 10 SDK"
 :: winget names Python packages per minor version, so this pins the minor version
 call :winget_install Python.Python.3.12 "Python 3.12"
-if defined WANT_INNOSETUP (
-  call :winget_install JRSoftware.InnoSetup "Inno Setup"
-) else (
-  echo Inno Setup: skipped ^(pass -innosetup to install it for installer packaging^)
-)
 
 :: -- Visual Studio -----------------------------------------------------------
 echo.
