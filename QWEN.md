@@ -54,7 +54,7 @@ bindings/
   csharp/          Generated C# client bindings (VS generator only)
   typescript/      Generated TypeScript client bindings
 thirdparty/        Git submodules
-cmake/             CMake modules: Environment, Version, ThirdParty, Installer, ClangFormat
+cmake/             CMake modules: Environment, Version, ThirdParty, ClangFormat
 ```
 
 ## Architecture highlights

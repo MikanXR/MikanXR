@@ -37,7 +37,6 @@ elseif (APPLE)
 endif()
 
 include(cmake/Branding.cmake)
-include(cmake/Installer.cmake)
 include(cmake/ClangFormat.cmake)
 include(cmake/Localization.cmake)
 include(cmake/DotNet.cmake)

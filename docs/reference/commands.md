@@ -8,13 +8,11 @@ Handy commands for working in the MikanXR repo, all run from the repo root unles
 
 ```
 tools\SetupDevEnvironment.bat
-tools\SetupDevEnvironment.bat -innosetup
 ```
 
 Makes every machine-wide install, skipping anything already present:
 
 - Git, CMake, Node.js LTS, and Python 3.12 through winget
-- Inno Setup for installer packaging, with `-innosetup`
 - the C++ and .NET desktop components, added to any Visual Studio 2022 or newer that lacks them (it stops if no such Visual Studio is installed)
 - GStreamer's runtime and devel MSIs, unless `-nogstreamer`
 - the CUDA Toolkit's cudart package for `MikanARKitVideo`, unless `-nocuda` (`-nogstreamer` implies it)
@@ -444,14 +442,13 @@ To drop a session the attribution rule wrongly claimed, add its id to the ledger
 
 ---
 
-## Install, packaging, and the installer
+## Install and packaging
 
 ```
 cmake --build build --target INSTALL --config Release              # exes/DLLs/resources into dist\Win64, PDBs into dist\symbols\Win64, the client SDK into dist\ClientSDK\Win64
 cmake --build build --target PACKAGE_APP --config Release          # zip dist\Win64 into dist\Mikan_<version>_Win64.zip
 cmake --build build --target PACKAGE_SYMBOLS --config Release      # zip dist\symbols\Win64 into dist\Mikan_<version>_Win64_symbols.zip
 cmake --build build --target PACKAGE_CLIENT_SDK --config Release   # zip dist\ClientSDK\Win64 into dist\Mikan_<version>_Win64_ClientSDK.zip
-cmake --build build --target CREATE_INSTALLER                      # build dist\Mikan_<version>_Win64_Setup.exe (requires Inno Setup 6)
 ```
 
 The client SDK installs with `INSTALL`, or alone, which is the quick loop while iterating on the client API. On Linux the same targets write `dist/ClientSDK/Linux64` and a `.tar.gz`, and the consumer is worth running as well as building, since running it loads every SDK library. The consumer build then checks the installed tree is complete:
@@ -472,7 +469,7 @@ cmake -S src/Programs/Tests/ClientSdkConsumer -B build/ClientSdkConsumer_libcxx 
 	-DMIKAN_CLIENT_SDK_DIR=dist/ClientSDK/Linux64_libcxx
 ```
 
-The packaging targets assume `INSTALL` has run. `CREATE_INSTALLER` only exists if `ISCC.exe` was found at configure time (`cmake/Installer.cmake`); it compiles `templates/installer_win64.iss.in` with the version and paths filled in.
+The packaging targets assume `INSTALL` has run.
 
 ---
 
@@ -484,11 +481,11 @@ Versions are calendar dates. Set `MIKAN_RELEASE_VERSION_YEAR`, `MONTH`, and `DAY
 git tag v2026.09.14 && git push origin v2026.09.14
 ```
 
-`.github/workflows/release.yml` fails unless the tag matches the header. It builds Release with GStreamer on, runs both suites and the crash check, and drafts a GitHub release carrying the app zip, the setup exe, the symbols zip, and the client SDK zip. Publish the draft after checking the assets. Every published build keeps its symbols zip: a crash dump from that build cannot be read without it.
+`.github/workflows/release.yml` fails unless the tag matches the header. It builds Release with GStreamer on, runs both suites and the crash check, and drafts a GitHub release carrying the app zip, the symbols zip, and the client SDK zip. Publish the draft after checking the assets. Every published build keeps its symbols zip: a crash dump from that build cannot be read without it.
 
 The same run regenerates the client API reference and opens a pull request against `MikanXR/MikanXR.github.io` that replaces `docs/mikanxr/reference/api`. Merge that pull request when the draft is published: merging deploys the site.
 
-To try the release build without a tag, run it by hand. It builds, tests, and packages the same way, uploads the four files as the `MikanXR-Release` workflow artifact, and skips the tag check and the draft release:
+To try the release build without a tag, run it by hand. It builds, tests, and packages the same way, uploads the three files as the `MikanXR-Release` workflow artifact, and skips the tag check and the draft release:
 
 ```
 gh workflow run release.yml

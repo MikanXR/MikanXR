@@ -94,7 +94,7 @@ Phase 1 closed the build system, source-level, and stub findings of the survey t
 
 - **Service advertising.** In. The DNS-SD registration is written against `windns.h` on Windows and against the Avahi daemon on Linux.
 
-- **Install and packaging.** Every install rule and post-build copy has an empty Linux branch. The installer is Inno Setup.
+- **Install and packaging.** Every install rule and post-build copy has an empty Linux branch.
 
 - **C#.** In. The bindings, their tests, and `MikanClientTestCSharp` are `dotnet` projects. The test client keeps its Direct3D backend on Windows and has an OpenGL backend everywhere.
 

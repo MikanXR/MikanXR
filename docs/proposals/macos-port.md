@@ -86,7 +86,7 @@ Windows and Linux stay the shipping platforms throughout. Every phase lands on m
 
 - **Bundle.** `Mikan.app`, with the identifier `org.mikanxr.mikan`, which CEF requires in any case for its helper processes. The helpers run under Chromium's sandbox.
 
-- **Distribution.** A signed and notarized download attached to the GitHub release, as the Windows installer is. A Steam depot and a macOS MikanLauncher are deferred, since MikanTrack and MikanStudio have no macOS builds for the launcher to start.
+- **Distribution.** A signed and notarized download attached to the GitHub release, as the Windows zip is. A Steam depot and a macOS MikanLauncher are deferred, since MikanTrack and MikanStudio have no macOS builds for the launcher to start.
 
 - **Signing.** A Developer ID Application certificate from the MikanXR Project, LLC Apple Developer team. The macOS job in `release.yml` signs with the hardened runtime, notarizes, and staples, from secrets held in GitHub Actions. No release depends on a developer's machine.
 

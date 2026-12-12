@@ -14,7 +14,7 @@ The SDK has two consumers today, the Unreal plugin and the link-engine game `mik
 
 ## The problem
 
-`dist/Win64/include` is the client SDK today. Client integrations copy it (the Unreal plugin's `FetchMikan.bat` copies `%MIKAN_DIST_PATH%\include\*.h` wholesale, plus DLLs and import libraries from `dist/Win64` and `dist/Win64/lib`). It is also part of the `dist/Win64` payload that `PACKAGE_APP` zips and `CREATE_INSTALLER` packs, so end users receive it.
+`dist/Win64/include` is the client SDK today. Client integrations copy it (the Unreal plugin's `FetchMikan.bat` copies `%MIKAN_DIST_PATH%\include\*.h` wholesale, plus DLLs and import libraries from `dist/Win64` and `dist/Win64/lib`). It is also part of the `dist/Win64` payload that `PACKAGE_APP` zips, so end users receive it.
 
 Nothing selects which files belong in it. Each library's `CMakeLists.txt` globs `Public/*.h` into its `PUBLIC_HEADER` property, and its `install(TARGETS ...)` rule sends that property to `${MIKAN_ARCH_INSTALL_PATH}/include` and its import library to `${MIKAN_ARCH_INSTALL_PATH}/lib`. Every library and plugin that installs this way ships every public header and every import library:
 
@@ -129,13 +129,13 @@ Once clients read from the SDK tree, `dist/Win64/include` and `dist/Win64/lib` h
 - [x] Move the C# bindings' install out of `dist/Win64/lib` into the SDK tree only, since the app does not load them. `MikanClientTestCSharp` is the exception to check: it runs from `dist/Win64` and needs the assembly beside it, which is its own `RUNTIME` rule's concern.
 - [x] Move `dist/Win64/bindings/typescript` to the SDK tree only. Nothing in `src/` or `resources/` references it, which is confirmed again at implementation time.
 
-The end-user app zip and installer then carry no headers or import libraries, and `DiscreteGpuPreference.h` stops shipping anywhere. Breaking the old `dist/Win64` layout is acceptable, and the consumers move to the SDK tree as part 2 lands.
+The end-user app zip then carries no headers or import libraries, and `DiscreteGpuPreference.h` stops shipping anywhere. Breaking the old `dist/Win64` layout is acceptable, and the consumers move to the SDK tree as part 2 lands.
 
 ---
 
 ## Part 3: the SDK as a release asset
 
-A `PACKAGE_CLIENT_SDK` target beside `PACKAGE_APP` and `PACKAGE_SYMBOLS` zips `dist/ClientSDK/Win64` to `dist/Mikan_<version>_Win64_ClientSDK.zip`. `release.yml` runs it after install and attaches the zip to the draft release and the workflow artifact, alongside the app zip, the symbols zip, and the installer.
+A `PACKAGE_CLIENT_SDK` target beside `PACKAGE_APP` and `PACKAGE_SYMBOLS` zips `dist/ClientSDK/Win64` to `dist/Mikan_<version>_Win64_ClientSDK.zip`. `release.yml` runs it after install and attaches the zip to the draft release and the workflow artifact, alongside the app zip and the symbols zip.
 
 The SDK's version is the release's version, and `version.txt` inside the zip records it, so a client can state which MikanXR release its SDK came from and check it against the editor it connects to.
 
