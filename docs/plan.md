@@ -17,6 +17,13 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A shape graph's texture source that no longer resolves reads as nothing rather than as Missing Source, since `GraphTextureSourceProperty` drops a name it cannot resolve on load
 	- [ ] Signals that need runtime work: whether a marker volume sees its origin marker, and which writer last held a light group (a script's write is invisible)
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
+- [ ] Shot export for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The scene function, the `mikan-shot` folder and the MikanXR_Blender add-on are in, and one LiDAR take has gone through to a Cycles frame composited over its plate.
+	- [ ] The occlusion matte track as a mask sequence, with the add-on's compositor nodes for it
+	- [ ] Quad and box stencils, and the still capture kinds
+	- [ ] Export the pose track the source plays, so an override is honoured
+	- [ ] A Pipeline box or tool for the export, if it belongs on the strip
+	- [ ] `Capture::open` and `CaptureArchiveReader::open` log failures with the main-thread macros, and the exporter's worker opens the capture
+	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. Not reproduced, and not in the export's code path. The crash report is the one dated 2026-12-12
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing
 	- [ ] Live alignment that follows the world's wander, decided after the take work lands

@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1423,
-		"translatedCount": 1423,
-		"reviewedCount": 1423
+		"stringCount": 1438,
+		"translatedCount": 1438,
+		"reviewedCount": 1438
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -334,6 +334,7 @@
 		"capture_preset": "Capture From Live",
 		"capture_scene_lighting": "Capture Scene Lighting",
 		"edit_anchor": "Edit Anchor",
+		"export_blender_shot": "Export Shot for Blender",
 		"match_resolution_to_browser_window": "Match Resolution to Window",
 		"pause": "Pause",
 		"pause_sequence": "Pause",
@@ -1410,6 +1411,22 @@
 		"openInEditor": "Open in editor",
 		"title": "Script Errors",
 		"traceback": "Traceback"
+	},
+	"shotExport": {
+		"alignmentSettling": "The take's alignment is still settling. Try again in a moment.",
+		"cancel": "Cancel",
+		"cancelled": "Export cancelled. Nothing was written.",
+		"cancelling": "Cancelling...",
+		"close": "Close",
+		"exporting": "Exporting the shot...",
+		"failed": "The export did not finish.",
+		"noCamera": "Assign a camera to the scene before exporting a shot.",
+		"noProjectLoaded": "Open a project before exporting a shot.",
+		"noStage": "The scene's camera is not on a stage.",
+		"notAligned": "The take is not aligned to the stage. Align it from its marker shot or with Align Camera first.",
+		"notTrackCamera": "The scene's camera must play a Track Camera capture from a file video source.",
+		"succeeded": "The shot was exported to:",
+		"title": "Export Shot for Blender"
 	},
 	"startupError": {
 		"internalShaderCompileFailedFmt": "Internal Shader: %s failed to compile with error: %s. App cannot launch. See log for details.",

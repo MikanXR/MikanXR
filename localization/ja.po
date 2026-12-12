@@ -1766,6 +1766,11 @@ msgid "Edit Anchor"
 msgstr "アンカーを編集"
 
 #. Section: functions
+msgctxt "functions.export_blender_shot"
+msgid "Export Shot for Blender"
+msgstr ""
+
+#. Section: functions
 #, fuzzy
 msgctxt "functions.match_resolution_to_browser_window"
 msgid "Match Resolution to Window"
@@ -7591,6 +7596,76 @@ msgstr ""
 #. Section: scriptErrors
 msgctxt "scriptErrors.traceback"
 msgid "Traceback"
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.alignmentSettling"
+msgid "The take's alignment is still settling. Try again in a moment."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.cancel"
+msgid "Cancel"
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.cancelled"
+msgid "Export cancelled. Nothing was written."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.cancelling"
+msgid "Cancelling..."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.close"
+msgid "Close"
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.exporting"
+msgid "Exporting the shot..."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.failed"
+msgid "The export did not finish."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.noCamera"
+msgid "Assign a camera to the scene before exporting a shot."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.noProjectLoaded"
+msgid "Open a project before exporting a shot."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.noStage"
+msgid "The scene's camera is not on a stage."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.notAligned"
+msgid "The take is not aligned to the stage. Align it from its marker shot or with Align Camera first."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.notTrackCamera"
+msgid "The scene's camera must play a Track Camera capture from a file video source."
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.succeeded"
+msgid "The shot was exported to:"
+msgstr ""
+
+#. Section: shotExport
+msgctxt "shotExport.title"
+msgid "Export Shot for Blender"
 msgstr ""
 
 #. Section: startupError
