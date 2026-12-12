@@ -168,6 +168,12 @@ bool TestGraphicsContext_VK::create(int windowWidth, int windowHeight)
 		return false;
 	}
 
+	if (!createShadowPipeline())
+	{
+		MIKAN_LOG_ERROR("startup") << "Failed to initialize the shadow pipeline!";
+		return false;
+	}
+
 	return true;
 }
 
@@ -757,6 +763,175 @@ bool TestGraphicsContext_VK::createCubePipeline()
 	return true;
 }
 
+bool TestGraphicsContext_VK::createShadowPipeline()
+{
+	// A host-visible uniform buffer, mapped for the life of the context
+	if (!createBuffer(sizeof(TestShadowConstants), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+					  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+					  m_shadowConstantBuffer, m_shadowConstantMemory)
+		|| vkMapMemory(m_device, m_shadowConstantMemory, 0, sizeof(TestShadowConstants), 0, &m_shadowConstantMapped)
+			   != VK_SUCCESS)
+	{
+		MIKAN_LOG_ERROR("createShadowPipeline") << "Failed to create the shadow constant buffer";
+		return false;
+	}
+
+	VkDescriptorSetLayoutBinding constantBinding= {};
+	constantBinding.binding= 0;
+	constantBinding.descriptorType= VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	constantBinding.descriptorCount= 1;
+	constantBinding.stageFlags= VK_SHADER_STAGE_FRAGMENT_BIT;
+	VkDescriptorSetLayoutCreateInfo setLayoutInfo= {};
+	setLayoutInfo.sType= VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	setLayoutInfo.bindingCount= 1;
+	setLayoutInfo.pBindings= &constantBinding;
+	if (vkCreateDescriptorSetLayout(m_device, &setLayoutInfo, nullptr, &m_shadowDescriptorSetLayout) != VK_SUCCESS)
+	{
+		MIKAN_LOG_ERROR("createShadowPipeline") << "vkCreateDescriptorSetLayout failed";
+		return false;
+	}
+
+	VkDescriptorPoolSize poolSize= {};
+	poolSize.type= VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	poolSize.descriptorCount= 1;
+	VkDescriptorPoolCreateInfo poolInfo= {};
+	poolInfo.sType= VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	poolInfo.maxSets= 1;
+	poolInfo.poolSizeCount= 1;
+	poolInfo.pPoolSizes= &poolSize;
+	if (vkCreateDescriptorPool(m_device, &poolInfo, nullptr, &m_shadowDescriptorPool) != VK_SUCCESS)
+	{
+		MIKAN_LOG_ERROR("createShadowPipeline") << "vkCreateDescriptorPool failed";
+		return false;
+	}
+
+	VkDescriptorSetAllocateInfo setAllocInfo= {};
+	setAllocInfo.sType= VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	setAllocInfo.descriptorPool= m_shadowDescriptorPool;
+	setAllocInfo.descriptorSetCount= 1;
+	setAllocInfo.pSetLayouts= &m_shadowDescriptorSetLayout;
+	if (vkAllocateDescriptorSets(m_device, &setAllocInfo, &m_shadowDescriptorSet) != VK_SUCCESS)
+	{
+		MIKAN_LOG_ERROR("createShadowPipeline") << "vkAllocateDescriptorSets failed";
+		return false;
+	}
+
+	VkDescriptorBufferInfo constantBufferInfo= {};
+	constantBufferInfo.buffer= m_shadowConstantBuffer;
+	constantBufferInfo.range= sizeof(TestShadowConstants);
+	VkWriteDescriptorSet constantWrite= {};
+	constantWrite.sType= VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	constantWrite.dstSet= m_shadowDescriptorSet;
+	constantWrite.dstBinding= 0;
+	constantWrite.descriptorCount= 1;
+	constantWrite.descriptorType= VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	constantWrite.pBufferInfo= &constantBufferInfo;
+	vkUpdateDescriptorSets(m_device, 1, &constantWrite, 0, nullptr);
+
+	VkPipelineLayoutCreateInfo layoutInfo= {};
+	layoutInfo.sType= VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	layoutInfo.setLayoutCount= 1;
+	layoutInfo.pSetLayouts= &m_shadowDescriptorSetLayout;
+	if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_shadowPipelineLayout) != VK_SUCCESS)
+	{
+		MIKAN_LOG_ERROR("createShadowPipeline") << "vkCreatePipelineLayout failed";
+		return false;
+	}
+
+	VkShaderModule vertexModule= VK_NULL_HANDLE;
+	VkShaderModule pixelModule= VK_NULL_HANDLE;
+	if (!loadShaderModule("shadow_vs.spv", vertexModule) || !loadShaderModule("shadow_ps.spv", pixelModule))
+	{
+		if (vertexModule != VK_NULL_HANDLE)
+			vkDestroyShaderModule(m_device, vertexModule, nullptr);
+		return false;
+	}
+
+	VkPipelineShaderStageCreateInfo stages[2]= {};
+	stages[0].sType= VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	stages[0].stage= VK_SHADER_STAGE_VERTEX_BIT;
+	stages[0].module= vertexModule;
+	stages[0].pName= "vs_main";
+	stages[1].sType= VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	stages[1].stage= VK_SHADER_STAGE_FRAGMENT_BIT;
+	stages[1].module= pixelModule;
+	stages[1].pName= "ps_main";
+
+	// The full-screen triangle is made from the vertex index, so there is no vertex input
+	VkPipelineVertexInputStateCreateInfo vertexInput= {};
+	vertexInput.sType= VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+
+	VkPipelineInputAssemblyStateCreateInfo inputAssembly= {};
+	inputAssembly.sType= VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+	inputAssembly.topology= VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+	VkPipelineViewportStateCreateInfo viewportState= {};
+	viewportState.sType= VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+	viewportState.viewportCount= 1;
+	viewportState.scissorCount= 1;
+	const VkDynamicState dynamicStates[]= {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+	VkPipelineDynamicStateCreateInfo dynamicState= {};
+	dynamicState.sType= VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+	dynamicState.dynamicStateCount= 2;
+	dynamicState.pDynamicStates= dynamicStates;
+
+	VkPipelineRasterizationStateCreateInfo rasterization= {};
+	rasterization.sType= VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+	rasterization.polygonMode= VK_POLYGON_MODE_FILL;
+	rasterization.cullMode= VK_CULL_MODE_NONE;
+	rasterization.frontFace= VK_FRONT_FACE_COUNTER_CLOCKWISE;
+	rasterization.lineWidth= 1.0f;
+
+	VkPipelineMultisampleStateCreateInfo multisample= {};
+	multisample.sType= VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+	multisample.rasterizationSamples= VK_SAMPLE_COUNT_1_BIT;
+
+	VkPipelineDepthStencilStateCreateInfo depthStencil= {};
+	depthStencil.sType= VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+
+	VkPipelineColorBlendAttachmentState blendAttachment= {};
+	blendAttachment.colorWriteMask=
+		VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+	VkPipelineColorBlendStateCreateInfo colorBlend= {};
+	colorBlend.sType= VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+	colorBlend.attachmentCount= 1;
+	colorBlend.pAttachments= &blendAttachment;
+
+	// Dynamic rendering into the shadow target alone
+	const VkFormat colorFormat= k_colorFormat;
+	VkPipelineRenderingCreateInfo renderingInfo= {};
+	renderingInfo.sType= VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+	renderingInfo.colorAttachmentCount= 1;
+	renderingInfo.pColorAttachmentFormats= &colorFormat;
+
+	VkGraphicsPipelineCreateInfo pipelineInfo= {};
+	pipelineInfo.sType= VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+	pipelineInfo.pNext= &renderingInfo;
+	pipelineInfo.stageCount= 2;
+	pipelineInfo.pStages= stages;
+	pipelineInfo.pVertexInputState= &vertexInput;
+	pipelineInfo.pInputAssemblyState= &inputAssembly;
+	pipelineInfo.pViewportState= &viewportState;
+	pipelineInfo.pRasterizationState= &rasterization;
+	pipelineInfo.pMultisampleState= &multisample;
+	pipelineInfo.pDepthStencilState= &depthStencil;
+	pipelineInfo.pColorBlendState= &colorBlend;
+	pipelineInfo.pDynamicState= &dynamicState;
+	pipelineInfo.layout= m_shadowPipelineLayout;
+
+	const VkResult result=
+		vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_shadowPipeline);
+	vkDestroyShaderModule(m_device, vertexModule, nullptr);
+	vkDestroyShaderModule(m_device, pixelModule, nullptr);
+	if (result != VK_SUCCESS)
+	{
+		MIKAN_LOG_ERROR("createShadowPipeline") << "vkCreateGraphicsPipelines failed (VkResult " << (int)result << ")";
+		return false;
+	}
+
+	return true;
+}
+
 bool TestGraphicsContext_VK::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties,
 										  VkBuffer& outBuffer, VkDeviceMemory& outMemory) const
 {
@@ -932,7 +1107,8 @@ bool TestGraphicsContext_VK::renderToCameraTarget(TestCameraRenderTarget* camera
 
 	// Depth publishes to Mikan on every frame; only the window's depth preview modes (keys 2 and 3)
 	// are absent on this path, so they show color
-	if (m_ownerApp->getRenderMode() != TestRenderMode::Color && !m_bWarnedUnsupportedRenderMode)
+	const TestRenderMode renderMode= m_ownerApp->getRenderMode();
+	if (renderMode != TestRenderMode::Color && renderMode != TestRenderMode::Shadow && !m_bWarnedUnsupportedRenderMode)
 	{
 		MIKAN_LOG_WARNING("renderToCameraTarget")
 			<< "The depth preview modes are not implemented on the Vulkan path; the window shows color";
@@ -1043,6 +1219,11 @@ bool TestGraphicsContext_VK::renderToCameraTarget(TestCameraRenderTarget* camera
 	vkCmdPipelineBarrier(m_cameraCommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 						 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toTransferSource);
 
+	if (m_ownerApp->getScene() == TestScene::Shadow)
+	{
+		renderShadow(m_cameraCommandBuffer, vkRenderTarget);
+	}
+
 	if (!submitCommands(m_cameraCommandBuffer, m_cameraFence, VK_NULL_HANDLE, 0, VK_NULL_HANDLE))
 	{
 		MIKAN_LOG_ERROR("renderToCameraTarget") << "Failed to submit the camera pass";
@@ -1063,21 +1244,82 @@ void TestGraphicsContext_VK::renderCube(VkCommandBuffer commandBuffer, const glm
 	const float time= m_ownerApp->getTimeSeconds();
 	const MikanVector3f& cubeOffset= m_ownerApp->getCubeOffset();
 
-	// Compute cube position
-	const glm::vec3 cubePosition=
-		cameraPosition + cameraForward * cubeOffset.z + cameraUp * cubeOffset.y + cameraRight * cubeOffset.x;
+	glm::mat4 cubeXform= glm::mat4(1.0f);
+	if (m_ownerApp->getScene() == TestScene::Shadow)
+	{
+		// The cube stays where the shadow scene was placed
+		cubeXform= m_ownerApp->getShadowScene().getCubeTransform(cubeOffset, time);
+	}
+	else
+	{
+		// Compute cube position
+		const glm::vec3 cubePosition=
+			cameraPosition + cameraForward * cubeOffset.z + cameraUp * cubeOffset.y + cameraRight * cubeOffset.x;
 
-	// Build cube transformation matrix
-	const glm::mat4 cubeXform= glm::translate(glm::mat4(1.0f), cubePosition)
-							   * glm::rotate(glm::mat4(1.0f), time * 0.7f, glm::vec3(0.0f, 0.0f, 1.0f))
-							   * glm::rotate(glm::mat4(1.0f), time * 2.0f, glm::vec3(0.0f, 1.0f, 0.0f))
-							   * glm::rotate(glm::mat4(1.0f), time, glm::vec3(1.0f, 0.0f, 0.0f))
-							   * glm::scale(glm::mat4(1.0f), glm::vec3(0.1f));
+		// Build cube transformation matrix
+		cubeXform= glm::translate(glm::mat4(1.0f), cubePosition)
+				   * glm::rotate(glm::mat4(1.0f), time * 0.7f, glm::vec3(0.0f, 0.0f, 1.0f))
+				   * glm::rotate(glm::mat4(1.0f), time * 2.0f, glm::vec3(0.0f, 1.0f, 0.0f))
+				   * glm::rotate(glm::mat4(1.0f), time, glm::vec3(1.0f, 0.0f, 0.0f))
+				   * glm::scale(glm::mat4(1.0f), glm::vec3(0.1f));
+	}
 	const glm::mat4 worldViewProj= viewProj * cubeXform;
 
 	vkCmdPushConstants(commandBuffer, m_cubePipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4),
 					   &worldViewProj);
 	vkCmdDraw(commandBuffer, m_cubeVertexCount, 1, 0, 0);
+}
+
+void TestGraphicsContext_VK::renderShadow(VkCommandBuffer commandBuffer,
+										  TestCameraRenderTarget_VK* vkRenderTarget) const
+{
+	// The camera fence was waited before this command buffer began, so no draw still reads the constants
+	const TestShadowConstants& shadowConstants= vkRenderTarget->getShadowConstants();
+	std::memcpy(m_shadowConstantMapped, &shadowConstants, sizeof(shadowConstants));
+
+	// The triangle covers the whole shadow target, so its previous contents are discarded
+	const VkImage shadowImage= vkRenderTarget->getShadowImage();
+	VkImageMemoryBarrier toAttachment=
+		makeImageBarrier(shadowImage, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+						 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+	vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+						 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 1, &toAttachment);
+
+	const VkExtent2D extent= vkRenderTarget->getExtent();
+	VkRenderingAttachmentInfo colorAttachment= {};
+	colorAttachment.sType= VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+	colorAttachment.imageView= vkRenderTarget->getShadowImageView();
+	colorAttachment.imageLayout= VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	colorAttachment.loadOp= VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	colorAttachment.storeOp= VK_ATTACHMENT_STORE_OP_STORE;
+	VkRenderingInfo renderingInfo= {};
+	renderingInfo.sType= VK_STRUCTURE_TYPE_RENDERING_INFO;
+	renderingInfo.renderArea= {{0, 0}, extent};
+	renderingInfo.layerCount= 1;
+	renderingInfo.colorAttachmentCount= 1;
+	renderingInfo.pColorAttachments= &colorAttachment;
+	vkCmdBeginRendering(commandBuffer, &renderingInfo);
+
+	// The same viewport as the cube pass, so the target's first row is the top of the picture
+	VkViewport viewport= {0.0f, 0.0f, (float)extent.width, (float)extent.height, 0.0f, 1.0f};
+	VkRect2D scissor= {{0, 0}, extent};
+	vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+	vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_shadowPipeline);
+	vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_shadowPipelineLayout, 0, 1,
+							&m_shadowDescriptorSet, 0, nullptr);
+	vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+
+	vkCmdEndRendering(commandBuffer);
+
+	// Leave the shadow target in the layout Mikan's writer and the window blit read it in
+	VkImageMemoryBarrier toTransferSource= makeImageBarrier(
+		shadowImage, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+	vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+						 0, 0, nullptr, 0, nullptr, 1, &toTransferSource);
+
+	vkRenderTarget->setHasShadowContents(true);
 }
 
 void TestGraphicsContext_VK::renderMainTarget() const
@@ -1123,9 +1365,15 @@ void TestGraphicsContext_VK::renderMainTarget() const
 	auto vkRenderTarget= std::static_pointer_cast<TestCameraRenderTarget_VK>(renderTarget);
 	if (vkRenderTarget && vkRenderTarget->getIsInitialized())
 	{
+		// The shadow view shows the shadow target in the shadow scene, once a shadow pass drew it
+		const bool bShowShadow= m_ownerApp->getRenderMode() == TestRenderMode::Shadow
+								&& m_ownerApp->getScene() == TestScene::Shadow
+								&& vkRenderTarget->getHasShadowContents();
+		const VkImage sourceImage= bShowShadow ? vkRenderTarget->getShadowImage() : vkRenderTarget->getColorImage();
+
 		// The camera pass (and Mikan's copy of it) left the image in TRANSFER_SRC; make its writes visible
 		VkImageMemoryBarrier cameraReady= makeImageBarrier(
-			vkRenderTarget->getColorImage(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			sourceImage, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
 		vkCmdPipelineBarrier(m_presentCommandBuffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 							 0, 0, nullptr, 0, nullptr, 1, &cameraReady);
@@ -1137,8 +1385,8 @@ void TestGraphicsContext_VK::renderMainTarget() const
 		region.srcOffsets[1]= {(int32_t)cameraExtent.width, (int32_t)cameraExtent.height, 1};
 		region.dstSubresource= region.srcSubresource;
 		region.dstOffsets[1]= {(int32_t)m_swapchainExtent.width, (int32_t)m_swapchainExtent.height, 1};
-		vkCmdBlitImage(m_presentCommandBuffer, vkRenderTarget->getColorImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					   swapchainImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
+		vkCmdBlitImage(m_presentCommandBuffer, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, swapchainImage,
+					   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
 	}
 	else
 	{
@@ -1273,6 +1521,34 @@ void TestGraphicsContext_VK::dispose()
 			vkFreeMemory(m_device, m_cubeVertexMemory, nullptr);
 			m_cubeVertexMemory= VK_NULL_HANDLE;
 		}
+		if (m_shadowPipeline != VK_NULL_HANDLE)
+		{
+			vkDestroyPipeline(m_device, m_shadowPipeline, nullptr);
+			m_shadowPipeline= VK_NULL_HANDLE;
+		}
+		if (m_shadowPipelineLayout != VK_NULL_HANDLE)
+		{
+			vkDestroyPipelineLayout(m_device, m_shadowPipelineLayout, nullptr);
+			m_shadowPipelineLayout= VK_NULL_HANDLE;
+		}
+		// The set goes with its pool
+		if (m_shadowDescriptorPool != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorPool(m_device, m_shadowDescriptorPool, nullptr);
+			m_shadowDescriptorPool= VK_NULL_HANDLE;
+			m_shadowDescriptorSet= VK_NULL_HANDLE;
+		}
+		if (m_shadowDescriptorSetLayout != VK_NULL_HANDLE)
+		{
+			vkDestroyDescriptorSetLayout(m_device, m_shadowDescriptorSetLayout, nullptr);
+			m_shadowDescriptorSetLayout= VK_NULL_HANDLE;
+		}
+		if (m_shadowConstantMapped != nullptr)
+		{
+			vkUnmapMemory(m_device, m_shadowConstantMemory);
+			m_shadowConstantMapped= nullptr;
+		}
+		destroyBuffer(m_shadowConstantBuffer, m_shadowConstantMemory);
 
 		destroySwapchain();
 		destroyCommandState();

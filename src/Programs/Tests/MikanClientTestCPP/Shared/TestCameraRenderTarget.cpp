@@ -2,6 +2,7 @@
 #include "Logger.h"
 #include "MikanCameraEvents.h"
 #include "MikanCameraRequests.h"
+#include "TestApp.h"
 #include "TestCameraRenderTarget.h"
 
 TestCameraRenderTarget::TestCameraRenderTarget(TestGraphicsContextPtr ownerContext, MikanCameraID cameraId)
@@ -65,6 +66,22 @@ bool TestCameraRenderTarget::processCameraNewFrameEvent(IMikanAPIPtr mikanAPI,
 		}
 	}
 
+	// In the shadow scene, work out what this frame's shadow pass draws with
+	TestApp* ownerApp= m_ownerContext.lock()->getOwnerApp();
+	const bool bIsShadowScene= ownerApp->getScene() == TestScene::Shadow;
+	if (bIsShadowScene)
+	{
+		TestShadowScene& shadowScene= ownerApp->getShadowScene();
+
+		if (!shadowScene.isPlaced())
+		{
+			shadowScene.placeFromCamera(newFrameEvent);
+		}
+
+		m_shadowConstants=
+			shadowScene.makeConstants(newFrameEvent, ownerApp->getCubeOffset(), ownerApp->getTimeSeconds());
+	}
+
 	// Bind the graphics API specific render target for this camera
 	bindGraphicsAPIResource();
 
@@ -104,6 +121,18 @@ bool TestCameraRenderTarget::processCameraNewFrameEvent(IMikanAPIPtr mikanAPI,
 			writeTextureRequest.api_depth_texture_ptr= depthTexture;
 			writeTextureRequest.z_near= newFrameEvent.z_bounds.x;
 			writeTextureRequest.z_far= newFrameEvent.z_bounds.y;
+
+			mikanAPI->sendRequest(writeTextureRequest);
+		}
+
+		// Write the shadow texture, if any, to the shared texture
+		void* shadowTexture= bIsShadowScene ? getGraphicsApiShadowTexturePtr() : nullptr;
+		if (shadowTexture)
+		{
+			WriteCameraShadowRenderTargetTexture writeTextureRequest= {};
+
+			writeTextureRequest.camera_id= m_cameraId;
+			writeTextureRequest.api_shadow_texture_ptr= shadowTexture;
 
 			mikanAPI->sendRequest(writeTextureRequest);
 		}
@@ -184,6 +213,12 @@ bool TestCameraRenderTarget::createSharedTexture(IMikanAPIPtr mikanAPI, int text
 	desc.height= textureHeight;
 	desc.color_buffer_type= MikanColorBuffer_BGRA32;
 	desc.depth_buffer_type= MikanDepthBuffer_FLOAT_DEVICE_DEPTH;
+	// The shadow scene also publishes a shadow, when the backend draws one
+	if (m_ownerContext.lock()->getOwnerApp()->getScene() == TestScene::Shadow
+		&& getGraphicsApiShadowTexturePtr() != nullptr)
+	{
+		desc.shadow_buffer_type= MikanShadowBuffer_BGRA32;
+	}
 	desc.graphicsAPI= m_ownerContext.lock()->getGraphicsApi();
 
 	AllocateCameraRenderTargetTextures allocateRequest;

@@ -194,6 +194,8 @@ elseif (DXC_EXECUTABLE)
   set(MIKAN_CLIENT_TEST_SPV_FILES)
   mikan_add_spirv_shader(MIKAN_CLIENT_TEST_SPV_FILES ${CMAKE_CURRENT_LIST_DIR}/Vulkan/Shaders/cube.hlsl vs_6_0 vs_main cube_vs)
   mikan_add_spirv_shader(MIKAN_CLIENT_TEST_SPV_FILES ${CMAKE_CURRENT_LIST_DIR}/Vulkan/Shaders/cube.hlsl ps_6_0 ps_main cube_ps)
+  mikan_add_spirv_shader(MIKAN_CLIENT_TEST_SPV_FILES ${CMAKE_CURRENT_LIST_DIR}/Vulkan/Shaders/shadow.hlsl vs_6_0 vs_main shadow_vs)
+  mikan_add_spirv_shader(MIKAN_CLIENT_TEST_SPV_FILES ${CMAKE_CURRENT_LIST_DIR}/Vulkan/Shaders/shadow.hlsl ps_6_0 ps_main shadow_ps)
 
   add_custom_target(MikanClientTestCPPShaders DEPENDS ${MIKAN_CLIENT_TEST_SPV_FILES})
   set_target_properties(MikanClientTestCPPShaders PROPERTIES FOLDER Test)

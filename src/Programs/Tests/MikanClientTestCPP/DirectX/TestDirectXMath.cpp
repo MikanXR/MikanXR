@@ -1,10 +1,25 @@
 #include "TestDirectXMath.h"
 
+#include <cstring>
+
 DirectX::XMFLOAT3 mikan_vec3_to_directx_xmfloat3(const MikanVector3f& vec) { return {vec.x, vec.y, -vec.z}; }
 
 DirectX::XMVECTOR mikan_vec3_to_directx_xmvector(const MikanVector3f& vec) { return {vec.x, vec.y, -vec.z, 0.f}; }
 
 DirectX::XMVECTOR mikan_position_to_directx_xmvector(const MikanVector3f& vec) { return {vec.x, vec.y, -vec.z, 1.f}; }
+
+DirectX::XMMATRIX mikan_transform_to_directx_xmmatrix(const glm::mat4& mikanTransform)
+{
+	// glm stores its columns where an XMMATRIX stores its rows, so the load is the transpose, the
+	// row vector form of the same transform
+	DirectX::XMFLOAT4X4 rowVectorTransform= {};
+	memcpy(&rowVectorTransform, &mikanTransform, sizeof(rowVectorTransform));
+
+	// Negating z on both sides keeps the handedness, and so the winding the back face culling needs
+	const DirectX::XMMATRIX flipZ= DirectX::XMMatrixScaling(1.0f, 1.0f, -1.0f);
+
+	return flipZ * DirectX::XMLoadFloat4x4(&rowVectorTransform) * flipZ;
+}
 
 DirectX::XMMATRIX mikan_camera_pose_to_directx_view_matrix(const MikanVector3f& cameraForward,
 														   const MikanVector3f& cameraUp,

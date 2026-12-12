@@ -22,6 +22,7 @@ TestCameraRenderTarget_GL::~TestCameraRenderTarget_GL()
 {
 	// We should have already called dispose() and cleaned this stuff up before the destructor is called
 	assert(m_frameBuffer == nullptr);
+	assert(m_shadowFrameBuffer == nullptr);
 	assert(!m_bHasAllocatedRemoteTexture);
 }
 
@@ -50,6 +51,16 @@ IMkTexturePtr TestCameraRenderTarget_GL::getDepthTexture() const
 	return nullptr;
 }
 
+IMkTexturePtr TestCameraRenderTarget_GL::getShadowTexture() const
+{
+	if (m_shadowFrameBuffer)
+	{
+		return m_shadowFrameBuffer->getColorTexture();
+	}
+
+	return nullptr;
+}
+
 bool TestCameraRenderTarget_GL::createGraphicsAPIResources(int textureWidth, int textureHeight)
 {
 	bool bSuccess= true;
@@ -68,6 +79,20 @@ bool TestCameraRenderTarget_GL::createGraphicsAPIResources(int textureWidth, int
 		bSuccess= m_frameBuffer->createResources();
 	}
 
+	// The shadow target, 8-bit RGBA at the color target's size
+	if (m_shadowFrameBuffer == nullptr)
+	{
+		m_shadowFrameBuffer= createMkFrameBuffer(m_renderTargetName + "_Shadow");
+		m_shadowFrameBuffer->setFrameBufferType(IMkFrameBuffer::eFrameBufferType::COLOR);
+		m_shadowFrameBuffer->setColorFormat(IMkFrameBuffer::eColorFormat::RGBA);
+	}
+
+	m_shadowFrameBuffer->setSize(textureWidth, textureHeight);
+	if (bSuccess && !m_shadowFrameBuffer->isValid())
+	{
+		bSuccess= m_shadowFrameBuffer->createResources();
+	}
+
 	return bSuccess;
 }
 
@@ -80,6 +105,12 @@ void TestCameraRenderTarget_GL::freeGraphicsAPIResources()
 	{
 		m_frameBuffer->disposeResources();
 		m_frameBuffer= nullptr;
+	}
+
+	if (m_shadowFrameBuffer)
+	{
+		m_shadowFrameBuffer->disposeResources();
+		m_shadowFrameBuffer= nullptr;
 	}
 }
 
@@ -106,6 +137,17 @@ void* TestCameraRenderTarget_GL::getGraphicsApiDepthTexturePtr() const
 		{
 			return texture->getPlatformTexture();
 		}
+	}
+
+	return nullptr;
+}
+
+void* TestCameraRenderTarget_GL::getGraphicsApiShadowTexturePtr() const
+{
+	IMkTexturePtr texture= getShadowTexture();
+	if (texture)
+	{
+		return texture->getPlatformTexture();
 	}
 
 	return nullptr;

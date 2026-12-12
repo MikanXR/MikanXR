@@ -36,13 +36,20 @@ protected:
 	bool initializeCubeShader();
 	bool initializeDepthNormalizeShader();
 	bool initializeQuadTextureShader();
+	bool initializeShadowShader();
+	bool initializeShadowSceneShader();
 
 	void renderNormalizedDepthTexture(class TestCameraRenderTarget_DX* dxRenderTarget);
+	void renderShadowTexture(class TestCameraRenderTarget_DX* dxRenderTarget);
 	void renderColorTexture(ID3D11ShaderResourceView* textureSRV) const;
+	void renderShadowSceneTexture(ID3D11ShaderResourceView* colorTextureSRV,
+								  ID3D11ShaderResourceView* shadowTextureSRV) const;
 	void renderPackedDepthTexture(class TestCameraRenderTarget_DX* dxRenderTarget, IMikanAPIPtr mikanApi) const;
-	void renderCube(const DirectX::XMMATRIX& viewProj, const DirectX::XMFLOAT3& cameraPosition,
-					const DirectX::XMFLOAT3& cameraForward, const DirectX::XMFLOAT3& cameraUp,
-					const DirectX::XMFLOAT3& cameraRight) const;
+	DirectX::XMMATRIX computeCameraRelativeCubeTransform(const DirectX::XMFLOAT3& cameraPosition,
+														 const DirectX::XMFLOAT3& cameraForward,
+														 const DirectX::XMFLOAT3& cameraUp,
+														 const DirectX::XMFLOAT3& cameraRight) const;
+	void renderCube(const DirectX::XMMATRIX& cubeWorld, const DirectX::XMMATRIX& viewProj) const;
 
 private:
 	struct SDL_Window* m_sdlWindow= nullptr;
@@ -83,6 +90,15 @@ private:
 	ID3D11SamplerState* m_quadTextureSamplerState= nullptr;
 	ID3D11InputLayout* m_quadInputLayout= nullptr;
 	ID3D11Buffer* m_quadVertexBuffer= nullptr;
+
+	// Shadow shader state, drawing the shadow target in the shadow scene
+	ID3D11VertexShader* m_shadowVertexShader= nullptr;
+	ID3D11PixelShader* m_shadowPixelShader= nullptr;
+	ID3D11Buffer* m_shadowConstantBuffer= nullptr;
+
+	// Shadow scene shader state, showing the color target over the shadow target in the window
+	ID3D11VertexShader* m_shadowSceneVertexShader= nullptr;
+	ID3D11PixelShader* m_shadowScenePixelShader= nullptr;
 
 	// Animation state
 	DirectX::XMMATRIX m_defaultViewProjectionMatrix= DirectX::XMMatrixIdentity();

@@ -145,8 +145,20 @@ bool TestApp::startup(int argc, char** argv)
 
 	// Optional arguments after the graphics API:
 	//   -dump <png path>   write the connected camera's frame and its Spout senders once
-	//   -cube <x> <y> <z>  place the cube in meters from the camera (x right, y up, z forward)
+	//   -scene <cube|shadow>  the cube alone, or the cube and the shadow it casts on a floor and a wall
+	//   -cube <x> <y> <z>  place the cube in meters (x right, y up, z forward), from the camera in the
+	//                      cube scene and from where the shadow scene was placed in the shadow scene
 	//   -port <port>       reach Mikan on this port of the local machine
+	// The scene is read first, since it decides where the cube starts when no -cube is given
+	for (int argIndex= 2; argIndex + 1 < argc; ++argIndex)
+	{
+		if (std::string(argv[argIndex]) == "-scene" && std::string(argv[argIndex + 1]) == "shadow")
+		{
+			m_scene= TestScene::Shadow;
+			m_cubeOffset= {0.f, 0.f, 0.f};
+		}
+	}
+
 	for (int argIndex= 2; argIndex < argc; ++argIndex)
 	{
 		const std::string argument= argv[argIndex];
@@ -251,6 +263,15 @@ void TestApp::onSDLEvent(SDL_Event& e)
 		else if (e.key.keysym.sym == SDLK_3)
 		{
 			m_renderMode= TestRenderMode::PackedDepth;
+		}
+		else if (e.key.keysym.sym == SDLK_4)
+		{
+			m_renderMode= TestRenderMode::Shadow;
+		}
+		else if (e.key.keysym.sym == SDLK_r)
+		{
+			// The shadow scene is placed again, in front of the camera of the next frame
+			m_shadowScene.requestPlacement();
 		}
 		else if (e.key.keysym.sym == SDLK_w)
 		{

@@ -30,16 +30,23 @@ public:
 protected:
 	class TestMkWindow* getTestMkWindow() const;
 	bool initializeCubeGeometry();
+	bool initializeShadowMaterials();
+	void renderTexture(IMkTextureConstPtr texture) const;
 	void renderColorTexture(class TestCameraRenderTarget_GL* glRenderTarget) const;
+	void renderShadowSceneColorTexture(class TestCameraRenderTarget_GL* glRenderTarget) const;
 	void renderNormalizedDepthTexture(class TestCameraRenderTarget_GL* glRenderTarget) const;
 	void renderPackedDepthTexture(class TestCameraRenderTarget_GL* glRenderTarget, IMikanAPIPtr mikanApi) const;
-	void renderCube(const glm::mat4& viewProj, const glm::vec3& cameraPosition, const glm::vec3& cameraForward,
-					const glm::vec3& cameraUp, const glm::vec3& cameraRight) const;
+	void renderCube(const glm::mat4& viewProj, const glm::mat4& cubeXform) const;
+	void renderShadow(class TestCameraRenderTarget_GL* glRenderTarget) const;
 
 private:
 	IMkGraphicsContextPtr m_mkWindow;
 	IMkTriangulatedMeshPtr m_viewportQuadMesh;
 	IMkTriangulatedMeshPtr m_depthNormalizeQuadMesh;
+	// Draws the shadow scene's shadow over the shadow target
+	IMkTriangulatedMeshPtr m_shadowQuadMesh;
+	// Draws the shadow scene's color target over its shadow, in the window
+	IMkTriangulatedMeshPtr m_shadowSceneColorQuadMesh;
 	IMkTriangulatedMeshPtr m_boxMesh;
 	IMkExternalTexturePtr m_depthPackExternalTexture;
 

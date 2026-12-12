@@ -14,9 +14,10 @@ public:
 	TestCameraRenderTarget_Metal(TestGraphicsContextPtr ownerContext, int cameraId);
 	virtual ~TestCameraRenderTarget_Metal();
 
-	// The targets as id<MTLTexture>, not retained: BGRA8Unorm color and Depth32Float depth
+	// The targets as id<MTLTexture>, not retained: BGRA8Unorm color and shadow, Depth32Float depth
 	void* getColorTexture() const;
 	void* getDepthTexture() const;
+	void* getShadowTexture() const;
 	bool getIsInitialized() const;
 
 	const glm::vec3& getCameraPosition() const { return m_cameraPosition; }
@@ -32,6 +33,7 @@ protected:
 	virtual void freeGraphicsAPIResources() override;
 	virtual void* getGraphicsApiColorTexturePtr() const override;
 	virtual void* getGraphicsApiDepthTexturePtr() const override;
+	virtual void* getGraphicsApiShadowTexturePtr() const override;
 
 	virtual void updateCameraViewMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent) override;
 	virtual void updateCameraProjectionMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent) override;

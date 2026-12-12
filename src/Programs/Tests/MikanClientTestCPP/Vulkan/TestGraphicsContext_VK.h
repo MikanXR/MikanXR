@@ -51,6 +51,7 @@ protected:
 	void destroySwapchain();
 	bool createCubeGeometry();
 	bool createCubePipeline();
+	bool createShadowPipeline();
 	bool loadShaderModule(const char* fileName, VkShaderModule& outModule) const;
 	bool findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties, uint32_t& outMemoryType) const;
 
@@ -61,6 +62,7 @@ protected:
 
 	void renderCube(VkCommandBuffer commandBuffer, const glm::mat4& viewProj, const glm::vec3& cameraPosition,
 					const glm::vec3& cameraForward, const glm::vec3& cameraUp, const glm::vec3& cameraRight) const;
+	void renderShadow(VkCommandBuffer commandBuffer, class TestCameraRenderTarget_VK* vkRenderTarget) const;
 
 private:
 	struct SDL_Window* m_sdlWindow= nullptr;
@@ -100,6 +102,17 @@ private:
 	VkBuffer m_cubeVertexBuffer= VK_NULL_HANDLE;
 	VkDeviceMemory m_cubeVertexMemory= VK_NULL_HANDLE;
 	uint32_t m_cubeVertexCount= 0;
+
+	// Shadow pipeline state. The constants outgrow the 128 bytes of push constants every device
+	// has, so they ride a uniform buffer the camera pass writes after waiting its fence.
+	VkDescriptorSetLayout m_shadowDescriptorSetLayout= VK_NULL_HANDLE;
+	VkDescriptorPool m_shadowDescriptorPool= VK_NULL_HANDLE;
+	VkDescriptorSet m_shadowDescriptorSet= VK_NULL_HANDLE;
+	VkPipelineLayout m_shadowPipelineLayout= VK_NULL_HANDLE;
+	VkPipeline m_shadowPipeline= VK_NULL_HANDLE;
+	VkBuffer m_shadowConstantBuffer= VK_NULL_HANDLE;
+	VkDeviceMemory m_shadowConstantMemory= VK_NULL_HANDLE;
+	void* m_shadowConstantMapped= nullptr;
 
 	mutable bool m_bWarnedUnsupportedRenderMode= false;
 	MikanCameraID m_lastRenderedCameraId= INVALID_MIKAN_ID;

@@ -215,6 +215,14 @@ MikanClientTestCPP.exe -vk
 
 `-dump <png>` writes the connected camera's color target five seconds in, and beside it `<png>.spout.png` and `<png>.depth.spout.png`, the color and packed-depth frames read back from the client's own Spout senders through the editor's receiver path, so a headless drive compares what the client rendered against what the editor receives without depending on a compositor graph. `-cube <x> <y> <z>` places the cube in meters from the camera (x right, y up, z forward) instead of the default 10 m ahead, which is how a drive puts it at a stencil's distance for a depth mask check. `MIKAN_VULKAN_VALIDATION=1` enables the Khronos validation layer on the `-vk` path when one is installed.
 
+`-scene shadow` swaps the cube scene for the shadow scene, which also publishes a shadow buffer, so a compositor graph that reads client shadow can be checked without a game engine. The cube is placed once, 1.5 m in front of the first camera it is sent and level with the world, and then stays in the world. It casts a soft shadow on a floor 0.25 m under it and a wall 0.5 m behind it, neither of which is drawn, from a light fixed above and in front of it. The shadow is faked per pixel in a fragment shader on every render path, and a shadowed pixel keeps 0.35 of the light. `-cube` is then the cube's offset from where the scene was placed. The keys:
+
+- `1`, `2`, `3`, `4` show the color target, the normalized depth, the packed depth, and the shadow target in the window
+- `W` `S` `A` `D` `Q` `E` move the cube, ten times as far with shift
+- `R` places the shadow scene again in front of the current camera
+
+In the shadow scene the color view draws the cube over a white backdrop that the shadow darkens, on every render path but Vulkan, whose window shows one target at a time.
+
 `MikanClientTestCPP.exe -probe <sender> <png>` reads any Spout sender by name through the editor's receiver path and writes it as a PNG, then exits without a window or a client connection: how a drive sees what another client (a game engine) is publishing, independent of any compositor graph. A client's color sender is named `<clientName>_camera<cameraId>_color`.
 
 On Linux the harness is `build/bin/MikanClientTestCPP`, built where PipeWire is found and run from `build/bin`. `-gl` makes its context through EGL, which is what sends DMA-BUFs, and `-glx` makes it through SDL, which on X11 is GLX and sends memory buffers. `-vk` picks the discrete GPU, or the integrated one with `MIKAN_VULKAN_INTEGRATED` set, which puts the client on another GPU than an editor on the discrete one. `-dx` and `-probe` are Windows only, and `-dump` writes the client's own target and not the senders.

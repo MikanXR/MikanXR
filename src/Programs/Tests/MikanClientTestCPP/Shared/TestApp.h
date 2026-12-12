@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MikanMathTypes.h"
+#include "TestShadowScene.h"
 
 #if defined(_WIN32)
 #include <SDL.h>
@@ -22,6 +23,15 @@ enum class TestRenderMode : int
 	Color,
 	DepthNormalize,
 	PackedDepth,
+	Shadow,
+};
+
+enum class TestScene : int
+{
+	// The cube alone, held in front of the camera
+	Cube,
+	// The cube in the world, casting a shadow on a floor and a wall that are not drawn
+	Shadow,
 };
 
 class TestApp
@@ -32,6 +42,8 @@ public:
 
 	IMikanAPIPtr getMikanAPI() const;
 	inline TestRenderMode getRenderMode() const { return m_renderMode; }
+	inline TestScene getScene() const { return m_scene; }
+	inline TestShadowScene& getShadowScene() { return m_shadowScene; }
 	inline const MikanVector3f& getCubeOffset() const { return m_cubeOffset; }
 	inline float getTimeSeconds() const { return m_timeSeconds; }
 	inline const std::string& getServerPort() const { return m_serverPort; }
@@ -62,7 +74,12 @@ private:
 	TestMikanClientPtr m_mikanClient;
 
 	TestRenderMode m_renderMode= TestRenderMode::Color;
-	MikanVector3f m_cubeOffset= {0.f, 0.f, 10.f}; // Default +Z offset of cube from camera
+	// `-scene <cube|shadow>`: what the client draws
+	TestScene m_scene= TestScene::Cube;
+	TestShadowScene m_shadowScene;
+	// The cube's offset in meters: from the camera in the cube scene, where it starts far off so its
+	// depth can be swept by hand, and from the rig's origin in the shadow scene
+	MikanVector3f m_cubeOffset= {0.f, 0.f, 10.f};
 
 	// Flag requesting that we exit the update loop
 	bool m_bShutdownRequested= false;

@@ -1,7 +1,9 @@
 #include "TestApp.h"
 #include "TestGraphicsContext_DX.h"
 #include "TestCameraRenderTarget_DX.h"
+#include "TestDirectXMath.h"
 #include "TestDirectXUtils.h"
+#include "TestShadowScene.h"
 #include "Logger.h"
 
 #if defined(_WIN32)
@@ -57,7 +59,8 @@ bool TestGraphicsContext_DX::create(int windowWidth, int windowHeight)
 		return false;
 	}
 
-	if (!initializeCubeShader() || !initializeDepthNormalizeShader() || !initializeQuadTextureShader())
+	if (!initializeCubeShader() || !initializeDepthNormalizeShader() || !initializeQuadTextureShader()
+		|| !initializeShadowShader() || !initializeShadowSceneShader())
 	{
 		MIKAN_LOG_ERROR("startup") << "Failed to initialize shaders!";
 		return false;
@@ -95,17 +98,33 @@ void TestGraphicsContext_DX::renderMainTarget() const
 	{
 		const TestRenderMode DrawDepthMode= m_ownerApp->getRenderMode();
 		auto dxRenderTarget= std::static_pointer_cast<TestCameraRenderTarget_DX>(renderTarget);
+		const bool bIsShadowScene= m_ownerApp->getScene() == TestScene::Shadow;
 
 		switch (DrawDepthMode)
 		{
 		case TestRenderMode::Color:
-			renderColorTexture(dxRenderTarget->getColorTextureSRV());
+			// The shadow scene shows the color target over a backdrop the shadow darkens
+			if (bIsShadowScene && dxRenderTarget->getShadowTextureSRV() != nullptr)
+			{
+				renderShadowSceneTexture(dxRenderTarget->getColorTextureSRV(), dxRenderTarget->getShadowTextureSRV());
+			}
+			else
+			{
+				renderColorTexture(dxRenderTarget->getColorTextureSRV());
+			}
 			break;
 		case TestRenderMode::DepthNormalize:
 			renderColorTexture(m_depthNormalizeColorTargetSRV);
 			break;
 		case TestRenderMode::PackedDepth:
 			renderPackedDepthTexture(dxRenderTarget.get(), getOwnerApp()->getMikanAPI());
+			break;
+		case TestRenderMode::Shadow:
+			// The shadow target is drawn in the shadow scene only
+			if (bIsShadowScene && dxRenderTarget->getShadowTextureSRV() != nullptr)
+			{
+				renderColorTexture(dxRenderTarget->getShadowTextureSRV());
+			}
 			break;
 		}
 	}
@@ -118,12 +137,30 @@ bool TestGraphicsContext_DX::renderToCameraTarget(TestCameraRenderTarget* camera
 {
 	auto* dxRenderTarget= static_cast<TestCameraRenderTarget_DX*>(cameraRenderTarget);
 
-	const DirectX::XMFLOAT3& cameraPos= dxRenderTarget->getCameraPosition();
-	const DirectX::XMFLOAT3& cameraForward= dxRenderTarget->getCameraForward();
-	const DirectX::XMFLOAT3& cameraUp= dxRenderTarget->getCameraUp();
-	const DirectX::XMFLOAT3& cameraRight= dxRenderTarget->getCameraRight();
+	const bool bIsShadowScene= m_ownerApp->getScene() == TestScene::Shadow;
+
+	DirectX::XMMATRIX cubeWorld= {};
+	if (bIsShadowScene)
+	{
+		// The cube stays where the shadow scene was placed
+		const glm::mat4 cubeTransform=
+			m_ownerApp->getShadowScene().getCubeTransform(m_ownerApp->getCubeOffset(), m_ownerApp->getTimeSeconds());
+		cubeWorld= mikan_transform_to_directx_xmmatrix(cubeTransform);
+	}
+	else
+	{
+		cubeWorld=
+			computeCameraRelativeCubeTransform(dxRenderTarget->getCameraPosition(), dxRenderTarget->getCameraForward(),
+											   dxRenderTarget->getCameraUp(), dxRenderTarget->getCameraRight());
+	}
+
 	const DirectX::XMMATRIX viewProj= dxRenderTarget->getViewProjectionMatrix();
-	renderCube(viewProj, cameraPos, cameraForward, cameraUp, cameraRight);
+	renderCube(cubeWorld, viewProj);
+
+	if (bIsShadowScene)
+	{
+		renderShadowTexture(dxRenderTarget);
+	}
 
 	// If we're in depth normalize mode, also render the normalized depth texture for this camera.
 	if (m_ownerApp->getRenderMode() == TestRenderMode::DepthNormalize)
@@ -205,6 +242,40 @@ void TestGraphicsContext_DX::renderNormalizedDepthTexture(TestCameraRenderTarget
 	memcpy(pMappedResource.pData, &depthNormalizeConstants, sizeof(DepthNormalizeConstants));
 	m_pd3dDeviceContext->Unmap(m_depthNormalizeConstantBuffer, 0);
 	m_pd3dDeviceContext->PSSetConstantBuffers(0, 1, &m_depthNormalizeConstantBuffer);
+
+	// Draw the quad
+	m_pd3dDeviceContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	m_pd3dDeviceContext->Draw(6, 0);
+}
+
+void TestGraphicsContext_DX::renderShadowTexture(TestCameraRenderTarget_DX* dxRenderTarget)
+{
+	ID3D11RenderTargetView* shadowTargetView= dxRenderTarget->getShadowTargetView();
+	if (shadowTargetView == nullptr)
+		return;
+
+	// The quad covers the whole shadow target, so nothing of it needs clearing. The viewport the
+	// camera pass set has the shadow target's size.
+	m_pd3dDeviceContext->OMSetRenderTargets(1, &shadowTargetView, nullptr);
+
+	// Assign the quad vertices
+	UINT stride= sizeof(DirectX::XMFLOAT3) + sizeof(DirectX::XMFLOAT2); // position (float3) + texcoord (float2)
+	UINT offset= 0;
+	m_pd3dDeviceContext->IASetVertexBuffers(0, 1, &m_quadVertexBuffer, &stride, &offset);
+
+	// Assign the shadow shader
+	m_pd3dDeviceContext->IASetInputLayout(m_quadInputLayout);
+	m_pd3dDeviceContext->VSSetShader(m_shadowVertexShader, nullptr, 0);
+	m_pd3dDeviceContext->PSSetShader(m_shadowPixelShader, nullptr, 0);
+
+	// Upload the shadow constants as they are laid out in memory
+	const TestShadowConstants& shadowConstants= dxRenderTarget->getShadowConstants();
+
+	D3D11_MAPPED_SUBRESOURCE pMappedResource= {};
+	m_pd3dDeviceContext->Map(m_shadowConstantBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &pMappedResource);
+	memcpy(pMappedResource.pData, &shadowConstants, sizeof(TestShadowConstants));
+	m_pd3dDeviceContext->Unmap(m_shadowConstantBuffer, 0);
+	m_pd3dDeviceContext->PSSetConstantBuffers(0, 1, &m_shadowConstantBuffer);
 
 	// Draw the quad
 	m_pd3dDeviceContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -435,6 +506,38 @@ void TestGraphicsContext_DX::cleanupDeviceD3D()
 	{
 		m_quadTextureVertexShader->Release();
 		m_quadTextureVertexShader= nullptr;
+	}
+
+	// Cleanup shadow shader resources
+	if (m_shadowConstantBuffer)
+	{
+		m_shadowConstantBuffer->Release();
+		m_shadowConstantBuffer= nullptr;
+	}
+
+	if (m_shadowPixelShader)
+	{
+		m_shadowPixelShader->Release();
+		m_shadowPixelShader= nullptr;
+	}
+
+	if (m_shadowVertexShader)
+	{
+		m_shadowVertexShader->Release();
+		m_shadowVertexShader= nullptr;
+	}
+
+	// Cleanup shadow scene shader resources
+	if (m_shadowScenePixelShader)
+	{
+		m_shadowScenePixelShader->Release();
+		m_shadowScenePixelShader= nullptr;
+	}
+
+	if (m_shadowSceneVertexShader)
+	{
+		m_shadowSceneVertexShader->Release();
+		m_shadowSceneVertexShader= nullptr;
 	}
 
 	// Cleanup D3D device resources
@@ -802,6 +905,215 @@ bool TestGraphicsContext_DX::initializeQuadTextureShader()
 	return true;
 }
 
+bool TestGraphicsContext_DX::initializeShadowShader()
+{
+	// The quad's uv has (0, 0) at the top left of the target, its first row, which the camera
+	// pass's projection puts at the top of the picture, so the uv is the picture coordinate the
+	// shadow constants take. worldToBox is column_major as glm stores it, so mul(worldToBox, p)
+	// is glm's worldToBox * p.
+	const std::string shaderCode= R"(
+		cbuffer ShadowConstants : register(b0)
+		{
+			column_major float4x4 worldToBox;
+			float4 boxHalfExtents;
+			float4 cameraPosition;
+			float4 rayTopLeft;
+			float4 rayAcross;
+			float4 rayDown;
+			float4 floorPoint;
+			float4 floorNormal;
+			float4 wallPoint;
+			float4 wallNormal;
+			float4 lightDirection;
+		};
+
+		struct VS_INPUT
+		{
+			float3 position : POSITION;
+			float2 texCoord : TEXCOORD;
+		};
+
+		struct PS_INPUT
+		{
+			float4 pos : SV_POSITION;
+			float2 uv : TEXCOORD;
+		};
+
+		PS_INPUT vs_main(VS_INPUT input)
+		{
+			PS_INPUT output;
+			output.pos = float4(input.position, 1.0f);
+			output.uv = input.texCoord;
+			return output;
+		}
+
+		// segShadow and boxSoftShadow are from "Analytic fake soft shadow for boxes" by Inigo Quilez.
+		//
+		// The MIT License
+		// Copyright (c) 2018 Inigo Quilez
+		// Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+		// and associated documentation files (the "Software"), to deal in the Software without
+		// restriction, including without limitation the rights to use, copy, modify, merge, publish,
+		// distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+		// Software is furnished to do so, subject to the following conditions: The above copyright
+		// notice and this permission notice shall be included in all copies or substantial portions of
+		// the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+		// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+		// PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+		// LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+		// OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+		// DEALINGS IN THE SOFTWARE.
+		float dot2(float3 v) { return dot(v, v); }
+
+		float segShadow(float3 ro, float3 rd, float3 pa, float sh)
+		{
+			const float dm= dot(rd.yz, rd.yz);
+			const float k1= (ro.x - pa.x) * dm;
+			const float k2= (ro.x + pa.x) * dm;
+			const float2 k5= (ro.yz + pa.yz) * dm;
+			const float k3= dot(ro.yz + pa.yz, rd.yz);
+			const float2 k4= (pa.yz + pa.yz) * rd.yz;
+			const float2 k6= (pa.yz + pa.yz) * dm;
+
+			for (int i= 0; i < 4; i++)
+			{
+				const float2 s= float2(i & 1, i >> 1);
+				const float t= dot(s, k4) - k3;
+
+				if (t > 0.0)
+					sh= min(sh, dot2(float3(clamp(-rd.x * t, k1, k2), k5 - k6 * s) + rd * t) / (t * t));
+			}
+
+			return sh;
+		}
+
+		// The light that reaches ro from the direction rd past a box of half extents rad, 0 for none
+		// and 1 for all of it. txx takes world space to the box's space, and sk sharpens the edge.
+		float boxSoftShadow(float3 ro, float3 rd, float4x4 txx, float3 rad, float sk)
+		{
+			const float3 rdd= mul(txx, float4(rd, 0.0)).xyz;
+			const float3 roo= mul(txx, float4(ro, 1.0)).xyz;
+
+			const float3 m= 1.0 / rdd;
+			const float3 n= m * roo;
+			const float3 k= abs(m) * rad;
+			const float3 t1= -n - k;
+			const float3 t2= -n + k;
+
+			const float tN= max(max(t1.x, t1.y), t1.z);
+			const float tF= min(min(t2.x, t2.y), t2.z);
+			if (tN < tF && tF > 0.0)
+				return 0.0;
+
+			float sh= 1.0;
+			sh= segShadow(roo.xyz, rdd.xyz, rad.xyz, sh);
+			sh= segShadow(roo.yzx, rdd.yzx, rad.yzx, sh);
+			sh= segShadow(roo.zxy, rdd.zxy, rad.zxy, sh);
+			sh= clamp(sk * sqrt(sh), 0.0, 1.0);
+			return sh * sh * (3.0 - 2.0 * sh);
+		}
+
+		// The distance along the ray to the front of a plane, negative when the ray does not reach it
+		float planeHit(float3 ro, float3 rd, float3 planePoint, float3 planeNormal)
+		{
+			const float facing= dot(rd, planeNormal);
+			if (facing > -0.00001)
+				return -1.0;
+
+			return dot(planePoint - ro, planeNormal) / facing;
+		}
+
+		// The share of the light each pixel of the picture keeps: white, but for where the pixel's view
+		// ray lands on the floor or the wall inside the box's shadow
+		float4 ps_main(PS_INPUT input) : SV_TARGET
+		{
+			const float3 ro= cameraPosition.xyz;
+			const float3 rd= normalize(rayTopLeft.xyz + input.uv.x * rayAcross.xyz + input.uv.y * rayDown.xyz);
+
+			const float floorDistance= planeHit(ro, rd, floorPoint.xyz, floorNormal.xyz);
+			const float wallDistance= planeHit(ro, rd, wallPoint.xyz, wallNormal.xyz);
+
+			// The nearer of the two is the one the camera sees
+			float hitDistance= floorDistance;
+			float3 hitNormal= floorNormal.xyz;
+			if (wallDistance > 0.0 && (floorDistance <= 0.0 || wallDistance < floorDistance))
+			{
+				hitDistance= wallDistance;
+				hitNormal= wallNormal.xyz;
+			}
+
+			float light= 1.0;
+			if (hitDistance > 0.0)
+			{
+				const float3 hitPoint= ro + rd * hitDistance;
+				const float lit= boxSoftShadow(hitPoint + 0.01 * hitNormal, lightDirection.xyz, worldToBox,
+											   boxHalfExtents.xyz, 4.0);
+
+				light= lerp(lightDirection.w, 1.0, lit);
+			}
+
+			return float4(light, light, light, 1.0);
+		}
+	)";
+
+	// Compile and create shaders. The vertex shader takes the quad's input layout.
+	if (!compileAndCreateShaders(m_pd3dDevice, shaderCode, &m_shadowVertexShader, &m_shadowPixelShader, nullptr))
+	{
+		return false;
+	}
+
+	if (!createConstantBuffer(m_pd3dDevice, sizeof(TestShadowConstants), D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE,
+							  &m_shadowConstantBuffer))
+	{
+		return false;
+	}
+
+	return true;
+}
+
+bool TestGraphicsContext_DX::initializeShadowSceneShader()
+{
+	const std::string shaderCode= R"(
+		Texture2D<float4> ColorTexture : register(t0);
+		Texture2D<float4> ShadowTexture : register(t1);
+		SamplerState samLinear : register(s0);
+
+		struct VS_INPUT
+		{
+			float3 position : POSITION;
+			float2 texCoord : TEXCOORD;
+		};
+
+		struct PS_INPUT
+		{
+			float4 pos : SV_POSITION;
+			float2 uv : TEXCOORD;
+		};
+
+		PS_INPUT vs_main(VS_INPUT input)
+		{
+			PS_INPUT output;
+			output.pos = float4(input.position, 1.0f);
+			output.uv = input.texCoord;
+			return output;
+		}
+
+		// The shadow scene as the window shows it: the color target over a white backdrop that the
+		// shadow darkens, so the shadow is seen without an editor
+		float4 ps_main(PS_INPUT input) : SV_TARGET
+		{
+			const float4 color= ColorTexture.Sample(samLinear, input.uv);
+			const float3 backdrop= ShadowTexture.Sample(samLinear, input.uv).rgb;
+
+			return float4(lerp(backdrop, color.rgb, color.a), 1.0);
+		}
+	)";
+
+	// Compile and create shaders. The vertex shader takes the quad's input layout.
+	return compileAndCreateShaders(m_pd3dDevice, shaderCode, &m_shadowSceneVertexShader, &m_shadowScenePixelShader,
+								   nullptr);
+}
+
 void TestGraphicsContext_DX::renderColorTexture(ID3D11ShaderResourceView* textureSRV) const
 {
 	// Assign the quad vertices
@@ -823,6 +1135,33 @@ void TestGraphicsContext_DX::renderColorTexture(ID3D11ShaderResourceView* textur
 	m_pd3dDeviceContext->Draw(6, 0);
 }
 
+void TestGraphicsContext_DX::renderShadowSceneTexture(ID3D11ShaderResourceView* colorTextureSRV,
+													  ID3D11ShaderResourceView* shadowTextureSRV) const
+{
+	// Assign the quad vertices
+	UINT stride= sizeof(DirectX::XMFLOAT3) + sizeof(DirectX::XMFLOAT2); // position (float3) + texcoord (float2)
+	UINT offset= 0;
+	m_pd3dDeviceContext->IASetVertexBuffers(0, 1, &m_quadVertexBuffer, &stride, &offset);
+
+	// Assign the shadow scene shader
+	m_pd3dDeviceContext->IASetInputLayout(m_quadInputLayout);
+	m_pd3dDeviceContext->VSSetShader(m_shadowSceneVertexShader, nullptr, 0);
+	m_pd3dDeviceContext->PSSetShader(m_shadowScenePixelShader, nullptr, 0);
+
+	// Set the textures
+	ID3D11ShaderResourceView* textureSRVs[2]= {colorTextureSRV, shadowTextureSRV};
+	m_pd3dDeviceContext->PSSetShaderResources(0, 2, textureSRVs);
+	m_pd3dDeviceContext->PSSetSamplers(0, 1, &m_quadTextureSamplerState);
+
+	// Draw the quad
+	m_pd3dDeviceContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	m_pd3dDeviceContext->Draw(6, 0);
+
+	// The shadow target is drawn into next frame, so it is not left bound for reading
+	ID3D11ShaderResourceView* nullSRVs[2]= {nullptr, nullptr};
+	m_pd3dDeviceContext->PSSetShaderResources(0, 2, nullSRVs);
+}
+
 void TestGraphicsContext_DX::renderPackedDepthTexture(TestCameraRenderTarget_DX* dxRenderTarget,
 													  IMikanAPIPtr mikanApi) const
 {
@@ -840,22 +1179,13 @@ void TestGraphicsContext_DX::renderPackedDepthTexture(TestCameraRenderTarget_DX*
 	}
 }
 
-void TestGraphicsContext_DX::renderCube(const DirectX::XMMATRIX& viewProj, const DirectX::XMFLOAT3& cameraPosition,
-										const DirectX::XMFLOAT3& cameraForward, const DirectX::XMFLOAT3& cameraUp,
-										const DirectX::XMFLOAT3& cameraRight) const
+DirectX::XMMATRIX TestGraphicsContext_DX::computeCameraRelativeCubeTransform(const DirectX::XMFLOAT3& cameraPosition,
+																			 const DirectX::XMFLOAT3& cameraForward,
+																			 const DirectX::XMFLOAT3& cameraUp,
+																			 const DirectX::XMFLOAT3& cameraRight) const
 {
 	const float time= m_ownerApp->getTimeSeconds();
 	const MikanVector3f cubeOffset= m_ownerApp->getCubeOffset();
-
-	// Assign the cube vertices
-	UINT stride= sizeof(DirectX::XMFLOAT4) * 2; // position (float4) + color (float4)
-	UINT offset= 0;
-	m_pd3dDeviceContext->IASetVertexBuffers(0, 1, &m_cubeVertexBuffer, &stride, &offset);
-
-	// Assign the cube shader
-	m_pd3dDeviceContext->IASetInputLayout(m_cubeInputLayout);
-	m_pd3dDeviceContext->VSSetShader(m_cubeVertexShader, nullptr, 0);
-	m_pd3dDeviceContext->PSSetShader(m_cubePixelShader, nullptr, 0);
 
 	// Compute cube position
 	DirectX::XMVECTOR xmCameraPos= DirectX::XMLoadFloat3(&cameraPosition);
@@ -869,10 +1199,24 @@ void TestGraphicsContext_DX::renderCube(const DirectX::XMMATRIX& viewProj, const
 	cubePosition= DirectX::XMVectorMultiplyAdd(xmCameraRight, DirectX::XMVectorReplicate(cubeOffset.x), cubePosition);
 
 	// Build cube transformation matrix
-	DirectX::XMMATRIX cubeModelViewProj= DirectX::XMMatrixScaling(0.1f, 0.1f, 0.1f) * DirectX::XMMatrixRotationX(time)
-										 * DirectX::XMMatrixRotationY(time * 2.0f)
-										 * DirectX::XMMatrixRotationZ(time * 0.7f)
-										 * DirectX::XMMatrixTranslationFromVector(cubePosition) * viewProj;
+	return DirectX::XMMatrixScaling(0.1f, 0.1f, 0.1f) * DirectX::XMMatrixRotationX(time)
+		   * DirectX::XMMatrixRotationY(time * 2.0f) * DirectX::XMMatrixRotationZ(time * 0.7f)
+		   * DirectX::XMMatrixTranslationFromVector(cubePosition);
+}
+
+void TestGraphicsContext_DX::renderCube(const DirectX::XMMATRIX& cubeWorld, const DirectX::XMMATRIX& viewProj) const
+{
+	// Assign the cube vertices
+	UINT stride= sizeof(DirectX::XMFLOAT4) * 2; // position (float4) + color (float4)
+	UINT offset= 0;
+	m_pd3dDeviceContext->IASetVertexBuffers(0, 1, &m_cubeVertexBuffer, &stride, &offset);
+
+	// Assign the cube shader
+	m_pd3dDeviceContext->IASetInputLayout(m_cubeInputLayout);
+	m_pd3dDeviceContext->VSSetShader(m_cubeVertexShader, nullptr, 0);
+	m_pd3dDeviceContext->PSSetShader(m_cubePixelShader, nullptr, 0);
+
+	DirectX::XMMATRIX cubeModelViewProj= cubeWorld * viewProj;
 
 	// Transpose for HLSL (column-major)
 	cubeModelViewProj= DirectX::XMMatrixTranspose(cubeModelViewProj);
