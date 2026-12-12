@@ -653,8 +653,10 @@ endif()
 
 # Remote clients: the MikanRemoteClient plugin, which reaches clients on other machines through
 # the MikanTap libraries over libdatachannel. What it needs under deps/ differs by platform:
-# on Windows the libdatachannel package InitialSetup_x64.bat unpacks, and on macOS the static
-# OpenSSL InitialSetup_macOS.sh builds, which libdatachannel is then built from source against.
+# on Windows the libdatachannel package InitialSetup_x64.bat unpacks, on macOS the static
+# OpenSSL InitialSetup_macOS.sh builds, which libdatachannel is then built from source against,
+# and on Linux the FFmpeg InitialSetup.sh builds, which decodes the pictures. libdatachannel is
+# built from source there too, against the distro's OpenSSL.
 # AUTO builds the plugin when that is there, ON makes its absence or another platform a
 # configure error, and OFF skips it. MIKAN_REMOTE_CLIENT_ENABLED is the resolved answer
 # everything downstream reads: MIKAN_WITH_REMOTE_CLIENT itself holds the string AUTO, which
@@ -665,6 +667,7 @@ set_property(CACHE MIKAN_WITH_REMOTE_CLIENT PROPERTY STRINGS AUTO ON OFF)
 set(LIBDATACHANNEL_DIR ${ROOT_DIR}/deps/libdatachannel/libdatachannel-v0.25.0-windows-x64)
 set(LIBDATACHANNEL_CONFIG_DIR ${LIBDATACHANNEL_DIR}/lib/cmake/LibDataChannel)
 set(REMOTE_CLIENT_OPENSSL_DIR ${ROOT_DIR}/deps/openssl)
+set(REMOTE_CLIENT_FFMPEG_PKGCONFIG_DIR ${ROOT_DIR}/deps/ffmpeg/lib/pkgconfig)
 
 # Why the plugin cannot be built here, or empty when it can
 set(REMOTE_CLIENT_MISSING "")
@@ -677,7 +680,9 @@ elseif(APPLE)
     set(REMOTE_CLIENT_MISSING "OpenSSL was not found in ${REMOTE_CLIENT_OPENSSL_DIR} (build it with InitialSetup_macOS.sh)")
   endif()
 else()
-  set(REMOTE_CLIENT_MISSING "the remote client plugin is not built on this platform")
+  if(NOT EXISTS "${REMOTE_CLIENT_FFMPEG_PKGCONFIG_DIR}/libavcodec.pc")
+    set(REMOTE_CLIENT_MISSING "FFmpeg was not found in ${ROOT_DIR}/deps/ffmpeg (build it with InitialSetup.sh)")
+  endif()
 endif()
 
 set(MIKAN_REMOTE_CLIENT_ENABLED OFF)
@@ -707,6 +712,11 @@ if(MIKAN_REMOTE_CLIENT_ENABLED)
     # MikanTap fetches libdatachannel's source and builds it as a static library against this
     # OpenSSL, so the plugin has no library to carry
     set(MIKANTAP_OPENSSL_DIR ${REMOTE_CLIENT_OPENSSL_DIR} CACHE PATH "" FORCE)
+  else()
+    # MikanTap finds libavcodec through pkg-config. The editor's own FFmpeg is searched first,
+    # so the plugin never links a distro's beside the one OpenCV loads.
+    set (REMOTE_CLIENT_SAVED_PKG_CONFIG_PATH "$ENV{PKG_CONFIG_PATH}")
+    set (ENV{PKG_CONFIG_PATH} "${REMOTE_CLIENT_FFMPEG_PKGCONFIG_DIR}:$ENV{PKG_CONFIG_PATH}")
   endif()
 
   # MikanTap provides the link and picture layers. Only its libraries are wanted. The editor
@@ -723,14 +733,22 @@ if(MIKAN_REMOTE_CLIENT_ENABLED)
       GIT_TAG        "dc243f556362d7ea83569236dc3339dd718f3431"
   )
   # The unity build is the editor's choice. Neither MikanTap's sources nor those of the
-  # libdatachannel it builds on macOS are written for it.
+  # libdatachannel it builds off Windows are written for it.
   set (REMOTE_CLIENT_SAVED_UNITY_BUILD "${CMAKE_UNITY_BUILD}")
   set (CMAKE_UNITY_BUILD OFF)
+  # MikanTap's static libraries go into the plugin, a shared library, which on Linux takes
+  # only position independent code
+  set (REMOTE_CLIENT_SAVED_PIC "${CMAKE_POSITION_INDEPENDENT_CODE}")
+  set (CMAKE_POSITION_INDEPENDENT_CODE ON)
   # A library declared with no type stays static. libdatachannel declares BUILD_SHARED_LIBS
   # on, and in a new build tree that makes every such library configured after it shared.
   set (BUILD_SHARED_LIBS OFF CACHE BOOL "Build a library declared with no type as a shared library")
   FetchContent_MakeAvailable(MikanTap)
   set (CMAKE_UNITY_BUILD "${REMOTE_CLIENT_SAVED_UNITY_BUILD}")
+  set (CMAKE_POSITION_INDEPENDENT_CODE "${REMOTE_CLIENT_SAVED_PIC}")
+  if(DEFINED REMOTE_CLIENT_SAVED_PKG_CONFIG_PATH)
+    set (ENV{PKG_CONFIG_PATH} "${REMOTE_CLIENT_SAVED_PKG_CONFIG_PATH}")
+  endif()
   set_target_properties(mikantap_transport mikantap_codec PROPERTIES FOLDER ThirdParty/MikanTap)
   MESSAGE(STATUS "Building MikanRemoteClient against MikanTap sources: ${mikantap_SOURCE_DIR}")
 endif()

@@ -104,7 +104,7 @@ Optional backends, each built as a separate `SHARED` DLL and copied next to the 
 - `MikanV4L2Video`: USB webcam video source via V4L2 (Linux only), split the same way
 - `MikanAVFVideo`: camera video source via AVFoundation (macOS only), split the same way
 - `MikanGStreamerVideo`: GStreamer-based network video source (built only when GStreamer is enabled, see `MIKAN_WITH_GSTREAMER`)
-- `MikanRemoteClient`: remote clients over the MikanTap libraries and libdatachannel (Windows and macOS, gated behind `MIKAN_WITH_REMOTE_CLIENT`)
+- `MikanRemoteClient`: remote clients over the MikanTap libraries and libdatachannel (gated behind `MIKAN_WITH_REMOTE_CLIENT`)
 - `MikanSteamVR`: SteamVR/OpenVR tracking device integration
 
 - `MikanARKitVideo`: iOS ARKit network video source (RTP video + pose, CUDA-GL interop), gated behind `MIKAN_WITH_ARKIT_VIDEO`, which needs a CUDA Toolkit on top of GStreamer on Windows and GStreamer alone on Linux
