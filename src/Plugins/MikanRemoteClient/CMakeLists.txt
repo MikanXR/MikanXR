@@ -41,5 +41,10 @@ set_target_properties(MikanRemoteClient PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_compile_definitions(MikanRemoteClient PRIVATE MIKAN_REMOTE_CLIENT_EXPORTS)
 
 # Install - copy runtime dependencies to dist folder (for release)
-install(TARGETS MikanRemoteClient
-	RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+	install(TARGETS MikanRemoteClient
+		RUNTIME DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+ELSE() #Linux/Darwin
+	install(TARGETS MikanRemoteClient
+		LIBRARY DESTINATION ${MIKAN_ARCH_INSTALL_PATH})
+ENDIF()
