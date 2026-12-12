@@ -72,6 +72,19 @@ static const char* k_shaderSource= R"(
 		return inputTexture.sample(inputSampler, input.uv);
 	}
 
+	// The shadow scene as the window shows it: the color target over a white backdrop that the
+	// shadow darkens, so the shadow is seen without an editor
+	fragment float4 shadow_scene_fs(QuadFragment input [[stage_in]],
+									texture2d<float> colorTexture [[texture(0)]],
+									texture2d<float> shadowTexture [[texture(1)]],
+									sampler inputSampler [[sampler(0)]])
+	{
+		const float4 color= colorTexture.sample(inputSampler, input.uv);
+		const float3 backdrop= shadowTexture.sample(inputSampler, input.uv).rgb;
+
+		return float4(mix(backdrop, color.rgb, color.a), 1.0);
+	}
+
 	struct DepthNormalizeConstants
 	{
 		float zNear;
@@ -93,6 +106,130 @@ static const char* k_shaderSource= R"(
 
 		return float4(zNorm, zNorm, zNorm, 1.0);
 	}
+
+	struct ShadowConstants
+	{
+		float4x4 worldToBox;
+		float4 boxHalfExtents;
+		float4 cameraPosition;
+		float4 rayTopLeft;
+		float4 rayAcross;
+		float4 rayDown;
+		float4 floorPoint;
+		float4 floorNormal;
+		float4 wallPoint;
+		float4 wallNormal;
+		float4 lightDirection;
+	};
+
+	// segShadow and boxSoftShadow are from "Analytic fake soft shadow for boxes" by Inigo Quilez.
+	//
+	// The MIT License
+	// Copyright (c) 2018 Inigo Quilez
+	// Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+	// and associated documentation files (the "Software"), to deal in the Software without
+	// restriction, including without limitation the rights to use, copy, modify, merge, publish,
+	// distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+	// Software is furnished to do so, subject to the following conditions: The above copyright
+	// notice and this permission notice shall be included in all copies or substantial portions of
+	// the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+	// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+	// PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+	// LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+	// OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+	// DEALINGS IN THE SOFTWARE.
+	static float dot2(float3 v) { return dot(v, v); }
+
+	static float segShadow(float3 ro, float3 rd, float3 pa, float sh)
+	{
+		const float dm= dot(rd.yz, rd.yz);
+		const float k1= (ro.x - pa.x) * dm;
+		const float k2= (ro.x + pa.x) * dm;
+		const float2 k5= (ro.yz + pa.yz) * dm;
+		const float k3= dot(ro.yz + pa.yz, rd.yz);
+		const float2 k4= (pa.yz + pa.yz) * rd.yz;
+		const float2 k6= (pa.yz + pa.yz) * dm;
+
+		for (int i= 0; i < 4; i++)
+		{
+			const float2 s= float2(i & 1, i >> 1);
+			const float t= dot(s, k4) - k3;
+
+			if (t > 0.0)
+				sh= min(sh, dot2(float3(clamp(-rd.x * t, k1, k2), k5 - k6 * s) + rd * t) / (t * t));
+		}
+
+		return sh;
+	}
+
+	// The light that reaches ro from the direction rd past a box of half extents rad, 0 for none
+	// and 1 for all of it. txx takes world space to the box's space, and sk sharpens the edge.
+	static float boxSoftShadow(float3 ro, float3 rd, float4x4 txx, float3 rad, float sk)
+	{
+		const float3 rdd= (txx * float4(rd, 0.0)).xyz;
+		const float3 roo= (txx * float4(ro, 1.0)).xyz;
+
+		const float3 m= 1.0 / rdd;
+		const float3 n= m * roo;
+		const float3 k= abs(m) * rad;
+		const float3 t1= -n - k;
+		const float3 t2= -n + k;
+
+		const float tN= max(max(t1.x, t1.y), t1.z);
+		const float tF= min(min(t2.x, t2.y), t2.z);
+		if (tN < tF && tF > 0.0)
+			return 0.0;
+
+		float sh= 1.0;
+		sh= segShadow(roo.xyz, rdd.xyz, rad.xyz, sh);
+		sh= segShadow(roo.yzx, rdd.yzx, rad.yzx, sh);
+		sh= segShadow(roo.zxy, rdd.zxy, rad.zxy, sh);
+		sh= clamp(sk * sqrt(sh), 0.0, 1.0);
+		return sh * sh * (3.0 - 2.0 * sh);
+	}
+
+	// The distance along the ray to the front of a plane, negative when the ray does not reach it
+	static float planeHit(float3 ro, float3 rd, float3 planePoint, float3 planeNormal)
+	{
+		const float facing= dot(rd, planeNormal);
+		if (facing > -0.00001)
+			return -1.0;
+
+		return dot(planePoint - ro, planeNormal) / facing;
+	}
+
+	// The share of the light each pixel of the picture keeps: white, but for where the pixel's view
+	// ray lands on the floor or the wall inside the box's shadow
+	fragment float4 shadow_fs(QuadFragment input [[stage_in]], constant ShadowConstants& constants [[buffer(0)]])
+	{
+		const float3 ro= constants.cameraPosition.xyz;
+		const float3 rd= normalize(constants.rayTopLeft.xyz + input.uv.x * constants.rayAcross.xyz
+								   + input.uv.y * constants.rayDown.xyz);
+
+		const float floorDistance= planeHit(ro, rd, constants.floorPoint.xyz, constants.floorNormal.xyz);
+		const float wallDistance= planeHit(ro, rd, constants.wallPoint.xyz, constants.wallNormal.xyz);
+
+		// The nearer of the two is the one the camera sees
+		float hitDistance= floorDistance;
+		float3 hitNormal= constants.floorNormal.xyz;
+		if (wallDistance > 0.0 && (floorDistance <= 0.0 || wallDistance < floorDistance))
+		{
+			hitDistance= wallDistance;
+			hitNormal= constants.wallNormal.xyz;
+		}
+
+		float light= 1.0;
+		if (hitDistance > 0.0)
+		{
+			const float3 hitPoint= ro + rd * hitDistance;
+			const float lit= boxSoftShadow(hitPoint + 0.01 * hitNormal, constants.lightDirection.xyz,
+										   constants.worldToBox, constants.boxHalfExtents.xyz, 4.0);
+
+			light= mix(constants.lightDirection.w, 1.0, lit);
+		}
+
+		return float4(light, light, light, 1.0);
+	}
 )";
 
 struct DepthNormalizeConstants
@@ -110,6 +247,8 @@ struct TestGraphicsContext_Metal::MetalState
 	id<MTLRenderPipelineState> cubePipeline= nil;
 	id<MTLRenderPipelineState> quadTexturePipeline= nil;
 	id<MTLRenderPipelineState> depthNormalizePipeline= nil;
+	id<MTLRenderPipelineState> shadowPipeline= nil;
+	id<MTLRenderPipelineState> shadowScenePipeline= nil;
 	id<MTLDepthStencilState> cubeDepthState= nil;
 	id<MTLSamplerState> linearSampler= nil;
 	id<MTLSamplerState> nearestSampler= nil;
@@ -209,7 +348,11 @@ bool TestGraphicsContext_Metal::create(int windowWidth, int windowHeight)
 		createPipeline(m_metal->device, library, @"quad_vs", @"quad_texture_fs", MTLPixelFormatInvalid);
 	m_metal->depthNormalizePipeline=
 		createPipeline(m_metal->device, library, @"quad_vs", @"depth_normalize_fs", MTLPixelFormatInvalid);
-	if (m_metal->cubePipeline == nil || m_metal->quadTexturePipeline == nil || m_metal->depthNormalizePipeline == nil)
+	m_metal->shadowPipeline= createPipeline(m_metal->device, library, @"quad_vs", @"shadow_fs", MTLPixelFormatInvalid);
+	m_metal->shadowScenePipeline=
+		createPipeline(m_metal->device, library, @"quad_vs", @"shadow_scene_fs", MTLPixelFormatInvalid);
+	if (m_metal->cubePipeline == nil || m_metal->quadTexturePipeline == nil || m_metal->depthNormalizePipeline == nil
+		|| m_metal->shadowPipeline == nil || m_metal->shadowScenePipeline == nil)
 	{
 		MIKAN_LOG_ERROR("startup") << "Failed to initialize shaders!";
 		return false;
@@ -344,7 +487,16 @@ void TestGraphicsContext_Metal::renderMainTarget() const
 			{
 			case TestRenderMode::Color:
 				{
-					[encoder setRenderPipelineState:m_metal->quadTexturePipeline];
+					if (m_ownerApp->getScene() == TestScene::Shadow)
+					{
+						[encoder setRenderPipelineState:m_metal->shadowScenePipeline];
+						[encoder setFragmentTexture:(__bridge id<MTLTexture>)metalRenderTarget->getShadowTexture()
+											atIndex:1];
+					}
+					else
+					{
+						[encoder setRenderPipelineState:m_metal->quadTexturePipeline];
+					}
 					[encoder setFragmentTexture:(__bridge id<MTLTexture>)metalRenderTarget->getColorTexture()
 										atIndex:0];
 					[encoder setFragmentSamplerState:m_metal->linearSampler atIndex:0];
@@ -377,6 +529,19 @@ void TestGraphicsContext_Metal::renderMainTarget() const
 					{
 						[encoder setRenderPipelineState:m_metal->quadTexturePipeline];
 						[encoder setFragmentTexture:(__bridge id<MTLTexture>)packedDepthTexturePtr atIndex:0];
+						[encoder setFragmentSamplerState:m_metal->linearSampler atIndex:0];
+						[encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+					}
+				}
+				break;
+			case TestRenderMode::Shadow:
+				{
+					// The shadow target is drawn in the shadow scene only
+					if (m_ownerApp->getScene() == TestScene::Shadow)
+					{
+						[encoder setRenderPipelineState:m_metal->quadTexturePipeline];
+						[encoder setFragmentTexture:(__bridge id<MTLTexture>)metalRenderTarget->getShadowTexture()
+											atIndex:0];
 						[encoder setFragmentSamplerState:m_metal->linearSampler atIndex:0];
 						[encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
 					}
@@ -417,18 +582,29 @@ bool TestGraphicsContext_Metal::renderToCameraTarget(TestCameraRenderTarget* cam
 		const float time= m_ownerApp->getTimeSeconds();
 		const MikanVector3f& cubeOffset= m_ownerApp->getCubeOffset();
 
-		// Compute cube position
-		const glm::vec3 cubePosition= metalRenderTarget->getCameraPosition()
-									  + metalRenderTarget->getCameraForward() * cubeOffset.z
-									  + metalRenderTarget->getCameraUp() * cubeOffset.y
-									  + metalRenderTarget->getCameraRight() * cubeOffset.x;
+		const bool bIsShadowScene= m_ownerApp->getScene() == TestScene::Shadow;
 
-		// Build cube transformation matrix
-		const glm::mat4 cubeXform= glm::translate(glm::mat4(1.0f), cubePosition)
-								   * glm::rotate(glm::mat4(1.0f), time * 0.7f, glm::vec3(0.0f, 0.0f, 1.0f))
-								   * glm::rotate(glm::mat4(1.0f), time * 2.0f, glm::vec3(0.0f, 1.0f, 0.0f))
-								   * glm::rotate(glm::mat4(1.0f), time, glm::vec3(1.0f, 0.0f, 0.0f))
-								   * glm::scale(glm::mat4(1.0f), glm::vec3(0.1f));
+		glm::mat4 cubeXform= glm::mat4(1.0f);
+		if (bIsShadowScene)
+		{
+			// The cube stays where the shadow scene was placed
+			cubeXform= m_ownerApp->getShadowScene().getCubeTransform(cubeOffset, time);
+		}
+		else
+		{
+			// Compute cube position
+			const glm::vec3 cubePosition= metalRenderTarget->getCameraPosition()
+										  + metalRenderTarget->getCameraForward() * cubeOffset.z
+										  + metalRenderTarget->getCameraUp() * cubeOffset.y
+										  + metalRenderTarget->getCameraRight() * cubeOffset.x;
+
+			// Build cube transformation matrix
+			cubeXform= glm::translate(glm::mat4(1.0f), cubePosition)
+					   * glm::rotate(glm::mat4(1.0f), time * 0.7f, glm::vec3(0.0f, 0.0f, 1.0f))
+					   * glm::rotate(glm::mat4(1.0f), time * 2.0f, glm::vec3(0.0f, 1.0f, 0.0f))
+					   * glm::rotate(glm::mat4(1.0f), time, glm::vec3(1.0f, 0.0f, 0.0f))
+					   * glm::scale(glm::mat4(1.0f), glm::vec3(0.1f));
+		}
 		const glm::mat4 worldViewProj= metalRenderTarget->getViewProjectionMatrix() * cubeXform;
 
 		[encoder setRenderPipelineState:m_metal->cubePipeline];
@@ -437,6 +613,25 @@ bool TestGraphicsContext_Metal::renderToCameraTarget(TestCameraRenderTarget* cam
 		[encoder setVertexBytes:&worldViewProj length:sizeof(worldViewProj) atIndex:1];
 		[encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:m_metal->cubeVertexCount];
 		[encoder endEncoding];
+
+		if (bIsShadowScene)
+		{
+			// The quad covers the whole shadow target, so nothing of it needs clearing
+			MTLRenderPassDescriptor* shadowPassDescriptor= [MTLRenderPassDescriptor renderPassDescriptor];
+			shadowPassDescriptor.colorAttachments[0].texture=
+				(__bridge id<MTLTexture>)metalRenderTarget->getShadowTexture();
+			shadowPassDescriptor.colorAttachments[0].loadAction= MTLLoadActionDontCare;
+			shadowPassDescriptor.colorAttachments[0].storeAction= MTLStoreActionStore;
+
+			const TestShadowConstants& shadowConstants= metalRenderTarget->getShadowConstants();
+
+			id<MTLRenderCommandEncoder> shadowEncoder=
+				[commandBuffer renderCommandEncoderWithDescriptor:shadowPassDescriptor];
+			[shadowEncoder setRenderPipelineState:m_metal->shadowPipeline];
+			[shadowEncoder setFragmentBytes:&shadowConstants length:sizeof(shadowConstants) atIndex:0];
+			[shadowEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+			[shadowEncoder endEncoding];
+		}
 
 		// Committed before the caller publishes, so the writer's copies, encoded on this same queue,
 		// run after this rendering

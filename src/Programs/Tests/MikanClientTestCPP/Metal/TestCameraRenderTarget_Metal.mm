@@ -12,6 +12,7 @@ struct TestCameraRenderTarget_Metal::MetalTextures
 {
 	id<MTLTexture> colorTexture= nil;
 	id<MTLTexture> depthTexture= nil;
+	id<MTLTexture> shadowTexture= nil;
 };
 
 // The frustum the OpenGL path derives from the intrinsics, with Metal's clip conventions: depth in
@@ -38,12 +39,15 @@ TestCameraRenderTarget_Metal::~TestCameraRenderTarget_Metal()
 	// We should have already called dispose() and cleaned this stuff up before the destructor is called
 	assert(m_textures->colorTexture == nil);
 	assert(m_textures->depthTexture == nil);
+	assert(m_textures->shadowTexture == nil);
 	assert(!m_bHasAllocatedRemoteTexture);
 }
 
 void* TestCameraRenderTarget_Metal::getColorTexture() const { return (__bridge void*)m_textures->colorTexture; }
 
 void* TestCameraRenderTarget_Metal::getDepthTexture() const { return (__bridge void*)m_textures->depthTexture; }
+
+void* TestCameraRenderTarget_Metal::getShadowTexture() const { return (__bridge void*)m_textures->shadowTexture; }
 
 bool TestCameraRenderTarget_Metal::getIsInitialized() const
 {
@@ -91,6 +95,18 @@ bool TestCameraRenderTarget_Metal::createGraphicsAPIResources(int textureWidth, 
 	}
 	m_textures->depthTexture.label= @"Camera depth target";
 
+	// The shadow target has the color target's format and size
+	m_textures->shadowTexture= [device newTextureWithDescriptor:colorDescriptor];
+	if (m_textures->shadowTexture == nil)
+	{
+		MIKAN_LOG_ERROR("TestCameraRenderTarget_Metal::createGraphicsAPIResources")
+			<< "Failed to create shadow render target";
+		m_textures->colorTexture= nil;
+		m_textures->depthTexture= nil;
+		return false;
+	}
+	m_textures->shadowTexture.label= @"Camera shadow target";
+
 	return true;
 }
 
@@ -101,6 +117,7 @@ void TestCameraRenderTarget_Metal::freeGraphicsAPIResources()
 
 	m_textures->colorTexture= nil;
 	m_textures->depthTexture= nil;
+	m_textures->shadowTexture= nil;
 }
 
 // A Metal render pass names its attachments and clears them when the context encodes it, so there
@@ -112,6 +129,8 @@ void TestCameraRenderTarget_Metal::unbindGraphicsAPIResource() {}
 void* TestCameraRenderTarget_Metal::getGraphicsApiColorTexturePtr() const { return getColorTexture(); }
 
 void* TestCameraRenderTarget_Metal::getGraphicsApiDepthTexturePtr() const { return getDepthTexture(); }
+
+void* TestCameraRenderTarget_Metal::getGraphicsApiShadowTexturePtr() const { return getShadowTexture(); }
 
 void TestCameraRenderTarget_Metal::updateCameraViewMatrix(const MikanCameraNewFrameEvent& newFrameEvent)
 {

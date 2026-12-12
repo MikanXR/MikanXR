@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MikanAPI.h"
+#include "TestShadowScene.h"
 
 using TestGraphicsContextPtr= std::shared_ptr<class TestGraphicsContext>;
 using ITestGraphicsContextWeakPtr= std::weak_ptr<class TestGraphicsContext>;
@@ -16,6 +17,8 @@ public:
 	inline int getHeight() const { return m_height; }
 	inline float getZNear() const { return m_zNear; }
 	inline float getZFar() const { return m_zFar; }
+	// What the shadow pass of the frame being rendered draws with, in the shadow scene
+	inline const TestShadowConstants& getShadowConstants() const { return m_shadowConstants; }
 
 	bool processCameraNewFrameEvent(IMikanAPIPtr mikanAPI, const struct MikanCameraNewFrameEvent& newFrameEvent);
 	void dispose(IMikanAPIPtr mikanAPI);
@@ -32,6 +35,8 @@ protected:
 	virtual void freeGraphicsAPIResources()= 0;
 	virtual void* getGraphicsApiColorTexturePtr() const= 0;
 	virtual void* getGraphicsApiDepthTexturePtr() const= 0;
+	// The shadow texture, in the shadow scene. A backend with no shadow pass answers nullptr.
+	virtual void* getGraphicsApiShadowTexturePtr() const { return nullptr; }
 
 	virtual void updateCameraViewMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent)= 0;
 	virtual void updateCameraProjectionMatrix(const struct MikanCameraNewFrameEvent& newFrameEvent)= 0;
@@ -49,6 +54,8 @@ protected:
 	bool m_bHasValidViewMatrix= false;
 
 	int64_t m_lastReceivedFrameIndex= 0;
+
+	TestShadowConstants m_shadowConstants= {};
 };
 
 using TestCameraRenderTargetPtr= std::shared_ptr<TestCameraRenderTarget>;
