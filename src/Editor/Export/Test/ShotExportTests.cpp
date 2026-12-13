@@ -1,12 +1,14 @@
 #include "ShotExportTests.h"
 #include "unit_test.h"
 
+#include "AudioIndex.h"
 #include "AvatarTrack.h"
 #include "CaptureManifest.h"
 #include "CapturePacker.h"
 #include "FrameMap.h"
 #include "MikanCoreCAPI.h"
 #include "PoseTrack.h"
+#include "ShotAudioExport.h"
 #include "ShotAvatarExport.h"
 #include "ShotExport.h"
 #include "ShotExportGather.h"
@@ -438,6 +440,7 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_need_a_matching_frame_map);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_stencil_from_another_session_is_refused);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_audio_stems);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -963,5 +966,109 @@ bool shot_export_test_stencil_from_another_session_is_refused()
 	// Aligned to the exported source with no session recorded
 	success&=
 		UNIT_TEST_CHECK(!isStencilAlignedToAnotherSession(exportedSourceId, "", exportedSourceId, exportedSessionId));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_audio_stems()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("the take's audio stems are copied under audio/ and described in shot.json, a missing one left out")
+	FixtureDir fixture;
+	std::filesystem::path capturePath;
+	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// No audio index, no audio member
+	{
+		const ShotExportRequest request= makeRequest(fixture, capturePath);
+		std::string error;
+		success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
+		configuru::Config shotConfig;
+		success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shotConfig));
+		success&= UNIT_TEST_CHECK(!shotConfig.has_key("audio"));
+		success&=
+			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAudioExport::k_audioFolderName));
+	}
+
+	// More than one copy chunk, so the copy crosses a chunk boundary
+	const std::vector<uint8_t> stemBytes= makeMovieBytes();
+	writeBytes(AudioIndex::stemPathForCapture(capturePath, "mic"), stemBytes);
+
+	AudioIndex index;
+	index.setSessionId(k_sessionId);
+
+	AudioStemRecord micStem;
+	micStem.label= "mic";
+	micStem.kind= eAudioStemKind::Input;
+	micStem.deviceName= "Test Microphone";
+	micStem.file= AudioIndex::stemPathForCapture(capturePath, "mic").filename().string();
+	micStem.sampleRate= 96000;
+	micStem.channelCount= 2;
+	micStem.sampleKind= eAudioSampleKind::Float32;
+	micStem.frameCount= 5760000;
+	// Frame 0 a microsecond off plate zero, and an anchor that goes back in time, which the shot drops
+	micStem.anchors= {{0, 1}, {96000, 1000021}, {192000, 900000}, {288000, 3000050}};
+	index.addStem(micStem);
+
+	AudioStemRecord deskStem= micStem;
+	deskStem.label= "desk";
+	deskStem.kind= eAudioStemKind::Loopback;
+	deskStem.file= AudioIndex::stemPathForCapture(capturePath, "desk").filename().string();
+	index.addStem(deskStem);
+	success&= UNIT_TEST_CHECK(index.writeToFile(AudioIndex::sidecarPathForCapture(capturePath)));
+
+	const ShotExportRequest request= makeRequest(fixture, capturePath);
+	std::string error;
+	success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
+	success&= UNIT_TEST_CHECK(error.empty());
+
+	configuru::Config shotConfig;
+	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shotConfig));
+	success&= UNIT_TEST_CHECK(shotConfig.has_key("audio") && shotConfig["audio"].has_key("stems"));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// The loopback stem's file is missing, so only the input stem is in the shot
+	const configuru::Config& stems= shotConfig["audio"]["stems"];
+	success&= UNIT_TEST_CHECK(stems.is_array() && stems.array_size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const configuru::Config& stem= stems[0];
+	success&= UNIT_TEST_CHECK(stem["label"].as_string() == "mic");
+	success&= UNIT_TEST_CHECK(stem["kind"].as_string() == "input");
+	success&= UNIT_TEST_CHECK(stem["file"].as_string() == "audio/mic.wav");
+	success&= UNIT_TEST_CHECK(stem["sample_rate"].as_integer<int64_t>() == 96000);
+	success&= UNIT_TEST_CHECK(stem["channel_count"].as_integer<int64_t>() == 2);
+	success&= UNIT_TEST_CHECK(stem["sample_format"].as_string() == "f32");
+	success&= UNIT_TEST_CHECK(stem["frame_count"].as_integer<int64_t>() == 5760000);
+
+	const int64_t expectedAnchors[3][2]= {{0, 0}, {96000, 1000021}, {288000, 3000050}};
+	const configuru::Config& anchors= stem["anchors"];
+	success&= UNIT_TEST_CHECK(anchors.is_array() && anchors.array_size() == 3);
+	if (success)
+	{
+		for (size_t anchorIndex= 0; anchorIndex < 3; ++anchorIndex)
+		{
+			const configuru::Config& anchor= anchors[anchorIndex];
+			success&= UNIT_TEST_CHECK(anchor.is_array() && anchor.array_size() == 2);
+			if (!success)
+				break;
+			success&= UNIT_TEST_CHECK(anchor[0].as_integer<int64_t>() == expectedAnchors[anchorIndex][0]);
+			success&= UNIT_TEST_CHECK(anchor[1].as_integer<int64_t>() == expectedAnchors[anchorIndex][1]);
+		}
+	}
+
+	const std::filesystem::path audioDir= request.outputDirectory / ShotAudioExport::k_audioFolderName;
+	success&= UNIT_TEST_CHECK(readBytes(audioDir / "mic.wav") == stemBytes);
+	success&= UNIT_TEST_CHECK(countEntries(audioDir) == 1);
 	UNIT_TEST_COMPLETE()
 }

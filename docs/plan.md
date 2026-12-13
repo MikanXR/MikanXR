@@ -21,6 +21,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The occlusion matte track as a mask sequence, with the add-on's compositor nodes for it
 	- [ ] Quad and box stencils, and the still capture kinds
 	- [ ] Export the pose track the source plays, so an override is honoured
+	- [ ] The add-on places the `audio` stems by their anchors, so the device clock's drift against the plate is corrected in Blender
 	- [ ] A Pipeline box or tool for the export, if it belongs on the strip
 	- [ ] `Capture::open` and `CaptureArchiveReader::open` log failures with the main-thread macros, and the exporter's worker opens the capture
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13

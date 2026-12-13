@@ -16,8 +16,6 @@
 
 namespace
 {
-constexpr uint64_t k_modelCopyChunkBytes= 4 * 1024 * 1024;
-
 // The model sidecar is named by the hash, so only a well formed one may name a file in the shot
 bool isModelSha256(const std::string& sha256)
 {
@@ -70,59 +68,6 @@ size_t avatarRecordBytes(const AvatarTrackAvatar& avatar)
 					+ avatar.morphTargetNames.size());
 }
 
-eShotExportState copyModelFile(const std::filesystem::path& source, const std::filesystem::path& destination,
-							   const std::atomic<bool>& bCancel,
-							   const std::function<void(uint64_t)>& onModelBytesCopied, std::string& outError)
-{
-	std::ifstream input(source, std::ios::binary);
-	if (!input.is_open())
-	{
-		outError= "Could not open " + source.string();
-		return eShotExportState::failed;
-	}
-
-	std::ofstream output(destination, std::ios::binary | std::ios::trunc);
-	if (!output.is_open())
-	{
-		outError= "Could not create " + destination.string();
-		return eShotExportState::failed;
-	}
-
-	std::vector<char> buffer((size_t)k_modelCopyChunkBytes);
-	while (input)
-	{
-		if (bCancel.load())
-			return eShotExportState::cancelled;
-
-		input.read(buffer.data(), (std::streamsize)buffer.size());
-		const std::streamsize readBytes= input.gcount();
-		if (readBytes <= 0)
-			break;
-
-		output.write(buffer.data(), readBytes);
-		if (!output)
-		{
-			outError= "Could not write " + destination.string();
-			return eShotExportState::failed;
-		}
-		onModelBytesCopied((uint64_t)readBytes);
-	}
-
-	if (input.bad())
-	{
-		outError= "Could not read " + source.string();
-		return eShotExportState::failed;
-	}
-
-	output.close();
-	if (!output)
-	{
-		outError= "Could not write " + destination.string();
-		return eShotExportState::failed;
-	}
-
-	return eShotExportState::succeeded;
-}
 } // namespace
 
 void ShotAvatarExport::gather(const std::filesystem::path& capturePath, const PoseTrack& track)
@@ -270,8 +215,8 @@ eShotExportState ShotAvatarExport::write(const glm::mat4& takeToWorld, const std
 	for (const ShotAvatarModel& model : m_models)
 	{
 		const eShotExportState result=
-			copyModelFile(model.sourcePath, workingDir / k_modelsFolderName / (model.sha256 + ".vrm"), bCancel,
-						  onModelBytesCopied, outError);
+			ShotExporter::copyFile(model.sourcePath, workingDir / k_modelsFolderName / (model.sha256 + ".vrm"), bCancel,
+								   onModelBytesCopied, outError);
 		if (result != eShotExportState::succeeded)
 			return result;
 	}

@@ -2,6 +2,7 @@
 #include "Capture.h"
 #include "Logger.h"
 #include "PoseTrack.h"
+#include "ShotAudioExport.h"
 #include "ShotAvatarExport.h"
 
 #include "opencv2/core.hpp"
@@ -318,10 +319,9 @@ bool writeEnvironmentMap(const ShotExportLighting& lighting, const std::filesyst
 
 configuru::Config makeShotConfig(const ShotExportRequest& request, const Capture& capture,
 								 const std::string& plateFileName, const std::vector<std::string>& meshStems,
-								 bool bHasAvatars)
+								 bool bHasAvatars, const ShotAudioExport& audioExport)
 {
 	const PoseTrack& track= capture.getPoseTrack(eCaptureMemberRole::movie_pose);
-	const int64_t framePeriodUs= track.getMedianFramePeriodUs();
 	const int64_t durationUs= track.getFrameCount() > 0 ? track.getFrame(track.getFrameCount() - 1).timeUs : 0;
 
 	configuru::Config source= configuru::Config::object();
@@ -357,7 +357,7 @@ configuru::Config makeShotConfig(const ShotExportRequest& request, const Capture
 	pt["image_width"]= static_cast<int64_t>(track.getImageWidth());
 	pt["image_height"]= static_cast<int64_t>(track.getImageHeight());
 	pt["frame_count"]= static_cast<int64_t>(track.getFrameCount());
-	pt["frame_rate"]= framePeriodUs > 0 ? 1.0e6 / (double)framePeriodUs : 0.0;
+	pt["frame_rate"]= track.getFrameRate();
 	pt["duration_us"]= static_cast<int64_t>(durationUs);
 	pt["plate"]= plateFileName;
 	pt["camera"]= ShotExporter::k_cameraFileName;
@@ -383,6 +383,11 @@ configuru::Config makeShotConfig(const ShotExportRequest& request, const Capture
 		pt["avatars"]= ShotAvatarExport::k_tableFileName;
 	}
 
+	if (audioExport.hasStems())
+	{
+		pt["audio"]= audioExport.toConfig();
+	}
+
 	return pt;
 }
 
@@ -404,7 +409,10 @@ eShotExportState writeShot(const ShotExportRequest& request, const std::filesyst
 	ShotAvatarExport avatarExport;
 	avatarExport.gather(request.capturePath, track);
 
-	uint64_t totalCopyBytes= movieMember->size + avatarExport.getModelBytes();
+	ShotAudioExport audioExport;
+	audioExport.gather(request.capturePath);
+
+	uint64_t totalCopyBytes= movieMember->size + avatarExport.getModelBytes() + audioExport.getStemBytes();
 	for (const ShotExportMesh& mesh : request.meshes)
 		totalCopyBytes+= mesh.glbBytes.size();
 	ExportProgress progress(outProgress, totalCopyBytes);
@@ -454,6 +462,14 @@ eShotExportState writeShot(const ShotExportRequest& request, const std::filesyst
 			return avatarResult;
 	}
 
+	if (audioExport.hasStems())
+	{
+		const eShotExportState audioResult= audioExport.write(
+			workingDir, bCancel, [&progress](uint64_t bytes) { progress.addCopiedBytes(bytes); }, outError);
+		if (audioResult != eShotExportState::succeeded)
+			return audioResult;
+	}
+
 	if (bCancel.load())
 		return eShotExportState::cancelled;
 	if (!writeCameraTrack(track, request.takeToWorld, workingDir / ShotExporter::k_cameraFileName, outError))
@@ -474,8 +490,10 @@ eShotExportState writeShot(const ShotExportRequest& request, const std::filesyst
 	// Written last, so a folder holding shot.json holds everything it names
 	if (bCancel.load())
 		return eShotExportState::cancelled;
-	if (!writeJsonFile(workingDir / ShotExporter::k_shotFileName,
-					   makeShotConfig(request, capture, plateFileName, meshStems, avatarExport.hasAvatars()), outError))
+	if (!writeJsonFile(
+			workingDir / ShotExporter::k_shotFileName,
+			makeShotConfig(request, capture, plateFileName, meshStems, avatarExport.hasAvatars(), audioExport),
+			outError))
 		return eShotExportState::failed;
 
 	return eShotExportState::succeeded;
@@ -637,4 +655,58 @@ glm::vec3 ShotExporter::environmentPixelDirection(int column, int row)
 	const float theta= v * k_pi;
 
 	return glm::vec3(std::sin(theta) * std::sin(phi), std::cos(theta), -std::sin(theta) * std::cos(phi));
+}
+
+eShotExportState ShotExporter::copyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
+										const std::atomic<bool>& bCancel,
+										const std::function<void(uint64_t)>& onBytesCopied, std::string& outError)
+{
+	std::ifstream input(source, std::ios::binary);
+	if (!input.is_open())
+	{
+		outError= "Could not open " + source.string();
+		return eShotExportState::failed;
+	}
+
+	std::ofstream output(destination, std::ios::binary | std::ios::trunc);
+	if (!output.is_open())
+	{
+		outError= "Could not create " + destination.string();
+		return eShotExportState::failed;
+	}
+
+	std::vector<char> buffer((size_t)k_copyChunkBytes);
+	while (input)
+	{
+		if (bCancel.load())
+			return eShotExportState::cancelled;
+
+		input.read(buffer.data(), (std::streamsize)buffer.size());
+		const std::streamsize readBytes= input.gcount();
+		if (readBytes <= 0)
+			break;
+
+		output.write(buffer.data(), readBytes);
+		if (!output)
+		{
+			outError= "Could not write " + destination.string();
+			return eShotExportState::failed;
+		}
+		onBytesCopied((uint64_t)readBytes);
+	}
+
+	if (input.bad())
+	{
+		outError= "Could not read " + source.string();
+		return eShotExportState::failed;
+	}
+
+	output.close();
+	if (!output)
+	{
+		outError= "Could not write " + destination.string();
+		return eShotExportState::failed;
+	}
+
+	return eShotExportState::succeeded;
 }
