@@ -250,6 +250,31 @@ A take the take recorder output wrote ([compositor.md](./compositor.md)) has a f
 
 Entry `i` of `frame_indices` is the frame index of pose record `i` in record order. The indices are not promised to ascend, so `FrameMap::findRecord` scans. A missing key, another format or version, an empty session id, or a non-integer entry leaves the map empty. Only the take recorder writes one: the encoder writes `movie.frames.json` in the working directory only beside a written pose track, and the output moves it beside the capture once the pack succeeds.
 
+### Audio stems
+
+A take recorder output with audio sources ([compositor.md](./compositor.md)) leaves its stems beside the capture as sidecars, since a capture's members are fixed:
+
+- `<stem>.audio.<label>.wav`, one stem per source that finished whole
+- `<stem>.audio.json`, the audio index naming them
+
+A stem is a WAV file at the device's rate, channel count and sample format, whose frame 0 is the sample at plate zero. Its header is `WAVE_FORMAT_EXTENSIBLE` when the device names a speaker layout or has more than two channels, and RF64 once the file outgrows a RIFF size. The index is `mikan-audio-index` version 1, read and written by `AudioIndex` (`src/Libraries/MikanAudio/Public/AudioIndex.h`):
+
+```
+{
+  "format": "mikan-audio-index", "version": 1,
+  "sessionId": "<the capture's session id>",
+  "stems": [
+    {"label": "mic", "kind": "input", "deviceName": "...",
+     "file": "take_20261213_023326.audio.mic.wav",
+     "sampleRate": 96000, "channelCount": 2, "sampleFormat": "f32",
+     "frameCount": 1106453,
+     "anchors": [[0, 0], [96000, 1002176], ...]}
+  ]
+}
+```
+
+`kind` is `input` or `loopback`, and `sampleFormat` is `s16`, `s24`, `s32` or `f32`. Each anchor is a stem frame index against plate time in microseconds (the movie's constant-rate presentation time), so a consumer places a sample by interpolating between anchors rather than by the nominal rate. No asset factory of the `captures` folder matches either name, so the asset catalog does not list them, and the exporter carries them into a shot ([shot-export.md](./shot-export.md)).
+
 ### Avatar tracks
 
 A client that records its avatars beside a take ([wire-protocol.md](./wire-protocol.md#avatar-recording)) uploads them once the recording stops, and `RecordingRequestHandler` places them beside the capture as sidecars:

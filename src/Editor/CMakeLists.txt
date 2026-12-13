@@ -723,6 +723,7 @@ list(APPEND MIKAN_INCL_DIRS
   ${CMAKE_CURRENT_LIST_DIR}/ECS/VRObject
   ${CMAKE_CURRENT_LIST_DIR}/ECS/VideoSource
   ${CMAKE_CURRENT_LIST_DIR}/ECS/Light
+  ${MIKAN_LIBRARIES_DIR}/MikanAudio/Public
   ${MIKAN_LIBRARIES_DIR}/MikanDMX/Public
   ${MIKAN_LIBRARIES_DIR}/MikanOnnx/Public
   ${CMAKE_CURRENT_LIST_DIR}/Interprocess
@@ -798,6 +799,7 @@ list(APPEND MIKAN_REQ_LIBS
   dylib
   fast_obj_lib
   ixwebsocket
+  MikanAudio
   MikanClientAPI
   MikanClientCore
   MikanCoreApp

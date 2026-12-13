@@ -23,7 +23,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Export the pose track the source plays, so an override is honoured
 	- [ ] A Pipeline box or tool for the export, if it belongs on the strip
 	- [ ] `Capture::open` and `CaptureArchiveReader::open` log failures with the main-thread macros, and the exporter's worker opens the capture
-	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. Not reproduced, and not in the export's code path. The crash report is the one dated 2026-12-12
+	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing
 	- [ ] Live alignment that follows the world's wander, decided after the take work lands
@@ -144,11 +144,14 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Stale avatar data buffers are never swept from the temp directory: a buffer closed and not uploaded before the client shuts down stays there.
 - [ ] `TakeRecorderOutputSystem` keeps every recording of the editor session across project loads. The upload lookup works around it by requiring the capture to lie under the loaded project's folder.
 - [ ] An avatar data buffer upload that throws leaves its file marked as uploading.
-- [ ] Audio stems on the take recorder output: raw WAV per source, aligned to the plate. Starts with a Windows loopback capture spike.
+- [ ] Audio stems, per-application capture: a source that records one program's sound, through the Windows process loopback activation, beside the device input and loopback kinds.
 - [ ] Audio stems on Linux and macOS: `MikanAudio` builds a backend there that lists no devices and opens no stream.
+- [ ] Deleting a capture from the Assets panel leaves its sidecars: `ProjectAssetCatalog::deleteAsset` removes the capture file only, so the frame map, the occlusion matte, the avatar tracks and models, and the audio index and stems stay behind in `captures`.
 - [ ] The Video Source Settings recorder (`VideoSourceRecorder`) stamps its movie and pose track at the nominal rate, while the camera's frames arrive at their own, so its movies likely run slow or fast against the frames' capture timestamps as the take recorder's did. The take recorder's measured rate stamp (`TakeEncoderJob::bStampMeasuredRate`) is the fix once it is measured there.
 - [ ] `MovieWriter` logs through the non-thread-safe log macros, and the take encoder calls it on its own thread.
 - [ ] A take stamped with its measured rate still carries the nominal rate in its H.264 stream's timing info, so a reader that takes the rate from the stream (GStreamer's discoverer) reports the nominal rate with the right duration. ffprobe, Blender and the editor read the container's rate.
+- [ ] Arming a take recorder opens each audio device on the main thread and blocks until its stream has started, and the take recorder panel lists the audio devices on the main thread too, so a slow device stalls the editor's frame.
+- [ ] Audio stems, the device events by hand: unplugging a recording device mid-take and changing the default device mid-take have not been tried live. The loss path is covered only by the library tests' scripted stream.
 - [ ] RTP output readback latency: `copyTextureIntoBuffer` hands back the previous frame's pixels so the read never waits. A `glFenceSync` polled from `update()` would hand back the current frame once its transfer lands, dropping one source frame of latency from the return feed.
 - [ ] RTP output color conversion: the GStreamer pipeline converts RGBA to NV12 on the CPU (`videoconvert`), fine at 720p. A GLSL pack into NV12 before readback would cut the readback bytes by more than half if the conversion ever shows in a profile.
 - [ ] RTP output on the phone: check whether `nvcudah264enc` with `zero-reorder-delay` writes the VUI `bitstream_restriction`. A missing one made VideoToolbox buffer 10 to 16 frames on the receive side (videosources.md, ARKit receive tuning), and the same decoder sits at the far end of the return feed. The phone receiver has landed, so measure.

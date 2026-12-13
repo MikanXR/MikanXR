@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1448,
-		"translatedCount": 1448,
-		"reviewedCount": 1448
+		"stringCount": 1460,
+		"translatedCount": 1460,
+		"reviewedCount": 1460
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -196,6 +196,18 @@
 		"addFixture": "Add Fixture",
 		"addGraph": "Add Graph",
 		"arucoId": "Aruco ID",
+		"audioAddSource": "Add Audio Source",
+		"audioDefaultDevice": "Default Device",
+		"audioDevice": "Device",
+		"audioKind": "Kind",
+		"audioKindInput": "Input",
+		"audioKindLoopback": "Loopback",
+		"audioLabel": "Label",
+		"audioMissingDeviceFmt": "Missing: %s",
+		"audioRefreshDevices": "Refresh Devices",
+		"audioRemoveSource": "Remove",
+		"audioSources": "Audio Sources",
+		"audioSourcesLocked": "The audio sources cannot change while a take is armed or recording.",
 		"blue": "Blue",
 		"camera": "Camera",
 		"charucoMount": "Charuco Mount",
