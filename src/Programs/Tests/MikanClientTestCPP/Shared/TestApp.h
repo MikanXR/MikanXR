@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MikanMathTypes.h"
+#include "TestAvatarExercise.h"
 #include "TestShadowScene.h"
 
 #if defined(_WIN32)
@@ -44,6 +45,8 @@ public:
 	inline TestRenderMode getRenderMode() const { return m_renderMode; }
 	inline TestScene getScene() const { return m_scene; }
 	inline TestShadowScene& getShadowScene() { return m_shadowScene; }
+	// Null unless `-avatar` was given
+	inline TestAvatarExercise* getAvatarExercise() { return m_avatarExercise.get(); }
 	inline const MikanVector3f& getCubeOffset() const { return m_cubeOffset; }
 	inline float getTimeSeconds() const { return m_timeSeconds; }
 	inline const std::string& getServerPort() const { return m_serverPort; }
@@ -77,6 +80,9 @@ private:
 	// `-scene <cube|shadow>`: what the client draws
 	TestScene m_scene= TestScene::Cube;
 	TestShadowScene m_shadowScene;
+	// `-avatar`: write synthetic avatar poses into the takes the editor records. A flag beside the
+	// scene rather than a scene of its own, since it draws nothing and runs with either scene.
+	std::unique_ptr<TestAvatarExercise> m_avatarExercise;
 	// The cube's offset in meters: from the camera in the cube scene, where it starts far off so its
 	// depth can be swept by hand, and from the rig's origin in the shadow scene
 	MikanVector3f m_cubeOffset= {0.f, 0.f, 10.f};

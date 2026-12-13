@@ -1,6 +1,9 @@
 // -- includes -----
 #include "HttpDownloader.h"
+#include "PathUtils.h"
 
+#include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <vector>
 
@@ -24,6 +27,16 @@ constexpr int k_receiveTimeoutMs= 30000;
 /// One GET attempt, performGet below, hands each received block to the sink. The
 /// sink returns false to abandon the transfer, which is how a write failure stops it.
 using BlockSink= std::function<bool(const char* data, size_t length)>;
+
+/// One POST, performPost below, pulls its body from the source a block at a time. The
+/// source fills up to capacity bytes and reports how many, and returns false when it
+/// cannot read, which abandons the transfer.
+using BlockSource= std::function<bool(char* buffer, size_t capacity, size_t& outLength)>;
+
+// The size of one block of an upload body
+constexpr size_t k_uploadBlockBytes= 64 * 1024;
+
+bool isSuccessStatus(int httpStatus) { return httpStatus >= 200 && httpStatus < 300; }
 
 #if defined WIN32 || defined _WIN32 || defined WINCE
 struct UrlParts
@@ -219,6 +232,165 @@ HttpDownloader::Result performGet(const std::string& url, const BlockSink& sink,
 	result.bSuccess= true;
 	return result;
 }
+
+HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, const BlockSource& source,
+								   const HttpDownloader::UploadProgressCallback& progressCallback,
+								   const std::atomic<bool>* cancelFlag)
+{
+	HttpDownloader::Result result;
+
+	const auto bIsCancelled= [cancelFlag]() { return cancelFlag != nullptr && cancelFlag->load(); };
+
+	// An upload goes to the editor's own HTTP server as often as anywhere, so plain http
+	// and an explicit port are accepted, which WinHttpCrackUrl separates out
+	const std::wstring wideUrl= widenAscii(url);
+	URL_COMPONENTS components= {};
+	components.dwStructSize= sizeof(components);
+	components.dwHostNameLength= (DWORD)-1;
+	components.dwUrlPathLength= (DWORD)-1;
+	components.dwExtraInfoLength= (DWORD)-1;
+	if (!WinHttpCrackUrl(wideUrl.c_str(), (DWORD)wideUrl.size(), 0, &components)
+		|| (components.nScheme != INTERNET_SCHEME_HTTP && components.nScheme != INTERNET_SCHEME_HTTPS)
+		|| components.dwHostNameLength == 0)
+	{
+		result.errorMessage= "not an http or https URL: " + url;
+		return result;
+	}
+
+	const std::wstring host(components.lpszHostName, components.dwHostNameLength);
+	std::wstring path(components.lpszUrlPath, components.dwUrlPathLength);
+	path.append(components.lpszExtraInfo, components.dwExtraInfoLength);
+	if (path.empty())
+		path= L"/";
+	const bool bSecure= components.nScheme == INTERNET_SCHEME_HTTPS;
+
+	ScopedInternetHandle session(WinHttpOpen(L"MikanXR/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+											 WINHTTP_NO_PROXY_BYPASS, 0));
+	if (!session)
+	{
+		result.errorMessage= "WinHttpOpen failed (" + std::to_string(GetLastError()) + ")";
+		return result;
+	}
+	WinHttpSetTimeouts(session.get(), k_connectTimeoutMs, k_connectTimeoutMs, k_sendTimeoutMs, k_receiveTimeoutMs);
+
+	ScopedInternetHandle connection(WinHttpConnect(session.get(), host.c_str(), components.nPort, 0));
+	if (!connection)
+	{
+		result.errorMessage= "WinHttpConnect failed (" + std::to_string(GetLastError()) + ")";
+		return result;
+	}
+
+	ScopedInternetHandle request(WinHttpOpenRequest(connection.get(), L"POST", path.c_str(), nullptr,
+													WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+													bSecure ? WINHTTP_FLAG_SECURE : 0));
+	if (!request)
+	{
+		result.errorMessage= "WinHttpOpenRequest failed (" + std::to_string(GetLastError()) + ")";
+		return result;
+	}
+
+	// A redirect would resend the body somewhere the caller did not name
+	DWORD redirectPolicy= WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+	WinHttpSetOption(request.get(), WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+
+	// WinHTTP writes the Content-Length itself from a total that fits a DWORD. A larger
+	// body names its length in a header of its own.
+	std::wstring headers= L"Content-Type: application/octet-stream\r\n";
+	DWORD totalLengthArg= (DWORD)totalBytes;
+	if (totalBytes > (uint64_t)MAXDWORD)
+	{
+		headers+= L"Content-Length: " + std::to_wstring(totalBytes) + L"\r\n";
+		totalLengthArg= WINHTTP_IGNORE_REQUEST_TOTAL_LENGTH;
+	}
+
+	if (!WinHttpSendRequest(request.get(), headers.c_str(), (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, totalLengthArg, 0))
+	{
+		result.errorMessage= "request failed (" + std::to_string(GetLastError()) + ")";
+		return result;
+	}
+
+	std::vector<char> buffer(k_uploadBlockBytes);
+	while (result.sentBytes < totalBytes)
+	{
+		if (bIsCancelled())
+		{
+			result.bCancelled= true;
+			return result;
+		}
+
+		const size_t capacity= (size_t)std::min<uint64_t>(buffer.size(), totalBytes - result.sentBytes);
+		size_t blockLength= 0;
+		if (!source(buffer.data(), capacity, blockLength) || blockLength == 0)
+		{
+			result.errorMessage= "could not read the body to send";
+			return result;
+		}
+
+		DWORD bytesWritten= 0;
+		if (!WinHttpWriteData(request.get(), buffer.data(), (DWORD)blockLength, &bytesWritten)
+			|| bytesWritten != blockLength)
+		{
+			result.errorMessage= "send failed (" + std::to_string(GetLastError()) + ")";
+			return result;
+		}
+
+		result.sentBytes+= bytesWritten;
+
+		if (progressCallback && !progressCallback(result.sentBytes, totalBytes))
+		{
+			result.bCancelled= true;
+			return result;
+		}
+	}
+
+	if (!WinHttpReceiveResponse(request.get(), nullptr))
+	{
+		result.errorMessage= "no reply (" + std::to_string(GetLastError()) + ")";
+		return result;
+	}
+
+	DWORD statusCode= 0;
+	DWORD statusCodeSize= sizeof(statusCode);
+	WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+						WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusCodeSize, WINHTTP_NO_HEADER_INDEX);
+	result.httpStatus= (int)statusCode;
+
+	for (;;)
+	{
+		DWORD bytesAvailable= 0;
+		if (!WinHttpQueryDataAvailable(request.get(), &bytesAvailable))
+		{
+			result.errorMessage= "reply read stalled (" + std::to_string(GetLastError()) + ")";
+			return result;
+		}
+		if (bytesAvailable == 0)
+			break;
+
+		if (buffer.size() < bytesAvailable)
+			buffer.resize(bytesAvailable);
+
+		DWORD bytesRead= 0;
+		if (!WinHttpReadData(request.get(), buffer.data(), bytesAvailable, &bytesRead))
+		{
+			result.errorMessage= "reply read failed (" + std::to_string(GetLastError()) + ")";
+			return result;
+		}
+		if (bytesRead == 0)
+			break;
+
+		result.responseBody.append(buffer.data(), bytesRead);
+		result.receivedBytes+= bytesRead;
+	}
+
+	if (!isSuccessStatus(result.httpStatus))
+	{
+		result.errorMessage= "HTTP " + std::to_string(statusCode);
+		return result;
+	}
+
+	result.bSuccess= true;
+	return result;
+}
 #else
 /// What the libcurl callbacks of one transfer share
 struct CurlTransfer
@@ -373,6 +545,157 @@ HttpDownloader::Result performGet(const std::string& url, const BlockSink& sink,
 	result.bSuccess= true;
 	return result;
 }
+
+/// What the libcurl callbacks of one upload share
+struct CurlUpload
+{
+	const BlockSource* source= nullptr;
+	const HttpDownloader::UploadProgressCallback* progressCallback= nullptr;
+	const std::atomic<bool>* cancelFlag= nullptr;
+	HttpDownloader::Result* result= nullptr;
+	uint64_t totalBytes= 0;
+
+	bool isCancelled() const { return cancelFlag != nullptr && cancelFlag->load(); }
+};
+
+size_t onCurlUploadRead(char* buffer, size_t size, size_t count, void* userData)
+{
+	CurlUpload* upload= static_cast<CurlUpload*>(userData);
+	HttpDownloader::Result* result= upload->result;
+
+	if (upload->isCancelled())
+	{
+		result->bCancelled= true;
+		return CURL_READFUNC_ABORT;
+	}
+
+	const uint64_t remaining= upload->totalBytes - result->sentBytes;
+	const size_t capacity= (size_t)std::min<uint64_t>(size * count, remaining);
+	if (capacity == 0)
+		return 0;
+
+	size_t blockLength= 0;
+	if (!(*upload->source)(buffer, capacity, blockLength) || blockLength == 0)
+	{
+		result->errorMessage= "could not read the body to send";
+		return CURL_READFUNC_ABORT;
+	}
+
+	result->sentBytes+= blockLength;
+
+	if (*upload->progressCallback && !(*upload->progressCallback)(result->sentBytes, upload->totalBytes))
+	{
+		result->bCancelled= true;
+		return CURL_READFUNC_ABORT;
+	}
+
+	return blockLength;
+}
+
+size_t onCurlUploadReply(char* data, size_t size, size_t count, void* userData)
+{
+	CurlUpload* upload= static_cast<CurlUpload*>(userData);
+	const size_t length= size * count;
+
+	upload->result->responseBody.append(data, length);
+	upload->result->receivedBytes+= length;
+
+	return length;
+}
+
+int onCurlUploadTransferInfo(void* userData, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+{
+	CurlUpload* upload= static_cast<CurlUpload*>(userData);
+	if (upload->isCancelled())
+	{
+		upload->result->bCancelled= true;
+		return 1;
+	}
+
+	return 0;
+}
+
+HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, const BlockSource& source,
+								   const HttpDownloader::UploadProgressCallback& progressCallback,
+								   const std::atomic<bool>* cancelFlag)
+{
+	HttpDownloader::Result result;
+
+	if (url.compare(0, 7, "http://") != 0 && url.compare(0, 8, "https://") != 0)
+	{
+		result.errorMessage= "not an http or https URL: " + url;
+		return result;
+	}
+
+	static std::once_flag s_curlGlobalInit;
+	std::call_once(s_curlGlobalInit, []() { curl_global_init(CURL_GLOBAL_DEFAULT); });
+
+	CURL* curl= curl_easy_init();
+	if (curl == nullptr)
+	{
+		result.errorMessage= "curl_easy_init failed";
+		return result;
+	}
+
+	CurlUpload upload;
+	upload.source= &source;
+	upload.progressCallback= &progressCallback;
+	upload.cancelFlag= cancelFlag;
+	upload.result= &result;
+	upload.totalBytes= totalBytes;
+
+	// An empty Expect drops the 100-continue handshake, which not every server answers
+	curl_slist* headers= nullptr;
+	headers= curl_slist_append(headers, "Content-Type: application/octet-stream");
+	headers= curl_slist_append(headers, "Expect:");
+
+	curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "MikanXR/1.0");
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+	curl_easy_setopt(curl, CURLOPT_POST, 1L);
+	curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)totalBytes);
+	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, (long)k_connectTimeoutMs);
+	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, (long)(k_receiveTimeoutMs / 1000));
+	curl_easy_setopt(curl, CURLOPT_READFUNCTION, onCurlUploadRead);
+	curl_easy_setopt(curl, CURLOPT_READDATA, &upload);
+	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, onCurlUploadReply);
+	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &upload);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, onCurlUploadTransferInfo);
+	curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &upload);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+
+	const CURLcode code= curl_easy_perform(curl);
+
+	long statusCode= 0;
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
+	result.httpStatus= (int)statusCode;
+	curl_easy_cleanup(curl);
+	curl_slist_free_all(headers);
+
+	// A cancel or a failed read aborted the transfer from a callback, and has already said why
+	if (result.bCancelled || !result.errorMessage.empty())
+	{
+		return result;
+	}
+
+	if (code != CURLE_OK)
+	{
+		result.errorMessage= std::string("request failed (") + curl_easy_strerror(code) + ")";
+		return result;
+	}
+
+	if (!isSuccessStatus(result.httpStatus))
+	{
+		result.errorMessage= "HTTP " + std::to_string(statusCode);
+		return result;
+	}
+
+	result.bSuccess= true;
+	return result;
+}
 #endif // WIN32
 } // namespace
 
@@ -452,6 +775,59 @@ Result downloadToString(const std::string& url, std::string& outBody, const std:
 	}
 
 	return result;
+}
+
+Result uploadFile(const std::string& url, const std::filesystem::path& filePath,
+				  const UploadProgressCallback& progressCallback, const std::atomic<bool>* cancelFlag)
+{
+	Result result;
+
+	std::error_code ec;
+	const uintmax_t fileSize= std::filesystem::file_size(filePath, ec);
+	if (ec)
+	{
+		result.errorMessage= "could not read the size of " + PathUtils::pathToUtf8(filePath) + ": " + ec.message();
+		return result;
+	}
+
+	std::ifstream in(filePath, std::ios::binary);
+	if (!in)
+	{
+		result.errorMessage= "could not open " + PathUtils::pathToUtf8(filePath) + " for reading";
+		return result;
+	}
+
+	const auto source= [&in](char* buffer, size_t capacity, size_t& outLength) -> bool
+	{
+		in.read(buffer, (std::streamsize)capacity);
+		outLength= (size_t)in.gcount();
+		return outLength > 0;
+	};
+
+	return performPost(url, (uint64_t)fileSize, source, progressCallback, cancelFlag);
+}
+
+Result uploadBytes(const std::string& url, const void* data, uint64_t size,
+				   const UploadProgressCallback& progressCallback, const std::atomic<bool>* cancelFlag)
+{
+	if (data == nullptr && size > 0)
+	{
+		Result result;
+		result.errorMessage= "no body to send";
+		return result;
+	}
+
+	const char* bytes= static_cast<const char*>(data);
+	uint64_t offset= 0;
+	const auto source= [bytes, size, &offset](char* buffer, size_t capacity, size_t& outLength) -> bool
+	{
+		outLength= (size_t)std::min<uint64_t>(capacity, size - offset);
+		std::memcpy(buffer, bytes + offset, outLength);
+		offset+= outLength;
+		return outLength > 0;
+	};
+
+	return performPost(url, size, source, progressCallback, cancelFlag);
 }
 
 uint64_t getFreeDiskSpace(const std::filesystem::path& directory)

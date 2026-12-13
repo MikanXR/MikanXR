@@ -131,6 +131,9 @@ namespace Mikan
                         camera_id = _cameraId,
                         frame_index = newFrameEvent.frame,
                     });
+
+                    // The avatars' poses for this frame go under the index it was published with
+                    _ownerContext.OwnerApp.AvatarExercise?.WritePoses(mikanAPI, _cameraId, newFrameEvent.frame);
                 }
             }
 

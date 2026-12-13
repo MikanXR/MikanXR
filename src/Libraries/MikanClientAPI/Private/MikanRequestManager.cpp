@@ -164,6 +164,28 @@ MikanAPIResult MikanRequestManager::cancelRequest(MikanRequestID requestId)
 	return existingRequest ? MikanAPIResult::Success : MikanAPIResult::InvalidParam;
 }
 
+MikanResponseFuture MikanRequestManager::addLocalRequest(MikanRequest& request)
+{
+	request.requestId= m_nextRequestID;
+	m_nextRequestID++;
+
+	return addResponseHandler(request.requestId, MikanAPIResult::Success);
+}
+
+void MikanRequestManager::completeLocalRequest(MikanRequestID requestId, MikanAPIResult result)
+{
+	// Absent once the caller gave up waiting and canceled it
+	PendingRequestPtr pendingRequest= removePendingRequest(requestId);
+	if (pendingRequest)
+	{
+		auto response= std::make_shared<MikanResponse>();
+		response->requestId= requestId;
+		response->resultCode= result;
+
+		pendingRequest->promise.set_value(response);
+	}
+}
+
 void MikanRequestManager::textResponseHander(MikanRequestID requestId, const char* utf8ResponseString)
 {
 	// Find the pending request and remove it from the pending request map

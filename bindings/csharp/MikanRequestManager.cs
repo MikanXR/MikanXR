@@ -98,6 +98,41 @@ namespace MikanXR
 			return existingRequest != null ? MikanAPIResult.Success : MikanAPIResult.InvalidParam;
 		}
 
+		// A request the client answers itself, later and possibly from another thread: stamps the
+		// request with an id whose future completes when CompleteLocalRequest is called with it
+		public MikanResponseFuture AddLocalRequest(MikanRequest request)
+		{
+			request.requestId= m_nextRequestID;
+			m_nextRequestID++;
+
+			// Completed from the native upload thread, so a continuation is queued rather than run there
+			var promise= new TaskCompletionSource<MikanResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+			InsertPendingRequest(new PendingRequest()
+			{
+				requestId= request.requestId,
+				responseTypeName= nameof(MikanResponse),
+				promise= promise
+			});
+
+			return new MikanResponseFuture(this, request.requestId, promise);
+		}
+
+		public void CompleteLocalRequest(int requestId, MikanAPIResult result)
+		{
+			// Absent once the caller gave up waiting and canceled it
+			PendingRequest pendingRequest= RemovePendingRequest(requestId);
+			if (pendingRequest != null)
+			{
+				MikanResponse response= new MikanResponse()
+				{
+					requestId= requestId,
+					resultCode= result
+				};
+
+				pendingRequest.promise.SetResult(response);
+			}
+		}
+
 		public MikanResponseFuture SendRequest(MikanRequest request)
 		{
 			// Stamp the request with the next request id

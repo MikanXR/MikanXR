@@ -149,6 +149,7 @@ bool TestApp::startup(int argc, char** argv)
 	//   -cube <x> <y> <z>  place the cube in meters (x right, y up, z forward), from the camera in the
 	//                      cube scene and from where the shadow scene was placed in the shadow scene
 	//   -port <port>       reach Mikan on this port of the local machine
+	//   -avatar            write two synthetic avatars' poses into every take the editor records
 	// The scene is read first, since it decides where the cube starts when no -cube is given
 	for (int argIndex= 2; argIndex + 1 < argc; ++argIndex)
 	{
@@ -177,6 +178,10 @@ bool TestApp::startup(int argc, char** argv)
 		else if (argument == "-port" && argIndex + 1 < argc)
 		{
 			m_serverPort= argv[argIndex + 1];
+		}
+		else if (argument == "-avatar")
+		{
+			m_avatarExercise= std::make_unique<TestAvatarExercise>();
 		}
 	}
 

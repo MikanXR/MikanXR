@@ -20,6 +20,8 @@ public:
 	MikanRequestManager()= default;
 
 	MikanAPIResult init(MikanContext context);
+	// Forgets the context once the core has freed it, so later requests reach the core with none
+	void shutdown() { m_context= nullptr; }
 	MikanContext getContext() const { return m_context; }
 
 	MikanResponseFuture sendRequest(MikanRequest& request);
@@ -27,6 +29,10 @@ public:
 	MikanResponseFuture addResponseHandler(MikanRequestID requestId, MikanAPIResult result,
 										   Serialization::StructTypeHandle expectedResponseType= nullptr);
 	MikanAPIResult cancelRequest(MikanRequestID requestId);
+	// A request the client answers itself, later and possibly from another thread: stamps the request
+	// with an id whose future completes when completeLocalRequest is called with that id
+	MikanResponseFuture addLocalRequest(MikanRequest& request);
+	void completeLocalRequest(MikanRequestID requestId, MikanAPIResult result);
 
 protected:
 	static void textResponseHandlerStatic(MikanRequestID requestId, const char* utf8ResponseString, void* userdata);

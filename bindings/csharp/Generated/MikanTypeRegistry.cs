@@ -8,6 +8,7 @@ namespace MikanXR
 		{
 			Register("AllocateCameraRenderTargetTextures", () => new AllocateCameraRenderTargetTextures());
 			Register("ArucoMarkerImageResponse", () => new ArucoMarkerImageResponse());
+			Register("CloseAvatarDataBuffer", () => new CloseAvatarDataBuffer());
 			Register("ComponentGetValuesRequest", () => new ComponentGetValuesRequest());
 			Register("ComponentGetValuesResponse", () => new ComponentGetValuesResponse());
 			Register("ComponentListResponse", () => new ComponentListResponse());
@@ -105,6 +106,8 @@ namespace MikanXR
 			Register("MikanQuatdValue", () => new MikanQuatdValue());
 			Register("MikanQuatf", () => new MikanQuatf());
 			Register("MikanQuatfValue", () => new MikanQuatfValue());
+			Register("MikanRecordingStartedEvent", () => new MikanRecordingStartedEvent());
+			Register("MikanRecordingStoppedEvent", () => new MikanRecordingStoppedEvent());
 			Register("MikanRemoteControlCommand", () => new MikanRemoteControlCommand());
 			Register("MikanRemoteControlCommandResult", () => new MikanRemoteControlCommandResult());
 			Register("MikanRemoteControlEvent", () => new MikanRemoteControlEvent());
@@ -173,6 +176,7 @@ namespace MikanXR
 			Register("MikanVRDeviceComponentValues", () => new MikanVRDeviceComponentValues());
 			Register("MikanVRObjectSystemValues", () => new MikanVRObjectSystemValues());
 			Register("MikanVRTrackingVolumeComponentValues", () => new MikanVRTrackingVolumeComponentValues());
+			Register("OpenAvatarDataBuffer", () => new OpenAvatarDataBuffer());
 			Register("PopAppStage", () => new PopAppStage());
 			Register("PropertyDescriptorResponse", () => new PropertyDescriptorResponse());
 			Register("PropertyGetValueRequest", () => new PropertyGetValueRequest());
@@ -181,6 +185,7 @@ namespace MikanXR
 			Register("PropertySetValueResponse", () => new PropertySetValueResponse());
 			Register("PublishCameraRenderTargetTextures", () => new PublishCameraRenderTargetTextures());
 			Register("PushAppStage", () => new PushAppStage());
+			Register("RegisterAvatar", () => new RegisterAvatar());
 			Register("SendScriptMessage", () => new SendScriptMessage());
 			Register("SetCompositorReturnFeed", () => new SetCompositorReturnFeed());
 			Register("SetLightDMXDataSubcription", () => new SetLightDMXDataSubcription());
@@ -194,6 +199,10 @@ namespace MikanXR
 			Register("SystemDestroyObjectRequest", () => new SystemDestroyObjectRequest());
 			Register("SystemGetValuesRequest", () => new SystemGetValuesRequest());
 			Register("SystemGetValuesResponse", () => new SystemGetValuesResponse());
+			Register("UnregisterAvatar", () => new UnregisterAvatar());
+			Register("UploadAvatarDataBuffer", () => new UploadAvatarDataBuffer());
+			Register("UploadAvatarModel", () => new UploadAvatarModel());
+			Register("WriteAvatarPose", () => new WriteAvatarPose());
 			Register("WriteCameraColorRenderTargetTexture", () => new WriteCameraColorRenderTargetTexture());
 			Register("WriteCameraDepthRenderTargetTexture", () => new WriteCameraDepthRenderTargetTexture());
 			Register("WriteCameraShadowRenderTargetTexture", () => new WriteCameraShadowRenderTargetTexture());

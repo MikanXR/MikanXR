@@ -1,7 +1,9 @@
 #include "TakeRecorderOutputSystem.h"
 #include "MikanObject.h"
 #include "MikanPropertyDatabase.h"
+#include "MikanServer.h"
 #include "ProjectConfig.h"
+#include "RecordingRequestHandler.h"
 
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
@@ -26,12 +28,18 @@ void TakeRecorderOutputSystem::notifyRecordingStarted(const TakeRecordingInfo& i
 
 	if (OnRecordingStarted)
 		OnRecordingStarted(info);
+
+	if (MikanServer* mikanServer= MikanServer::getInstance())
+		mikanServer->getRecordingRequestHandler()->publishRecordingStartedEvent(info);
 }
 
 void TakeRecorderOutputSystem::notifyRecordingStopped(const TakeRecordingInfo& info)
 {
 	if (OnRecordingStopped)
 		OnRecordingStopped(info);
+
+	if (MikanServer* mikanServer= MikanServer::getInstance())
+		mikanServer->getRecordingRequestHandler()->publishRecordingStoppedEvent(info);
 }
 
 bool TakeRecorderOutputSystem::findRecording(const std::string& recordingId, TakeRecordingInfo& outInfo) const

@@ -250,6 +250,40 @@ A take the take recorder output wrote ([compositor.md](./compositor.md)) has a f
 
 Entry `i` of `frame_indices` is the frame index of pose record `i` in record order. The indices are not promised to ascend, so `FrameMap::findRecord` scans. A missing key, another format or version, an empty session id, or a non-integer entry leaves the map empty. Only the take recorder writes one: the encoder writes `movie.frames.json` in the working directory only beside a written pose track, and the output moves it beside the capture once the pack succeeds.
 
+### Avatar tracks
+
+A client that records its avatars beside a take ([wire-protocol.md](./wire-protocol.md#avatar-recording)) uploads them once the recording stops, and `RecordingRequestHandler` places them beside the capture as sidecars:
+
+- `<stem>.avatars.<client>.bin`, the client's avatar track, one per client
+- `<stem>.avatar.<sha256>.vrm`, an avatar's model, named by the lowercase hex SHA-256 its registration carries
+
+`<client>` is the client name with every character outside `[A-Za-z0-9._-]` replaced by `_` (`AvatarTrack::sanitizeClientName`), so two names that reduce to the same text share a file. The track names each avatar's model whether or not the model was uploaded, so a client that may not redistribute an avatar leaves its model out and the take still says which model it was. No asset factory of the `captures` folder matches either name, so the asset catalog does not list them. `AvatarTrack` (`src/Editor/ECS/VideoSource/AvatarTrack.h`) reads a track into one buffer its records point into, and `findTrackSidecarsForCapture` finds every client's track beside a capture.
+
+A track is `mikan-avatar-track` version 1, little endian, written by the client SDK's `MikanAvatarDataBuffer`:
+
+- a 24 byte preamble: the magic `MKAVTRK` and a zero byte, a uint32 version (1), a uint32 reserved word (0), and a uint64 trailer offset, which stays 0 until the client closes the buffer
+- from offset 24 to the trailer, one record per written pose: a uint32 count of the bytes that follow it, an int32 avatar index, an int64 frame index, the root transform as 16 floats in row major order, 7 floats per joint of the avatar, and one float per morph target
+- from the trailer offset to the end of the file, a UTF-8 JSON trailer
+
+```
+{
+  "format": "mikan-avatar-track", "version": 1,
+  "recording_id": "<the capture's session id>",
+  "client_id": "<the client name, unreduced>",
+  "record_count": 2400,
+  "avatars": [
+    {"id": 1, "name": "...", "model_sha256": "<64 hex digits>",
+     "joint_names": ["root", "spine"], "joint_parents": [-1, 0],
+     "rest_pose": [7 floats per joint],
+     "morph_target_names": ["blink"]}
+  ]
+}
+```
+
+A record's avatar index is the index of its avatar in `avatars`, and an entry's `id` is the client's own avatar id. Every registration appends an entry, so an id registered again after an unregister has an entry for each registration, and each record names the layout it was written with. The root transform maps model space to the capture's stage space, the space of its pose track. Joint poses and the rest pose are in model space, each joint the rotation quaternion (x, y, z, w) then the translation, in meters. The frame index is the compositor frame index the client published the frame under, which the frame map ties to a pose record. The reader refuses a file that is not this format and version, one with no trailer (a buffer never closed), a record whose size disagrees with its avatar's layout or that names an avatar the table lacks, and a trailer whose `record_count` differs from the records found.
+
+The compositor announces several frames ahead of the one it composites, and a recording begins on a composited frame. The frames announced before the client heard the started event were rendered with no buffer open, so the first frame map entries of a take have no avatar records.
+
 ### Uploading takes from the phone
 
 The MikanARStreamer app's Captures panel sends a take to the editor over the HTTP message server, one file per request:

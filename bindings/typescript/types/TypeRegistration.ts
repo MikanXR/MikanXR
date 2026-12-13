@@ -3,6 +3,7 @@
 import { TypeRegistry } from '../Serialization/JsonDeserializer.js';
 import { MikanEvent, MikanRequest, MikanResponse } from './../MikanAPITypes.js';
 import { MikanAnchorComponentValues, MikanAnchorSystemValues } from './MikanAnchorTypes.js';
+import { CloseAvatarDataBuffer, OpenAvatarDataBuffer, RegisterAvatar, UnregisterAvatar, UploadAvatarDataBuffer, UploadAvatarModel, WriteAvatarPose } from './MikanAvatarRequests.js';
 import { MikanCameraNewFrameEvent, MikanCameraNewPropertiesEvent } from './MikanCameraEvents.js';
 import { AllocateCameraRenderTargetTextures, FreeCameraRenderTargetTextures, GetCameraProperties, MikanCameraPropertiesResponse, PublishCameraRenderTargetTextures, WriteCameraColorRenderTargetTexture, WriteCameraDepthRenderTargetTexture, WriteCameraShadowRenderTargetTexture } from './MikanCameraRequests.js';
 import { MikanCameraComponentValues } from './MikanCameraTypes.js';
@@ -27,6 +28,7 @@ import { MikanOutputComponentValues, MikanRTPOutputComponentValues, MikanSpoutOu
 import { MikanPropertyUpdateEvent } from './MikanPropertyEvents.js';
 import { ComponentGetValuesRequest, ComponentGetValuesResponse, ComponentListResponse, GetComponentListRequest, GetPropertyDescriptors, PropertyDescriptorResponse, PropertyGetValueRequest, PropertyGetValueResponse, PropertySetValueRequest, PropertySetValueResponse, SetPropertyNotifyMode, SystemCreateObjectRequest, SystemDestroyObjectRequest, SystemGetValuesRequest, SystemGetValuesResponse } from './MikanPropertyRequests.js';
 import { MikanPropertyDescriptor, MikanPropertyValue, MikanSystemValues } from './MikanPropertyTypes.js';
+import { MikanRecordingStartedEvent, MikanRecordingStoppedEvent } from './MikanRecordingEvents.js';
 import { MikanAppStageChangedEvent, MikanRemoteControlEvent } from './MikanRemoteControlEvents.js';
 import { GetAppStageInfo, MikanAppStageInfoResponse, MikanRemoteControlCommand, MikanRemoteControlCommandResult, PopAppStage, PushAppStage } from './MikanRemoteControlRequest.js';
 import { MikanAppStageInfo } from './MikanRemoteControlTypes.js';
@@ -54,6 +56,13 @@ export function registerAllTypes(): void {
   TypeRegistry.register('MikanResponse', MikanResponse);
   TypeRegistry.register('MikanAnchorComponentValues', MikanAnchorComponentValues);
   TypeRegistry.register('MikanAnchorSystemValues', MikanAnchorSystemValues);
+  TypeRegistry.register('CloseAvatarDataBuffer', CloseAvatarDataBuffer);
+  TypeRegistry.register('OpenAvatarDataBuffer', OpenAvatarDataBuffer);
+  TypeRegistry.register('RegisterAvatar', RegisterAvatar);
+  TypeRegistry.register('UnregisterAvatar', UnregisterAvatar);
+  TypeRegistry.register('UploadAvatarDataBuffer', UploadAvatarDataBuffer);
+  TypeRegistry.register('UploadAvatarModel', UploadAvatarModel);
+  TypeRegistry.register('WriteAvatarPose', WriteAvatarPose);
   TypeRegistry.register('MikanCameraNewFrameEvent', MikanCameraNewFrameEvent);
   TypeRegistry.register('MikanCameraNewPropertiesEvent', MikanCameraNewPropertiesEvent);
   TypeRegistry.register('AllocateCameraRenderTargetTextures', AllocateCameraRenderTargetTextures);
@@ -145,6 +154,8 @@ export function registerAllTypes(): void {
   TypeRegistry.register('MikanPropertyDescriptor', MikanPropertyDescriptor);
   TypeRegistry.register('MikanPropertyValue', MikanPropertyValue);
   TypeRegistry.register('MikanSystemValues', MikanSystemValues);
+  TypeRegistry.register('MikanRecordingStartedEvent', MikanRecordingStartedEvent);
+  TypeRegistry.register('MikanRecordingStoppedEvent', MikanRecordingStoppedEvent);
   TypeRegistry.register('MikanAppStageChangedEvent', MikanAppStageChangedEvent);
   TypeRegistry.register('MikanRemoteControlEvent', MikanRemoteControlEvent);
   TypeRegistry.register('GetAppStageInfo', GetAppStageInfo);

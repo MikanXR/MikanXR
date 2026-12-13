@@ -38,6 +38,11 @@ namespace Mikan
 		public Vector3 CubeOffset => _cubeOffset;
 		public float TimeSeconds => _timeSeconds;
 
+		// -avatar writes two synthetic avatars' poses into every take the editor records. Null
+		// without it.
+		private TestAvatarExercise _avatarExercise = null;
+		public TestAvatarExercise AvatarExercise => _avatarExercise;
+
 		// --managed runs the client over MikanWebSocketTransport instead of MikanClientCore.dll,
 		// which exercises the managed transport against a live editor. That transport carries
 		// no shared texture writer, so the run renders locally and publishes nothing.
@@ -68,6 +73,10 @@ namespace Mikan
 				else if (arg == "-dx")
 				{
 					_useOpenGL = false;
+				}
+				else if (arg == "-avatar")
+				{
+					_avatarExercise = new TestAvatarExercise();
 				}
 			}
 		}

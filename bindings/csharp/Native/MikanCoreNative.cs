@@ -23,6 +23,29 @@ namespace MikanXR
 		public MikanClientGraphicsApi graphicsAPI;
 	};
 
+	// Field-for-field mirror of MikanAvatarDescriptor in MikanCoreTypes.h, which Mikan_RegisterAvatar
+	// reads through a pointer. Every field is blittable so the struct crosses without a copy, and
+	// the pointers name pinned UTF-8 strings and arrays that only have to outlive the call. Keep
+	// this in step with that header.
+	[StructLayout(LayoutKind.Sequential)]
+	public struct MikanAvatarDescriptor_Native
+	{
+		public int avatar_id;
+		// UTF-8, null terminated
+		public IntPtr name;
+		public IntPtr model_sha256;
+		public uint joint_count;
+		// joint_count UTF-8 names separated by '\n'
+		public IntPtr joint_names;
+		// joint_count int32 parent indices
+		public IntPtr joint_parents;
+		// 7 floats per joint
+		public IntPtr rest_pose;
+		public uint morph_target_count;
+		// morph_target_count UTF-8 names separated by '\n'
+		public IntPtr morph_target_names;
+	};
+
 	public class MikanCoreNative
 	{
 		// Named without an extension or a prefix, which each runtime adds for its platform:
@@ -180,6 +203,67 @@ namespace MikanXR
 			IntPtr context,
 			NativeTextResponseCallback callback, 
 			IntPtr callback_userdata);
+
+		// Called once from the client's upload worker thread when an upload it accepted has ended
+		[global::System.Runtime.InteropServices.UnmanagedFunctionPointer(global::System.Runtime.InteropServices.CallingConvention.Cdecl)]
+		public delegate void NativeUploadCallback(
+			int result,
+			IntPtr userdata);
+
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_OpenAvatarDataBuffer(
+			IntPtr context,
+			[MarshalAs(k_utf8String)]
+			string recording_id);
+
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_CloseAvatarDataBuffer(IntPtr context);
+
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_RegisterAvatar(
+			IntPtr context,
+			ref MikanAvatarDescriptor_Native descriptor);
+
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_UnregisterAvatar(
+			IntPtr context,
+			int avatar_id);
+
+		// The arrays are blittable, so each is pinned for the call rather than copied
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_WriteAvatarPose(
+			IntPtr context,
+			int avatar_id,
+			long frame_index,
+			float[] root_transform16_row_major,
+			float[] joint_poses,
+			uint joint_float_count,
+			float[] morph_weights,
+			uint morph_count);
+
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_UploadAvatarDataBuffer(
+			IntPtr context,
+			[MarshalAs(k_utf8String)]
+			string http_base_url,
+			NativeUploadCallback callback,
+			IntPtr userdata);
+
+		[DllImport(k_nativeLibrary)]
+		public static extern int Mikan_UploadAvatarModel(
+			IntPtr context,
+			[MarshalAs(k_utf8String)]
+			string http_base_url,
+			[MarshalAs(k_utf8String)]
+			string recording_id,
+			[MarshalAs(k_utf8String)]
+			string model_sha256,
+			[MarshalAs(k_utf8String)]
+			string file_path,
+			IntPtr data,
+			ulong data_size,
+			NativeUploadCallback callback,
+			IntPtr userdata);
 
 		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_Shutdown(IntPtr context);

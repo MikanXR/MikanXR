@@ -18,7 +18,7 @@ bool FrameMap::loadFromFile(const std::filesystem::path& path)
 	const std::filesystem::path absPath= PathUtils::resolveProjectResource(path);
 	if (absPath.empty())
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromFile") << "Frame map file does not exist: " << path;
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromFile") << "Frame map file does not exist: " << path;
 		return false;
 	}
 
@@ -29,7 +29,7 @@ bool FrameMap::loadFromFile(const std::filesystem::path& path)
 	}
 	catch (std::exception& e)
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromFile") << "Failed to parse frame map: " << absPath << " - " << e.what();
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromFile") << "Failed to parse frame map: " << absPath << " - " << e.what();
 		clear();
 		return false;
 	}
@@ -41,38 +41,38 @@ bool FrameMap::loadFromJSON(const configuru::Config& pt)
 
 	if (!pt.is_object())
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map root is not an object";
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map root is not an object";
 		return false;
 	}
 
 	if (!pt.has_key("format") || !pt["format"].is_string() || pt["format"].as_string() != k_formatName)
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map format is missing or not " << k_formatName;
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map format is missing or not " << k_formatName;
 		return false;
 	}
 
 	if (!pt.has_key("version") || !pt["version"].is_int())
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map version is missing";
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map version is missing";
 		return false;
 	}
 
 	const int version= pt["version"].as_integer<int>();
 	if (version != k_version)
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map version " << version << " is not " << k_version;
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map version " << version << " is not " << k_version;
 		return false;
 	}
 
 	if (!pt.has_key("session_id") || !pt["session_id"].is_string() || pt["session_id"].as_string().empty())
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map session_id is missing";
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map session_id is missing";
 		return false;
 	}
 
 	if (!pt.has_key("frame_indices") || !pt["frame_indices"].is_array())
 	{
-		MIKAN_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map frame_indices array is missing";
+		MIKAN_MT_LOG_ERROR("FrameMap::loadFromJSON") << "Frame map frame_indices array is missing";
 		return false;
 	}
 
@@ -82,7 +82,7 @@ bool FrameMap::loadFromJSON(const configuru::Config& pt)
 	{
 		if (!element.is_int())
 		{
-			MIKAN_LOG_ERROR("FrameMap::loadFromJSON")
+			MIKAN_MT_LOG_ERROR("FrameMap::loadFromJSON")
 				<< "Frame map entry " << frameIndices.size() << " is not an integer";
 			return false;
 		}

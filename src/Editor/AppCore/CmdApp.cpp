@@ -17,6 +17,7 @@
 #include "ARKitDebugProtocolTests.h"
 #include "AutomationProtocolTests.h"
 #include "AutomationVariantTextTests.h"
+#include "AvatarTrackTests.h"
 #include "CameraFramePoseTests.h"
 #include "CaptureArchiveTests.h"
 #include "CaptureMarkerAlignmentTests.h"
@@ -120,6 +121,7 @@ bool run_all_editor_unit_tests()
 	success&= run_arkit_debug_protocol_tests();
 	success&= run_automation_protocol_tests();
 	success&= run_automation_variant_text_tests();
+	success&= run_avatar_track_tests();
 	success&= run_camera_frame_pose_tests();
 	success&= run_capture_archive_tests();
 	success&= run_capture_marker_alignment_tests();
