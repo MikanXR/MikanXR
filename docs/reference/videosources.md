@@ -250,6 +250,31 @@ A take the take recorder output wrote ([compositor.md](./compositor.md)) has a f
 
 Entry `i` of `frame_indices` is the frame index of pose record `i` in record order. The indices are not promised to ascend, so `FrameMap::findRecord` scans. A missing key, another format or version, an empty session id, or a non-integer entry leaves the map empty. Only the take recorder writes one: the encoder writes `movie.frames.json` in the working directory only beside a written pose track, and the output moves it beside the capture once the pack succeeds.
 
+### Audio stems
+
+A take recorder output with audio sources ([compositor.md](./compositor.md)) leaves its stems beside the capture as sidecars, since a capture's members are fixed:
+
+- `<stem>.audio.<label>.wav`, one stem per source that finished whole
+- `<stem>.audio.json`, the audio index naming them
+
+A stem is a WAV file at the device's rate, channel count and sample format, whose frame 0 is the sample at plate zero. Its header is `WAVE_FORMAT_EXTENSIBLE` when the device names a speaker layout or has more than two channels, and RF64 once the file outgrows a RIFF size. The index is `mikan-audio-index` version 1, read and written by `AudioIndex` (`src/Libraries/MikanAudio/Public/AudioIndex.h`):
+
+```
+{
+  "format": "mikan-audio-index", "version": 1,
+  "sessionId": "<the capture's session id>",
+  "stems": [
+    {"label": "mic", "kind": "input", "deviceName": "...",
+     "file": "take_20261213_023326.audio.mic.wav",
+     "sampleRate": 96000, "channelCount": 2, "sampleFormat": "f32",
+     "frameCount": 1106453,
+     "anchors": [[0, 0], [96000, 1002176], ...]}
+  ]
+}
+```
+
+`kind` is `input` or `loopback`, and `sampleFormat` is `s16`, `s24`, `s32` or `f32`. Each anchor is a stem frame index against plate time in microseconds (the movie's constant-rate presentation time), so a consumer places a sample by interpolating between anchors rather than by the nominal rate. No asset factory of the `captures` folder matches either name, so the asset catalog does not list them, and the exporter carries them into a shot ([shot-export.md](./shot-export.md)).
+
 ### Avatar tracks
 
 A client that records its avatars beside a take ([wire-protocol.md](./wire-protocol.md#avatar-recording)) uploads them once the recording stops, and `RecordingRequestHandler` places them beside the capture as sidecars:
@@ -352,7 +377,17 @@ Recording from a file source playing a capture is how a capture is trimmed: play
 
 Frames are paired with their pose on the main thread and handed to an encoder thread over a bounded queue. A frame the queue cannot take is dropped together with its pose, so the movie and the track stay in lockstep, and `time_us` is the constant-rate presentation time of each written frame. The movie is written by `MovieWriter` (`src/Editor/ECS/VideoSource/MovieWriter.h`) through `cv::VideoWriter`, trying the Media Foundation plugin's H.264 first (the ffmpeg DLL's own H.264 route needs an OpenH264 DLL that does not ship), then ffmpeg MPEG-4 part 2, then MJPG in an avi. The Media Foundation writer lives in `opencv_videoio_msmf4100_64.dll`, which the Editor's CMake copies beside the executables with the ffmpeg DLL. Off Windows there is no Media Foundation entry, and the list starts at ffmpeg's H.264 route, which the distro's ffmpeg provides on Linux and the FFmpeg in `deps/` provides on macOS through VideoToolbox's encoder. `PoseTrackWriter` in `PoseTrack.h` writes the track with the phone's keys.
 
-The encoder thread and the pack thread are `TakeEncoder` and `TakePacker` (`src/Editor/ECS/VideoSource/TakeWriter.h`), which the stage's recorder and the take recorder output share. A `TakeEncoderJob` names the stem, the frame rate, the pinhole values, and whether to write the pose track and the frame map, and the owner pushes `TakeFramePacket`s, requests the finish, and polls `isDone()` before taking the result. A failed run leaves no media behind. In the take recorder's track, `time_us` is the constant-rate presentation time as here, and `capture_timestamp_us` is the steady clock time the compositor queued the frame at.
+The encoder thread and the pack thread are `TakeEncoder` and `TakePacker` (`src/Editor/ECS/VideoSource/TakeWriter.h`), which the stage's recorder and the take recorder output share. A `TakeEncoderJob` names the stem, the frame rate, the pinhole values, and whether to write the pose track and the frame map, and the owner pushes `TakeFramePacket`s, requests the finish, and polls `isDone()` before taking the result. A failed run leaves no media behind. In the take recorder's track, `time_us` is the constant-rate presentation time as here, and `capture_timestamp_us` is the steady clock time the compositor queued the frame at. The pose records and the frame map rows are appended after the movie closes, so their times follow the rate the movie ends up stamped with.
+
+#### The stamped rate
+
+A job with `bStampMeasuredRate`, which only the take recorder sets, stamps the movie at the rate its frames arrived at, the least-squares rate of their arrival times against their arrival indices (`TakeArrivalFit`), rather than the nominal rate the writer opened with. `MovieWriter` cannot be given that rate up front, since it is known only at the finish. The Media Foundation sink writes `moov` at the end of the file with a timescale of `fps * 1000` and one `stts` entry of delta 1000, which is too coarse to state a measured rate: its step is about 33 ppm at 30 fps, against a device clock drift of about 50 ppm. So `Mp4FrameRateStamp::stamp` (`src/Editor/ECS/VideoSource/Mp4FrameRate.h`) rewrites the movie's timing in place before the pack:
+
+- the sample delta becomes 100000, or less for a movie long enough that its duration would overflow 32 bits (`Mp4FrameRate::nearest`)
+- the `mvhd` and `mdhd` timescale becomes the measured rate times that delta, rounded, which is within 0.17 ppm of the measured rate at 30 fps
+- the `mvhd`, `tkhd` and `mdhd` durations and every `stts` delta follow
+
+No box changes size, so no offset moves. The representable rate, timescale over delta, is the take's rate everywhere: the pose track's `time_us` is `round(i * delta * 1e6 / timescale)`. A movie with more than one track, an edit list, a `ctts` box, fragments, or deltas that are not uniform is refused and keeps the nominal rate, which is what an encoder other than Media Foundation is expected to produce. The stamp holds the original timing in memory, so a write that fails partway writes it back and the take keeps its nominal rate with a warning. Only a failed restore fails the take. The stamped movie reads as a constant rate movie at the new rate in the editor's `MovieDecoder`, in ffprobe and in Blender. `gst-discoverer-1.0` reports the duration from the stamped timescale but the frame rate from the H.264 stream's own timing, which the sink writes at the nominal rate.
 
 ---
 

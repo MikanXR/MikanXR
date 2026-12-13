@@ -995,6 +995,67 @@ msgid "Aruco ID"
 msgstr "Aruco ID"
 
 #. Section: componentPanel
+msgctxt "componentPanel.audioAddSource"
+msgid "Add Audio Source"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioDefaultDevice"
+msgid "Default Device"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioDevice"
+msgid "Device"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioKind"
+msgid "Kind"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioKindInput"
+msgid "Input"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioKindLoopback"
+msgid "Loopback"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioLabel"
+msgid "Label"
+msgstr ""
+
+#. Section: componentPanel
+#, c-format
+msgctxt "componentPanel.audioMissingDeviceFmt"
+msgid "Missing: %s"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioRefreshDevices"
+msgid "Refresh Devices"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioRemoveSource"
+msgid "Remove"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioSources"
+msgid "Audio Sources"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioSourcesLocked"
+msgid "The audio sources cannot change while a take is armed or recording."
+msgstr ""
+
+#. Section: componentPanel
 #, fuzzy
 msgctxt "componentPanel.blue"
 msgid "Blue"

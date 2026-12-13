@@ -1,6 +1,6 @@
 # Shot export
 
-How a take leaves the editor for an offline renderer: the scene function Export Shot for Blender writes a folder holding the take's movie, its camera track in world space, the scene's model stencil meshes, the scene's lighting, and the avatars clients recorded beside the take. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from the folder, and Blender renders and composites. The editor's compositor, its frame loop, and the wire protocol take no part. The take format is in [videosources.md](./videosources.md), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
+How a take leaves the editor for an offline renderer: the scene function Export Shot for Blender writes a folder holding the take's movie, its camera track in world space, the scene's model stencil meshes, the scene's lighting, the avatars clients recorded beside the take, and the take's audio stems. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from the folder, and Blender renders and composites. The editor's compositor, its frame loop, and the wire protocol take no part. The take format is in [videosources.md](./videosources.md), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
 
 ---
 
@@ -25,8 +25,9 @@ An export lands in `<project>/exports/<capture stem>_<YYYYMMDD_HHMMSS>/`, in loc
 | `avatars.json` | the avatar table |
 | `avatars.bin` | every avatar's pose records |
 | `avatars/<sha256>.vrm` | one per distinct avatar model the take holds |
+| `audio/<label>.wav` | one per audio stem the take holds, copied byte for byte |
 
-`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. The avatar members are written only when at least one avatar has a record on a frame the take holds, and the manifest then names `avatars.json` as `avatars`. A consumer that does not know them reads the rest of the folder unchanged, so the folder stays version 1.
+`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. The avatar members are written only when at least one avatar has a record on a frame the take holds, and the manifest then names `avatars.json` as `avatars`. The audio members are written only when at least one stem the take's audio index lists is beside the capture, and the manifest then carries the `audio` block. A consumer that does not know them reads the rest of the folder unchanged, so the folder stays version 1.
 
 ```
 {
@@ -46,13 +47,18 @@ An export lands in `<project>/exports/<capture stem>_<YYYYMMDD_HHMMSS>/`, in loc
   "lighting": "lighting.json",
   "environment": {"file": "environment.hdr", "projection": "equirectangular",
                   "width": 128, "height": 64, "center": "-Z", "right": "+X", "top": "+Y"},
-  "avatars": "avatars.json"
+  "avatars": "avatars.json",
+  "audio": {"stems": [
+    {"label": "mic", "kind": "input", "file": "audio/mic.wav",
+     "sample_rate": 96000, "channel_count": 2, "sample_format": "f32",
+     "frame_count": 5760000, "anchors": [[0, 0], [96000, 1000021], ...]}
+  ]}
 }
 ```
 
 - **The plate is never decoded.** A capture's movie is a pinhole image already, from the phone and from the editor's recorder alike, so the member's bytes are the plate.
 
-- **The camera track is a pose track.** `PoseTrackWriter` writes it with the keys the phone writes, one record per record of the capture's movie track in time order, with `time_us` and the pinhole values passed through. `frame_rate` is the track's median frame period, and 0 when the track is too short to have one.
+- **The camera track is a pose track.** `PoseTrackWriter` writes it with the keys the phone writes, one record per record of the capture's movie track in time order, with `time_us` and the pinhole values passed through. `frame_rate` is the track's rate over its whole span, the periods the span holds counted by the median period (`PoseTrack::getFrameRate`), and 0 when the track is too short to have one.
 
 - **A record belongs to the plate frame its `time_us` names, not to the frame at its own index.** The phone can write a movie frame without a pose record, which leaves a gap in the track, and every record after the gap sits one frame later than its index says. A consumer rounds `time_us * frame_rate` to a frame, as the editor's own playback matches a decoded frame to its pose by time ([videosources.md](./videosources.md)). One measured take has 865 movie frames and 864 records, the gap falling after the first.
 
@@ -61,6 +67,8 @@ An export lands in `<project>/exports/<capture stem>_<YYYYMMDD_HHMMSS>/`, in loc
 - **A mesh is the bytes the geometry route serves** ([wire-protocol.md](./wire-protocol.md)): positions in the model's own space with no axis conversion, textures embedded. Its `transform` is the stencil's world transform.
 
 - **`lighting.json`** carries the 27 coefficients (coefficient times 3 plus channel) with the probe's exposure scale applied, the directionality, and the key light direction, all in stage space as the probe stores them, plus `stage_to_world` and the key light direction rotated into world as `key_light_direction_world`.
+
+- **An audio stem is placed by its anchors.** Each anchor is `[stem frame index, plate time_us]`, both strictly increasing, and the first is `[0, 0]`: stem frame 0 is the sample at the plate's first frame. Between anchors and past the last, a consumer interpolates, since the device clock drifts against the movie's constant rate by a few parts per thousand. `kind` is `input` (a recording device) or `loopback` (what an output device played), and `sample_format` is `s16`, `s24`, `s32` or `f32`. The take side is in [videosources.md](./videosources.md).
 
 - **`environment.hdr`** is 128 by 64, linear float RGB, Radiance encoded. The centre of the image looks along world -Z, right of centre is +X, and the top row is +Y: a pixel centre `(u, v)` in [0,1) looks along `(sin(theta) sin(phi), cos(theta), -sin(theta) cos(phi))` with `phi = (u - 0.5) 2 pi` and `theta = v pi`. Each pixel is `SHLightingEnvironment::evalRadianceClamped` of that direction rotated into stage space. The coefficients are never rotated: spherical harmonics do not transform like vectors ([conventions.md](./conventions.md)), so the image is evaluated in the space the probe lives in. The clamp is why the image exists beside the coefficients, since a consumer that evaluated them unclamped would emit negative light.
 
@@ -127,6 +135,8 @@ A consumer applies one axis conversion of its own. Blender's is in the add-on's 
 
 - `ShotAvatarExport` reads the capture's avatar track and frame map sidecars on the exporter's worker, joins the records, and writes the avatar members. The model copies count toward the export's copy progress. It reads the sidecar bytes itself rather than through `AvatarTrack::loadFromFile`, which resolves the path through the project.
 
+- `ShotAudioExport` reads the capture's audio index on the exporter's worker, keeps each listed stem whose file is beside the capture, and copies them to `audio/` in chunks that count toward the copy progress and check the cancel. A listed stem whose file is missing, or every stem of an index that does not load, is left out with a warning. The labels are sanitized and made unique again, since they name the copies, and each stem's anchors start at `[0, 0]` with any anchor that does not move both forward dropped. `ShotExporter::copyFile` is the chunked copy it shares with the avatar models.
+
 - `gatherShotExportRequest` fills a request from a `SceneComponent` on the main thread. The scene supplies the camera, the camera its file video source, the scene its model stencils and its light probe. It refuses, with a message, when:
 	- no project is loaded
 	- the scene has no camera
@@ -158,7 +168,7 @@ The command returns as the export starts, or as the refusal's message box opens,
 
 ## Tests
 
-The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) exports a synthetic packed take and checks the camera track against the take-to-world transform, the plate's bytes, the manifest, the environment's orientation, and that a refused or cancelled export leaves no folder. Its avatar cases write an avatar track through the client SDK's C API beside a take with a frame map, and check the table, the model present and absent, the record times from the pose track, the roots carried into the world, the dropped and the duplicate records, and that a take with no frame map or a mismatched one exports no avatars.
+The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) exports a synthetic packed take and checks the camera track against the take-to-world transform, the plate's bytes, the manifest, the environment's orientation, and that a refused or cancelled export leaves no folder. Its avatar cases write an avatar track through the client SDK's C API beside a take with a frame map, and check the table, the model present and absent, the record times from the pose track, the roots carried into the world, the dropped and the duplicate records, and that a take with no frame map or a mismatched one exports no avatars. Its audio case writes a stem and an index beside a take, and checks that a take with no index has no `audio` key, the copied stem's bytes, the block's content and anchors, and that a listed stem with no file is left out.
 
 The add-on's own checks import a folder into headless Blender and compare each mesh vertex's projection through Blender's camera against the pinhole projection from `camera.json`.
 

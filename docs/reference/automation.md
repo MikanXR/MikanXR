@@ -122,9 +122,16 @@ A component id of `-1` targets the system itself in `property get`/`set` and `fu
 A take recorder output records the take under the composite ([compositor.md](./compositor.md)):
 
 - `component create TakeRecorderOutputSystem TakeRecorderOutputComponent` adds an enabled output and replies its id
-- `function invoke TakeRecorderOutputSystem <id> start_recording` arms it, and the next composited frame begins the recording
+- `function invoke TakeRecorderOutputSystem <id> start_recording` arms it, and the next composited frame begins the recording, once its audio stems have delivered audio or 500 ms have passed
 - `function invoke TakeRecorderOutputSystem <id> stop_recording` disarms it or finishes the recording
-- `property get TakeRecorderOutputSystem <id> take_recorder_status` reads `armed`, `recording N frames (D dropped)`, `finishing`, `packing`, and `idle` once the capture is in `captures`, or the error that ended the last recording
+- `property get TakeRecorderOutputSystem <id> take_recorder_status` reads `armed`, `recording N frames (D dropped)`, `finishing`, `packing`, and `idle` once the capture is in `captures`, or the error that ended the last recording. While armed or recording it appends the audio stem count and any source that failed or lost its device (`recording 344 frames (0 dropped), 2 audio stems`)
+- `property get|set TakeRecorderOutputSystem <id> audio_sources` reads or replaces the audio source list as JSON text, an array of `{"device_id", "kind", "label"}` objects with an empty device id naming the default device and `kind` either `input` or `loopback`. The set sanitizes the labels and is refused while the output is armed or recording. The property is hidden from the property sheet and from clients
+
+A drive that records stems from the default devices and checks them beside the capture (`<take>.audio.json` and `<take>.audio.<label>.wav`), quoted for a POSIX shell, where the JSON text is one quoted string with each inner quote escaped:
+
+```
+python tools/automate.py 'property set TakeRecorderOutputSystem <id> audio_sources "[{\"device_id\":\"\",\"kind\":\"input\",\"label\":\"mic\"},{\"device_id\":\"\",\"kind\":\"loopback\",\"label\":\"desktop\"}]"' "function invoke TakeRecorderOutputSystem <id> start_recording" sleep:10 "function invoke TakeRecorderOutputSystem <id> stop_recording" "until:property get TakeRecorderOutputSystem <id> take_recorder_status:idle" "log tail 10 info"
+```
 
 A `property set` mutates the component's definition, and the project autosave persists it to the project file a few seconds later. A drive that mutates project state restores the original value and waits out the autosave cooldown before quitting, or its last write may not be the one on disk.
 
@@ -264,6 +271,10 @@ The chain that feeds the outputs from the current scene, as the Pipeline panel s
 - `pipeline tool <id>` selects that box and runs its tool as a double-click would, replying `invoked`. The tool runs on the next frame, so a window it opens shows in `window list` after that. An unknown id or a box with no tool is an error
 
 The value and the reason are the panel's display text in the current language, and either is empty when the node has nothing to say.
+
+### Audio devices (audio)
+
+`audio devices input|loopback` lists the devices a take recorder's audio source can name, recording devices for `input` and output devices for `loopback`, one per line as `<default|-> <id> | <name>`. The id is what `audio_sources` stores in `device_id`.
 
 ### Log access (log)
 

@@ -1,6 +1,7 @@
 #include "AutomationServer.h"
 #include "App.h"
 #include "AppStage.h"
+#include "AudioCapture.h"
 #include "AutomationLogBuffer.h"
 #include "AutomationProtocol.h"
 #include "AutomationSocket.h"
@@ -592,6 +593,9 @@ void AutomationServer::registerCoreNamespaces()
 
 	registerCommandNamespace("log", {"log tail <lineCount> [trace|debug|info|warning|error|fatal]"},
 							 std::bind(&AutomationServer::handleLogCommand, this, _1, _2, _3));
+
+	registerCommandNamespace("audio", {"audio devices input|loopback"},
+							 std::bind(&AutomationServer::handleAudioCommand, this, _1, _2, _3));
 
 	registerCommandNamespace(
 		"client",
@@ -2536,6 +2540,25 @@ bool AutomationServer::handleLogCommand(const std::vector<std::string>& args, st
 	}
 
 	AutomationLogBuffer::getTail(lineCount, minLevel, outLines);
+	return true;
+}
+
+bool AutomationServer::handleAudioCommand(const std::vector<std::string>& args, std::vector<std::string>& outLines,
+										  std::string& outError)
+{
+	const eAudioStemKind kind=
+		args.size() == 2 && args[0] == "devices" ? parseAudioStemKind(args[1]) : eAudioStemKind::INVALID;
+	if (kind == eAudioStemKind::INVALID)
+	{
+		outError= "usage: audio devices input|loopback";
+		return false;
+	}
+
+	// The id is what an audio source stores, and the name follows the bar since it may hold spaces
+	for (const AudioDeviceInfo& device : AudioCapture::listDevices(kind))
+	{
+		outLines.push_back(std::string(device.bIsDefault ? "default " : "- ") + device.id + " | " + device.name);
+	}
 	return true;
 }
 

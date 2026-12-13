@@ -62,6 +62,12 @@ public:
 	bool findNearestFrame(int64_t timeUs, int64_t toleranceUs, size_t& outIndex) const;
 	// Zero when there are fewer than two frames
 	int64_t getMedianFramePeriodUs() const;
+	// The track's constant rate: the frame periods the span from the first record to
+	// the last holds, counted by the median period so a missing record is not read
+	// as a slower rate, over that span. Exact to the microsecond rounding of time_us
+	// across the whole span, where one median period is not. Zero when there are
+	// fewer than two frames.
+	double getFrameRate() const;
 
 private:
 	static bool readFrame(const configuru::Config& frameConfig, size_t frameIndex, PoseTrackFrame& outFrame);

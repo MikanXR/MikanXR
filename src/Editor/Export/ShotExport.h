@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -68,8 +69,8 @@ enum class eShotExportState : int
 // Writes a mikan-shot folder: the take's movie as it was recorded, the camera
 // track in the editor's world, the scene's model stencils, and the scene's
 // lighting as coefficients and as a lat-long environment map, plus the avatars
-// clients recorded beside the take. Runs on a worker thread, or synchronously
-// through run.
+// clients recorded beside the take and the take's audio stems. Runs on a worker
+// thread, or synchronously through run.
 class ShotExporter
 {
 public:
@@ -121,6 +122,11 @@ public:
 	// The world direction at the centre of environment map pixel (column, row):
 	// the image centre looks along -Z, the top row is +Y, right of centre is +X
 	static glm::vec3 environmentPixelDirection(int column, int row);
+	// Copies a file in chunks, checking bCancel before each and reporting each chunk's
+	// bytes. Returns succeeded, failed with outError set, or cancelled.
+	static eShotExportState copyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
+									 const std::atomic<bool>& bCancel,
+									 const std::function<void(uint64_t)>& onBytesCopied, std::string& outError);
 
 private:
 	void workerMain();

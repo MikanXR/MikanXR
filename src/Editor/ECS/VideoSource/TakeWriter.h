@@ -15,6 +15,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 enum class eTakeEncoderError : int
 {
@@ -35,6 +36,9 @@ struct TakeFramePacket
 	glm::mat4 cameraToStage= glm::mat4(1.f);
 	// The index the frame's producer knows it by, written to the frame map
 	int64_t sourceFrameIndex= -1;
+	// The frame's place among every frame pushed to the encoder, dropped ones
+	// included. Assigned by TakeEncoder::pushFrame.
+	int64_t arrivalIndex= 0;
 };
 
 // What one encoder run writes
@@ -58,6 +62,61 @@ struct TakeEncoderJob
 	// Frames waiting for the encoder. Deeper hides a slow encoder longer but holds
 	// that many full frames in memory.
 	size_t maxQueuedFrames= 8;
+	// Stamp the movie with the rate its frames really arrived at, measured from their
+	// capture timestamps, in place of fps. The pose records' time_us follow the
+	// stamped rate. A take too short to measure, or a movie the stamp refuses, keeps fps.
+	bool bStampMeasuredRate= false;
+};
+
+constexpr int64_t k_minMeasuredFrames= 10;
+constexpr int64_t k_minMeasuredSpanUs= 1000000;
+
+// The rate a take's frames arrived at, as the least-squares line of each frame's
+// capture timestamp against its arrival index. Every frame pushed counts, a dropped
+// one included, so the movie plays at real speed between drops. A single frame's
+// arrival jitters by several milliseconds, which a rate from the first and last
+// frame alone would carry. The sums are kept incrementally, relative to the first
+// arrival and in double precision, so a long take stores no arrivals.
+class TakeArrivalFit
+{
+public:
+	void reset();
+	void addArrival(int64_t arrivalIndex, int64_t captureTimestampUs);
+
+	int64_t getArrivalCount() const { return m_arrivalCount; }
+	// Frames per second. 0 for a take under k_minMeasuredFrames frames or
+	// k_minMeasuredSpanUs long, which keeps its nominal rate.
+	double getMeasuredRate() const;
+	// The fitted microseconds between arrivals, 0 with fewer than two arrivals
+	double getFramePeriodUs() const;
+	// The steady time of an arrival index on the line with the fitted slope through
+	// the first arrival, which is plate zero. The first arrival when nothing was fitted.
+	int64_t getLineTimeUs(int64_t arrivalIndex) const;
+	// How far the first arrival lies from the least-squares line, which is the offset
+	// of the whole line through it
+	double getFirstArrivalResidualUs() const;
+
+private:
+	int64_t m_arrivalCount= 0;
+	int64_t m_firstIndex= 0;
+	int64_t m_firstTimeUs= 0;
+	int64_t m_lastTimeUs= 0;
+	double m_meanIndex= 0.0;
+	double m_meanTimeUs= 0.0;
+	double m_indexVariance= 0.0;
+	double m_covariance= 0.0;
+};
+
+// One frame the encoder wrote into the movie
+struct TakeWrittenFrame
+{
+	// The packet's steady clock time
+	int64_t captureTimestampUs= 0;
+	// Its constant-rate presentation time, the time_us of its pose record
+	int64_t timeUs= 0;
+	// Its steady time on the take's fitted arrival line, free of the frame's own
+	// arrival jitter. The capture timestamp for a take too short to fit.
+	int64_t fittedTimestampUs= 0;
 };
 
 struct TakeEncoderResult
@@ -68,12 +127,23 @@ struct TakeEncoderResult
 	std::string backendName;
 	int64_t framesWritten= 0;
 	bool bWrotePoseTrack= false;
+	// Every frame of the movie in order, those without a pose included
+	std::vector<TakeWrittenFrame> writtenFrames;
+	// The rate the movie plays at, the exact rate the presentation times follow: the
+	// stamped rate when the movie was stamped, otherwise the job's fps
+	double frameRate= 0.0;
+	bool bStampedMeasuredRate= false;
+	// The measured rate before it was made representable, 0 when none was measured
+	double measuredFrameRate= 0.0;
+	// The arrivals the rate was measured from
+	TakeArrivalFit arrivalFit;
 };
 
 // Encodes the frames of one take on a thread of its own: a constant-rate movie
 // through MovieWriter, or one JPEG, with the pose track and the frame map beside
 // it. A pose record's time_us is the constant-rate presentation time of its
-// frame. A frame the queue cannot take is dropped together with its pose, so the
+// frame, at the job's fps or at the stamped measured rate. The track is written
+// at the finish, once the rate is known. A frame the queue cannot take is dropped together with its pose, so the
 // movie and the track stay in lockstep. A failed run leaves no media behind.
 //
 // Called from one owning thread. The owner pushes frames, requests the finish,
@@ -102,6 +172,10 @@ public:
 
 	int64_t getFramesWritten() const { return m_framesWritten; }
 	int64_t getFramesDropped() const { return m_framesDropped; }
+	// The arrivals of every frame pushed so far, and the arrival index of the last one
+	// the queue took. Owner thread.
+	TakeArrivalFit getArrivalFit();
+	int64_t getLastTakenArrivalIndex();
 
 private:
 	void threadMain(std::shared_ptr<TakeEncoderJob> job);
@@ -115,6 +189,8 @@ private:
 	std::atomic<bool> m_bDone{false};
 	std::atomic<int64_t> m_framesWritten{0};
 	int64_t m_framesDropped= 0;
+	TakeArrivalFit m_arrivalFit;
+	int64_t m_lastTakenArrivalIndex= -1;
 	TakeEncoderResult m_result;
 };
 

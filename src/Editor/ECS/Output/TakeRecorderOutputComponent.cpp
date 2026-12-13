@@ -28,9 +28,12 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include <chrono>
+#include <cmath>
 #include <random>
 #include <sstream>
 #include <system_error>
+#include <utility>
 
 namespace
 {
@@ -52,6 +55,54 @@ std::string makeRecordingId()
 	}
 	return stream.str();
 }
+
+int64_t getSteadyClockUs()
+{
+	return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
+		.count();
+}
+
+// One row per source: {"device_id": "", "kind": "input", "label": "mic"}
+configuru::Config writeAudioSourcesToJSON(const std::vector<TakeAudioSource>& sources)
+{
+	configuru::Config rows= configuru::Config::array();
+	for (const TakeAudioSource& source : sources)
+	{
+		configuru::Config row= configuru::Config::object();
+		row["device_id"]= source.deviceId;
+		row["kind"]= std::string(audioStemKindToString(source.kind));
+		row["label"]= source.label;
+		rows.push_back(row);
+	}
+	return rows;
+}
+
+// A row without a known kind is skipped, and a missing label becomes the sanitizer's default
+std::vector<TakeAudioSource> readAudioSourcesFromJSON(const configuru::Config& rows)
+{
+	std::vector<TakeAudioSource> sources;
+	if (!rows.is_array())
+		return sources;
+
+	auto readString= [](const configuru::Config& row, const char* key) -> std::string
+	{ return row.has_key(key) && row[key].is_string() ? row[key].as_string() : std::string(); };
+
+	for (const configuru::Config& row : rows.as_array())
+	{
+		if (!row.is_object())
+			continue;
+
+		TakeAudioSource source;
+		source.kind= parseAudioStemKind(readString(row, "kind"));
+		if (source.kind == eAudioStemKind::INVALID)
+			continue;
+
+		source.deviceId= readString(row, "device_id");
+		source.label= readString(row, "label");
+		sources.push_back(source);
+	}
+	return sources;
+}
 } // namespace
 
 // -- TakeRecorderOutputDefinition -----
@@ -63,6 +114,64 @@ TakeRecorderOutputDefinition::TakeRecorderOutputDefinition()
 TakeRecorderOutputDefinition::TakeRecorderOutputDefinition(MikanOutputID outputId)
 	: OutputDefinition(outputId)
 {
+}
+
+const std::string TakeRecorderOutputDefinition::k_audioSourcesPropertyId= "audio_sources";
+
+configuru::Config TakeRecorderOutputDefinition::writeToJSON()
+{
+	configuru::Config pt= OutputDefinition::writeToJSON();
+
+	pt[k_audioSourcesPropertyId]= writeAudioSourcesToJSON(m_audioSources);
+
+	return pt;
+}
+
+void TakeRecorderOutputDefinition::readFromJSON(const configuru::Config& pt)
+{
+	OutputDefinition::readFromJSON(pt);
+
+	m_audioSources.clear();
+	if (pt.has_key(k_audioSourcesPropertyId))
+	{
+		m_audioSources= normalizeTakeAudioSources(readAudioSourcesFromJSON(pt[k_audioSourcesPropertyId]));
+	}
+}
+
+void TakeRecorderOutputDefinition::setAudioSources(const std::vector<TakeAudioSource>& sources)
+{
+	const std::vector<TakeAudioSource> normalized= normalizeTakeAudioSources(sources);
+	if (m_audioSources != normalized)
+	{
+		m_audioSources= normalized;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_audioSourcesPropertyId));
+	}
+}
+
+std::string TakeRecorderOutputDefinition::audioSourcesToJsonString() const
+{
+	configuru::FormatOptions options= configuru::make_json_options();
+	options.indentation= "";
+
+	return configuru::dump_string(writeAudioSourcesToJSON(m_audioSources), options);
+}
+
+bool TakeRecorderOutputDefinition::audioSourcesFromJsonString(const std::string& jsonText)
+{
+	try
+	{
+		const configuru::Config rows=
+			configuru::parse_string(jsonText.c_str(), configuru::JSON, "TakeRecorderOutputDefinition");
+		if (!rows.is_array())
+			return false;
+
+		setAudioSources(readAudioSourcesFromJSON(rows));
+		return true;
+	}
+	catch (const std::exception&)
+	{
+		return false;
+	}
 }
 
 // -- TakeRecorderOutputComponent -----
@@ -83,23 +192,26 @@ void TakeRecorderOutputComponent::update(float deltaSeconds)
 {
 	OutputComponent::update(deltaSeconds);
 
+	m_audioStems.update(getSteadyClockUs());
+
 	if (m_state == eTakeRecorderState::finishing && m_encoder.isDone())
 	{
 		completeEncoding(m_encoder.takeResult(), false);
 	}
-	else if (m_state == eTakeRecorderState::packing && m_packer.isDone())
+	else if (m_state == eTakeRecorderState::packing && m_packer.isDone()
+			 && (m_audioStems.isIdle() || m_audioStems.isFinishDone()))
 	{
 		completePacking(m_packer.takeResult());
 	}
 }
 
 // Finishes synchronously, since a disposed component gets no further update to
-// poll from, and a finished take is kept rather than discarded
+// poll from, and a finished take is kept with its stems rather than discarded
 void TakeRecorderOutputComponent::dispose()
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
-		returnToIdle();
+		discardTake();
 	}
 	else if (m_state == eTakeRecorderState::recording)
 	{
@@ -126,6 +238,8 @@ bool TakeRecorderOutputComponent::startRecording()
 		return false;
 
 	m_lastError= eTakeRecorderError::none;
+	openAudioStems();
+	m_armedTimeUs= getSteadyClockUs();
 	m_state= eTakeRecorderState::armed;
 	return true;
 }
@@ -134,7 +248,7 @@ bool TakeRecorderOutputComponent::stopRecording()
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
-		returnToIdle();
+		discardTake();
 		return true;
 	}
 
@@ -147,14 +261,38 @@ bool TakeRecorderOutputComponent::stopRecording()
 	return false;
 }
 
+bool TakeRecorderOutputComponent::canEditAudioSources() const
+{
+	return m_state != eTakeRecorderState::armed && m_state != eTakeRecorderState::recording;
+}
+
+bool TakeRecorderOutputComponent::setAudioSources(const std::vector<TakeAudioSource>& sources)
+{
+	if (!canEditAudioSources())
+		return false;
+
+	getTakeRecorderOutputDefinition()->setAudioSources(sources);
+	return true;
+}
+
+void TakeRecorderOutputComponent::setAudioStreamOpener(TakeAudioStems::StreamOpener opener)
+{
+	m_audioStems.setStreamOpener(std::move(opener));
+}
+
 // -- Output interface ----
 void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
+		// A frame that arrived before the stems hear their devices is not recorded, as
+		// one composited before the arming is not
+		if (!isAudioReadyToBegin(frame))
+			return;
+
 		if (!beginRecording(frame))
 		{
-			returnToIdle();
+			discardTake();
 			return;
 		}
 	}
@@ -165,11 +303,44 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 	}
 }
 
+// A device delivers its first sample some tens of milliseconds after it starts, and a
+// frame's arrival time is when it was queued, before the compositor held it for the
+// clients' renders. A take that began with the first frame after the arming would open
+// every stem with the silence between that frame's arrival and the device's first sample.
+bool TakeRecorderOutputComponent::isAudioReadyToBegin(const OutputFrame& frame)
+{
+	int64_t latestFirstSampleUs= 0;
+	const bool bAllHaveAudio= m_audioStems.getLatestFirstSampleTime(latestFirstSampleUs);
+	if (bAllHaveAudio && frame.arrivalTimeUs >= latestFirstSampleUs)
+		return true;
+
+	if (getSteadyClockUs() - m_armedTimeUs < k_audioStartTimeoutUs)
+		return false;
+
+	const std::vector<std::string> awaitingLabels= m_audioStems.getLabelsAwaitingAudio();
+	std::ostringstream reason;
+	if (awaitingLabels.empty())
+	{
+		reason << "with frames that arrived before the audio began, so the stems start with silence";
+	}
+	else
+	{
+		reason << "with no audio yet from";
+		for (const std::string& label : awaitingLabels)
+		{
+			reason << " " << label;
+		}
+		reason << ", whose stem starts with silence";
+	}
+	MIKAN_LOG_WARNING("TakeRecorderOutputComponent::isAudioReadyToBegin") << "Beginning the take " << reason.str();
+	return true;
+}
+
 void TakeRecorderOutputComponent::closeOutput()
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
-		returnToIdle();
+		discardTake();
 	}
 	else if (m_state == eTakeRecorderState::recording)
 	{
@@ -243,6 +414,8 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 	job.sessionId= makeRecordingId();
 	job.bWritePoseTrack= true;
 	job.bWriteFrameMap= true;
+	// The compositor's rate is nominal, and the camera's frames arrive at their own
+	job.bStampMeasuredRate= true;
 
 	// The frames are undistorted, so the track carries the undistorted matrix
 	// (column-major: fx x0, fy y1, cx z0, cy z1), scaled to the frames' own size
@@ -255,16 +428,8 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 	job.cx= matrix.z0 * scaleX;
 	job.cy= matrix.z1 * scaleY;
 
-	const std::string takeName= TakeNaming::makeTakeNameNow();
-	m_workingDir= capturesDir / (k_workingDirPrefix + takeName);
-	std::error_code ec;
-	std::filesystem::remove_all(m_workingDir, ec);
-	std::filesystem::create_directories(m_workingDir, ec);
-	if (ec)
+	if (!prepareWorkingDirectory())
 	{
-		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::beginRecording")
-			<< "Could not create " << m_workingDir.string() << ": " << ec.message();
-		m_workingDir.clear();
 		m_readback.reset();
 		m_lastError= eTakeRecorderError::writerOpenFailed;
 		return false;
@@ -273,7 +438,6 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 
 	if (!m_encoder.start(job))
 	{
-		removeWorkingDirectory();
 		m_readback.reset();
 		m_lastError= eTakeRecorderError::writerOpenFailed;
 		return false;
@@ -284,8 +448,11 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 	m_recording.outputId= getComponentId();
 	m_recording.cameraId= camera->getCameraId();
 	m_recording.frameRate= static_cast<float>(job.fps);
-	m_recording.capturePath= capturesDir / (takeName + CaptureKindUtils::kindToExtension(eCaptureKind::trackcamera));
+	m_recording.capturePath= capturesDir / (m_takeName + CaptureKindUtils::kindToExtension(eCaptureKind::trackcamera));
 	m_pendingFrame= PendingFrame();
+	m_framesPushed= 0;
+	m_lastPushedTimestampUs= 0;
+	m_plateRecords.clear();
 	m_state= eTakeRecorderState::recording;
 
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
@@ -318,8 +485,20 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 		packet.bHasPose= m_pendingFrame.bHasPose;
 		packet.cameraToStage= m_pendingFrame.cameraToStage;
 		packet.sourceFrameIndex= m_pendingFrame.frameIndex;
-		// A full queue drops the frame and counts it
-		m_encoder.pushFrame(std::move(packet));
+		// A full queue drops the frame and counts it. The queue is empty for the first
+		// frame, so the first frame taken is the movie's frame 0 and plate zero.
+		if (m_encoder.pushFrame(std::move(packet)))
+		{
+			if (m_framesPushed == 0)
+			{
+				m_audioStems.setPlateZero(m_pendingFrame.arrivalTimeUs);
+				MIKAN_LOG_INFO("TakeRecorderOutputComponent::recordFrame")
+					<< "The take's first frame arrived " << (m_pendingFrame.arrivalTimeUs - m_armedTimeUs) / 1000
+					<< " ms after the arming";
+			}
+			m_lastPushedTimestampUs= m_pendingFrame.arrivalTimeUs;
+			++m_framesPushed;
+		}
 	}
 
 	m_pendingFrame.bValid= true;
@@ -331,6 +510,23 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 
 void TakeRecorderOutputComponent::requestFinish()
 {
+	// Every frame taken is written, so the stems end one frame period after the last.
+	// With a measured rate that is on the fitted arrival line the plate records follow,
+	// which starts at plate zero, so a stem lasts as long as the movie at the measured
+	// rate. With no frame taken the encoding fails, which cancels them.
+	if (m_framesPushed > 0 && m_recording.frameRate > 0.f)
+	{
+		const TakeArrivalFit arrivalFit= m_encoder.getArrivalFit();
+		if (arrivalFit.getMeasuredRate() > 0.0)
+		{
+			m_audioStems.requestFinish(arrivalFit.getLineTimeUs(m_encoder.getLastTakenArrivalIndex() + 1));
+		}
+		else
+		{
+			const int64_t framePeriodUs= static_cast<int64_t>(std::llround(1000000.0 / (double)m_recording.frameRate));
+			m_audioStems.requestFinish(m_lastPushedTimestampUs + framePeriodUs);
+		}
+	}
 	m_encoder.requestFinish();
 	m_pendingFrame= PendingFrame();
 	m_readback.reset();
@@ -347,9 +543,29 @@ void TakeRecorderOutputComponent::completeEncoding(const TakeEncoderResult& enco
 	if (!encoderResult.bOk)
 	{
 		m_lastError= toRecorderError(encoderResult.error);
-		removeWorkingDirectory();
-		returnToIdle();
+		discardTake();
 		return;
+	}
+
+	// The take's rate is the movie's from here on
+	m_recording.frameRate= static_cast<float>(encoderResult.frameRate);
+	// The stems convert to plate time through the fitted arrivals, so one frame's
+	// arrival jitter does not bend the stretch of audio around it. The first is plate
+	// zero, which the line passes through.
+	m_plateRecords.clear();
+	m_plateRecords.reserve(encoderResult.writtenFrames.size());
+	for (const TakeWrittenFrame& writtenFrame : encoderResult.writtenFrames)
+	{
+		m_plateRecords.push_back({writtenFrame.fittedTimestampUs, writtenFrame.timeUs});
+	}
+	if (m_audioStems.hasPlateZero()
+		&& (encoderResult.writtenFrames.empty()
+			|| encoderResult.writtenFrames.front().captureTimestampUs != m_audioStems.getPlateZero()
+			|| encoderResult.framesWritten != m_framesPushed))
+	{
+		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::completeEncoding")
+			<< "The movie's frames are not the frames the recorder handed the encoder, so its audio stems are "
+			   "out of step with it";
 	}
 
 	const CapturePackRequest request= makePackRequest();
@@ -365,8 +581,7 @@ void TakeRecorderOutputComponent::completeEncoding(const TakeEncoderResult& enco
 	if (!m_packer.start(request))
 	{
 		m_lastError= eTakeRecorderError::packFailed;
-		removeWorkingDirectory();
-		returnToIdle();
+		discardTake();
 		return;
 	}
 
@@ -393,6 +608,13 @@ void TakeRecorderOutputComponent::completePacking(const TakePackResult& packResu
 			}
 		}
 
+		// The stems and their index are sidecars too
+		if (!m_audioStems.isIdle())
+		{
+			TakeAudioStems::placeBesideCapture(m_audioStems.takeFinishResult(), m_plateRecords, packResult.capturePath,
+											   m_recording.recordingId);
+		}
+
 		m_lastStoredPath= PathUtils::makeStoredProjectPath(packResult.capturePath);
 
 		IEditorWindow* ownerWindow= getOwnerEditorWindow();
@@ -406,8 +628,7 @@ void TakeRecorderOutputComponent::completePacking(const TakePackResult& packResu
 		m_lastError= eTakeRecorderError::packFailed;
 	}
 
-	removeWorkingDirectory();
-	returnToIdle();
+	discardTake();
 }
 
 CapturePackRequest TakeRecorderOutputComponent::makePackRequest() const
@@ -422,11 +643,61 @@ CapturePackRequest TakeRecorderOutputComponent::makePackRequest() const
 	return request;
 }
 
+bool TakeRecorderOutputComponent::prepareWorkingDirectory()
+{
+	if (!m_workingDir.empty())
+		return true;
+
+	const std::filesystem::path capturesDir= ProjectAssetCatalog::getFolderDirectory(k_capturesFolderId);
+	if (capturesDir.empty())
+		return false;
+
+	m_takeName= TakeNaming::makeTakeNameNow();
+	m_workingDir= capturesDir / (k_workingDirPrefix + m_takeName);
+	std::error_code ec;
+	std::filesystem::remove_all(m_workingDir, ec);
+	std::filesystem::create_directories(m_workingDir, ec);
+	if (ec)
+	{
+		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::prepareWorkingDirectory")
+			<< "Could not create " << m_workingDir.string() << ": " << ec.message();
+		m_workingDir.clear();
+		m_takeName.clear();
+		return false;
+	}
+
+	return true;
+}
+
+// The stems start with the arming, and the recording waits for their first audio, so
+// the samples before the first frame are held when it arrives. Without a captures
+// folder the first frame refuses the take.
+void TakeRecorderOutputComponent::openAudioStems()
+{
+	const std::vector<TakeAudioSource>& sources= getTakeRecorderOutputDefinition()->getAudioSources();
+	if (sources.empty() || !prepareWorkingDirectory())
+		return;
+
+	m_audioStems.open(sources, m_workingDir / CapturePacker::k_movieStem);
+}
+
+void TakeRecorderOutputComponent::discardTake()
+{
+	m_audioStems.cancel();
+	removeWorkingDirectory();
+	returnToIdle();
+}
+
 void TakeRecorderOutputComponent::returnToIdle()
 {
+	m_audioStems.cancel();
 	m_state= eTakeRecorderState::idle;
 	m_recording= TakeRecordingInfo();
+	m_takeName.clear();
 	m_pendingFrame= PendingFrame();
+	m_framesPushed= 0;
+	m_lastPushedTimestampUs= 0;
+	m_plateRecords.clear();
 	m_readback.reset();
 }
 
@@ -508,11 +779,17 @@ std::string TakeRecorderOutputComponent::getStatusText() const
 			return getErrorText(m_lastError);
 		return "idle";
 	case eTakeRecorderState::armed:
-		return "armed";
+	{
+		std::ostringstream ss;
+		ss << "armed";
+		appendAudioStatus(ss);
+		return ss.str();
+	}
 	case eTakeRecorderState::recording:
 	{
 		std::ostringstream ss;
 		ss << "recording " << getFramesWritten() << " frames (" << getFramesDropped() << " dropped)";
+		appendAudioStatus(ss);
 		return ss.str();
 	}
 	case eTakeRecorderState::finishing:
@@ -521,6 +798,25 @@ std::string TakeRecorderOutputComponent::getStatusText() const
 		return "packing";
 	}
 	return "idle";
+}
+
+// ", 2 audio stems, room failed, mic device lost", or nothing with no sources
+void TakeRecorderOutputComponent::appendAudioStatus(std::ostringstream& stream) const
+{
+	const std::vector<std::string> openLabels= m_audioStems.getOpenLabels();
+	const std::vector<std::string>& failedLabels= m_audioStems.getFailedLabels();
+	if (openLabels.empty() && failedLabels.empty())
+		return;
+
+	stream << ", " << openLabels.size() << (openLabels.size() == 1 ? " audio stem" : " audio stems");
+	for (const std::string& label : failedLabels)
+	{
+		stream << ", " << label << " failed";
+	}
+	for (const std::string& label : m_audioStems.getLostLabels())
+	{
+		stream << ", " << label << " device lost";
+	}
 }
 
 // -- IEntityAccessor ----
@@ -539,6 +835,12 @@ void TakeRecorderOutputComponent::getPropertyDescriptors(std::vector<PropertyDes
 		std::make_shared<PropertyDescriptor>(k_takeRecorderStatusPropertyId, MikanVariantType::STRING)
 			->setReadOnly()
 			->setClientAPIHidden());
+	// The panel draws a real list and a client has no use for the editor's sound devices,
+	// so this carries the JSON only for automation and persistence
+	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(
+								 TakeRecorderOutputDefinition::k_audioSourcesPropertyId, MikanVariantType::STRING)
+								 ->setUIHidden()
+								 ->setClientAPIHidden());
 }
 
 bool TakeRecorderOutputComponent::getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const
@@ -548,8 +850,30 @@ bool TakeRecorderOutputComponent::getPropertyValue(const std::string& propertyNa
 		outValue= getStatusText().c_str();
 		return true;
 	}
+	else if (propertyName == TakeRecorderOutputDefinition::k_audioSourcesPropertyId)
+	{
+		outValue= getTakeRecorderOutputDefinition()->audioSourcesToJsonString();
+		return true;
+	}
 
 	return OutputComponent::getPropertyValue(propertyName, outValue);
+}
+
+bool TakeRecorderOutputComponent::setPropertyValue(const std::string& propertyName, const MikanVariant& inValue)
+{
+	if (propertyName == TakeRecorderOutputDefinition::k_audioSourcesPropertyId)
+	{
+		if (!canEditAudioSources())
+		{
+			MIKAN_LOG_WARNING("TakeRecorderOutputComponent::setPropertyValue")
+				<< "The audio sources cannot change while a take is armed or recording";
+			return false;
+		}
+
+		return getTakeRecorderOutputDefinition()->audioSourcesFromJsonString(inValue.getUtf8Value());
+	}
+
+	return OutputComponent::setPropertyValue(propertyName, inValue);
 }
 
 // -- IFunctionInterface ----

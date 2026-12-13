@@ -3,10 +3,12 @@
 #include "Logger.h"
 #include "MikanProfiler.h"
 #include "MovieWriter.h"
+#include "Mp4FrameRate.h"
 #include "PoseTrack.h"
 
 #include <opencv2/imgcodecs.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <system_error>
 #include <utility>
@@ -14,7 +16,68 @@
 namespace
 {
 constexpr int k_jpegQuality= 92;
+
+// A written frame's pose, appended to the track once the movie's rate is known
+struct PendingPoseRecord
+{
+	int64_t frameIndex= 0;
+	int64_t captureTimestampUs= 0;
+	glm::mat4 cameraToStage= glm::mat4(1.f);
+	int64_t sourceFrameIndex= -1;
+};
 } // namespace
+
+// -- TakeArrivalFit -----
+void TakeArrivalFit::reset() { *this= TakeArrivalFit(); }
+
+void TakeArrivalFit::addArrival(int64_t arrivalIndex, int64_t captureTimestampUs)
+{
+	if (m_arrivalCount == 0)
+	{
+		m_firstIndex= arrivalIndex;
+		m_firstTimeUs= captureTimestampUs;
+	}
+	m_lastTimeUs= captureTimestampUs;
+	++m_arrivalCount;
+
+	// Running means and co-moments, which stay exact where raw sums of squares of a
+	// long take would cancel
+	const double index= (double)(arrivalIndex - m_firstIndex);
+	const double timeUs= (double)(captureTimestampUs - m_firstTimeUs);
+	const double indexDelta= index - m_meanIndex;
+	m_meanIndex+= indexDelta / (double)m_arrivalCount;
+	m_meanTimeUs+= (timeUs - m_meanTimeUs) / (double)m_arrivalCount;
+	m_indexVariance+= indexDelta * (index - m_meanIndex);
+	m_covariance+= indexDelta * (timeUs - m_meanTimeUs);
+}
+
+double TakeArrivalFit::getFramePeriodUs() const
+{
+	if (m_arrivalCount < 2 || m_indexVariance <= 0.0)
+		return 0.0;
+	return m_covariance / m_indexVariance;
+}
+
+double TakeArrivalFit::getMeasuredRate() const
+{
+	const double framePeriodUs= getFramePeriodUs();
+	if (m_arrivalCount < k_minMeasuredFrames || m_lastTimeUs - m_firstTimeUs < k_minMeasuredSpanUs
+		|| framePeriodUs <= 0.0)
+		return 0.0;
+	return 1.0e6 / framePeriodUs;
+}
+
+int64_t TakeArrivalFit::getLineTimeUs(int64_t arrivalIndex) const
+{
+	return m_firstTimeUs + std::llround(getFramePeriodUs() * (double)(arrivalIndex - m_firstIndex));
+}
+
+double TakeArrivalFit::getFirstArrivalResidualUs() const
+{
+	// The least-squares line passes through the means
+	const double interceptUs= m_meanTimeUs - getFramePeriodUs() * m_meanIndex;
+	return -interceptUs;
+}
 
 // -- TakeEncoder -----
 TakeEncoder::TakeEncoder() {}
@@ -36,6 +99,8 @@ bool TakeEncoder::start(const TakeEncoderJob& job)
 	m_bDone= false;
 	m_framesWritten= 0;
 	m_framesDropped= 0;
+	m_arrivalFit.reset();
+	m_lastTakenArrivalIndex= -1;
 	m_result= TakeEncoderResult();
 	m_thread= std::thread(&TakeEncoder::threadMain, this, std::make_shared<TakeEncoderJob>(job));
 	return true;
@@ -51,12 +116,17 @@ bool TakeEncoder::pushFrame(TakeFramePacket&& packet)
 		if (m_bFinishRequested)
 			return false;
 
+		// Every frame pushed arrived, so a dropped one still counts toward the rate
+		packet.arrivalIndex= m_arrivalFit.getArrivalCount();
+		m_arrivalFit.addArrival(packet.arrivalIndex, packet.captureTimestampUs);
+
 		// A full queue drops the newest frame
 		if (m_queue.size() >= m_maxQueuedFrames)
 		{
 			++m_framesDropped;
 			return false;
 		}
+		m_lastTakenArrivalIndex= packet.arrivalIndex;
 		m_queue.push_back(std::move(packet));
 	}
 	m_queueCondVar.notify_one();
@@ -73,6 +143,18 @@ void TakeEncoder::requestFinish()
 		m_bFinishRequested= true;
 	}
 	m_queueCondVar.notify_one();
+}
+
+TakeArrivalFit TakeEncoder::getArrivalFit()
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	return m_arrivalFit;
+}
+
+int64_t TakeEncoder::getLastTakenArrivalIndex()
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	return m_lastTakenArrivalIndex;
 }
 
 TakeEncoderResult TakeEncoder::takeResult()
@@ -103,6 +185,9 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 	}
 	int64_t frameIndex= 0;
 	bool bWriteFailed= false;
+	std::vector<int64_t> captureTimestamps;
+	std::vector<int64_t> arrivalIndices;
+	std::vector<PendingPoseRecord> pendingPoses;
 
 	while (true)
 	{
@@ -169,16 +254,12 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 			}
 		}
 
+		captureTimestamps.push_back(packet.captureTimestampUs);
+		arrivalIndices.push_back(packet.arrivalIndex);
 		if (poseTrackWriter && packet.bHasPose)
 		{
-			// The presentation time a constant-rate container gives this frame
-			const int64_t timeUs= static_cast<int64_t>(std::llround(frameIndex * 1000000.0 / job->fps));
-			poseTrackWriter->append(timeUs, packet.captureTimestampUs, packet.cameraToStage, job->fx, job->fy, job->cx,
-									job->cy);
-			if (frameMapWriter)
-			{
-				frameMapWriter->append(packet.sourceFrameIndex);
-			}
+			pendingPoses.push_back(
+				{frameIndex, packet.captureTimestampUs, packet.cameraToStage, packet.sourceFrameIndex});
 		}
 
 		++frameIndex;
@@ -186,6 +267,80 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 	}
 
 	result.framesWritten= frameIndex;
+	result.frameRate= job->fps;
+	// Pushes stop once the finish is requested, so the arrivals are complete
+	{
+		std::lock_guard<std::mutex> lock(m_queueMutex);
+		result.arrivalFit= m_arrivalFit;
+	}
+	const TakeArrivalFit& arrivalFit= result.arrivalFit;
+	const bool bArrivalsFitted= arrivalFit.getMeasuredRate() > 0.0;
+
+	// The movie is closed first, so its rate can be stamped and the presentation times follow
+	const bool bMovieLanded= !bWriteFailed && !job->bStill && frameIndex > 0 && movieWriter.close();
+	Mp4FrameRate stampedRate;
+	if (bMovieLanded && job->bStampMeasuredRate)
+	{
+		const int64_t framesDropped= arrivalFit.getArrivalCount() - frameIndex;
+		result.measuredFrameRate= arrivalFit.getMeasuredRate();
+		const Mp4FrameRate candidate= Mp4FrameRate::nearest(result.measuredFrameRate, frameIndex);
+		if (candidate.isValid())
+		{
+			std::string stampError;
+			const eMp4StampResult stampResult=
+				Mp4FrameRateStamp::stamp(result.mediaPath, candidate, frameIndex, stampError);
+			if (stampResult == eMp4StampResult::stamped)
+			{
+				stampedRate= candidate;
+				result.frameRate= candidate.getRate();
+				result.bStampedMeasuredRate= true;
+				MIKAN_MT_LOG_INFO("TakeEncoder")
+					<< "Stamped " << result.mediaPath.filename() << " at " << candidate.timescale << "/"
+					<< candidate.sampleDelta << " fps (" << result.frameRate << ", measured "
+					<< result.measuredFrameRate << " by least squares over " << arrivalFit.getArrivalCount()
+					<< " arrivals, " << framesDropped << " dropped, nominal " << job->fps << "), the first arrival "
+					<< arrivalFit.getFirstArrivalResidualUs() / 1000.0 << " ms from the fitted line";
+			}
+			else if (stampResult == eMp4StampResult::refused)
+			{
+				MIKAN_MT_LOG_WARNING("TakeEncoder")
+					<< "Kept the nominal rate of " << result.mediaPath.filename() << ": " << stampError;
+			}
+			else
+			{
+				MIKAN_MT_LOG_ERROR("TakeEncoder") << stampError;
+				bWriteFailed= true;
+				result.error= eTakeEncoderError::writeFailed;
+			}
+		}
+		else
+		{
+			MIKAN_MT_LOG_INFO("TakeEncoder")
+				<< "Kept the nominal rate of " << result.mediaPath.filename() << ": the take is too short to measure";
+		}
+	}
+
+	// The presentation time the movie gives each frame, and the pose records at those times
+	for (int64_t index= 0; index < (int64_t)captureTimestamps.size(); ++index)
+	{
+		const int64_t timeUs= stampedRate.isValid() ? stampedRate.getFrameTimeUs(index)
+													: static_cast<int64_t>(std::llround(index * 1000000.0 / job->fps));
+		const int64_t fittedTimestampUs=
+			bArrivalsFitted ? arrivalFit.getLineTimeUs(arrivalIndices[index]) : captureTimestamps[index];
+		result.writtenFrames.push_back({captureTimestamps[index], timeUs, fittedTimestampUs});
+	}
+	if (poseTrackWriter)
+	{
+		for (const PendingPoseRecord& pose : pendingPoses)
+		{
+			poseTrackWriter->append(result.writtenFrames[pose.frameIndex].timeUs, pose.captureTimestampUs,
+									pose.cameraToStage, job->fx, job->fy, job->cx, job->cy);
+			if (frameMapWriter)
+			{
+				frameMapWriter->append(pose.sourceFrameIndex);
+			}
+		}
+	}
 
 	std::filesystem::path trackPath= job->stemPath;
 	trackPath+= ".pose.json";
@@ -197,7 +352,7 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 			{
 				result.error= eTakeEncoderError::noFrames;
 			}
-			else if (!movieWriter.close())
+			else if (!bMovieLanded)
 			{
 				result.error= eTakeEncoderError::writeFailed;
 			}
