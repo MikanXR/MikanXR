@@ -20,6 +20,7 @@
 #include "Marker/MarkerComponent.h"
 #include "Output/RTPOutputComponent.h"
 #include "Output/SpoutOutputComponent.h"
+#include "Output/TakeRecorderOutputComponent.h"
 #include "Scene/SceneComponent.h"
 #include "Scene/TransformComponent.h"
 #include "Script/ScriptComponent.h"
@@ -180,6 +181,7 @@ static const GuardTestEntry k_guardTestEntries[]= {
 	GUARD_ENTRY(SceneComponent, SceneComponentDefinition),
 	GUARD_ENTRY(RTPOutputComponent, RTPOutputDefinition),
 	GUARD_ENTRY(SpoutOutputComponent, SpoutOutputDefinition),
+	GUARD_ENTRY(TakeRecorderOutputComponent, TakeRecorderOutputDefinition),
 	GUARD_ENTRY(ScriptComponent, ScriptDefinition),
 	GUARD_ENTRY(StageComponent, StageComponentDefinition),
 	GUARD_ENTRY(BoxShapeComponent, BoxShapeDefinition),

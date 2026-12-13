@@ -447,3 +447,29 @@ function RTPOutputSystem:getOutputCount() end
 ---@param index integer Zero-based index
 ---@return RTPOutputComponent
 function RTPOutputSystem:getOutputAtIndex(index) end
+
+------------------------------------------------------------------------
+-- TakeRecorderOutputSystem
+------------------------------------------------------------------------
+
+---@class TakeRecorderOutputSystem
+TakeRecorderOutputSystem = {}
+
+--- Get a take recorder output by ID.
+---@param id integer
+---@return TakeRecorderOutputComponent
+function TakeRecorderOutputSystem:getOutputById(id) end
+
+--- Get a take recorder output by component name.
+---@param name string
+---@return TakeRecorderOutputComponent
+function TakeRecorderOutputSystem:getOutputByName(name) end
+
+--- Get the number of take recorder outputs.
+---@return integer
+function TakeRecorderOutputSystem:getOutputCount() end
+
+--- Get the take recorder output at the given index.
+---@param index integer Zero-based index
+---@return TakeRecorderOutputComponent
+function TakeRecorderOutputSystem:getOutputAtIndex(index) end

@@ -27,6 +27,7 @@
 #include "TextureSource/RemoteSharedTextureSourceComponent.h"
 #include "TextureSource/ClientTextureSourceComponent.h"
 #include "Output/RTPOutputComponent.h"
+#include "Output/TakeRecorderOutputComponent.h"
 #include "Output/SpoutOutputComponent.h"
 #include "TextureSource/SpoutTextureSourceComponent.h"
 #include "TrackingMount/TrackingMountComponent.h"
@@ -48,6 +49,7 @@ const std::vector<ComponentNamePrefixEntry>& getComponentNamePrefixEntries()
 		{CompositorComponent::k_componentClassName, "COMP"},
 		{SpoutOutputComponent::k_componentClassName, "OUT"},
 		{RTPOutputComponent::k_componentClassName, "OUT"},
+		{TakeRecorderOutputComponent::k_componentClassName, "OUT"},
 		{MarkerComponent::k_componentClassName, "MRK"},
 		{USBVideoSourceComponent::k_componentClassName, "SRC"},
 		{NetworkVideoSourceComponent::k_componentClassName, "SRC"},

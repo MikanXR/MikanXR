@@ -3,6 +3,7 @@
 #include "ProjectManager.h"
 #include "RTPOutputSystem.h"
 #include "SpoutOutputSystem.h"
+#include "TakeRecorderOutputSystem.h"
 
 namespace OutputQueries
 {
@@ -19,6 +20,12 @@ void visitOutputs(ProjectManagerPtr projectManager, const std::function<void(Out
 	if (auto rtpOutputSystem= projectManager->getSystemOfType<RTPOutputSystem>())
 	{
 		rtpOutputSystem->visitComponents([&visitFunc](RTPOutputComponentPtr output) { visitFunc(output); });
+	}
+
+	if (auto takeRecorderOutputSystem= projectManager->getSystemOfType<TakeRecorderOutputSystem>())
+	{
+		takeRecorderOutputSystem->visitComponents([&visitFunc](TakeRecorderOutputComponentPtr output)
+												  { visitFunc(output); });
 	}
 }
 

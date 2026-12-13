@@ -26,6 +26,7 @@
 #include "ScriptObjectSystem.h"
 #include "RTPOutputSystem.h"
 #include "SpoutOutputSystem.h"
+#include "TakeRecorderOutputSystem.h"
 #include "SpoutTextureSourceSystem.h"
 #include "CEFTextureSourceSystem.h"
 #include "RemoteClientTextureSourceSystem.h"
@@ -111,6 +112,7 @@ bool ProjectManager::startup(MainWindow* mainWindow)
 	addSystem<LightEnvironmentSystem>();
 	addSystem<SpoutOutputSystem>();
 	addSystem<RTPOutputSystem>();
+	addSystem<TakeRecorderOutputSystem>();
 	// Last: scripts look up the other systems' objects by name when they load
 	addSystem<ScriptObjectSystem>();
 

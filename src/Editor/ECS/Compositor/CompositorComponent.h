@@ -188,6 +188,8 @@ private:
 		MikanCameraNewFrameEvent frameEvent;
 		glm::mat4 aperturePose_StageSpace= glm::mat4(1.f);
 		bool bHasAperturePose= false;
+		// The steady clock time the frame was queued at
+		int64_t arrivalTimeUs= 0;
 	};
 
 	// Pending queue of frames awaiting client render

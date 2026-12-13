@@ -77,6 +77,11 @@ using RTPOutputSystemDefinitionPtr= std::shared_ptr<RTPOutputSystemDefinition>;
 using RTPOutputSystemDefinitionConstPtr= std::shared_ptr<const RTPOutputSystemDefinition>;
 using RTPOutputSystemDefinitionWeakPtr= std::weak_ptr<RTPOutputSystemDefinition>;
 
+class TakeRecorderOutputSystemDefinition;
+using TakeRecorderOutputSystemDefinitionPtr= std::shared_ptr<TakeRecorderOutputSystemDefinition>;
+using TakeRecorderOutputSystemDefinitionConstPtr= std::shared_ptr<const TakeRecorderOutputSystemDefinition>;
+using TakeRecorderOutputSystemDefinitionWeakPtr= std::weak_ptr<TakeRecorderOutputSystemDefinition>;
+
 class SpoutOutputSystemDefinition;
 using SpoutOutputSystemDefinitionPtr= std::shared_ptr<SpoutOutputSystemDefinition>;
 using SpoutOutputSystemDefinitionConstPtr= std::shared_ptr<const SpoutOutputSystemDefinition>;

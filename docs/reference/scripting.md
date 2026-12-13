@@ -170,6 +170,7 @@ What is scriptable: `ProjectScriptContext::bindContextFunctions()` binds LuaBrid
 - `CompositorSystem`
 - `SpoutOutputSystem`
 - `RTPOutputSystem`
+- `TakeRecorderOutputSystem`
 - `DMXSystem`
 - `RGBSpotLightSystem`
 - `DMXFixtureGroupSystem`

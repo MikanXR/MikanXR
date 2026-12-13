@@ -42,6 +42,7 @@
 #include "SceneObjectSystem.h"
 #include "SharedTextureReader.h"
 #include "SpoutOutputComponent.h"
+#include "TakeRecorderOutputComponent.h"
 #include "RemoteClientTextureSourceComponent.h"
 #include "RemoteSharedTextureSourceComponent.h"
 #include "SpoutTextureSourceComponent.h"
@@ -713,6 +714,24 @@ void gatherCompositor(ProjectManagerPtr projectManager, ClientSourceManager* cli
 	countKindBoxMembers(snapshot, shapesIndex);
 }
 
+ePipelineTakeRecorderVariant toPipelineVariant(eTakeRecorderState state)
+{
+	switch (state)
+	{
+	case eTakeRecorderState::idle:
+		return ePipelineTakeRecorderVariant::idle;
+	case eTakeRecorderState::armed:
+		return ePipelineTakeRecorderVariant::armed;
+	case eTakeRecorderState::recording:
+		return ePipelineTakeRecorderVariant::recording;
+	case eTakeRecorderState::finishing:
+		return ePipelineTakeRecorderVariant::finishing;
+	case eTakeRecorderState::packing:
+		return ePipelineTakeRecorderVariant::packing;
+	}
+	return ePipelineTakeRecorderVariant::idle;
+}
+
 void gatherOutputs(ProjectManagerPtr projectManager, int outputIndex, PipelineSnapshot& snapshot)
 {
 	snapshot.nodes[outputIndex].facts.bPresent= true;
@@ -757,6 +776,24 @@ void gatherOutputs(ProjectManagerPtr projectManager, int outputIndex, PipelineSn
 					node.facts.detailName= std::to_string(width) + "x" + std::to_string(height);
 
 				if (!node.facts.bFault && node.facts.bActive)
+					++publishingCount;
+			}
+			else if (TakeRecorderOutputComponentPtr takeRecorderOutput=
+						 std::dynamic_pointer_cast<TakeRecorderOutputComponent>(output))
+			{
+				const int nodeIndex=
+					addNode(snapshot, makeChildId("output", output->getComponentId()), ePipelineNodeKind::box,
+							ePipelineBox::takeRecorderOutput, ePipelineStage::output, outputIndex);
+				PipelineNode& node= snapshot.nodes[nodeIndex];
+				setPresentComponent(node, output.get());
+				node.facts.bEnabled= bEnabled;
+				node.facts.bHasSignal= true;
+				node.facts.variant= (int)toPipelineVariant(takeRecorderOutput->getState());
+				node.facts.bActive= takeRecorderOutput->getState() == eTakeRecorderState::recording;
+				node.facts.bFault= takeRecorderOutput->getLastError() != eTakeRecorderError::none;
+				node.facts.count= static_cast<int>(takeRecorderOutput->getFramesWritten());
+
+				if (bEnabled && node.facts.bActive)
 					++publishingCount;
 			}
 		});

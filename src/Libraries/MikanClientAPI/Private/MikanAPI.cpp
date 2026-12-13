@@ -196,6 +196,9 @@ const char* MikanClientTextureSourceValues::k_ownerSystemName= "ClientTextureSou
 const char* MikanRTPOutputComponentValues::k_componentClassName= "RTPOutputComponent";
 const char* MikanRTPOutputComponentValues::k_ownerSystemName= "RTPOutputSystem";
 
+const char* MikanTakeRecorderOutputComponentValues::k_componentClassName= "TakeRecorderOutputComponent";
+const char* MikanTakeRecorderOutputComponentValues::k_ownerSystemName= "TakeRecorderOutputSystem";
+
 const char* MikanSpoutOutputComponentValues::k_componentClassName= "SpoutOutputComponent";
 const char* MikanSpoutOutputComponentValues::k_ownerSystemName= "SpoutOutputSystem";
 

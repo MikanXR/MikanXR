@@ -119,6 +119,8 @@ A stage-space view matrix applied to world-space model matrices is the failure t
 
 - The compositor's video texture is not a source texture. `GLVideoFrameProcessor` writes it through the view's v-flipped quad, so it holds image row 0 at v=1, and a video layer draws it with `vertical_flip` on. A GPU-direct frame takes the same pass in compositor mode, so a graph never depends on the source or the decode tier.
 
+- Reading a texture back to the CPU goes through `OutputFrameReadback` (`src/Editor/ECS/Output/OutputFrameReadback.h`), whose `bVFlipped` argument is the conversion point. The take recorder reads the compositor's video texture through the flipped quad, which lands image row 0 in the framebuffer's bottom row, the row that reads back first. The RTP output reads the composited texture through the unflipped quad, since the composite already reads back top row first.
+
 - Render-to-texture paths can instead flip in projection: `CameraComponent::getApertureProjectionMatrix(outProj, bVerticalFlip)` pre-multiplies `glm::scale(vec3(1, -1, 1))` "to account for OpenGL's inverted Y-axis"; the compositor's `ColorTextureSourceNode` exposes a `vertical_flip` option.
 
 - Geometry drawn into the compositor's working framebuffer takes that flip. The video layers reach that buffer through a v-flipped fullscreen quad, so its rows run opposite to GL's default, and 3d geometry projected the usual way lands mirrored top to bottom against the video. `DrawShapesNode` and `DepthMaskNode` therefore ask for the flipped aperture projection. `DrawLayerNode`'s stencil mask rendering still asks for the unflipped one and is believed to have the same mirroring, unverified because no graph in the project connects a stencil.

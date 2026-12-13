@@ -1829,6 +1829,11 @@ msgid "Show Video Source Settings"
 msgstr "映像ソース設定を表示"
 
 #. Section: functions
+msgctxt "functions.start_recording"
+msgid "Start Recording"
+msgstr ""
+
+#. Section: functions
 msgctxt "functions.step_back"
 msgid "Step Back"
 msgstr ""
@@ -1841,6 +1846,11 @@ msgstr ""
 #. Section: functions
 msgctxt "functions.stop"
 msgid "Stop"
+msgstr ""
+
+#. Section: functions
+msgctxt "functions.stop_recording"
+msgid "Stop Recording"
 msgstr ""
 
 #. Section: functions
@@ -4760,6 +4770,11 @@ msgid "SteamVR is not running, and tracking resumes when it is started"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.reasonTakeRecordingFailed"
+msgid "The last recording failed, and the output's status names the cause"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.reasonUnresolvedTextureSource"
 msgid "The compositor graph names a texture source the project does not have"
 msgstr ""
@@ -4825,6 +4840,11 @@ msgid "Double-click to open its tool"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.valueArmed"
+msgid "armed"
+msgstr ""
+
+#. Section: pipeline
 msgctxt "pipeline.valueCalibrated"
 msgid "calibrated"
 msgstr ""
@@ -4864,6 +4884,11 @@ msgstr ""
 #. Section: pipeline
 msgctxt "pipeline.valueFailed"
 msgid "failed"
+msgstr ""
+
+#. Section: pipeline
+msgctxt "pipeline.valueFinishing"
+msgid "finishing"
 msgstr ""
 
 #. Section: pipeline
@@ -4943,6 +4968,11 @@ msgid "off"
 msgstr ""
 
 #. Section: pipeline
+msgctxt "pipeline.valuePacking"
+msgid "packing"
+msgstr ""
+
+#. Section: pipeline
 #, c-format
 msgctxt "pipeline.valuePublishingFmt"
 msgid "%.0f publishing"
@@ -4956,6 +4986,12 @@ msgstr ""
 #. Section: pipeline
 msgctxt "pipeline.valueReceiving"
 msgid "receiving"
+msgstr ""
+
+#. Section: pipeline
+#, c-format
+msgctxt "pipeline.valueRecordingFmt"
+msgid "%.0f frames"
 msgstr ""
 
 #. Section: pipeline
@@ -5470,6 +5506,11 @@ msgstr "Spoutテクスチャソースを追加"
 msgctxt "project.outlinerAddStage"
 msgid "Add Stage"
 msgstr "ステージを追加"
+
+#. Section: project
+msgctxt "project.outlinerAddTakeRecorderOutput"
+msgid "Add Take Recorder Output"
+msgstr ""
 
 #. Section: project
 msgctxt "project.outlinerAddTransportOutput"
@@ -6734,6 +6775,11 @@ msgstr "ステージ範囲の最小値"
 msgctxt "properties.stage_id"
 msgid "Stage ID"
 msgstr "ステージ ID"
+
+#. Section: properties
+msgctxt "properties.take_recorder_status"
+msgid "Take Recorder Status"
+msgstr ""
 
 #. Section: properties
 #, fuzzy

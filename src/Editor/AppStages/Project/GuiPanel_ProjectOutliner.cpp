@@ -69,6 +69,7 @@
 #include "Shared/GuiPanel_RTPOutputComponent.h"
 #include "Shared/GuiPanel_SpoutOutputComponent.h"
 #include "Shared/GuiPanel_SpoutTextureSourceComponent.h"
+#include "Shared/GuiPanel_TakeRecorderOutputComponent.h"
 #include "Shared/GuiPanel_StageComponent.h"
 #include "Shared/GuiPanel_StencilComponent.h"
 #include "Shared/GuiPanel_TrackingMountComponent.h"
@@ -77,6 +78,7 @@
 #include "RTPOutputComponent.h"
 #include "SpoutOutputComponent.h"
 #include "SpoutTextureSourceComponent.h"
+#include "TakeRecorderOutputComponent.h"
 #include "StageComponent.h"
 #include "TrackingMountComponent.h"
 #include "TransactionHistory.h"
@@ -470,6 +472,9 @@ void GuiPanel_ProjectOutliner::drawSelectedNodeActions(ProjectOutlinerNodePtr se
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addSpoutOutput(pm); });
 		if (drawAddButton("outlinerAddRTPOutput", ICON_FK_WIFI, "project.outlinerAddRTPOutput"))
 			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addRTPOutput(pm); });
+		if (drawAddButton("outlinerAddTakeRecorderOutput", ICON_FK_VIDEO_CAMERA,
+						  "project.outlinerAddTakeRecorderOutput"))
+			deferAddAction([](ProjectManagerPtr pm) { return ProjectOutlinerActions::addTakeRecorderOutput(pm); });
 		break;
 	case eOutlinerNodeKind::trackingVolume:
 	{
@@ -845,6 +850,8 @@ GuiPanel_MikanComponent* GuiPanel_ProjectOutliner::getPanelForComponentClass(
 		return m_context->getSpoutOutputPanel();
 	if (componentClassName == RTPOutputComponent::k_componentClassName)
 		return m_context->getRTPOutputPanel();
+	if (componentClassName == TakeRecorderOutputComponent::k_componentClassName)
+		return m_context->getTakeRecorderOutputPanel();
 
 	return nullptr;
 }
@@ -884,6 +891,7 @@ void GuiPanel_ProjectOutliner::clearComponentPanels()
 	m_context->getScriptPanel()->setComponent(nullptr);
 	m_context->getSpoutOutputPanel()->setComponent(nullptr);
 	m_context->getRTPOutputPanel()->setComponent(nullptr);
+	m_context->getTakeRecorderOutputPanel()->setComponent(nullptr);
 }
 
 void GuiPanel_ProjectOutliner::drawComponentPanelForNode(ProjectOutlinerNodePtr node)

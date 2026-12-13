@@ -2,21 +2,13 @@
 
 #include "CaptureFlow.h"
 #include "ComponentFwd.h"
+#include "TakeWriter.h"
 
-#include "glm/ext/matrix_float4x4.hpp"
-
-#include <opencv2/core.hpp>
-
-#include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <filesystem>
 #include <memory>
-#include <mutex>
 #include <string>
-#include <thread>
 
 class IEditorWindow;
 class VideoFrameDistortionView;
@@ -121,45 +113,9 @@ public:
 	bool isBusy() const;
 
 private:
-	struct FramePacket
-	{
-		cv::Mat bgr;
-		int64_t captureTimestampUs= 0;
-		bool bHasPose= false;
-		glm::mat4 cameraToStage= glm::mat4(1.f);
-	};
-
-	struct Job
-	{
-		bool bStill= false;
-		std::filesystem::path stemPath;
-		std::string sessionId;
-		double fps= 30.0;
-		bool bWritePoseTrack= false;
-		double fx= 0.0;
-		double fy= 0.0;
-		double cx= 0.0;
-		double cy= 0.0;
-	};
-
-	struct JobResult
-	{
-		bool bOk= false;
-		eVideoRecorderError error= eVideoRecorderError::none;
-		std::filesystem::path mediaPath;
-		std::string backendName;
-		int64_t framesWritten= 0;
-	};
-
-	struct PackResult
-	{
-		bool bOk= false;
-		std::filesystem::path capturePath;
-	};
-
 	bool beginJob(const char* stem, bool bStill, bool bWantPoseTrack);
 	bool stopJob();
-	void decidePoseTrack(Job& job);
+	void decidePoseTrack(TakeEncoderJob& job);
 	void sampleFrame();
 	void completeJob();
 	void releaseView();
@@ -169,9 +125,8 @@ private:
 	void removeWorkingDirectory();
 	CameraComponentPtr findCamera() const;
 
-	void encoderThreadMain(std::shared_ptr<Job> job);
-	void packThreadMain();
 	static int64_t nowUs();
+	static eVideoRecorderError toRecorderError(eTakeEncoderError error);
 
 	IEditorWindow* m_ownerWindow;
 	VideoSourceComponentWeakPtr m_videoSource;
@@ -186,20 +141,9 @@ private:
 	std::chrono::steady_clock::time_point m_startTime;
 	VideoRecorderStatus m_status;
 
-	// Handoff to the encoder thread
-	std::thread m_encoderThread;
-	std::mutex m_queueMutex;
-	std::condition_variable m_queueCondVar;
-	std::deque<FramePacket> m_queue;
-	bool m_bFinishRequested= false;
-	std::atomic<bool> m_bJobDone{false};
-	std::atomic<int64_t> m_framesWritten{0};
-	int64_t m_framesDropped= 0;
-	JobResult m_jobResult;
-	std::shared_ptr<Job> m_job;
-
-	// The pack thread, which runs after the last media job
-	std::thread m_packThread;
-	std::atomic<bool> m_bPackDone{false};
-	PackResult m_packResult;
+	// The media job in progress, empty between jobs
+	std::shared_ptr<TakeEncoderJob> m_job;
+	TakeEncoder m_encoder;
+	// Runs after the last media job
+	TakePacker m_packer;
 };

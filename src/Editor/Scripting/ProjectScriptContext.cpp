@@ -13,6 +13,8 @@
 #include "RTPOutputSystem.h"
 #include "SpoutOutputComponent.h"
 #include "SpoutOutputSystem.h"
+#include "TakeRecorderOutputComponent.h"
+#include "TakeRecorderOutputSystem.h"
 #include "DMXFixtureComponent.h"
 #include "DMXFixtureGroupComponent.h"
 #include "DMXFixtureGroupSystem.h"
@@ -107,6 +109,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	CompositorObjectSystem::bindLuaFunctions(m_luaState);
 	SpoutOutputSystem::bindLuaFunctions(m_luaState);
 	RTPOutputSystem::bindLuaFunctions(m_luaState);
+	TakeRecorderOutputSystem::bindLuaFunctions(m_luaState);
 	ModelStencilSystem::bindLuaFunctions(m_luaState);
 	BoxStencilSystem::bindLuaFunctions(m_luaState);
 	QuadStencilSystem::bindLuaFunctions(m_luaState);
@@ -120,6 +123,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	OutputComponent::bindLuaFunctions(m_luaState);
 	SpoutOutputComponent::bindLuaFunctions(m_luaState);
 	RTPOutputComponent::bindLuaFunctions(m_luaState);
+	TakeRecorderOutputComponent::bindLuaFunctions(m_luaState);
 	TransformComponent::bindLuaFunctions(m_luaState);
 	SceneComponent::bindLuaFunctions(m_luaState);
 	StageComponent::bindLuaFunctions(m_luaState);
@@ -174,6 +178,8 @@ bool ProjectScriptContext::bindContextFunctions()
 						 "CompositorSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<SpoutOutputSystem>().get(), "SpoutOutputSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<RTPOutputSystem>().get(), "RTPOutputSystem");
+	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<TakeRecorderOutputSystem>().get(),
+						 "TakeRecorderOutputSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<StageObjectSystem>().get(), "StageSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<DMXObjectSystem>().get(), "DMXSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<RGBSpotLightSystem>().get(), "RGBSpotLightSystem");

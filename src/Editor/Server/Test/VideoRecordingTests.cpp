@@ -4,22 +4,28 @@
 #include "Capture.h"
 #include "CaptureFlow.h"
 #include "CapturePacker.h"
+#include "FrameMap.h"
 #include "MovieDecoder.h"
 #include "MovieWriter.h"
+#include "PathUtils.h"
 #include "PoseTrack.h"
 #include "TakeNaming.h"
+#include "TakeRecorderOutputComponent.h"
+#include "TakeWriter.h"
 
 #include "opencv2/opencv.hpp"
 #include "opencv2/videoio/registry.hpp"
 
 #include "glm/ext/matrix_transform.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <stdio.h>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
@@ -404,6 +410,242 @@ bool video_recording_test_capture_packer_packs_each_kind()
 	UNIT_TEST_COMPLETE()
 }
 
+bool video_recording_test_frame_map_round_trips()
+{
+	UNIT_TEST_BEGIN("frame map writer round-trips through the reader, which refuses a foreign format or version")
+
+	VideoRecordingFixtureDir fixture;
+	const std::filesystem::path mapPath= fixture.root / "movie.frames.json";
+
+	success&= UNIT_TEST_CHECK(FrameMap::sidecarPathForCapture(fixture.root / "take.trackcamera")
+							  == fixture.root / "take.frames.json");
+
+	FrameMapWriter writer("session-abc");
+	writer.append(100);
+	writer.append(101);
+	writer.append(103);
+	success&= UNIT_TEST_CHECK(writer.getRecordCount() == 3);
+	success&= UNIT_TEST_CHECK(writer.writeToFile(mapPath));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(mapPath) && !std::filesystem::exists(mapPath.string() + ".tmp"));
+
+	FrameMap frameMap;
+	success&= UNIT_TEST_CHECK(frameMap.loadFromFile(mapPath));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	success&= UNIT_TEST_CHECK(frameMap.isLoaded() && frameMap.getSessionId() == "session-abc");
+	success&= UNIT_TEST_CHECK(frameMap.getRecordCount() == 3);
+	success&= UNIT_TEST_CHECK(frameMap.getFrameIndex(2) == 103);
+
+	size_t recordIndex= 0;
+	success&= UNIT_TEST_CHECK(frameMap.findRecord(101, recordIndex) && recordIndex == 1);
+	success&= UNIT_TEST_CHECK(frameMap.findRecord(103, recordIndex) && recordIndex == 2);
+	// A frame the take dropped has no record
+	success&= UNIT_TEST_CHECK(!frameMap.findRecord(102, recordIndex));
+
+	configuru::Config wrongFormat= writer.toConfig();
+	wrongFormat["format"]= "mikan-pose-track";
+	success&= UNIT_TEST_CHECK(!frameMap.loadFromJSON(wrongFormat));
+	success&= UNIT_TEST_CHECK(!frameMap.isLoaded() && frameMap.getRecordCount() == 0);
+
+	configuru::Config wrongVersion= writer.toConfig();
+	wrongVersion["version"]= static_cast<int64_t>(FrameMap::k_version + 1);
+	success&= UNIT_TEST_CHECK(!frameMap.loadFromJSON(wrongVersion));
+	success&= UNIT_TEST_CHECK(!frameMap.isLoaded());
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_take_encoder_writes_movie_track_and_map()
+{
+	UNIT_TEST_BEGIN("take encoder writes the movie, the pose track at constant-rate times, and the frame map")
+
+	VideoRecordingFixtureDir fixture;
+	const int frameCount= 5;
+	const double fps= 24.0;
+	// The source indices skip one, as a producer that dropped a frame would
+	const int64_t sourceIndices[frameCount]= {40, 41, 43, 44, 45};
+
+	TakeEncoderJob job;
+	job.stemPath= fixture.root / "movie";
+	job.sessionId= "session-abc";
+	job.fps= fps;
+	job.bWritePoseTrack= true;
+	job.fx= 100.0;
+	job.fy= 100.0;
+	job.cx= 64.0;
+	job.cy= 48.0;
+	job.bWriteFrameMap= true;
+	// Room for every frame, so none is dropped however slow the encoder is
+	job.maxQueuedFrames= frameCount;
+
+	TakeEncoder encoder;
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	success&= UNIT_TEST_CHECK(encoder.isRunning() && !encoder.start(job));
+	for (int index= 0; index < frameCount; ++index)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index));
+		packet.captureTimestampUs= 1000 + index * 41667;
+		packet.bHasPose= true;
+		packet.cameraToStage= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.f, static_cast<float>(index)));
+		packet.sourceFrameIndex= sourceIndices[index];
+		success&= UNIT_TEST_CHECK(encoder.pushFrame(std::move(packet)));
+	}
+	encoder.requestFinish();
+	while (!encoder.isDone())
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+
+	const TakeEncoderResult result= encoder.takeResult();
+	success&= UNIT_TEST_CHECK(!encoder.isRunning() && !encoder.isDone());
+	success&= UNIT_TEST_CHECK(result.bOk && result.error == eTakeEncoderError::none);
+	success&= UNIT_TEST_CHECK(result.framesWritten == frameCount && encoder.getFramesDropped() == 0);
+	success&= UNIT_TEST_CHECK(result.bWrotePoseTrack);
+	success&= UNIT_TEST_CHECK(!result.mediaPath.empty() && std::filesystem::exists(result.mediaPath));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	PoseTrack track;
+	success&= UNIT_TEST_CHECK(track.loadFromFile(fixture.root / "movie.pose.json"));
+	success&= UNIT_TEST_CHECK(track.getFrameCount() == frameCount);
+	success&= UNIT_TEST_CHECK(track.getSessionId() == "session-abc");
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	for (int index= 0; index < frameCount; ++index)
+	{
+		const PoseTrackFrame& frame= track.getFrame(index);
+		const int64_t expectedTimeUs= static_cast<int64_t>(std::llround(index * 1000000.0 / fps));
+		success&= UNIT_TEST_CHECK(frame.timeUs == expectedTimeUs);
+		success&= UNIT_TEST_CHECK(frame.cameraToWorld[3].z == static_cast<float>(index));
+	}
+
+	FrameMap frameMap;
+	success&= UNIT_TEST_CHECK(frameMap.loadFromFile(fixture.root / "movie.frames.json"));
+	success&= UNIT_TEST_CHECK(frameMap.getSessionId() == "session-abc");
+	success&= UNIT_TEST_CHECK(frameMap.getRecordCount() == frameCount);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	for (int index= 0; index < frameCount; ++index)
+	{
+		success&= UNIT_TEST_CHECK(frameMap.getFrameIndex(index) == sourceIndices[index]);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
+// A take recorder output with no owner object, enough to drive its state machine
+TakeRecorderOutputComponentPtr makeUnownedTakeRecorder()
+{
+	auto component= std::make_shared<TakeRecorderOutputComponent>(MikanObjectWeakPtr());
+	component->setDefinition(std::make_shared<TakeRecorderOutputDefinition>());
+	return component;
+}
+
+// Points the project directory somewhere for one test and puts it back after
+struct ScopedProjectDirectory
+{
+	std::filesystem::path savedProjectDir;
+
+	ScopedProjectDirectory(const std::filesystem::path& projectDir)
+		: savedProjectDir(PathUtils::getProjectDirectory())
+	{
+		PathUtils::setProjectDirectory(projectDir);
+	}
+
+	~ScopedProjectDirectory() { PathUtils::setProjectDirectory(savedProjectDir); }
+};
+} // namespace
+
+bool video_recording_test_take_recorder_start_and_stop()
+{
+	UNIT_TEST_BEGIN("take recorder arms only from idle while enabled, and stop disarms or refuses")
+
+	TakeRecorderOutputComponentPtr recorder= makeUnownedTakeRecorder();
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "idle");
+
+	// Nothing to stop while idle
+	success&= UNIT_TEST_CHECK(!recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+
+	// A disabled output refuses to arm
+	recorder->getOutputDefinition()->setIsEnabled(false);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "off");
+	success&= UNIT_TEST_CHECK(!recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+
+	recorder->getOutputDefinition()->setIsEnabled(true);
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::armed);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed");
+	// Already armed
+	success&= UNIT_TEST_CHECK(!recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->getRecordingId().empty());
+
+	// Stop disarms an armed recorder
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+
+	// So does the output closing
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	recorder->closeOutput();
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_take_recorder_refuses_unrecordable_frame()
+{
+	UNIT_TEST_BEGIN(
+		"take recorder refuses a frame with no project or no camera, keeps the error, and clears it on start")
+
+	VideoRecordingFixtureDir fixture;
+	TakeRecorderOutputComponentPtr recorder= makeUnownedTakeRecorder();
+
+	{
+		ScopedProjectDirectory projectDir((std::filesystem::path()));
+
+		success&= UNIT_TEST_CHECK(recorder->startRecording());
+		recorder->writeFrame(OutputFrame());
+		success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+		success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noProject);
+		success&= UNIT_TEST_CHECK(recorder->getStatusText()
+								  == TakeRecorderOutputComponent::getErrorText(eTakeRecorderError::noProject));
+	}
+
+	{
+		ScopedProjectDirectory projectDir(fixture.root);
+
+		// Starting again clears the last error
+		success&= UNIT_TEST_CHECK(recorder->startRecording());
+		success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+		// An output with no project around it finds no compositor, so no camera
+		recorder->writeFrame(OutputFrame());
+		success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+		success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noCamera);
+		success&= UNIT_TEST_CHECK(recorder->getRecordingId().empty());
+		// A refused recording leaves no working directory behind
+		success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root));
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_video_recording_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("video_recording")
@@ -412,5 +654,9 @@ bool run_video_recording_tests()
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_names);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_capture_flow_steps);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_capture_packer_packs_each_kind);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_map_round_trips);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_writes_movie_track_and_map);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_start_and_stop);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_refuses_unrecordable_frame);
 	UNIT_TEST_MODULE_END()
 }

@@ -30,6 +30,7 @@
 #include "ProjectConfigConstants.h"
 #include "SceneComponent.h"
 #include "SceneObjectSystem.h"
+#include "SteadyClock.h"
 #include "OutputComponent.h"
 #include "OutputQueries.h"
 #include "StageComponent.h"
@@ -52,6 +53,7 @@
 #include "MikanProfiler.h"
 
 #include <algorithm>
+#include <cmath>
 
 // -- CompositorConfig -----
 const std::string CompositorDefinition::k_compositorGraphPathPropertyId= "compositor_graph_path";
@@ -295,6 +297,7 @@ void CompositorComponent::tryEnqueueNewFrame(CameraComponentPtr cameraComponent)
 			queuedFrame.frameEvent= newFrameEvent;
 			queuedFrame.bHasAperturePose=
 				cameraComponent->getStageSpaceAperturePose(queuedFrame.aperturePose_StageSpace);
+			queuedFrame.arrivalTimeUs= static_cast<int64_t>(std::llround(getSteadyClockSeconds() * 1000000.0));
 			m_frameEventQueue.push(queuedFrame);
 			enqueueOcclusionMatte(newFrameEvent.frame);
 
@@ -515,6 +518,16 @@ void CompositorComponent::evaluateCompositorNodeGraph(CompositorNodeGraphPtr nod
 			outputFrame.texture= getCompositedFrameTextureMutable();
 			outputFrame.frameRate= getOutputFrameRate();
 			outputFrame.compositorId= getCompositorId();
+			// The frame being composited stays at the front of the queue until it is popped
+			if (!m_frameEventQueue.empty())
+			{
+				const QueuedFrame& queuedFrame= m_frameEventQueue.front();
+				outputFrame.frameIndex= queuedFrame.frameEvent.frame;
+				outputFrame.videoTexture= getVideoSourceTexture(eVideoTextureSource::video_texture);
+				outputFrame.arrivalTimeUs= queuedFrame.arrivalTimeUs;
+				outputFrame.bHasAperturePose= queuedFrame.bHasAperturePose;
+				outputFrame.aperturePose_StageSpace= queuedFrame.aperturePose_StageSpace;
+			}
 
 			OutputQueries::writeFrameToOutputs(getOwnerProjectManager(), outputFrame);
 		}

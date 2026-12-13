@@ -151,6 +151,8 @@ PipelineSnapshot makeHealthySnapshot()
 	factsOf(snapshot, "output.700").bActive= true;
 	factsOf(snapshot, "output.700").detailName= "MikanXR";
 	addTestNode(snapshot, "output.701", K::box, B::rtpOutput, S::output, "output", 701, "RTP_701");
+	addTestNode(snapshot, "output.702", K::box, B::takeRecorderOutput, S::output, "output", 702, "TAKE_702");
+	factsOf(snapshot, "output.702").bHasSignal= true;
 	addTestNode(snapshot, "output.returnfeed", K::box, B::returnFeed, S::output, "output");
 
 	return snapshot;
@@ -250,6 +252,7 @@ bool isComponentLabeledBox(ePipelineBox box)
 	case ePipelineBox::shape:
 	case ePipelineBox::spoutOutput:
 	case ePipelineBox::rtpOutput:
+	case ePipelineBox::takeRecorderOutput:
 		return true;
 	default:
 		break;
@@ -672,7 +675,7 @@ bool project_pipeline_model_test_stencils()
 
 bool project_pipeline_model_test_outputs()
 {
-	UNIT_TEST_BEGIN("outputs off, idle, no destination, publishing count")
+	UNIT_TEST_BEGIN("outputs off, idle, no destination, recording, failed, publishing count")
 
 	PipelineSnapshot snapshot= makeHealthySnapshot();
 
@@ -696,6 +699,27 @@ bool project_pipeline_model_test_outputs()
 	success&= expectOwnStatus(snapshot, "output.701", ePipelineState::inactive, "pipeline.valueIdle", "");
 	rtp.bActive= true;
 	success&= ownStatusOf(snapshot, "output.701").state == ePipelineState::running;
+
+	PipelineFacts& takeRecorder= factsOf(snapshot, "output.702");
+	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::inactive, "pipeline.valueIdle", "");
+	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::armed;
+	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::configured, "pipeline.valueArmed", "");
+	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::recording;
+	takeRecorder.bActive= true;
+	takeRecorder.count= 42;
+	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::running, "pipeline.valueRecordingFmt", "");
+	success&= ownStatusOf(snapshot, "output.702").value.args[0] == 42.0;
+	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::finishing;
+	takeRecorder.bActive= false;
+	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::configured, "pipeline.valueFinishing", "");
+	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::packing;
+	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::configured, "pipeline.valuePacking", "");
+	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::idle;
+	takeRecorder.bFault= true;
+	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::notConfigured, "pipeline.valueFailed",
+							  "pipeline.reasonTakeRecordingFailed");
+	takeRecorder.bEnabled= false;
+	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::inactive, "pipeline.valueOff", "");
 
 	PipelineFacts& returnFeed= factsOf(snapshot, "output.returnfeed");
 	success&= expectOwnStatus(snapshot, "output.returnfeed", ePipelineState::configured, "", "");

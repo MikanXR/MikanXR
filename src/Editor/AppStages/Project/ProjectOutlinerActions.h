@@ -37,6 +37,7 @@ int addShape(ProjectManagerPtr projectManager, eShapeType shapeType, int parentT
 int addScript(ProjectManagerPtr projectManager);
 int addSpoutOutput(ProjectManagerPtr projectManager);
 int addRTPOutput(ProjectManagerPtr projectManager);
+int addTakeRecorderOutput(ProjectManagerPtr projectManager);
 
 // Number of objects a cascade delete of this node would remove
 int countSubtreeObjects(ProjectOutlinerNodeConstPtr node);

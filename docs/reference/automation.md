@@ -119,6 +119,13 @@ A component id of `-1` targets the system itself in `property get`/`set` and `fu
 
 `function invoke SceneObjectSystem <sceneId> export_blender_shot` starts a shot export of the scene's take, or opens a message box with the refusal. The export is done when its folder appears under the project's `exports` ([shot-export.md](./shot-export.md)).
 
+A take recorder output records the take under the composite ([compositor.md](./compositor.md)):
+
+- `component create TakeRecorderOutputSystem TakeRecorderOutputComponent` adds an enabled output and replies its id
+- `function invoke TakeRecorderOutputSystem <id> start_recording` arms it, and the next composited frame begins the recording
+- `function invoke TakeRecorderOutputSystem <id> stop_recording` disarms it or finishes the recording
+- `property get TakeRecorderOutputSystem <id> take_recorder_status` reads `armed`, `recording N frames (D dropped)`, `finishing`, `packing`, and `idle` once the capture is in `captures`, or the error that ended the last recording
+
 A `property set` mutates the component's definition, and the project autosave persists it to the project file a few seconds later. A drive that mutates project state restores the original value and waits out the autosave cooldown before quitting, or its last write may not be the one on disk.
 
 Value syntax for `property get`/`set`:

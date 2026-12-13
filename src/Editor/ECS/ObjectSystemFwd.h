@@ -63,6 +63,10 @@ class RTPOutputSystem;
 using RTPOutputSystemPtr= std::shared_ptr<RTPOutputSystem>;
 using RTPOutputSystemWeakPtr= std::weak_ptr<RTPOutputSystem>;
 
+class TakeRecorderOutputSystem;
+using TakeRecorderOutputSystemPtr= std::shared_ptr<TakeRecorderOutputSystem>;
+using TakeRecorderOutputSystemWeakPtr= std::weak_ptr<TakeRecorderOutputSystem>;
+
 class SpoutOutputSystem;
 using SpoutOutputSystemPtr= std::shared_ptr<SpoutOutputSystem>;
 using SpoutOutputSystemWeakPtr= std::weak_ptr<SpoutOutputSystem>;

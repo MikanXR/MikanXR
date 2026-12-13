@@ -142,7 +142,7 @@ Intrinsics are seeded when the media opens: from the movie track's first record 
 
 ### Capture archives
 
-A capture is one shot as one file: a POSIX ustar archive, uncompressed, holding the media, the marker reference, and the pose and depth tracks, with a manifest saying what kind of shot it is. The library is `src/Editor/Capture`: `CaptureArchiveReader` and `CaptureArchiveWriter` over the accepted ustar subset, `CaptureManifest`, and `Capture`, the opened archive. The editor writes captures through the writer (the one-time packing below and the recorder) and the phone writes the same subset in Swift, so the reader accepts exactly what those writers produce and rejects everything else with a message:
+A capture is one shot as one file: a POSIX ustar archive, uncompressed, holding the media, the marker reference, and the pose and depth tracks, with a manifest saying what kind of shot it is. The library is `src/Editor/Capture`: `CaptureArchiveReader` and `CaptureArchiveWriter` over the accepted ustar subset, `CaptureManifest`, and `Capture`, the opened archive. The editor writes captures through the writer (the one-time packing below, the video source settings stage's recorder, and the take recorder output) and the phone writes the same subset in Swift, so the reader accepts exactly what those writers produce and rejects everything else with a message:
 
 - regular-file members only, no directories, links, or pax and GNU extension headers
 - member names of at most 100 ASCII characters, with no path separators
@@ -236,6 +236,20 @@ The component matches each decoded frame to its pose by nearest `time_us` within
 
 A still kind, and a raw file without an override track, offers no pose at all, and `CameraComponent` and the align stages treat it as a fixed camera.
 
+### Frame maps
+
+A take the take recorder output wrote ([compositor.md](./compositor.md)) has a frame map sidecar beside the capture, `<stem>.frames.json`, since a capture's members are fixed. It names the compositor frame index of every `movie_pose` record, the one clock the editor shares with a client: a render a client published under an index was drawn for the frame the take holds under that index. `FrameMap` reads it and `FrameMapWriter` writes it (`src/Editor/ECS/VideoSource/FrameMap.h`):
+
+```
+{
+  "format": "mikan-frame-map", "version": 1,
+  "session_id": "<the capture's session id>",
+  "frame_indices": [1042, 1043, 1045]
+}
+```
+
+Entry `i` of `frame_indices` is the frame index of pose record `i` in record order. The indices are not promised to ascend, so `FrameMap::findRecord` scans. A missing key, another format or version, an empty session id, or a non-integer entry leaves the map empty. Only the take recorder writes one: the encoder writes `movie.frames.json` in the working directory only beside a written pose track, and the output moves it beside the capture once the pack succeeds.
+
 ### Uploading takes from the phone
 
 The MikanARStreamer app's Captures panel sends a take to the editor over the HTTP message server, one file per request:
@@ -303,6 +317,8 @@ Frames are recorded undistorted. The recorder owns a second `VideoFrameDistortio
 Recording from a file source playing a capture is how a capture is trimmed: play, record from the in point, stop at the out point. The result re-encodes the movie, carries no depth, and has stage-space poses with the source's offset folded in, since the camera's pose is what the recorder reads.
 
 Frames are paired with their pose on the main thread and handed to an encoder thread over a bounded queue. A frame the queue cannot take is dropped together with its pose, so the movie and the track stay in lockstep, and `time_us` is the constant-rate presentation time of each written frame. The movie is written by `MovieWriter` (`src/Editor/ECS/VideoSource/MovieWriter.h`) through `cv::VideoWriter`, trying the Media Foundation plugin's H.264 first (the ffmpeg DLL's own H.264 route needs an OpenH264 DLL that does not ship), then ffmpeg MPEG-4 part 2, then MJPG in an avi. The Media Foundation writer lives in `opencv_videoio_msmf4100_64.dll`, which the Editor's CMake copies beside the executables with the ffmpeg DLL. Off Windows there is no Media Foundation entry, and the list starts at ffmpeg's H.264 route, which the distro's ffmpeg provides on Linux and the FFmpeg in `deps/` provides on macOS through VideoToolbox's encoder. `PoseTrackWriter` in `PoseTrack.h` writes the track with the phone's keys.
+
+The encoder thread and the pack thread are `TakeEncoder` and `TakePacker` (`src/Editor/ECS/VideoSource/TakeWriter.h`), which the stage's recorder and the take recorder output share. A `TakeEncoderJob` names the stem, the frame rate, the pinhole values, and whether to write the pose track and the frame map, and the owner pushes `TakeFramePacket`s, requests the finish, and polls `isDone()` before taking the result. A failed run leaves no media behind. In the take recorder's track, `time_us` is the constant-rate presentation time as here, and `capture_timestamp_us` is the steady clock time the compositor queued the frame at.
 
 ---
 
