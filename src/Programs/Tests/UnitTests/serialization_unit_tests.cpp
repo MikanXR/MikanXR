@@ -26,6 +26,7 @@ bool run_serialization_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_list_element_lifetime);
 	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_list_string_growth);
 	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_map_element_lifetime);
+	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_object_ptr_move);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -73,6 +74,22 @@ bool listValuesAreSequence(const Serialization::List<LifetimeProbe>& list, std::
 			return false;
 	}
 	return true;
+}
+
+// Stores an object the test also holds, so the shared_ptr use count shows when the pointer lets go of it.
+class HeldObjectPtr : public Serialization::PolymorphicObjectPtr
+{
+public:
+	void hold(std::shared_ptr<SerializationPoint3dStruct> object)
+	{
+		setPolymorphicStructPtrInternal(object, SerializationPoint3dStruct::staticGetArchetype());
+	}
+};
+
+bool objectPtrIsEmpty(const Serialization::PolymorphicObjectPtr& ptr)
+{
+	return ptr.getRawPtr() == nullptr && ptr.getRuntimeClassName()[0] == '\0'
+		   && ptr.getTypedPointer<SerializationPoint3dStruct>() == nullptr;
 }
 } // namespace
 
@@ -479,5 +496,65 @@ bool serialization_utility_test_map_element_lifetime()
 		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 20);
 	}
 	success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 0);
+	UNIT_TEST_COMPLETE()
+}
+
+bool serialization_utility_test_object_ptr_move()
+{
+	UNIT_TEST_BEGIN("object ptr move")
+	auto held= std::make_shared<SerializationPoint3dStruct>(1.f, 2.f, 3.f);
+	{
+		// Move assignment into a populated pointer releases what it held and leaves the source empty.
+		HeldObjectPtr populated;
+		populated.hold(held);
+		success&= UNIT_TEST_CHECK(held.use_count() == 2);
+
+		Serialization::PolymorphicObjectPtr replacement;
+		replacement.allocatedByType<SerializationPoint2dStruct>();
+		static_cast<Serialization::PolymorphicObjectPtr&>(populated)= std::move(replacement);
+		success&= UNIT_TEST_CHECK(held.use_count() == 1);
+		success&= UNIT_TEST_CHECK(populated.getTypedPointer<SerializationPoint2dStruct>() != nullptr);
+		success&= UNIT_TEST_CHECK(objectPtrIsEmpty(replacement));
+
+		// A move constructed-from pointer is empty and every member stays usable.
+		HeldObjectPtr source;
+		source.hold(held);
+		Serialization::PolymorphicObjectPtr moved(std::move(source));
+		success&= UNIT_TEST_CHECK(held.use_count() == 2);
+		success&= UNIT_TEST_CHECK(moved.getTypedPointer<SerializationPoint3dStruct>() == held.get());
+		success&= UNIT_TEST_CHECK(objectPtrIsEmpty(source));
+
+		Serialization::PolymorphicObjectPtr copyOfEmpty(source);
+		success&= UNIT_TEST_CHECK(objectPtrIsEmpty(copyOfEmpty));
+
+		source.reset();
+		success&= UNIT_TEST_CHECK(objectPtrIsEmpty(source));
+
+		// Copy assignment from an emptied pointer releases what the target held.
+		Serialization::PolymorphicObjectPtr copyTarget(moved);
+		success&= UNIT_TEST_CHECK(held.use_count() == 3);
+		copyTarget= source;
+		success&= UNIT_TEST_CHECK(held.use_count() == 2);
+		success&= UNIT_TEST_CHECK(objectPtrIsEmpty(copyTarget));
+
+		// Copy assignment into a moved-from pointer.
+		static_cast<Serialization::PolymorphicObjectPtr&>(source)= moved;
+		success&= UNIT_TEST_CHECK(held.use_count() == 3);
+		success&= UNIT_TEST_CHECK(source.getTypedPointer<SerializationPoint3dStruct>() == held.get());
+		success&= UNIT_TEST_CHECK(std::string(source.getRuntimeClassName()) == "SerializationPoint3dStruct");
+
+		// Move assignment and allocation into a moved-from pointer.
+		Serialization::PolymorphicObjectPtr emptied(std::move(moved));
+		static_cast<Serialization::PolymorphicObjectPtr&>(moved)= std::move(emptied);
+		success&= UNIT_TEST_CHECK(held.use_count() == 3);
+		success&= UNIT_TEST_CHECK(moved.getTypedPointer<SerializationPoint3dStruct>() == held.get());
+		success&= UNIT_TEST_CHECK(objectPtrIsEmpty(emptied));
+
+		Serialization::PolymorphicObjectPtr reallocated(std::move(moved));
+		success&= UNIT_TEST_CHECK(moved.allocatedByType<SerializationPoint2dStruct>() != nullptr);
+		success&= UNIT_TEST_CHECK(moved.getTypedPointer<SerializationPoint2dStruct>() != nullptr);
+		success&= UNIT_TEST_CHECK(held.use_count() == 3);
+	}
+	success&= UNIT_TEST_CHECK(held.use_count() == 1);
 	UNIT_TEST_COMPLETE()
 }
