@@ -7,9 +7,13 @@
 #include "MikanClientLogger.h"
 
 #include <map>
+#include <memory>
 #include <mutex>
 
 //-- definitions -----
+class MikanAvatarDataBuffer;
+class MikanUploadWorker;
+
 class MikanClient
 {
 public:
@@ -46,6 +50,20 @@ public:
 	MikanCoreResult getGraphicsCommandQueueInterface(MikanClientGraphicsApi api,
 													 void** outGraphicsCommandQueueInterface);
 
+	// -- Avatar Data Buffer -----
+	MikanCoreResult openAvatarDataBuffer(const std::string& recordingId);
+	MikanCoreResult closeAvatarDataBuffer();
+	MikanCoreResult registerAvatar(const MikanAvatarDescriptor& descriptor);
+	MikanCoreResult unregisterAvatar(int32_t avatarId);
+	MikanCoreResult writeAvatarPose(int32_t avatarId, int64_t frameIndex, const float* rootTransformRowMajor,
+									const float* jointPoses, uint32_t jointFloatCount, const float* morphWeights,
+									uint32_t morphCount);
+	MikanCoreResult uploadAvatarDataBuffer(const std::string& httpBaseUrl, MikanUploadCallback callback,
+										   void* userdata);
+	MikanCoreResult uploadAvatarModel(const std::string& httpBaseUrl, const std::string& recordingId,
+									  const std::string& modelSha256, const std::string& filePath, const void* data,
+									  uint64_t dataSize, MikanUploadCallback callback, void* userdata);
+
 protected:
 	ISharedTextureWriteAccessorPtr getSharedTextureWriteAccessor(MikanCameraID camera_id) const;
 	ISharedTextureWriteAccessorPtr addSharedTextureWriteAccessor(MikanCameraID camera_id);
@@ -65,4 +83,8 @@ private:
 	std::map<MikanCameraID, ISharedTextureWriteAccessorPtr> m_renderTargetWriterCameraMap;
 	class IInterprocessMessageClient* m_messageClient;
 	bool m_bIsConnected= false;
+
+	// Declared ahead of the upload worker, whose uploads reach into it, so it is destroyed after
+	std::unique_ptr<MikanAvatarDataBuffer> m_avatarDataBuffer;
+	std::unique_ptr<MikanUploadWorker> m_uploadWorker;
 };

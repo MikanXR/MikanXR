@@ -3,9 +3,12 @@
 #include "TypeRegistry.h"
 
 #include <string>
+#include <utility>
 
 namespace Serialization
 {
+// A null m_impl is a valid empty pointer: the move constructor leaves its source null, since it is
+// noexcept and cannot allocate. Every member reads null as empty and allocates when a write needs storage.
 struct PolymorphicObjectPtrImpl
 {
 	std::shared_ptr<PolymorphicStruct> serializableStructPtr;
@@ -13,35 +16,25 @@ struct PolymorphicObjectPtrImpl
 	void* runtimeClassRawPtr= nullptr;
 };
 
-PolymorphicObjectPtr::PolymorphicObjectPtr()
-{
-	m_impl= new PolymorphicObjectPtrImpl;
-	m_impl->serializableStructPtr= nullptr;
-	m_impl->runtimeClassName= "";
-	m_impl->runtimeClassRawPtr= nullptr;
-}
+PolymorphicObjectPtr::PolymorphicObjectPtr() { m_impl= new PolymorphicObjectPtrImpl; }
 
 PolymorphicObjectPtr::PolymorphicObjectPtr(PolymorphicObjectPtr&& other) noexcept
-	: m_impl(std::move(other.m_impl))
+	: m_impl(other.m_impl)
 {
 	other.m_impl= nullptr;
 }
 
 PolymorphicObjectPtr::PolymorphicObjectPtr(const PolymorphicObjectPtr& other)
 {
-	m_impl= new PolymorphicObjectPtrImpl;
-	m_impl->serializableStructPtr= other.m_impl->serializableStructPtr;
-	m_impl->runtimeClassName= other.m_impl->runtimeClassName;
-	m_impl->runtimeClassRawPtr= other.m_impl->runtimeClassRawPtr;
+	m_impl= other.m_impl != nullptr ? new PolymorphicObjectPtrImpl(*other.m_impl) : new PolymorphicObjectPtrImpl;
 }
 
 PolymorphicObjectPtr& PolymorphicObjectPtr::operator=(PolymorphicObjectPtr&& other) noexcept
 {
 	if (this != &other)
 	{
-		reset();
-		m_impl= std::move(other.m_impl);
-		other.m_impl= nullptr;
+		std::swap(m_impl, other.m_impl);
+		other.reset();
 	}
 
 	return *this;
@@ -51,10 +44,19 @@ PolymorphicObjectPtr& PolymorphicObjectPtr::operator=(const PolymorphicObjectPtr
 {
 	if (this != &other)
 	{
-		reset();
-		m_impl->serializableStructPtr= other.m_impl->serializableStructPtr;
-		m_impl->runtimeClassName= other.m_impl->runtimeClassName;
-		m_impl->runtimeClassRawPtr= other.m_impl->runtimeClassRawPtr;
+		if (other.m_impl != nullptr)
+		{
+			if (m_impl == nullptr)
+			{
+				m_impl= new PolymorphicObjectPtrImpl;
+			}
+
+			*m_impl= *other.m_impl;
+		}
+		else
+		{
+			reset();
+		}
 	}
 
 	return *this;
@@ -71,10 +73,12 @@ PolymorphicObjectPtr::~PolymorphicObjectPtr()
 
 void PolymorphicObjectPtr::reset()
 {
-	assert(m_impl != nullptr);
-	m_impl->serializableStructPtr.reset();
-	m_impl->runtimeClassName= "";
-	m_impl->runtimeClassRawPtr= nullptr;
+	if (m_impl != nullptr)
+	{
+		m_impl->serializableStructPtr.reset();
+		m_impl->runtimeClassName.clear();
+		m_impl->runtimeClassRawPtr= nullptr;
+	}
 }
 
 void* PolymorphicObjectPtr::allocateByClassName(const char* className)
@@ -96,15 +100,18 @@ void* PolymorphicObjectPtr::allocateByType(rfk::Struct const* objectClass)
 	return nullptr;
 }
 
-const void* PolymorphicObjectPtr::getRawPtr() const { return m_impl->runtimeClassRawPtr; }
+const void* PolymorphicObjectPtr::getRawPtr() const { return m_impl != nullptr ? m_impl->runtimeClassRawPtr : nullptr; }
 
 void* PolymorphicObjectPtr::getRawPtrMutable() { return const_cast<void*>(getRawPtr()); }
 
-const char* PolymorphicObjectPtr::getRuntimeClassName() const { return m_impl->runtimeClassName.c_str(); }
+const char* PolymorphicObjectPtr::getRuntimeClassName() const
+{
+	return m_impl != nullptr ? m_impl->runtimeClassName.c_str() : "";
+}
 
 bool PolymorphicObjectPtr::isTypeCompatibleWith(rfk::Struct const& objectClass) const
 {
-	if (m_impl->serializableStructPtr != nullptr)
+	if (m_impl != nullptr && m_impl->serializableStructPtr != nullptr)
 	{
 		rfk::Struct const* runtimeClass= TypeRegistry::getStructByName(m_impl->runtimeClassName);
 
@@ -127,6 +134,11 @@ void PolymorphicObjectPtr::setPolymorphicStructPtrInternal(std::shared_ptr<Polym
 	if (!PolymorphicStruct::staticGetArchetype().getSubclassPointerOffset(objectClass, pointerOffset))
 	{
 		pointerOffset= 0;
+	}
+
+	if (m_impl == nullptr)
+	{
+		m_impl= new PolymorphicObjectPtrImpl;
 	}
 
 	m_impl->serializableStructPtr= objPtr;

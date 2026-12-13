@@ -1,33 +1,22 @@
 #include "VideoSourceRecorder.h"
-#include "MikanProfiler.h"
 #include "CameraComponent.h"
 #include "CameraObjectSystem.h"
 #include "CapturePacker.h"
 #include "IEditorWindow.h"
 #include "IFrameCoupledPoseProvider.h"
-#include "Logger.h"
-#include "MovieWriter.h"
 #include "PathUtils.h"
-#include "PoseTrack.h"
 #include "ProjectAssetCatalog.h"
 #include "ProjectManager.h"
 #include "TakeNaming.h"
 #include "VideoFrameDistortionView.h"
 #include "VideoSourceComponent.h"
 
-#include <opencv2/imgcodecs.hpp>
-
-#include <cmath>
 #include <random>
 #include <sstream>
 #include <system_error>
 
 namespace
 {
-// Frames waiting for the encoder. Deeper hides a slow encoder longer but holds
-// that many full frames in memory; a full queue drops the newest frame.
-constexpr size_t k_maxQueuedFrames= 8;
-constexpr int k_jpegQuality= 92;
 constexpr double k_defaultFps= 30.0;
 const char* k_capturesFolderId= "captures";
 // Hidden, so the asset catalog never lists a capture in progress
@@ -61,6 +50,22 @@ int64_t VideoSourceRecorder::nowUs()
 {
 	return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
 		.count();
+}
+
+eVideoRecorderError VideoSourceRecorder::toRecorderError(eTakeEncoderError error)
+{
+	switch (error)
+	{
+	case eTakeEncoderError::none:
+		return eVideoRecorderError::none;
+	case eTakeEncoderError::noFrames:
+		return eVideoRecorderError::sourceNotStreaming;
+	case eTakeEncoderError::writerOpenFailed:
+		return eVideoRecorderError::writerOpenFailed;
+	case eTakeEncoderError::writeFailed:
+		return eVideoRecorderError::writeFailed;
+	}
+	return eVideoRecorderError::writeFailed;
 }
 
 bool VideoSourceRecorder::isBusy() const
@@ -191,11 +196,7 @@ bool VideoSourceRecorder::stopJob()
 	if (m_status.state != eVideoRecorderState::recording)
 		return false;
 
-	{
-		std::lock_guard<std::mutex> lock(m_queueMutex);
-		m_bFinishRequested= true;
-	}
-	m_queueCondVar.notify_one();
+	m_encoder.requestFinish();
 	m_status.state= eVideoRecorderState::finishing;
 	return true;
 }
@@ -206,14 +207,12 @@ bool VideoSourceRecorder::cancelCapture()
 		return false;
 
 	stopJob();
-	if (m_encoderThread.joinable())
-		m_encoderThread.join();
-	if (m_packThread.joinable())
-		m_packThread.join();
+	if (m_encoder.isRunning())
+		m_encoder.takeResult();
+	if (m_packer.isRunning())
+		m_packer.takeResult();
 	releaseView();
 	m_job.reset();
-	m_bJobDone= false;
-	m_bPackDone= false;
 
 	removeWorkingDirectory();
 	m_flow.cancel();
@@ -223,7 +222,7 @@ bool VideoSourceRecorder::cancelCapture()
 	return true;
 }
 
-void VideoSourceRecorder::decidePoseTrack(Job& job)
+void VideoSourceRecorder::decidePoseTrack(TakeEncoderJob& job)
 {
 	job.bWritePoseTrack= false;
 	m_status.poseTrackSkipReason= ePoseTrackSkipReason::none;
@@ -266,7 +265,7 @@ bool VideoSourceRecorder::beginJob(const char* stem, bool bStill, bool bWantPose
 
 	m_status.lastError= eVideoRecorderError::none;
 
-	auto job= std::make_shared<Job>();
+	auto job= std::make_shared<TakeEncoderJob>();
 	job->bStill= bStill;
 	job->sessionId= m_sessionId;
 	job->stemPath= m_workingDir / stem;
@@ -307,13 +306,9 @@ bool VideoSourceRecorder::beginJob(const char* stem, bool bStill, bool bWantPose
 	m_status.framesWritten= 0;
 	m_status.framesDropped= 0;
 	m_status.backendName.clear();
-	m_framesWritten= 0;
-	m_framesDropped= 0;
-	m_bJobDone= false;
-	m_bFinishRequested= false;
 	m_startTime= std::chrono::steady_clock::now();
 	m_job= job;
-	m_encoderThread= std::thread(&VideoSourceRecorder::encoderThreadMain, this, job);
+	m_encoder.start(*job);
 
 	return true;
 }
@@ -335,7 +330,7 @@ void VideoSourceRecorder::sampleFrame()
 	if (undistorted == nullptr || undistorted->empty())
 		return;
 
-	FramePacket packet;
+	TakeFramePacket packet;
 	packet.bgr= undistorted->clone();
 	packet.captureTimestampUs= nowUs();
 
@@ -353,16 +348,8 @@ void VideoSourceRecorder::sampleFrame()
 		}
 	}
 
-	{
-		std::lock_guard<std::mutex> lock(m_queueMutex);
-		if (m_queue.size() >= k_maxQueuedFrames)
-		{
-			++m_framesDropped;
-			return;
-		}
-		m_queue.push_back(std::move(packet));
-	}
-	m_queueCondVar.notify_one();
+	if (!m_encoder.pushFrame(std::move(packet)))
+		return;
 
 	// A still wants exactly one frame
 	if (m_job && m_job->bStill)
@@ -378,7 +365,7 @@ void VideoSourceRecorder::update()
 
 	if (m_status.state == eVideoRecorderState::packing)
 	{
-		if (m_bPackDone)
+		if (m_packer.isDone())
 			completePacking();
 		return;
 	}
@@ -389,10 +376,10 @@ void VideoSourceRecorder::update()
 	}
 
 	m_status.elapsedSeconds= std::chrono::duration<double>(std::chrono::steady_clock::now() - m_startTime).count();
-	m_status.framesWritten= m_framesWritten.load();
-	m_status.framesDropped= m_framesDropped;
+	m_status.framesWritten= m_encoder.getFramesWritten();
+	m_status.framesDropped= m_encoder.getFramesDropped();
 
-	if (m_bJobDone)
+	if (m_encoder.isDone())
 	{
 		completeJob();
 	}
@@ -408,29 +395,27 @@ void VideoSourceRecorder::finishNow()
 		return;
 	}
 
-	if (m_encoderThread.joinable())
-		m_encoderThread.join();
-	if (m_packThread.joinable())
-		m_packThread.join();
+	if (m_encoder.isRunning())
+		m_encoder.takeResult();
+	if (m_packer.isRunning())
+		m_packer.takeResult();
 }
 
 void VideoSourceRecorder::completeJob()
 {
-	if (m_encoderThread.joinable())
-		m_encoderThread.join();
+	const TakeEncoderResult jobResult= m_encoder.takeResult();
 
 	releaseView();
 
-	m_status.framesWritten= m_jobResult.framesWritten;
-	m_status.framesDropped= m_framesDropped;
-	m_status.backendName= m_jobResult.backendName;
+	m_status.framesWritten= jobResult.framesWritten;
+	m_status.framesDropped= m_encoder.getFramesDropped();
+	m_status.backendName= jobResult.backendName;
 	m_job.reset();
-	m_bJobDone= false;
 
-	if (!m_jobResult.bOk)
+	if (!jobResult.bOk)
 	{
 		// The flow stays on its step so the operator can retry the shot
-		m_status.lastError= m_jobResult.error;
+		m_status.lastError= toRecorderError(jobResult.error);
 		m_status.state= eVideoRecorderState::waiting;
 		return;
 	}
@@ -456,17 +441,6 @@ void VideoSourceRecorder::onStepMediaLanded()
 void VideoSourceRecorder::beginPacking()
 {
 	m_status.state= eVideoRecorderState::packing;
-	m_bPackDone= false;
-	if (m_packThread.joinable())
-		m_packThread.join();
-	m_packThread= std::thread(&VideoSourceRecorder::packThreadMain, this);
-}
-
-// Pack thread. Copies the members into the archive, which for a long movie is
-// too much to do on the main thread.
-void VideoSourceRecorder::packThreadMain()
-{
-	MIKAN_PROFILE_THREAD("Recorder pack");
 
 	CapturePackRequest request;
 	request.kind= m_flow.getKind();
@@ -475,32 +449,18 @@ void VideoSourceRecorder::packThreadMain()
 	request.sessionId= m_sessionId;
 	request.poseSpace= eCapturePoseSpace::stage;
 	request.producer= CaptureManifest::makeEditorProducer();
-
-	PackResult result;
-	std::string error;
-	result.bOk= CapturePacker::pack(request, error);
-	result.capturePath= request.outputPath;
-	if (!result.bOk)
-	{
-		MIKAN_MT_LOG_ERROR("VideoSourceRecorder")
-			<< "Packing " << request.outputPath.filename() << " failed: " << error;
-	}
-
-	m_packResult= result;
-	m_bPackDone= true;
+	m_packer.start(request);
 }
 
 void VideoSourceRecorder::completePacking()
 {
-	if (m_packThread.joinable())
-		m_packThread.join();
-	m_bPackDone= false;
+	const TakePackResult packResult= m_packer.takeResult();
 
 	removeWorkingDirectory();
 
-	if (m_packResult.bOk)
+	if (packResult.bOk)
 	{
-		m_status.lastStoredPath= PathUtils::makeStoredProjectPath(m_packResult.capturePath);
+		m_status.lastStoredPath= PathUtils::makeStoredProjectPath(packResult.capturePath);
 		if (ProjectAssetCatalog* catalog= m_ownerWindow->getAssetCatalog())
 		{
 			catalog->refresh();
@@ -536,145 +496,4 @@ void VideoSourceRecorder::releaseView()
 		videoSource->stopVideoStream(m_view.get());
 	}
 	m_view.reset();
-}
-
-// Encoder thread. Owns the writers; the only shared state is the queue, the
-// finish flag, the written-frame counter, and the result handed back once done.
-void VideoSourceRecorder::encoderThreadMain(std::shared_ptr<Job> job)
-{
-	MIKAN_PROFILE_THREAD("Recorder encode");
-
-	JobResult result;
-	MovieWriter movieWriter;
-	std::unique_ptr<PoseTrackWriter> poseTrackWriter;
-	int64_t frameIndex= 0;
-	bool bWriteFailed= false;
-
-	while (true)
-	{
-		FramePacket packet;
-		bool bHavePacket= false;
-		{
-			std::unique_lock<std::mutex> lock(m_queueMutex);
-			m_queueCondVar.wait(lock, [this]() { return !m_queue.empty() || m_bFinishRequested; });
-			if (!m_queue.empty())
-			{
-				packet= std::move(m_queue.front());
-				m_queue.pop_front();
-				bHavePacket= true;
-			}
-			else if (m_bFinishRequested)
-			{
-				break;
-			}
-		}
-		if (!bHavePacket)
-			continue;
-
-		if (job->bWritePoseTrack && !poseTrackWriter)
-		{
-			poseTrackWriter= std::make_unique<PoseTrackWriter>(job->sessionId, packet.bgr.cols, packet.bgr.rows);
-		}
-
-		if (job->bStill)
-		{
-			// One frame only; anything after it is ignored
-			if (frameIndex > 0)
-				continue;
-
-			std::filesystem::path imagePath= job->stemPath;
-			imagePath+= ".jpg";
-			if (!cv::imwrite(imagePath.string(), packet.bgr, {cv::IMWRITE_JPEG_QUALITY, k_jpegQuality}))
-			{
-				bWriteFailed= true;
-				result.error= eVideoRecorderError::writeFailed;
-				break;
-			}
-			result.mediaPath= imagePath;
-			result.backendName= "jpeg";
-		}
-		else
-		{
-			if (!movieWriter.isOpen())
-			{
-				if (!movieWriter.open(job->stemPath, packet.bgr.cols, packet.bgr.rows, job->fps))
-				{
-					bWriteFailed= true;
-					result.error= eVideoRecorderError::writerOpenFailed;
-					break;
-				}
-				result.mediaPath= movieWriter.getPath();
-				result.backendName= movieWriter.getBackendName();
-			}
-
-			if (!movieWriter.write(packet.bgr))
-			{
-				bWriteFailed= true;
-				result.error= eVideoRecorderError::writeFailed;
-				break;
-			}
-		}
-
-		if (poseTrackWriter && packet.bHasPose)
-		{
-			// The presentation time a constant-rate container gives this frame
-			const int64_t timeUs= static_cast<int64_t>(std::llround(frameIndex * 1000000.0 / job->fps));
-			poseTrackWriter->append(timeUs, packet.captureTimestampUs, packet.cameraToStage, job->fx, job->fy, job->cx,
-									job->cy);
-		}
-
-		++frameIndex;
-		m_framesWritten= frameIndex;
-	}
-
-	result.framesWritten= frameIndex;
-
-	if (!bWriteFailed)
-	{
-		if (!job->bStill)
-		{
-			if (frameIndex == 0)
-			{
-				result.error= eVideoRecorderError::sourceNotStreaming;
-			}
-			else if (!movieWriter.close())
-			{
-				result.error= eVideoRecorderError::writeFailed;
-			}
-		}
-		else if (frameIndex == 0)
-		{
-			result.error= eVideoRecorderError::sourceNotStreaming;
-		}
-
-		if (result.error == eVideoRecorderError::none && poseTrackWriter && poseTrackWriter->getFrameCount() > 0)
-		{
-			std::filesystem::path trackPath= job->stemPath;
-			trackPath+= ".pose.json";
-			if (!poseTrackWriter->writeToFile(trackPath))
-			{
-				result.error= eVideoRecorderError::writeFailed;
-			}
-		}
-	}
-
-	result.bOk= (result.error == eVideoRecorderError::none);
-	if (result.bOk)
-	{
-		MIKAN_MT_LOG_INFO("VideoSourceRecorder")
-			<< "Wrote " << result.mediaPath.filename() << " (" << frameIndex << " frame(s), " << result.backendName
-			<< ")" << (poseTrackWriter ? " with pose track" : "");
-	}
-	else
-	{
-		// A failed shot leaves nothing behind, so the retry starts clean
-		std::error_code ec;
-		if (!result.mediaPath.empty())
-			std::filesystem::remove(result.mediaPath, ec);
-		MIKAN_MT_LOG_ERROR("VideoSourceRecorder")
-			<< "Capture failed for " << job->stemPath.filename() << " after " << frameIndex << " frame(s)";
-	}
-
-	m_jobResult= result;
-	m_bJobDone= true;
 }

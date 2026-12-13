@@ -34,6 +34,7 @@
 #include "SceneObjectSystem.h"
 #include "ScriptObjectSystem.h"
 #include "RTPOutputSystem.h"
+#include "TakeRecorderOutputSystem.h"
 #include "SpoutOutputSystem.h"
 #include "SpoutTextureSourceSystem.h"
 #include "StageObjectSystem.h"
@@ -387,6 +388,12 @@ int addSpoutOutput(ProjectManagerPtr projectManager)
 int addRTPOutput(ProjectManagerPtr projectManager)
 {
 	auto sys= projectManager->getSystemOfType<RTPOutputSystem>();
+	return sys ? componentIdOrInvalid(sys->addNewObjectByTypedDefinition()) : INVALID_MIKAN_ID;
+}
+
+int addTakeRecorderOutput(ProjectManagerPtr projectManager)
+{
+	auto sys= projectManager->getSystemOfType<TakeRecorderOutputSystem>();
 	return sys ? componentIdOrInvalid(sys->addNewObjectByTypedDefinition()) : INVALID_MIKAN_ID;
 }
 

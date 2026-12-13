@@ -146,6 +146,13 @@ bool TestCameraRenderTarget::processCameraNewFrameEvent(IMikanAPIPtr mikanAPI,
 			frameRendered.frame_index= newFrameEvent.frame;
 
 			mikanAPI->sendRequest(frameRendered);
+
+			// The avatars' poses for this frame go under the index it was published with
+			TestAvatarExercise* avatarExercise= ownerApp->getAvatarExercise();
+			if (avatarExercise != nullptr)
+			{
+				avatarExercise->writePoses(mikanAPI, m_cameraId, newFrameEvent.frame);
+			}
 		}
 	}
 

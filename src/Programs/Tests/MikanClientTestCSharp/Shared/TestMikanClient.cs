@@ -65,6 +65,8 @@ namespace Mikan
 			// Shut down the mikan client connection
 			if (_mikanInitialized)
 			{
+				_graphicsContext.OwnerApp.AvatarExercise?.Dispose(_mikanAPI);
+
 				// If we are currently connected, gracefully cleanup on the server
 				if (_mikanAPI.GetIsConnected())
 				{
@@ -106,6 +108,9 @@ namespace Mikan
 
 		public void Update(float deltaSeconds)
 		{
+			TestAvatarExercise avatarExercise = _graphicsContext.OwnerApp.AvatarExercise;
+			avatarExercise?.Update();
+
 			if (_mikanAPI.GetIsConnected())
 			{
 				// Process all pending Mikan events
@@ -127,6 +132,14 @@ namespace Mikan
 					else if (nextEvent is MikanPropertyUpdateEvent propertyUpdateEvent)
 					{
 						HandlePropertyUpdateEvent(propertyUpdateEvent);
+					}
+					else if (nextEvent is MikanRecordingStartedEvent startedEvent && avatarExercise != null)
+					{
+						avatarExercise.HandleRecordingStarted(_mikanAPI, startedEvent);
+					}
+					else if (nextEvent is MikanRecordingStoppedEvent stoppedEvent && avatarExercise != null)
+					{
+						avatarExercise.HandleRecordingStopped(_mikanAPI, stoppedEvent);
 					}
 					else
 					{
@@ -369,6 +382,8 @@ namespace Mikan
 		{
 			string reason = disconnectEvent.reason;
 			Console.WriteLine($"INFO: Disconnected from Mikan (reason: {reason})");
+
+			_graphicsContext.OwnerApp.AvatarExercise?.HandleDisconnected(_mikanAPI);
 
 			if (disconnectEvent.code == MikanDisconnectCode.IncompatibleVersion)
 			{

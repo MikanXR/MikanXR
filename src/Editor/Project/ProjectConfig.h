@@ -65,6 +65,7 @@ public:
 	SceneObjectSystemDefinitionPtr sceneConfig;
 	SpoutOutputSystemDefinitionPtr spoutOutputSystemDefinition;
 	RTPOutputSystemDefinitionPtr rtpOutputSystemDefinition;
+	TakeRecorderOutputSystemDefinitionPtr takeRecorderOutputSystemDefinition;
 	SpoutTextureSourceSystemDefinitionPtr spoutConfig;
 	CEFTextureSourceSystemDefinitionPtr cefConfig;
 	RemoteSharedTextureSourceSystemDefinitionPtr remoteSharedConfig;

@@ -2,6 +2,7 @@
 #include "MikanCoreCAPI.h"
 #include "MikanRequestManager.h"
 #include "MikanRenderTargetAPI.h"
+#include "MikanAvatarAPI.h"
 #include "MikanEventManager.h"
 #include "MikanClientEvents.h"
 #include "JsonSerializer.h"
@@ -13,6 +14,8 @@
 #include "MikanAnchorTypes.rfks.h"
 
 #include "MikanAPITypes.rfks.h"
+
+#include "MikanAvatarRequests.rfks.h"
 
 #include "MikanCameraEvents.rfks.h"
 #include "MikanCameraTypes.rfks.h"
@@ -45,6 +48,8 @@
 #include "MikanPropertyEvents.rfks.h"
 #include "MikanPropertyTypes.rfks.h"
 #include "MikanPropertyRequests.rfks.h"
+
+#include "MikanRecordingEvents.rfks.h"
 
 #include "MikanRemoteControlEvents.rfks.h"
 #include "MikanRemoteControlTypes.rfks.h"
@@ -196,6 +201,9 @@ const char* MikanClientTextureSourceValues::k_ownerSystemName= "ClientTextureSou
 const char* MikanRTPOutputComponentValues::k_componentClassName= "RTPOutputComponent";
 const char* MikanRTPOutputComponentValues::k_ownerSystemName= "RTPOutputSystem";
 
+const char* MikanTakeRecorderOutputComponentValues::k_componentClassName= "TakeRecorderOutputComponent";
+const char* MikanTakeRecorderOutputComponentValues::k_ownerSystemName= "TakeRecorderOutputSystem";
+
 const char* MikanSpoutOutputComponentValues::k_componentClassName= "SpoutOutputComponent";
 const char* MikanSpoutOutputComponentValues::k_ownerSystemName= "SpoutOutputSystem";
 
@@ -229,6 +237,7 @@ public:
 		, m_requestManager(std::make_unique<MikanRequestManager>())
 		, m_eventManager(std::make_unique<MikanEventManager>())
 		, m_renderTargetAPI(std::make_unique<MikanRenderTargetAPI>(m_requestManager.get()))
+		, m_avatarAPI(std::make_unique<MikanAvatarAPI>(m_requestManager.get(), this))
 	{
 	}
 
@@ -282,10 +291,16 @@ public:
 	// Send a request to the Mikan API
 	virtual MikanResponseFuture sendRequest(MikanRequest& request) override
 	{
-		MikanResponseFuture responseFuture= m_renderTargetAPI->tryProcessRequest(request);
-		if (responseFuture.isValid())
+		MikanResponseFuture renderTargetFuture= m_renderTargetAPI->tryProcessRequest(request);
+		if (renderTargetFuture.isValid())
 		{
-			return responseFuture;
+			return renderTargetFuture;
+		}
+
+		MikanResponseFuture avatarFuture= m_avatarAPI->tryProcessRequest(request);
+		if (avatarFuture.isValid())
+		{
+			return avatarFuture;
 		}
 
 		return m_requestManager->sendRequest(request);
@@ -363,6 +378,7 @@ public:
 	{
 		auto result= (MikanAPIResult)Mikan_Shutdown(m_context);
 		m_context= nullptr;
+		m_requestManager->shutdown();
 		return result;
 	}
 
@@ -393,6 +409,7 @@ private:
 	std::unique_ptr<MikanRequestManager> m_requestManager;
 	std::unique_ptr<MikanEventManager> m_eventManager;
 	std::unique_ptr<MikanRenderTargetAPI> m_renderTargetAPI;
+	std::unique_ptr<MikanAvatarAPI> m_avatarAPI;
 	std::string m_connectHost;
 	std::string m_httpBaseUrl;
 };

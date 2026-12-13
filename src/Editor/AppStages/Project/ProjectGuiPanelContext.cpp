@@ -23,6 +23,7 @@
 #include "Shared/GuiPanel_RemoteClientTextureSourceComponent.h"
 #include "Shared/GuiPanel_RemoteSharedTextureSourceComponent.h"
 #include "Shared/GuiPanel_RTPOutputComponent.h"
+#include "Shared/GuiPanel_TakeRecorderOutputComponent.h"
 #include "Shared/GuiPanel_SpoutOutputComponent.h"
 #include "Shared/GuiPanel_SpoutTextureSourceComponent.h"
 #include "Shared/GuiPanel_RGBPixelGridComponent.h"
@@ -143,6 +144,9 @@ bool ProjectGuiPanelContext::init()
 
 	m_rtpOutputPanel= m_ownerAppStage->addGuiPanel<GuiPanel_RTPOutputComponent>();
 	m_rtpOutputPanel->init();
+
+	m_takeRecorderOutputPanel= m_ownerAppStage->addGuiPanel<GuiPanel_TakeRecorderOutputComponent>();
+	m_takeRecorderOutputPanel->init();
 
 	m_usbVideoSourcePanel= m_ownerAppStage->addGuiPanel<GuiPanel_USBVideoSourceComponent>();
 	m_usbVideoSourcePanel->init();

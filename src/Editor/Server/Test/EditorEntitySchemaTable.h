@@ -71,6 +71,7 @@
 #include "TextureSource/ClientTextureSourceComponent.h"
 #include "Output/RTPOutputComponent.h"
 #include "Output/SpoutOutputComponent.h"
+#include "Output/TakeRecorderOutputComponent.h"
 #include "TextureSource/SpoutTextureSourceComponent.h"
 #include "TextureSource/TextureSourceComponent.h"
 #include "TrackingMount/TrackingMountComponent.h"
@@ -139,6 +140,7 @@ inline const SchemaTestEntry k_schemaTestEntries[]= {
 	SCHEMA_ENTRY(RTPOutputComponent, MikanRTPOutputComponentValues),
 	SCHEMA_ENTRY(SpoutOutputComponent, MikanSpoutOutputComponentValues),
 	SCHEMA_ENTRY(SpoutTextureSourceComponent, MikanSpoutTextureSourceValues),
+	SCHEMA_ENTRY(TakeRecorderOutputComponent, MikanTakeRecorderOutputComponentValues),
 	SCHEMA_ENTRY(TextureSourceComponent, MikanTextureSourceValues),
 	SCHEMA_ENTRY(TrackingMountComponent, MikanTrackingMountComponentValues),
 	SCHEMA_ENTRY(MarkerTrackingVolumeComponent, MikanMarkerTrackingVolumeComponentValues),

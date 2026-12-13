@@ -32,6 +32,7 @@ class GuiPanel_CEFTextureSourceComponent;
 class GuiPanel_RemoteClientTextureSourceComponent;
 class GuiPanel_RemoteSharedTextureSourceComponent;
 class GuiPanel_RTPOutputComponent;
+class GuiPanel_TakeRecorderOutputComponent;
 class GuiPanel_SpoutOutputComponent;
 class GuiPanel_SpoutTextureSourceComponent;
 class GuiPanel_StageComponent;
@@ -88,6 +89,10 @@ public:
 	inline GuiPanel_ScriptComponent* getScriptPanel() const { return m_scriptPanel; }
 	inline GuiPanel_SpoutOutputComponent* getSpoutOutputPanel() const { return m_spoutOutputPanel; }
 	inline GuiPanel_RTPOutputComponent* getRTPOutputPanel() const { return m_rtpOutputPanel; }
+	inline GuiPanel_TakeRecorderOutputComponent* getTakeRecorderOutputPanel() const
+	{
+		return m_takeRecorderOutputPanel;
+	}
 	inline GuiPanel_CEFTextureSourceComponent* getCEFTextureSourcePanel() const { return m_cefTextureSourcePanel; }
 	inline GuiPanel_RemoteSharedTextureSourceComponent* getRemoteSharedTextureSourcePanel() const
 	{
@@ -139,6 +144,7 @@ private:
 	GuiPanel_ScriptComponent* m_scriptPanel= nullptr;
 	GuiPanel_SpoutOutputComponent* m_spoutOutputPanel= nullptr;
 	GuiPanel_RTPOutputComponent* m_rtpOutputPanel= nullptr;
+	GuiPanel_TakeRecorderOutputComponent* m_takeRecorderOutputPanel= nullptr;
 	GuiPanel_CEFTextureSourceComponent* m_cefTextureSourcePanel= nullptr;
 	GuiPanel_RemoteSharedTextureSourceComponent* m_remoteSharedTextureSourcePanel= nullptr;
 	GuiPanel_RemoteClientTextureSourceComponent* m_remoteClientTextureSourcePanel= nullptr;

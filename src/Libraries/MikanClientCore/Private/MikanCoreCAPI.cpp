@@ -255,6 +255,85 @@ MikanCoreResult Mikan_Disconnect(MikanContext context, uint16_t code, const char
 	return mikanClient->disconnect(code, reason);
 }
 
+// The avatar data buffer is local file work, so none of its calls needs a connection
+MikanCoreResult Mikan_OpenAvatarDataBuffer(MikanContext context, const char* recording_id)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+	if (recording_id == nullptr)
+		return MikanCoreResult_NullParam;
+
+	return mikanClient->openAvatarDataBuffer(recording_id);
+}
+
+MikanCoreResult Mikan_CloseAvatarDataBuffer(MikanContext context)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+
+	return mikanClient->closeAvatarDataBuffer();
+}
+
+MikanCoreResult Mikan_RegisterAvatar(MikanContext context, const MikanAvatarDescriptor* descriptor)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+	if (descriptor == nullptr)
+		return MikanCoreResult_NullParam;
+
+	return mikanClient->registerAvatar(*descriptor);
+}
+
+MikanCoreResult Mikan_UnregisterAvatar(MikanContext context, int32_t avatar_id)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+
+	return mikanClient->unregisterAvatar(avatar_id);
+}
+
+MikanCoreResult Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t frame_index,
+									  const float* root_transform16_row_major, const float* joint_poses,
+									  uint32_t joint_float_count, const float* morph_weights, uint32_t morph_count)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+
+	return mikanClient->writeAvatarPose(avatar_id, frame_index, root_transform16_row_major, joint_poses,
+										joint_float_count, morph_weights, morph_count);
+}
+
+MikanCoreResult Mikan_UploadAvatarDataBuffer(MikanContext context, const char* http_base_url,
+											 MikanUploadCallback callback, void* userdata)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+	if (http_base_url == nullptr)
+		return MikanCoreResult_NullParam;
+
+	return mikanClient->uploadAvatarDataBuffer(http_base_url, callback, userdata);
+}
+
+MikanCoreResult Mikan_UploadAvatarModel(MikanContext context, const char* http_base_url, const char* recording_id,
+										const char* model_sha256, const char* file_path, const void* data,
+										uint64_t data_size, MikanUploadCallback callback, void* userdata)
+{
+	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
+	if (mikanClient == nullptr)
+		return MikanCoreResult_Uninitialized;
+	if (http_base_url == nullptr || recording_id == nullptr || model_sha256 == nullptr)
+		return MikanCoreResult_NullParam;
+
+	return mikanClient->uploadAvatarModel(http_base_url, recording_id, model_sha256,
+										  file_path != nullptr ? file_path : "", data, data_size, callback, userdata);
+}
+
 MikanCoreResult Mikan_Shutdown(MikanContext context)
 {
 	auto* mikanClient= reinterpret_cast<MikanClient*>(context);

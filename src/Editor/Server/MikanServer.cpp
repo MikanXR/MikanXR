@@ -25,6 +25,7 @@
 #include "PathUtils.h"
 #include "ProjectConfig.h"
 #include "PropertyRequestHandler.h"
+#include "RecordingRequestHandler.h"
 #include "RemoteControlManager.h"
 #include "ScriptRequestHandler.h"
 #include "ServerResponseHelpers.h"
@@ -64,6 +65,7 @@ MikanServer::MikanServer()
 	, m_functionRequestHandler(new FunctionRequestHandler(this))
 	, m_lightRequestHandler(new LightRequestHandler(this))
 	, m_propertyRequestHandler(new PropertyRequestHandler(this))
+	, m_recordingRequestHandler(new RecordingRequestHandler(this))
 	, m_remoteControlManager(new RemoteControlManager(this))
 	, m_markerRequestHandler(new MarkerRequestHandler(this))
 	, m_modelGeometryRequestHandler(new ModelGeometryRequestHandler(this))
@@ -86,6 +88,7 @@ MikanServer::~MikanServer()
 	delete m_modelGeometryRequestHandler;
 	delete m_scriptRequestHandler;
 	delete m_remoteControlManager;
+	delete m_recordingRequestHandler;
 	delete m_propertyRequestHandler;
 	delete m_lightRequestHandler;
 	delete m_functionRequestHandler;
@@ -133,6 +136,12 @@ bool MikanServer::startup(MainWindow* mainWindow)
 	if (!m_assetUploadRequestHandler->startup(mainWindow))
 	{
 		MIKAN_LOG_ERROR("MikanServer::startup()") << "Failed to bind asset upload request handler";
+		return false;
+	}
+
+	if (!m_recordingRequestHandler->startup(mainWindow))
+	{
+		MIKAN_LOG_ERROR("MikanServer::startup()") << "Failed to bind recording request handler";
 		return false;
 	}
 
@@ -275,6 +284,7 @@ void MikanServer::shutdown()
 	m_httpMessageServer->removeBackgroundRouteHandler(OpenRpcDocument::k_routePath);
 
 	m_assetUploadRequestHandler->shutdown();
+	m_recordingRequestHandler->shutdown();
 	m_compositorRequestHandler->shutdown();
 	m_compositorStreamRequestHandler->shutdown();
 	m_cameraRequestHandler->shutdown();

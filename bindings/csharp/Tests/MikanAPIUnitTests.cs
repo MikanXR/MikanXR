@@ -380,7 +380,7 @@ namespace MikanXR
 
 		// Records what the managers send and hands back whatever a test feeds it, in place of
 		// a connection to the editor
-		private class FakeTransport : IMikanTransport
+		internal class FakeTransport : IMikanTransport
 		{
 			private MikanTextResponseHandler _textResponseHandler;
 			private readonly Queue<string> _events = new Queue<string>();

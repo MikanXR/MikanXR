@@ -1,14 +1,21 @@
 #include "HttpServerTests.h"
 #include "unit_test.h"
 
+#include "AvatarTrack.h"
+#include "HashUtils.h"
 #include "HttpInterprocessMessageServer.h"
+#include "RecordingRequestHandler.h"
 
 #include "ixwebsocket/IXHttpClient.h"
 #include "ixwebsocket/IXSocket.h"
 
 #if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #include <psapi.h>
 #endif
@@ -19,6 +26,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <stdio.h>
 #include <string>
 #include <thread>
@@ -679,6 +687,127 @@ bool http_server_test_prefix_routes_headers_and_preflight()
 	UNIT_TEST_COMPLETE()
 }
 
+bool http_server_test_recording_upload_routes()
+{
+	UNIT_TEST_BEGIN("recording upload routes refuse each bad request and place sidecars beside the capture")
+
+	HttpInterprocessMessageServer server;
+	const int port= bindTestServer(server);
+	if (port == 0)
+	{
+		printf("      skipped: no test port free\n");
+		UNIT_TEST_COMPLETE()
+	}
+
+	UploadFixtureDir fixture;
+	const std::filesystem::path projectDir= fixture.root / "project";
+	const std::filesystem::path capturePath= projectDir / "captures" / "take_1.trackcamera";
+	std::filesystem::create_directories(capturePath.parent_path());
+	const std::string sha256= "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+	// A stub editor that knows recording "rec-1" and the connected client "Unity Client". The
+	// capture itself is never written, as while a take is still packing.
+	bool bProjectLoaded= false;
+	std::string lastClientName;
+	success&= UNIT_TEST_CHECK(RecordingRequestHandler::registerRoutes(
+		&server,
+		[&](const std::string& recordingId, const std::string& clientName, RecordingUploadLookup& outLookup)
+		{
+			lastClientName= clientName;
+			outLookup= RecordingUploadLookup();
+			outLookup.bProjectLoaded= bProjectLoaded;
+			outLookup.projectDir= projectDir;
+			outLookup.bRecordingFound= bProjectLoaded && recordingId == "rec-1";
+			outLookup.capturePath= capturePath;
+			outLookup.bClientConnected= clientName == "Unity Client";
+		}));
+
+	auto post= [&](const std::string& pathAndQuery, const std::string& body, std::string& outBody) -> int
+	{
+		PostOnWorker request(makeTestUrl(port, pathAndQuery.c_str()), body);
+		request.pumpUntilDone(server);
+		outBody= request.responseBody;
+		return request.statusCode;
+	};
+
+	std::string reply;
+	const std::string avatarsPath= "/recordings/avatars?recording=rec-1&client=Unity%20Client";
+	const std::string modelsPath= "/recordings/models?recording=rec-1&sha256=" + sha256;
+
+	// Refused before the main thread is asked
+	RequestOnWorker getRequest(port, "GET", avatarsPath.c_str());
+	success&= UNIT_TEST_CHECK(getRequest.statusCode == 405);
+	success&= UNIT_TEST_CHECK(post("/recordings/avatars?client=Unity%20Client", "x", reply) == 400);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"Missing recording query argument"})");
+	success&= UNIT_TEST_CHECK(post("/recordings/avatars?recording=rec-1&client=", "x", reply) == 400);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"Missing client query argument"})");
+	success&= UNIT_TEST_CHECK(post("/recordings/models?recording=rec-1", "x", reply) == 400);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"Missing sha256 query argument"})");
+	success&= UNIT_TEST_CHECK(post("/recordings/models?recording=rec-1&sha256=ABCDEF", "x", reply) == 400);
+	std::string upperSha= sha256;
+	upperSha[10]= 'A';
+	success&= UNIT_TEST_CHECK(post("/recordings/models?recording=rec-1&sha256=" + upperSha, "x", reply) == 400);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"sha256 must be 64 lowercase hex digits"})");
+
+	// Refused by the main thread
+	success&= UNIT_TEST_CHECK(post(avatarsPath, "track", reply) == 503);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"No project is loaded"})");
+	bProjectLoaded= true;
+	success&= UNIT_TEST_CHECK(post("/recordings/avatars?recording=rec-2&client=Unity%20Client", "track", reply) == 404);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"Unknown recording"})");
+	success&= UNIT_TEST_CHECK(post("/recordings/avatars?recording=rec-1&client=Other", "track", reply) == 403);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"client is not a connected client"})");
+	success&= UNIT_TEST_CHECK(lastClientName == "Other");
+	// The model route names no client
+	success&= UNIT_TEST_CHECK(post("/recordings/models?recording=rec-2&sha256=" + sha256, "model", reply) == 404);
+	success&= UNIT_TEST_CHECK(lastClientName.empty());
+
+	// An empty body is refused before the main thread is asked
+	RawUploadOnWorker emptyUpload(port, avatarsPath, 0, 0);
+	emptyUpload.pumpUntilDone(server);
+	success&= UNIT_TEST_CHECK(emptyUpload.statusCode == 400);
+	success&= UNIT_TEST_CHECK(emptyUpload.responseBody == R"({"error":"Empty body"})");
+
+	// The decoded client name, sanitized, names the track. A second upload replaces the first.
+	const std::filesystem::path trackPath= projectDir / "captures" / "take_1.avatars.Unity_Client.bin";
+	success&= UNIT_TEST_CHECK(post(avatarsPath, "first track", reply) == 200);
+	success&= UNIT_TEST_CHECK(reply == R"({"replaced":false,"storedPath":"captures/take_1.avatars.Unity_Client.bin"})");
+	success&= UNIT_TEST_CHECK(post(avatarsPath, "second track", reply) == 200);
+	success&= UNIT_TEST_CHECK(reply == R"({"replaced":true,"storedPath":"captures/take_1.avatars.Unity_Client.bin"})");
+	{
+		std::ifstream trackFile(trackPath, std::ios::binary);
+		const std::string contents((std::istreambuf_iterator<char>(trackFile)), std::istreambuf_iterator<char>());
+		success&= UNIT_TEST_CHECK(contents == "second track");
+	}
+	success&= UNIT_TEST_CHECK(AvatarTrack::findTrackSidecarsForCapture(capturePath).size() == 1);
+
+	// A model body has to hash to the sha256 it is stored under
+	const std::string modelBody= "vrm bytes";
+	const std::string modelSha256=
+		HashUtils::sha256Bytes(reinterpret_cast<const unsigned char*>(modelBody.data()), modelBody.size());
+	success&= UNIT_TEST_CHECK(post(modelsPath, modelBody, reply) == 400);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"The body does not hash to sha256"})");
+	success&=
+		UNIT_TEST_CHECK(post("/recordings/models?recording=rec-1&sha256=" + modelSha256, modelBody, reply) == 200);
+	success&= UNIT_TEST_CHECK(
+		reply == R"({"replaced":false,"storedPath":"captures/take_1.avatar.)" + modelSha256 + R"(.vrm"})");
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(projectDir / "captures" / ("take_1.avatar." + sha256 + ".vrm")));
+
+	// No temporary file is left behind by a refusal or a success
+	size_t hiddenCount= 0;
+	for (const auto& entry : std::filesystem::directory_iterator(capturePath.parent_path()))
+	{
+		if (entry.path().filename().string()[0] == '.')
+			++hiddenCount;
+	}
+	success&= UNIT_TEST_CHECK(hiddenCount == 0);
+
+	RecordingRequestHandler::removeRoutes(&server);
+	server.dispose();
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_http_server_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("http_server")
@@ -688,5 +817,6 @@ bool run_http_server_tests()
 	UNIT_TEST_MODULE_CALL_TEST(http_server_test_streaming_route_writes_body_to_file);
 	UNIT_TEST_MODULE_CALL_TEST(http_server_test_streaming_route_idle_timeout);
 	UNIT_TEST_MODULE_CALL_TEST(http_server_test_prefix_routes_headers_and_preflight);
+	UNIT_TEST_MODULE_CALL_TEST(http_server_test_recording_upload_routes);
 	UNIT_TEST_MODULE_END()
 }

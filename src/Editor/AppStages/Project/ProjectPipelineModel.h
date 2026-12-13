@@ -88,6 +88,7 @@ enum class ePipelineBox : int
 	output,
 	spoutOutput,
 	rtpOutput,
+	takeRecorderOutput,
 	returnFeed,
 
 	COUNT
@@ -161,6 +162,15 @@ enum class ePipelineBrowserVariant : int
 {
 	ready= 0,
 	loading,
+};
+// Where a take recorder output stands, its state machine as the box reads it
+enum class ePipelineTakeRecorderVariant : int
+{
+	idle= 0,
+	armed,
+	recording,
+	finishing,
+	packing,
 };
 // Where a remote source stands, from no invitation to pictures arriving
 enum class ePipelineRemoteSourceVariant : int

@@ -2,15 +2,21 @@
 #include "WebsocketInterprocessMessageClient.h"
 #include "MikanClientLogger.h"
 #include "MikanClient.h"
+#include "MikanAvatarDataBuffer.h"
+#include "MikanUploadWorker.h"
 #include "MikanCoreCAPI.h"
 #include "MikanCoreTypes.h"
 #include "MikanCoreVulkanTypes.h"
 #include "JsonSerializer.h"
 #include "SharedTextureWriter.h"
+#include "HttpDownloader.h"
+#include "PathUtils.h"
 
 #include "ixwebsocket/IXNetSystem.h"
 
 #include <assert.h>
+#include <filesystem>
+#include <vector>
 
 namespace
 {
@@ -32,11 +38,71 @@ void* resolveApiTexturePtr(const ISharedTextureWriteAccessorPtr& writer, void* a
 
 	return &outVulkanTexture;
 }
+
+// Percent-encodes a query value: every byte outside the unreserved set becomes %XX
+std::string percentEncode(const std::string& text)
+{
+	static const char k_hexDigits[]= "0123456789ABCDEF";
+
+	std::string result;
+	result.reserve(text.size());
+	for (const char c : text)
+	{
+		const unsigned char byte= (unsigned char)c;
+		const bool bUnreserved= (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')
+								|| (byte >= '0' && byte <= '9') || byte == '-' || byte == '.' || byte == '_'
+								|| byte == '~';
+		if (bUnreserved)
+		{
+			result+= c;
+		}
+		else
+		{
+			result+= '%';
+			result+= k_hexDigits[byte >> 4];
+			result+= k_hexDigits[byte & 0x0F];
+		}
+	}
+
+	return result;
+}
+
+// The base URL may or may not end in a slash, and the path always starts with one
+std::string joinUrl(const std::string& baseUrl, const std::string& pathAndQuery)
+{
+	std::string result= baseUrl;
+	while (!result.empty() && result.back() == '/')
+	{
+		result.pop_back();
+	}
+
+	return result + pathAndQuery;
+}
+
+// An upload's outcome as a result code, logged when it failed
+MikanCoreResult getUploadResult(const HttpDownloader::Result& result, const std::string& url)
+{
+	if (result.bSuccess)
+		return MikanCoreResult_Success;
+
+	if (result.bCancelled)
+	{
+		MIKAN_MT_LOG_WARNING("MikanClient::upload()") << "Upload to " << url << " canceled";
+		return MikanCoreResult_Canceled;
+	}
+
+	MIKAN_MT_LOG_ERROR("MikanClient::upload()") << "Upload to " << url << " failed: " << result.errorMessage;
+
+	// No status means the server was never heard from
+	return result.httpStatus == 0 ? MikanCoreResult_SocketError : MikanCoreResult_RequestFailed;
+}
 } // namespace
 
 // -- methods -----
 MikanClient::MikanClient()
 	: m_messageClient(new WebsocketInterprocessMessageClient(MikanConstants_ClientAPIVersion))
+	, m_avatarDataBuffer(std::make_unique<MikanAvatarDataBuffer>())
+	, m_uploadWorker(std::make_unique<MikanUploadWorker>())
 {
 	for (int i= 0; i < MikanClientGraphicsApi_COUNT; i++)
 	{
@@ -50,6 +116,7 @@ MikanClient::MikanClient()
 
 MikanClient::~MikanClient()
 {
+	m_uploadWorker->shutdown();
 	freeAllCameraRenderTargetTextures();
 	delete m_messageClient;
 }
@@ -151,6 +218,11 @@ MikanCoreResult MikanClient::shutdown()
 	{
 		m_messageClient->disconnect(0, "");
 	}
+
+	// Uploads end, and an open avatar data buffer is completed, while the log can still report them
+	m_uploadWorker->shutdown();
+	m_avatarDataBuffer->close();
+
 	ix::uninitNetSystem();
 	client_log_dispose();
 
@@ -575,5 +647,116 @@ MikanCoreResult MikanClient::getGraphicsCommandQueueInterface(MikanClientGraphic
 		return MikanCoreResult_NullParam;
 
 	*outGraphicsCommandQueueInterface= m_graphicsCommandQueueInterfaces[api];
+	return MikanCoreResult_Success;
+}
+
+// -- Avatar Data Buffer -----
+MikanCoreResult MikanClient::openAvatarDataBuffer(const std::string& recordingId)
+{
+	return m_avatarDataBuffer->open(recordingId, m_clientName);
+}
+
+MikanCoreResult MikanClient::closeAvatarDataBuffer() { return m_avatarDataBuffer->close(); }
+
+MikanCoreResult MikanClient::registerAvatar(const MikanAvatarDescriptor& descriptor)
+{
+	return m_avatarDataBuffer->registerAvatar(descriptor);
+}
+
+MikanCoreResult MikanClient::unregisterAvatar(int32_t avatarId)
+{
+	return m_avatarDataBuffer->unregisterAvatar(avatarId);
+}
+
+MikanCoreResult MikanClient::writeAvatarPose(int32_t avatarId, int64_t frameIndex, const float* rootTransformRowMajor,
+											 const float* jointPoses, uint32_t jointFloatCount,
+											 const float* morphWeights, uint32_t morphCount)
+{
+	return m_avatarDataBuffer->writePose(avatarId, frameIndex, rootTransformRowMajor, jointPoses, jointFloatCount,
+										 morphWeights, morphCount);
+}
+
+MikanCoreResult MikanClient::uploadAvatarDataBuffer(const std::string& httpBaseUrl, MikanUploadCallback callback,
+													void* userdata)
+{
+	if (httpBaseUrl.empty())
+		return MikanCoreResult_InvalidParam;
+
+	std::filesystem::path filePath;
+	std::string recordingId;
+	std::string clientName;
+	MikanCoreResult result= m_avatarDataBuffer->beginUpload(filePath, recordingId, clientName);
+	if (result != MikanCoreResult_Success)
+		return result;
+
+	const std::string url= joinUrl(httpBaseUrl, "/recordings/avatars?recording=" + percentEncode(recordingId)
+													+ "&client=" + percentEncode(clientName));
+
+	MikanAvatarDataBuffer* avatarDataBuffer= m_avatarDataBuffer.get();
+	auto task= [avatarDataBuffer, filePath, url](const std::atomic<bool>& cancelFlag) -> MikanCoreResult
+	{
+		const HttpDownloader::Result uploadResult= HttpDownloader::uploadFile(url, filePath, {}, &cancelFlag);
+		const MikanCoreResult taskResult= getUploadResult(uploadResult, url);
+
+		avatarDataBuffer->endUpload(filePath, taskResult == MikanCoreResult_Success);
+
+		return taskResult;
+	};
+
+	if (!m_uploadWorker->enqueue(std::move(task), callback, userdata))
+	{
+		m_avatarDataBuffer->endUpload(filePath, false);
+		return MikanCoreResult_RequestFailed;
+	}
+
+	return MikanCoreResult_Success;
+}
+
+MikanCoreResult MikanClient::uploadAvatarModel(const std::string& httpBaseUrl, const std::string& recordingId,
+											   const std::string& modelSha256, const std::string& filePath,
+											   const void* data, uint64_t dataSize, MikanUploadCallback callback,
+											   void* userdata)
+{
+	if (httpBaseUrl.empty() || recordingId.empty() || modelSha256.empty())
+		return MikanCoreResult_InvalidParam;
+
+	const std::string url= joinUrl(httpBaseUrl, "/recordings/models?recording=" + percentEncode(recordingId)
+													+ "&sha256=" + percentEncode(modelSha256));
+
+	MikanUploadWorker::UploadTask task;
+	if (!filePath.empty())
+	{
+		const std::filesystem::path modelPath= PathUtils::utf8ToPath(filePath);
+		std::error_code ec;
+		if (!std::filesystem::is_regular_file(modelPath, ec))
+		{
+			MIKAN_MT_LOG_ERROR("MikanClient::uploadAvatarModel()") << "No model file at " << filePath;
+			return MikanCoreResult_InvalidParam;
+		}
+
+		task= [modelPath, url](const std::atomic<bool>& cancelFlag) -> MikanCoreResult
+		{ return getUploadResult(HttpDownloader::uploadFile(url, modelPath, {}, &cancelFlag), url); };
+	}
+	else
+	{
+		if (data == nullptr)
+			return MikanCoreResult_NullParam;
+		if (dataSize == 0)
+			return MikanCoreResult_InvalidParam;
+
+		// The caller's memory is only promised until this call returns
+		const uint8_t* bytes= static_cast<const uint8_t*>(data);
+		auto modelBytes= std::make_shared<std::vector<uint8_t>>(bytes, bytes + dataSize);
+
+		task= [modelBytes, url](const std::atomic<bool>& cancelFlag) -> MikanCoreResult
+		{
+			return getUploadResult(
+				HttpDownloader::uploadBytes(url, modelBytes->data(), modelBytes->size(), {}, &cancelFlag), url);
+		};
+	}
+
+	if (!m_uploadWorker->enqueue(std::move(task), callback, userdata))
+		return MikanCoreResult_RequestFailed;
+
 	return MikanCoreResult_Success;
 }

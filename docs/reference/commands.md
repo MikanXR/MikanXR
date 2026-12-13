@@ -173,7 +173,7 @@ build\bin\MikanCmd.exe -runTests
 build\bin\unit_test_suite_cpp.exe
 ```
 
-- `MikanCmd.exe -runTests` runs the editor unit test modules (tracker pose calibrator, hand-eye calibration, tracker delay, capture archive, client-API property schema guard, depth mesh generator, depth of field, DMX universe RLE, file video source, legacy take migration, light environment persistence, script variable persistence, project asset catalog) and writes details to `MikanCmd.log` in the working directory in addition to stdout. Check that file if the run fails with no console output (e.g. a crash exit code like `0xC0000005`).
+- `MikanCmd.exe -runTests` runs the editor unit test modules (avatar track, tracker pose calibrator, hand-eye calibration, tracker delay, capture archive, client-API property schema guard, depth mesh generator, depth of field, DMX universe RLE, file video source, legacy take migration, light environment persistence, script variable persistence, project asset catalog) and writes details to `MikanCmd.log` in the working directory in addition to stdout. Check that file if the run fails with no console output (e.g. a crash exit code like `0xC0000005`).
 
 - Both suites must pass in CI (`.github/workflows/build-and-test.yml`), on Windows, Linux, and macOS.
 
@@ -221,6 +221,8 @@ MikanClientTestCPP.exe -vk
 
 In the shadow scene the color view draws the cube over a white backdrop that the shadow darkens, on every render path but Vulkan, whose window shows one target at a time.
 
+`-avatar` writes two synthetic avatars into every take the editor records. On `MikanRecordingStartedEvent` it opens the avatar data buffer and registers `MikanTestChain` (four joints, two morph targets) and `MikanTestPair` (two joints). Each frame it publishes for the recorded camera writes one pose per avatar under that frame's index, a pure function of the index: the roots circle the stage at 0.5 m, joint 1 swings, and the first morph weight oscillates. On `MikanRecordingStoppedEvent` it closes the buffer and uploads it with both models, one from memory and one from a file in the temp directory. The take recorder output's `start_recording` and `stop_recording` drive it ([automation.md](./automation.md)), and the camera has to be video-frame synced, as below. The client's log reports each upload, the editor's log reports each received file with its project relative path, and the sidecars land beside the capture ([videosources.md](./videosources.md#avatar-tracks)).
+
 `MikanClientTestCPP.exe -probe <sender> <png>` reads any Spout sender by name through the editor's receiver path and writes it as a PNG, then exits without a window or a client connection: how a drive sees what another client (a game engine) is publishing, independent of any compositor graph. A client's color sender is named `<clientName>_camera<cameraId>_color`.
 
 On Linux the harness is `build/bin/MikanClientTestCPP`, built where PipeWire is found and run from `build/bin`. `-gl` makes its context through EGL, which is what sends DMA-BUFs, and `-glx` makes it through SDL, which on X11 is GLX and sends memory buffers. `-vk` picks the discrete GPU, or the integrated one with `MIKAN_VULKAN_INTEGRATED` set, which puts the client on another GPU than an editor on the discrete one. `-dx` and `-probe` are Windows only, and `-dump` writes the client's own target and not the senders.
@@ -229,7 +231,7 @@ The harness renders on frame events alone, so it publishes nothing for a camera 
 
 On macOS the harness is `build/bin/MikanClientTestCPP`, run from `build/bin`. `-gl` makes a 4.1 core context through SDL and `-metal` renders with Metal, each writing Syphon servers. `-vk`, `-dx`, and `-probe` are not offered. `-dump` writes the client's own target with `-metal` and nothing with `-gl`, whose backend has no readback. `MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1` turns on Metal's validation for a run.
 
-`MikanClientTestCSharp` is the same harness over the C# bindings, with a Direct3D 11 backend (`-dx`, Windows only and the default there) and an OpenGL backend (`-gl`, the only one on Linux and macOS). `--managed` runs it over the managed websocket transport, which publishes nothing. On Linux it runs from the build tree with the native libraries on the loader path, and its GLFW window makes its context through EGL, so it sends DMA-BUFs:
+`MikanClientTestCSharp` is the same harness over the C# bindings, with a Direct3D 11 backend (`-dx`, Windows only and the default there) and an OpenGL backend (`-gl`, the only one on Linux and macOS). `--managed` runs it over the managed websocket transport, which publishes nothing. `-avatar` does what it does in the C++ harness, and cannot combine with `--managed`, whose transport has no avatar data writer and answers every avatar request `RequestFailed`. On Linux it runs from the build tree with the native libraries on the loader path, and its GLFW window makes its context through EGL, so it sends DMA-BUFs:
 
 ```
 LD_LIBRARY_PATH=build/bin build/dotnet/bin/MikanClientTestCSharp/release/MikanClientTestCSharp -gl

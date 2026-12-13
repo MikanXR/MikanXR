@@ -6,6 +6,8 @@
 #include "SerializableMap.rfkh.h"
 #endif
 
+#include "SerializableList.h"
+
 #include <memory>
 #include <utility>
 #include <cstddef>
@@ -137,9 +139,10 @@ Serialization_MapEnumerator_GENERATED
 	std::size_t m_index;
 };
 
-// Map<K,V> uses a plain flat-array layout: {Entry*, size_t, size_t} = 24 bytes on x64,
-// identical in Debug and Release builds (no std::map _Container_proxy overhead).
-// Safe to use across DLL boundaries built with different MSVC CRT configurations.
+// Map<K,V> keeps its entries in a List<Entry>: {Entry*, size_t, size_t} = 24 bytes on x64,
+// identical in Debug and Release builds (no std::map _Container_proxy overhead). The entry
+// buffer is List storage, owned by MikanSerialization, so a Map is safe to fill, copy and
+// destroy across DLL boundaries built with different MSVC CRT configurations.
 // Entry order matches insertion order; lookup is O(n) linear scan (suitable for small maps).
 template <typename t_key, typename t_value>
 class CLASS() Map
@@ -151,71 +154,9 @@ public:
 		t_value value;
 	};
 
-	Map() noexcept
-		: m_entries(nullptr)
-		, m_size(0)
-		, m_capacity(0)
-	{
-	}
+	METHOD() void clear() noexcept { m_entries.clear(); }
 
-	Map(const Map& other)
-		: m_entries(nullptr)
-		, m_size(0)
-		, m_capacity(0)
-	{
-		reserve(other.m_size);
-		for (std::size_t i= 0; i < other.m_size; ++i)
-		{
-			m_entries[m_size]= other.m_entries[i];
-			++m_size;
-		}
-	}
-
-	Map(Map&& other) noexcept
-		: m_entries(other.m_entries)
-		, m_size(other.m_size)
-		, m_capacity(other.m_capacity)
-	{
-		other.m_entries= nullptr;
-		other.m_size= 0;
-		other.m_capacity= 0;
-	}
-
-	~Map() { delete[] m_entries; }
-
-	Map& operator=(const Map& other)
-	{
-		if (this != &other)
-		{
-			m_size= 0;
-			reserve(other.m_size);
-			for (std::size_t i= 0; i < other.m_size; ++i)
-			{
-				m_entries[m_size]= other.m_entries[i];
-				++m_size;
-			}
-		}
-		return *this;
-	}
-
-	Map& operator=(Map&& other) noexcept
-	{
-		if (this != &other)
-		{
-			delete[] m_entries;
-			m_entries= other.m_entries;
-			m_size= other.m_size;
-			m_capacity= other.m_capacity;
-			other.m_entries= nullptr;
-			other.m_size= 0;
-			other.m_capacity= 0;
-		}
-		return *this;
-	}
-
-	METHOD() void clear() noexcept { m_size= 0; }
-
-	METHOD() std::size_t size() const noexcept { return m_size; }
+	METHOD() std::size_t size() const noexcept { return m_entries.size(); }
 
 	METHOD() std::shared_ptr<IMapEnumerator> getEnumerator()
 	{
@@ -227,81 +168,55 @@ public:
 		return std::make_shared<MapConstEnumerator<t_key, t_value>>(*this);
 	}
 
-	METHOD() const void* getOrAddRawValueMutable(const t_key& key)
-	{
-		std::size_t idx= findIndex(key);
-		if (idx < m_size)
-			return &m_entries[idx].value;
-		if (m_size == m_capacity)
-			grow();
-		m_entries[m_size].key= key;
-		return &m_entries[m_size++].value;
-	}
+	METHOD() const void* getOrAddRawValueMutable(const t_key& key) { return &findOrAdd(key); }
 
-	METHOD() const void* getRawValue(const t_key& key) const
-	{
-		std::size_t idx= findIndex(key);
-		return idx < m_size ? &m_entries[idx].value : nullptr;
-	}
+	METHOD() const void* getRawValue(const t_key& key) const { return findValue(key); }
 
 	METHOD() void* getRawValueMutable(const t_key& key) { return const_cast<void*>(getRawValue(key)); }
 
-	t_value& operator[](const t_key& key)
-	{
-		std::size_t idx= findIndex(key);
-		if (idx < m_size)
-			return m_entries[idx].value;
-		if (m_size == m_capacity)
-			grow();
-		m_entries[m_size].key= key;
-		return m_entries[m_size++].value;
-	}
+	t_value& operator[](const t_key& key) { return findOrAdd(key); }
 
 	void insert(std::pair<t_key, t_value> pair)
 	{
-		std::size_t idx= findIndex(pair.first);
-		if (idx < m_size)
+		const std::size_t idx= findIndex(pair.first);
+		if (idx < m_entries.size())
 		{
 			m_entries[idx].value= std::move(pair.second);
 		}
 		else
 		{
-			if (m_size == m_capacity)
-				grow();
-			m_entries[m_size].key= std::move(pair.first);
-			m_entries[m_size].value= std::move(pair.second);
-			++m_size;
+			m_entries.push_back(Entry{std::move(pair.first), std::move(pair.second)});
 		}
 	}
 
 	// Entry access for iterating and for MapEnumerator
-	const Entry* getEntryAt(std::size_t index) const { return index < m_size ? &m_entries[index] : nullptr; }
+	const Entry* getEntryAt(std::size_t index) const { return index < m_entries.size() ? &m_entries[index] : nullptr; }
 
-	Entry* getEntryAtMutable(std::size_t index) { return index < m_size ? &m_entries[index] : nullptr; }
+	Entry* getEntryAtMutable(std::size_t index) { return index < m_entries.size() ? &m_entries[index] : nullptr; }
 
 	// Range iteration (for range-based for and DLL-internal copy loops)
-	Entry* begin() noexcept { return m_entries; }
-	const Entry* begin() const noexcept { return m_entries; }
-	Entry* end() noexcept { return m_entries + m_size; }
-	const Entry* end() const noexcept { return m_entries + m_size; }
+	Entry* begin() noexcept { return m_entries.begin(); }
+	const Entry* begin() const noexcept { return m_entries.begin(); }
+	Entry* end() noexcept { return m_entries.end(); }
+	const Entry* end() const noexcept { return m_entries.end(); }
 
 	// Typed find — returns pointer to value or nullptr if not found.
 	// Replaces std::map::find() for callers that need a typed result.
 	const t_value* findValue(const t_key& key) const
 	{
-		std::size_t idx= findIndex(key);
-		return idx < m_size ? &m_entries[idx].value : nullptr;
+		const std::size_t idx= findIndex(key);
+		return idx < m_entries.size() ? &m_entries[idx].value : nullptr;
 	}
 
 	t_value* findValueMutable(const t_key& key)
 	{
-		std::size_t idx= findIndex(key);
-		return idx < m_size ? &m_entries[idx].value : nullptr;
+		const std::size_t idx= findIndex(key);
+		return idx < m_entries.size() ? &m_entries[idx].value : nullptr;
 	}
 
-	bool contains(const t_key& key) const { return findIndex(key) < m_size; }
+	bool contains(const t_key& key) const { return findIndex(key) < m_entries.size(); }
 
-	bool empty() const noexcept { return m_size == 0; }
+	bool empty() const noexcept { return m_entries.empty(); }
 
 #ifdef SERIALIZATION_REFLECTION_ENABLED
 Serialization_Map_GENERATED
@@ -310,31 +225,28 @@ Serialization_Map_GENERATED
 	private : std::size_t
 			  findIndex(const t_key& key) const
 	{
-		for (std::size_t i= 0; i < m_size; ++i)
+		for (std::size_t i= 0; i < m_entries.size(); ++i)
 		{
 			if (m_entries[i].key == key)
 				return i;
 		}
-		return m_size;
+		return m_entries.size();
 	}
 
-	void grow() { reserve(m_capacity == 0 ? 4 : m_capacity * 2); }
-
-	void reserve(std::size_t newCapacity)
+	// A new entry's value is value-initialized (zero for arithmetic types).
+	t_value& findOrAdd(const t_key& key)
 	{
-		if (newCapacity <= m_capacity)
-			return;
-		Entry* newEntries= new Entry[newCapacity]();
-		for (std::size_t i= 0; i < m_size; ++i)
-			newEntries[i]= std::move(m_entries[i]);
-		delete[] m_entries;
-		m_entries= newEntries;
-		m_capacity= newCapacity;
+		const std::size_t idx= findIndex(key);
+		if (idx < m_entries.size())
+			return m_entries[idx].value;
+
+		Entry entry{};
+		entry.key= key;
+		m_entries.push_back(entry);
+		return m_entries[m_entries.size() - 1].value;
 	}
 
-	Entry* m_entries;
-	std::size_t m_size;
-	std::size_t m_capacity;
+	List<Entry> m_entries;
 };
 #pragma warning(pop)
 }; // namespace Serialization

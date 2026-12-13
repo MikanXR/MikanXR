@@ -3,6 +3,7 @@
 
 export * from './MikanAPITypes.js';
 export * from './MikanAnchorTypes.js';
+export * from './MikanAvatarRequests.js';
 export * from './MikanCameraEvents.js';
 export * from './MikanCameraRequests.js';
 export * from './MikanCameraTypes.js';
@@ -28,6 +29,7 @@ export * from './MikanOutputTypes.js';
 export * from './MikanPropertyEvents.js';
 export * from './MikanPropertyRequests.js';
 export * from './MikanPropertyTypes.js';
+export * from './MikanRecordingEvents.js';
 export * from './MikanRemoteControlEvents.js';
 export * from './MikanRemoteControlRequest.js';
 export * from './MikanRemoteControlTypes.js';

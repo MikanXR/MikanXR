@@ -8,7 +8,7 @@ The foundational contract in MikanXR: every struct and enum in `src/Libraries/Mi
 
 Two DLLs define everything that crosses the process boundary:
 
-- `src/Libraries/MikanClientCore` is the low-level client. A C API (`Public/MikanCoreCAPI.h`: `Mikan_Initialize`, `Mikan_Connect`, `Mikan_SendRequestJSON`, `Mikan_FetchNextEvent`, render target texture functions) plus the core types and enums in `Public/MikanCoreTypes.h` (`MikanCoreResult`, `MikanClientGraphicsApi`, `MikanRenderTargetDescriptor`, ...).
+- `src/Libraries/MikanClientCore` is the low-level client. A C API (`Public/MikanCoreCAPI.h`: `Mikan_Initialize`, `Mikan_Connect`, `Mikan_SendRequestJSON`, `Mikan_FetchNextEvent`, render target texture functions, the avatar data buffer functions) plus the core types and enums in `Public/MikanCoreTypes.h` (`MikanCoreResult`, `MikanClientGraphicsApi`, `MikanRenderTargetDescriptor`, ...).
 
 - `src/Libraries/MikanClientAPI`: the typed C++ API. `Public/MikanAPI.h` declares `IMikanAPI` (`connect`, `sendRequest`, `fetchNextEvent`). The rest of `Public/` is one header per domain holding the request/response/event structs and shared value types: `Mikan*Requests.h`, `Mikan*Events.h`, `Mikan*Types.h` (camera, stencil, stage, marker, light, property, script, shape, texture source, video source, remote control, ...).
 
@@ -133,7 +133,7 @@ Every frame is a JSON-RPC 2.0 text frame. The envelope codec is `JsonRpc.h` in `
 
 - `processRequests` drains every connection's queue each tick, in arrival order per connection, starting on a different transport each tick and, within the websocket transport, on a different connection each tick. The websocket carries no binary frames. Bulk model geometry is served over HTTP instead (see "Model geometry over HTTP" below).
 
-- Remote clients: `RemoteClientMessageTransport` carries the Mikan clients on other machines that the `MikanRemoteClient` plugin reaches, fed each frame by `RemoteClientService` ahead of `MikanServer::update`. Only an invitation of the `client` kind is such a client, which a Remote Client texture source opens: a Remote Shared texture source's invitation carries pictures alone and raises no connection ([remote-clients.md](./remote-clients.md)). A connection is `remote-<invitation id>` and exists from the moment its invitation is connected until it ends or is closed. Its connect event carries the one protocol `Mikan-<MIKAN_SERVER_API_VERSION>`, and its disconnect event a close code and the reason, so `MikanServer`'s handlers serve it as they serve a websocket client. Each message the client sends is one request frame. Its `initialize` and `dispose` leave the connections alone, so the websocket restart on a change of the allow-remote setting does not drop a remote client. Each connection's texture receiver factory makes a receiver for each of its color, depth and shadow buffers from the plugin's decoded pictures. A remote connection is sent frame events only once its tap has said it can pair, at about 30 a second, and its render targets are then stamped with the frame index each picture carries when the picture arrives, not when the publish request does. The transport allows only these methods, and refuses the rest:
+- Remote clients: `RemoteClientMessageTransport` carries the Mikan clients on other machines that the `MikanRemoteClient` plugin reaches, fed each frame by `RemoteClientService` ahead of `MikanServer::update`. Only an invitation of the `client` kind is such a client, which a Remote Client texture source opens: a Remote Shared texture source's invitation carries pictures alone and raises no connection ([remote-clients.md](./remote-clients.md)). A connection is `remote-<invitation id>` and exists from the moment its invitation is connected until it ends or is closed. Its connect event carries the one protocol `Mikan-<MIKAN_SERVER_API_VERSION>`, and its disconnect event a close code and the reason, so `MikanServer`'s handlers serve it as they serve a websocket client. Each message the client sends is one request frame. Its `initialize` and `dispose` leave the connections alone, so the websocket restart on a change of the allow-remote setting does not drop a remote client. Each connection's texture receiver factory makes a receiver for each of its color, depth and shadow buffers from the plugin's decoded pictures. A remote connection is sent frame events only once its tap has said it can pair, at about 30 a second, and its render targets are then stamped with the frame index each picture carries when the picture arrives, not when the publish request does. `RemoteClientMessageTransport::isMethodAllowed` allows only these methods, and refuses the rest:
 	- `InitClientRequest`
 	- `DisposeClientRequest`
 	- `GetComponentListRequest`
@@ -141,6 +141,11 @@ Every frame is a JSON-RPC 2.0 text frame. The envelope codec is `JsonRpc.h` in `
 	- `AllocateCameraRenderTargetTextures`
 	- `PublishCameraRenderTargetTextures`
 	- `FreeCameraRenderTargetTextures`
+	- `GetAppStageInfo`
+	- `ComponentGetValuesRequest`
+	- `SystemGetValuesRequest`
+	- `SetPropertyNotifyMode`
+	- `SetLightDMXDataSubcription`
 
 ---
 
@@ -177,7 +182,7 @@ Each client runtime recovers that order from the generated type, and neither inf
 
 Two traps, real and verified in code:
 
-**The client SDK's public interface carries no STL strings or containers.** Under MSVC, `std::string`, `std::vector`, `std::map`, and the other containers change layout with `_ITERATOR_DEBUG_LEVEL`: a Debug build adds a `_Container_proxy` pointer. One built by a client against the Debug CRT and read by the Release SDK DLLs, or the reverse, corrupts memory. Every public header of `MikanClientAPI`, `MikanClientCore`, and `MikanSerialization` therefore passes and returns `const char*` and the `Serialization::` types (`String`, `List`, `Map`), whose layouts are the same under both CRTs. A returned `const char*` is owned by the SDK, with its lifetime stated beside the method. `IMikanAPI` follows this (`getClientName` and `getHttpBaseUrl` return `const char*`, and `connect` and `disconnect` take it), as does `PolymorphicObjectPtr` (`allocateByClassName` takes a class name as `const char*`, and `getRuntimeClassName` returns one), whose methods the serializer invokes through reflection. The existing exceptions, and why each holds:
+**The client SDK's public interface carries no STL strings or containers.** Under MSVC, `std::string`, `std::vector`, `std::map`, and the other containers change layout with `_ITERATOR_DEBUG_LEVEL`: a Debug build adds a `_Container_proxy` pointer. One built by a client against the Debug CRT and read by the Release SDK DLLs, or the reverse, corrupts memory. Every public header of `MikanClientAPI`, `MikanClientCore`, and `MikanSerialization` therefore passes and returns `const char*` and the `Serialization::` types (`String`, `List`, `Map`), whose layouts are the same under both CRTs. `MikanSerialization` allocates and frees every `List` and `Map` buffer itself, whichever module instantiates the template, so a client built with another CRT configuration can fill and destroy containers the SDK DLLs also copy and destroy. A returned `const char*` is owned by the SDK, with its lifetime stated beside the method. `IMikanAPI` follows this (`getClientName` and `getHttpBaseUrl` return `const char*`, and `connect` and `disconnect` take it), as does `PolymorphicObjectPtr` (`allocateByClassName` takes a class name as `const char*`, and `getRuntimeClassName` returns one), whose methods the serializer invokes through reflection. The existing exceptions, and why each holds:
 
 - `std::shared_ptr` crosses as `IMikanAPIPtr`, `MikanEventPtr`, and `MikanResponsePtr`. Its layout does not change with the debug level, and its control block carries the deleter of the DLL that allocated the object.
 
@@ -262,6 +267,8 @@ A scale above 1 is a supersample. The composite is always built at video resolut
 Adding a field to this struct has a fourth leg the other wire types do not have. The struct crosses the core C API by value, so the C# bindings mirror it by hand as `MikanRenderTargetDescriptor_Native` in `bindings/csharp/Native/MikanCoreNative.cs`, with `LayoutKind.Sequential` and no field names on the wire to catch a mismatch. A field missing there shifts every field after it, and since `Mikan_GetCameraRenderTargetDescriptor` takes the struct as an `out` parameter, a short struct is also written past its end. `MikanNativeRenderTargetWriter.cs` then has to copy the new field in both directions. The generated bindings and the property schema guard test cover none of this, because the struct reaches C# through P/Invoke rather than through JSON.
 
 `csharp_interop_unit_tests.cpp` (in `unit_test_suite_cpp`) is what holds that leg. It reads the mirror's field names out of the C# source and compares them, in order, against `getStructFieldsInWireOrder` on the reflected struct, so a field added on one side and not the other fails the build's test run rather than corrupting a client's stack. A `static_assert` on `sizeof` sits beside it to catch a field whose type changed without its name changing, which the name comparison cannot see. The test needs the repo it was configured from, which arrives as the `MIKAN_REPO_ROOT_DIR` compile definition.
+
+`MikanAvatarDescriptor` (`MikanCoreTypes.h`) is the second hand-mirrored struct, as `MikanAvatarDescriptor_Native` in the same C# file. It crosses by pointer into `Mikan_RegisterAvatar` (see "Avatar recording" below) and is not reflected, since its pointer fields are no wire type, so it never reaches the generated bindings. Its fields are blittable, and `MikanNativeAvatarDataWriter.cs` pins the strings and arrays they point at for the length of the call. The same test file holds its leg: the field list is spelled there with each name tied to the C++ struct by `offsetof`, the mirror's names are compared against it in order, and a `static_assert` holds the 64-bit size at 72. The C# suite checks the mirror's own `Marshal.OffsetOf` offsets and size against the same numbers.
 
 ---
 
@@ -378,7 +385,7 @@ Model stencil and model shape geometry is served by `ModelGeometryRequestHandler
 - `MikanModelStencilComponentValues` carries `client_holdout` (default true): whether the client draws the stencil as a holdout occluder and in its published depth. Off, the client keeps only its shadow catcher for the stencil and the editor's compositor decides occlusion per pixel against the client depth ([occlusion-matte.md](./occlusion-matte.md)).
 - `MikanModelStencilComponentValues` and `MikanModelShapeComponentValues` carry a read-only `geometry_url`: the server-relative path `/geometry/stencil/<componentId>?v=<etag>` or `/geometry/shape/<componentId>?v=<etag>`, empty while the component has no loaded model.
 - A client on another machine cannot reach that server. MikanTap serves the `/geometry/` paths on the client's machine, gets each file from the editor over the link, and puts its own port in the `MikanConnectedEvent` it passes on ([remote-clients.md](./remote-clients.md)).
-- `MikanConnectedEvent.httpPort` is the HTTP server's port. Each runtime joins it to the host it connected to as `IMikanAPI::getHttpBaseUrl()` (C++), `MikanAPI.HttpBaseUrl` (C#) and `MikanClient.httpBaseUrl` (TypeScript), and a client fetches `<base><geometry_url>` with its own HTTP stack. The SDK does no HTTP.
+- `MikanConnectedEvent.httpPort` is the HTTP server's port. Each runtime joins it to the host it connected to as `IMikanAPI::getHttpBaseUrl()` (C++), `MikanAPI.HttpBaseUrl` (C#) and `MikanClient.httpBaseUrl` (TypeScript), and a client fetches `<base><geometry_url>` with its own HTTP stack. The SDK fetches no geometry. Its only HTTP is the avatar uploads (see "Avatar recording" below).
 - The etag is FNV-1a 64 over the model file and every diffuse texture file it references (path, size and last-write time), recorded when the model loads. The URL's `v` query and the `ETag` header both carry it, a matching `If-None-Match` answers 304, and the reply carries `Cache-Control: no-cache`.
 - A component notifies `geometry_url` after a `model_path` change has reloaded the model, so the `MikanPropertyUpdateEvent` a client refetches on already carries the new etag. Notifying it beside `model_path` would publish before the reload, because the property handler hears the definition before the component does.
 
@@ -390,6 +397,69 @@ The reply is `model/gltf-binary`, written by `GlbMeshWriter::writeToBytes` from 
 - each mesh's diffuse texture embedded in the binary chunk as an image `bufferView`, with a material naming it as `baseColorTexture` under `KHR_materials_unlit`. PNG and JPEG files are embedded as they are, other formats are re-encoded as PNG, and a mesh with no texture file has no material.
 
 Every reply on the HTTP server carries `Access-Control-Allow-Origin: *`, and an `OPTIONS` preflight to a registered path answers 204, so browser clients (TypeScript clients) can fetch the geometry. The server binds loopback unless the user enables remote access.
+
+## Avatar recording
+
+A client records its avatars' poses beside a take the editor records, so the take carries the performance as well as the plate. The editor tells clients when a take records, the client SDK appends each avatar's pose to a local file beside every frame the client publishes, and once the take stops the SDK uploads that file and the avatar models to the editor over HTTP. Where the uploads land and the file's layout are in [videosources.md](./videosources.md#avatar-tracks).
+
+The recording events are declared in `MikanRecordingEvents.h`:
+
+- `MikanRecordingStartedEvent`: `recording_id`, `camera_id`, `frame_rate`
+- `MikanRecordingStoppedEvent`: `recording_id`, `camera_id`
+
+The recording id is the capture's session id, and it names the recording in the avatar requests and the uploads. `TakeRecorderOutputSystem::notifyRecordingStarted` and `notifyRecordingStopped` publish them through `RecordingRequestHandler::publishRecordingStartedEvent` and `publishRecordingStoppedEvent` (`src/Editor/Server/RecordingRequestHandler.h`) as a take recorder output begins a recording and asks its encoder to finish, by a stop or by the output closing ([compositor.md](./compositor.md)). `MikanServer::publishMikanJsonEvent` sends them to every connection, remote clients included.
+
+The seven avatar requests in `MikanAvatarRequests.h` are handled inside the client SDK, as the render target writes are, and never reach the editor's request channel. `MikanAPI::sendRequest` offers a request to `MikanRenderTargetAPI`, then to `MikanAvatarAPI` (`MikanClientAPI/Private/MikanAvatarAPI.h`), which matches by `requestTypeName`, and only a request neither takes goes on the wire. A client holds one avatar data buffer at a time, and every request answers a plain `MikanResponse` with a result code alone:
+
+- `OpenAvatarDataBuffer` opens the buffer for the `recording_id` of a started event. It fails while a buffer is open, or while the file it would write is still uploading, and needs no connection. Opening deletes a closed buffer that was never uploaded.
+
+- `CloseAvatarDataBuffer` writes the trailer and completes the file. Poses are refused from then on, and the file stays until it is uploaded or another buffer is opened. A buffer whose write or close failed is discarded.
+
+- `RegisterAvatar` declares an avatar by the client's own `avatar_id`: its `name`, the lowercase hex SHA-256 of its model file, its joint names, each joint's parent index (-1 for a root, parents before children), the rest pose, and its morph target names. The rest pose is seven floats per joint in model space, the rotation quaternion (x, y, z, w) then the translation in meters. These fix the layout of every pose written for the avatar. An avatar may register at any point while the buffer is open, and an id already registered answers `InvalidParam`.
+
+- `UnregisterAvatar` ends an avatar's poses. Its id may register again.
+
+- `WriteAvatarPose` appends one avatar's pose under the `frame_index` of the `PublishCameraRenderTargetTextures` it goes with: `root_transform` from model space to stage space, the space the camera's pose arrives in, `joint_poses` in model space laid out as the rest pose, and one `morph_weights` entry per morph target. An avatar not registered answers `InvalidParam`, and a count that differs from the registration `MalformedParameters`.
+
+- `UploadAvatarDataBuffer` uploads the closed buffer to its recording. A successful upload deletes the local file, and a failed one leaves it for another try.
+
+- `UploadAvatarModel` uploads a model to `recording_id` under `model_sha256`, read from `model_path`, or from `model_data` and `model_data_size` when the path is empty. The bytes are copied before the request returns, and a negative `model_data_size` answers `MalformedParameters`.
+
+The two uploads answer `NotConnected` while the HTTP base URL is empty, which it is until `MikanConnectedEvent` arrives. Their futures complete when the upload ends rather than when the request returns. `MikanAvatarAPI` stamps the request through `MikanRequestManager::addLocalRequest`, which makes the future before the upload starts, since the worker can finish it at once. The core's completion callback then calls `completeLocalRequest` with the upload's result, from the upload worker thread. An upload that does not start is completed at once with the core's result, and a future the caller canceled is gone when its completion arrives, which drops it. `WriteAvatarPose` hands the core the rows of the column-major `MikanMatrix4f`.
+
+The core C API in `MikanCoreCAPI.h` does the work, and states the file layout beside `Mikan_OpenAvatarDataBuffer`:
+
+- `Mikan_OpenAvatarDataBuffer`
+- `Mikan_CloseAvatarDataBuffer`
+- `Mikan_RegisterAvatar`, taking a `MikanAvatarDescriptor` by pointer, whose name lists are joined with `\n`
+- `Mikan_UnregisterAvatar`
+- `Mikan_WriteAvatarPose`, taking the root transform as 16 floats in row major order
+- `Mikan_UploadAvatarDataBuffer`
+- `Mikan_UploadAvatarModel`
+
+`MikanAvatarDataBuffer` (`MikanClientCore/Private`) owns the file, `<temp>/mikan_avatars_<client name>_<recording id>.mkavtrk` with each name's characters outside `[A-Za-z0-9._-]` replaced by `_`, behind a mutex since the upload worker takes the file and hands it back. `MikanUploadWorker` runs the uploads one at a time, each queued behind the one before, on a thread of its own that the first upload starts, so a client that never uploads holds no thread. An accepted upload's `MikanUploadCallback` is called exactly once from that thread, and a refused one never. An upload that throws completes with `GeneralError`. A callback may call `Mikan_Shutdown`, and since the thread cannot join itself, the worker then completes the queued uploads with `Canceled` on that thread and detaches it, and the thread exits holding only the queue state it shares with the worker. The worker POSTs through `HttpDownloader::uploadFile` and `uploadBytes` in `MikanUtility`. A 2xx reply is `Success`, a cancel `Canceled`, no reply at all `SocketError`, and any other status `RequestFailed`. `Mikan_UploadAvatarDataBuffer` fails with `NoData` when there is no closed buffer and with `RequestFailed` while the buffer is open or already uploading. `Mikan_Shutdown` cancels the running upload, completes the queued ones with `Canceled`, and then closes an open buffer.
+
+In C#, `MikanAvatarAPI.cs` routes the requests to an `IMikanAvatarDataWriter`, the seam `MikanAPI.AvatarDataWriter` exposes. The parameterless `MikanAPI()` installs `MikanNativeAvatarDataWriter`, which calls the core through `MikanCoreNative.cs`. With no writer every avatar request answers `RequestFailed`, which is the case on the managed transport, since `MikanAPI(transport, renderTargetWriter)` installs none. The upload futures complete the same way, through `MikanRequestManager.AddLocalRequest` and `CompleteLocalRequest`, called from the native worker thread. `AddLocalRequest` makes its `TaskCompletionSource` with `RunContinuationsAsynchronously`, so a continuation never runs on that thread. The native writer hands the core one delegate that lives as long as the process, with each upload's own completion carried in the userdata as a `GCHandle`. The TypeScript runtime has no local handling, so it sends these requests on the wire, where no handler is registered and the editor answers `UnknownFunction`.
+
+`RecordingRequestHandler` serves the two upload routes on the HTTP message server:
+
+```
+POST /recordings/avatars?recording=<id>&client=<client name>   body: the avatar track file
+POST /recordings/models?recording=<id>&sha256=<model sha256>   body: the model file
+```
+
+Both are streaming routes shaped like the asset upload route ([videosources.md](./videosources.md#uploading-takes-from-the-phone)). Once the headers are in, a hop to the main thread checks the recording and the client, and the body streams into a hidden temporary file in the capture's folder. Once the body has landed, a model body is hashed on the HTTP thread and removed when it does not match its `sha256`. A second hop then moves the body into place beside the capture, replacing a file of the same name. The capture itself may still be packing. A recording is found when an output of `TakeRecorderOutputSystem` began it this editor session and its capture path lies under the loaded project's folder. `client` has to equal the `clientId` of a connected client. The reply is `{"storedPath": "<project relative>", "replaced": bool}` on 200 and `{"error": "..."}` otherwise:
+
+- 400: a missing or empty argument, a `sha256` that is not 64 lowercase hex digits, an empty body, or a model body that does not hash to its `sha256`
+- 403: a `client` no connected client holds, on the avatars route
+- 404: a recording the loaded project does not know
+- 405: a verb other than POST
+- 409: the destination is held open by a reader
+- 500: the capture folder is missing, or the move failed
+- 503: no project is loaded
+- 504: the main thread did not answer within 10 seconds
+
+A remote client receives the recording events but reaches the editor's HTTP server only through the paths MikanTap serves on its machine, which are the `/geometry/` paths, so it has no route to upload to.
 
 ---
 
@@ -417,7 +487,7 @@ The C# runtime never reflects on a type, so it compiles into hosts that forbid `
 
 - `MikanTypeRegistry` creates an object from its wire type name. The generated `Generated/MikanTypeRegistry.cs` registers every generated class, and a hand-written polymorphic type calls `Register` before it is read. The event and request managers create events and responses through it, and `ReadPolymorphic` creates a `class_name`'s instance through it. A polymorphic value names itself through the generated `RuntimeClassName` override.
 
-Pointer fields (`IntPtr`, only on the `Write*RenderTargetTexture` requests, which the C# runtime handles locally) throw if serialized, and `ulong` is unsupported as on every client. The generator fails rather than emit a field type it cannot serialize. `unit_test_suite_csharp` round-trips every registered type filled with distinct values, so a generator change that breaks a type's symmetry fails there.
+Pointer fields (`IntPtr`, only on the `Write*RenderTargetTexture` requests and `UploadAvatarModel`, which the C# runtime handles locally) throw if serialized, and `ulong` is unsupported as on every client. The generator fails rather than emit a field type it cannot serialize. `unit_test_suite_csharp` round-trips every registered type filled with distinct values, so a generator change that breaks a type's symmetry fails there.
 
 ### Managed clients
 

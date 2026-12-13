@@ -64,6 +64,10 @@ function SceneComponent:captureSceneLighting() end
 --- Open the depth mesh capture tool through the scene's camera.
 function SceneComponent:captureDepthMesh() end
 
+--- Export the take the scene's camera plays, its camera track, the scene's model
+--- stencils, and its lighting as a shot folder for the Blender add-on.
+function SceneComponent:exportBlenderShot() end
+
 --- Get the compositor this scene owns.
 ---@return CompositorComponent
 function SceneComponent:getCompositor() end
@@ -528,3 +532,23 @@ local SpoutOutputComponent = {}
 ---@field rtpOutputPort integer Destination port (read/write)
 ---@field statusText string What the stream reports, or why nothing streams (read-only)
 local RTPOutputComponent = {}
+
+------------------------------------------------------------------------
+-- TakeRecorderOutputComponent : OutputComponent
+------------------------------------------------------------------------
+
+---@class TakeRecorderOutputComponent : OutputComponent
+---@field statusText string The recorder's state, its frame counts while recording, or the last error (read-only)
+---@field framesWritten integer Frames the current or last recording wrote (read-only)
+---@field framesDropped integer Frames the current or last recording dropped (read-only)
+---@field lastStoredPath string Project-relative path of the last take stored, empty until one is (read-only)
+---@field recordingId string Id of the recording in progress, empty when none is (read-only)
+local TakeRecorderOutputComponent = {}
+
+--- Arm the recorder, which starts on the next composited frame. Only from idle and while enabled.
+---@return boolean
+function TakeRecorderOutputComponent:startRecording() end
+
+--- Stop recording, or disarm a recorder that has not started.
+---@return boolean
+function TakeRecorderOutputComponent:stopRecording() end

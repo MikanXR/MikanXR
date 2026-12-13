@@ -78,6 +78,7 @@ public:
 	static const std::string k_activateSceneFunctionId;
 	static const std::string k_captureSceneLightingFunctionId;
 	static const std::string k_captureDepthMeshFunctionId;
+	static const std::string k_exportBlenderShotFunctionId;
 	static void getFunctionDescriptors(std::vector<FunctionDescriptorConstPtr>& outDescriptors);
 	virtual bool invokeFunction(const std::string& functionName) override;
 
@@ -104,6 +105,11 @@ public:
 	// Opens the depth mesh capture tool through the scene's camera. The captured
 	// stencil is parented to this scene.
 	void captureDepthMesh();
+	// Writes the take the scene's camera plays, its camera track in the world, the
+	// scene's model stencils, and its lighting into a folder under the project's
+	// exports, for the Blender add-on to import. Says why in a message box when the
+	// scene cannot be exported.
+	void exportBlenderShot();
 	// The scene's one compositor, the compositor whose owner scene this is. Null only
 	// between the scene's creation and its compositor's, and while an undo is mid-flight.
 	CompositorComponentPtr getCompositor() const;

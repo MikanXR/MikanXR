@@ -8,5 +8,7 @@
 //     hop reports failure
 //   - prefix routes match longest first after exact paths, headers pass in both
 //     directions, and an OPTIONS preflight answers with the CORS headers
+//   - the recording upload routes refuse each bad request with its own status and
+//     place an avatar track or model beside the capture, replacing one already there
 // Skips with a note when no port in its small fixed range can be bound.
 bool run_http_server_tests();

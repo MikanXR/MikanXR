@@ -57,6 +57,7 @@ public:
 	inline class FunctionRequestHandler* getFunctionRequestHandler() const { return m_functionRequestHandler; }
 	inline class LightRequestHandler* getLightRequestHandler() const { return m_lightRequestHandler; }
 	inline class PropertyRequestHandler* getPropertyRequestHandler() const { return m_propertyRequestHandler; }
+	inline class RecordingRequestHandler* getRecordingRequestHandler() const { return m_recordingRequestHandler; }
 	inline class ScriptRequestHandler* getScriptRequestHandler() const { return m_scriptRequestHandler; }
 	inline class RemoteControlManager* getRemoteControlManager() const { return m_remoteControlManager; }
 	inline class ModelGeometryRequestHandler* getModelGeometryRequestHandler() const
@@ -120,6 +121,7 @@ private:
 	class FunctionRequestHandler* m_functionRequestHandler;
 	class LightRequestHandler* m_lightRequestHandler;
 	class PropertyRequestHandler* m_propertyRequestHandler;
+	class RecordingRequestHandler* m_recordingRequestHandler;
 	class RemoteControlManager* m_remoteControlManager;
 	class ScriptRequestHandler* m_scriptRequestHandler;
 	class MarkerRequestHandler* m_markerRequestHandler;

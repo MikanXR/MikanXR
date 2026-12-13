@@ -23,6 +23,11 @@ struct Result
 	bool bCancelled= false;
 	int httpStatus= 0;
 	uint64_t receivedBytes= 0;
+	/// The body bytes an upload sent
+	uint64_t sentBytes= 0;
+	/// The reply's body after an upload. A download sends its body to the file or
+	/// string it was given instead.
+	std::string responseBody;
 	std::string errorMessage;
 };
 
@@ -43,6 +48,23 @@ downloadToFile(const std::string& url, const std::filesystem::path& destPath,
 MIKAN_UTILITY_FUNC(Result)
 downloadToString(const std::string& url, std::string& outBody, const std::atomic<bool>* cancelFlag= nullptr,
 				 int retryCount= 2);
+
+/// Called as body bytes leave. Return false to abandon the upload.
+using UploadProgressCallback= std::function<bool(uint64_t sentBytes, uint64_t totalBytes)>;
+
+/// POSTs a file as the raw request body (Content-Type: application/octet-stream,
+/// Content-Length set) to an http or https URL, streamed from disk so the file
+/// is never held in memory. bSuccess is a 2xx reply, whose body lands in
+/// responseBody. Never retried, since a POST is not idempotent, and redirects
+/// are not followed.
+MIKAN_UTILITY_FUNC(Result)
+uploadFile(const std::string& url, const std::filesystem::path& filePath,
+		   const UploadProgressCallback& progressCallback= {}, const std::atomic<bool>* cancelFlag= nullptr);
+
+/// uploadFile with the body taken from memory, which must outlive the call
+MIKAN_UTILITY_FUNC(Result)
+uploadBytes(const std::string& url, const void* data, uint64_t size, const UploadProgressCallback& progressCallback= {},
+			const std::atomic<bool>* cancelFlag= nullptr);
 
 /// Free space on the volume holding the given directory, 0 when it cannot be
 /// determined. Used to fail a multi-gigabyte download before it starts rather

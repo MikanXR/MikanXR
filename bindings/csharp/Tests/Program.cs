@@ -13,6 +13,8 @@ namespace MikanXR
 			success &= serializationTests.RunAllTests();
 			MikanAPIUnitTests mikanAPITests = new MikanAPIUnitTests();
 			success &= mikanAPITests.RunAllTests();
+			MikanAvatarAPIUnitTests mikanAvatarAPITests = new MikanAvatarAPIUnitTests();
+			success &= mikanAvatarAPITests.RunAllTests();
 
 			if (success)
 			{

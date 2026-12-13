@@ -55,6 +55,21 @@ struct MIKAN_API
 #endif // MIKANAPI_REFLECTION_ENABLED
 };
 
+/// Records the undistorted video frame under each composite and the camera's stage space pose into a take
+struct MIKAN_API
+	STRUCT(Serialization::CodeGenModule("MikanOutputTypes"),
+		   Serialization::ClientComponentNames("TakeRecorderOutputComponent",
+											   "TakeRecorderOutputSystem")) MikanTakeRecorderOutputComponentValues
+	: public MikanOutputComponentValues
+{
+	static const char* k_componentClassName;
+	static const char* k_ownerSystemName;
+
+#ifdef MIKANAPI_REFLECTION_ENABLED
+	MikanTakeRecorderOutputComponentValues_GENERATED
+#endif // MIKANAPI_REFLECTION_ENABLED
+};
+
 #ifdef MIKANAPI_REFLECTION_ENABLED
 File_MikanOutputTypes_GENERATED
 #endif

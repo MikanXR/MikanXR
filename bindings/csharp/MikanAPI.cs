@@ -16,6 +16,7 @@ namespace MikanXR
 		private MikanRequestManager _requestManager;
 		private MikanEventManager _eventManager;
 		private MikanRenderTargetAPI _renderTargetAPI;
+		private MikanAvatarAPI _avatarAPI;
 
 		private string _connectHost= "";
 		private int _httpPort= 0;
@@ -29,6 +30,7 @@ namespace MikanXR
 			_requestManager = new MikanRequestManager(_internalLogCallback);
 			_eventManager = new MikanEventManager(_internalLogCallback);
 			_renderTargetAPI = new MikanRenderTargetAPI(_requestManager, renderTargetWriter);
+			_avatarAPI= new MikanAvatarAPI(_requestManager, () => HttpBaseUrl, null);
 		}
 
 		public void Dispose()
@@ -38,6 +40,7 @@ namespace MikanXR
 			_requestManager= null;
 			_eventManager= null;
 			_renderTargetAPI= null;
+			_avatarAPI= null;
 		}
 
 		public IMikanTransport Transport => _transport;
@@ -48,6 +51,14 @@ namespace MikanXR
 		{
 			get { return _renderTargetAPI.Writer; }
 			set { _renderTargetAPI.Writer= value; }
+		}
+
+		// The writer the avatar requests go to. The native client installs its own, and a host
+		// without one answers them with RequestFailed.
+		public IMikanAvatarDataWriter AvatarDataWriter
+		{
+			get { return _avatarAPI.Writer; }
+			set { _avatarAPI.Writer= value; }
 		}
 
 		public MikanAPIResult Initialize(string clientName, MikanLogLevel minLogLevel)
@@ -229,6 +240,10 @@ namespace MikanXR
 		public MikanResponseFuture SendRequest(MikanRequest request)
 		{
 			MikanResponseFuture response = _renderTargetAPI.TryProcessRequest(request);
+			if (!response.IsValid())
+			{
+				response= _avatarAPI.TryProcessRequest(request);
+			}
 			if (!response.IsValid())
 			{
 				response= _requestManager.SendRequest(request);

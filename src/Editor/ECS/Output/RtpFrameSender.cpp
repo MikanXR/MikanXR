@@ -1,15 +1,6 @@
 #include "RtpFrameSender.h"
-#include "IMkFrameBuffer.h"
-#include "IMkGraphicsContext.h"
-#include "IMkState.h"
 #include "IMkTexture.h"
-#include "IMkTriangulatedMesh.h"
 #include "Logger.h"
-#include "MkMaterial.h"
-#include "MkMaterialInstance.h"
-#include "MkScopedObjectBinding.h"
-#include "MkShaderConstants.h"
-#include "MkStateStack.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +13,7 @@ static constexpr int k_minOutputHeight= 64;
 static constexpr int k_maxOutputHeight= 4096;
 
 RtpFrameSender::RtpFrameSender(IMkGraphicsContext* graphicsContext)
-	: m_graphicsContext(graphicsContext)
+	: m_readback(graphicsContext, "RTP Output Frame Buffer", "Compositor RTP Output Framebuffer Scope", false)
 {
 	refreshStatusText();
 }
@@ -83,9 +74,7 @@ void RtpFrameSender::stop()
 	}
 	m_bSenderWasOpen= false;
 
-	m_frameBuffer= nullptr;
-	m_quadMesh= nullptr;
-	m_readbackBuffer.clear();
+	m_readback.release();
 }
 
 bool RtpFrameSender::getIsStreaming() const { return m_sender && m_sender->getIsOpen(); }
@@ -118,7 +107,7 @@ bool RtpFrameSender::openSender(int sourceWidth, int sourceHeight)
 	m_sourceHeight= sourceHeight;
 	computeOutputSize(sourceWidth, sourceHeight, m_settings.height, m_outputWidth, m_outputHeight);
 
-	if (!ensureFrameBuffer(m_outputWidth, m_outputHeight))
+	if (!m_readback.ensureFrameBuffer(m_outputWidth, m_outputHeight))
 	{
 		m_bHasFailed= true;
 		m_unavailableReason= "output framebuffer failed";
@@ -161,40 +150,9 @@ bool RtpFrameSender::openSender(int sourceWidth, int sourceHeight)
 	return true;
 }
 
-bool RtpFrameSender::ensureFrameBuffer(int width, int height)
-{
-	if (width <= 0 || height <= 0)
-		return false;
-
-	if (!m_frameBuffer)
-	{
-		// 8-bit RGBA, whose color texture reads back through a double pixel buffer object
-		m_frameBuffer= createMkFrameBuffer("RTP Output Frame Buffer");
-		m_frameBuffer->setFrameBufferType(IMkFrameBuffer::eFrameBufferType::COLOR);
-		m_frameBuffer->setColorFormat(IMkFrameBuffer::eColorFormat::RGBA);
-	}
-
-	// Does nothing when the size is unchanged, otherwise invalidates the resources
-	m_frameBuffer->setSize(width, height);
-	if (!m_frameBuffer->isValid() && !m_frameBuffer->createResources())
-	{
-		return false;
-	}
-
-	if (!m_quadMesh)
-	{
-		// Unflipped: the composited texture already reads back top row first
-		m_quadMesh= createFullscreenQuadMesh(m_graphicsContext, false);
-	}
-
-	m_readbackBuffer.resize(static_cast<size_t>(width) * height * 4);
-
-	return true;
-}
-
 void RtpFrameSender::writeFrame(IMkTexturePtr compositedTexture)
 {
-	if (!getIsStreaming() || !compositedTexture || !m_frameBuffer || !m_quadMesh)
+	if (!getIsStreaming() || !compositedTexture || !m_readback.isValid())
 		return;
 
 	// The composited frame follows the video source size, so a change reopens the
@@ -212,33 +170,14 @@ void RtpFrameSender::writeFrame(IMkTexturePtr compositedTexture)
 	}
 
 	// Scale the composite into the output framebuffer
-	{
-		MkScopedObjectBinding framebufferBinding(m_graphicsContext->getMkStateStack().getCurrentState(),
-												 "Compositor RTP Output Framebuffer Scope", m_frameBuffer);
-		if (!framebufferBinding)
-			return;
-
-		framebufferBinding.getMkState()->disableFlag(eMkStateFlagType::depthTest);
-
-		MkMaterialInstancePtr materialInstance= m_quadMesh->getMaterialInstance();
-		MkMaterialConstPtr material= materialInstance->getMaterial();
-		if (auto materialBinding= material->bindMaterial())
-		{
-			materialInstance->setTextureBySemantic(eUniformSemantic::rgbTexture, compositedTexture);
-
-			if (auto materialInstanceBinding= materialInstance->bindMaterialInstance(materialBinding))
-			{
-				m_quadMesh->drawElements();
-			}
-		}
-	}
+	if (!m_readback.blitTexture(compositedTexture))
+		return;
 
 	// The pixels handed back are the previous frame's, and the first call after an
 	// open has none, which keeps the readback from waiting on the GPU
-	IMkTexturePtr colorTexture= m_frameBuffer->getColorTexture();
-	if (colorTexture && colorTexture->copyTextureIntoBuffer(m_readbackBuffer.data(), m_readbackBuffer.size()))
+	if (m_readback.copyPreviousPixels())
 	{
-		m_sender->pushFrameRGBA(m_readbackBuffer.data(), m_readbackBuffer.size());
+		m_sender->pushFrameRGBA(m_readback.getPixels(), m_readback.getPixelByteCount());
 	}
 }
 

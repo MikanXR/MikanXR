@@ -32,6 +32,33 @@ static_assert(sizeof(MikanRenderTargetDescriptor) == 32,
 			  "bindings/csharp/Native/MikanNativeRenderTargetWriter.cs "
 			  "to match, then update this assert.");
 
+// MikanAvatarDescriptor crosses the core C API by pointer, against the hand-written mirror
+// MikanAvatarDescriptor_Native in the same C# file. It is not reflected, since its pointer fields are
+// no wire type, so its field list is spelled here, each name tied to the C++ struct by its offsetof.
+// The C# suite checks the mirror's own offsets against the same numbers.
+static_assert(sizeof(void*) != 8 || sizeof(MikanAvatarDescriptor) == 72,
+			  "MikanAvatarDescriptor changed size. Update MikanAvatarDescriptor_Native in "
+			  "bindings/csharp/Native/MikanCoreNative.cs, the descriptor MikanNativeAvatarDataWriter.cs builds, "
+			  "the offsets the C# suite checks, and k_avatarDescriptorFields below, then update this assert.");
+
+struct NativeFieldOffset
+{
+	const char* name= nullptr;
+	size_t offset= 0;
+};
+
+static const NativeFieldOffset k_avatarDescriptorFields[]= {
+	{"avatar_id", offsetof(MikanAvatarDescriptor, avatar_id)},
+	{"name", offsetof(MikanAvatarDescriptor, name)},
+	{"model_sha256", offsetof(MikanAvatarDescriptor, model_sha256)},
+	{"joint_count", offsetof(MikanAvatarDescriptor, joint_count)},
+	{"joint_names", offsetof(MikanAvatarDescriptor, joint_names)},
+	{"joint_parents", offsetof(MikanAvatarDescriptor, joint_parents)},
+	{"rest_pose", offsetof(MikanAvatarDescriptor, rest_pose)},
+	{"morph_target_count", offsetof(MikanAvatarDescriptor, morph_target_count)},
+	{"morph_target_names", offsetof(MikanAvatarDescriptor, morph_target_names)},
+};
+
 // Pull the field names, in declaration order, out of a C# struct in a source file. The mirror is
 // a plain sequence of "public <type> <name>;" lines by necessity, since that is all P/Invoke can
 // marshal, so it stays readable with a line-wise scan.
@@ -147,10 +174,69 @@ bool csharp_interop_test_render_target_descriptor_mirror()
 	UNIT_TEST_COMPLETE()
 }
 
+bool csharp_interop_test_avatar_descriptor_mirror()
+{
+	UNIT_TEST_BEGIN("the C# avatar descriptor mirrors the native one field for field")
+
+	const std::string nativeFilePath= std::string(MIKAN_REPO_ROOT_DIR) + "/bindings/csharp/Native/MikanCoreNative.cs";
+
+	std::vector<std::string> csharpFieldNames;
+	std::string parseError;
+	if (!readCSharpStructFieldNames(nativeFilePath, "MikanAvatarDescriptor_Native", csharpFieldNames, parseError))
+	{
+		fprintf(stdout, "      %s\n", parseError.c_str());
+		success= false;
+		UNIT_TEST_COMPLETE()
+	}
+
+	const size_t nativeFieldCount= sizeof(k_avatarDescriptorFields) / sizeof(k_avatarDescriptorFields[0]);
+
+	// The list above is in declaration order only if each field sits past the one before it
+	for (size_t fieldIndex= 1; fieldIndex < nativeFieldCount; ++fieldIndex)
+	{
+		if (k_avatarDescriptorFields[fieldIndex].offset <= k_avatarDescriptorFields[fieldIndex - 1].offset)
+		{
+			fprintf(stdout, "      native field '%s' is listed out of declaration order\n",
+					k_avatarDescriptorFields[fieldIndex].name);
+			success= false;
+		}
+	}
+
+	if (nativeFieldCount != csharpFieldNames.size())
+	{
+		fprintf(stdout, "      native has %zu fields, C# mirror has %zu\n", nativeFieldCount, csharpFieldNames.size());
+		success= false;
+	}
+
+	const size_t comparedCount= std::min(nativeFieldCount, csharpFieldNames.size());
+	for (size_t fieldIndex= 0; fieldIndex < comparedCount; ++fieldIndex)
+	{
+		const std::string nativeName= k_avatarDescriptorFields[fieldIndex].name;
+
+		if (nativeName != csharpFieldNames[fieldIndex])
+		{
+			fprintf(stdout, "      field %zu: native '%s', C# mirror '%s'\n", fieldIndex, nativeName.c_str(),
+					csharpFieldNames[fieldIndex].c_str());
+			success= false;
+		}
+	}
+
+	if (!success)
+	{
+		fprintf(stdout,
+				"      MikanAvatarDescriptor_Native in bindings/csharp/Native/MikanCoreNative.cs must list every "
+				"field of MikanAvatarDescriptor in the same order, and "
+				"bindings/csharp/Native/MikanNativeAvatarDataWriter.cs must fill them.\n");
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
 //-- public interface -----
 bool run_csharp_interop_unit_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("csharp_interop")
 	UNIT_TEST_MODULE_CALL_TEST(csharp_interop_test_render_target_descriptor_mirror);
+	UNIT_TEST_MODULE_CALL_TEST(csharp_interop_test_avatar_descriptor_mirror);
 	UNIT_TEST_MODULE_END()
 }

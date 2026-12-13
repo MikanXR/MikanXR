@@ -282,6 +282,29 @@ PipelineStatus computePresentStatus(const PipelineNode& node)
 		if (!facts.bActive)
 			return makeStatus(ePipelineState::inactive, makeKeyText("pipeline.valueIdle"));
 		return makeStatus(ePipelineState::running, makeNameText(facts.detailName));
+	case ePipelineBox::takeRecorderOutput:
+		if (!facts.bEnabled)
+			return makeStatus(ePipelineState::inactive, makeKeyText("pipeline.valueOff"));
+		switch ((ePipelineTakeRecorderVariant)facts.variant)
+		{
+		case ePipelineTakeRecorderVariant::armed:
+			return makeStatus(ePipelineState::configured, makeKeyText("pipeline.valueArmed"));
+		case ePipelineTakeRecorderVariant::recording:
+			return makeStatus(ePipelineState::running, makeKeyText("pipeline.valueRecordingFmt", facts.count));
+		case ePipelineTakeRecorderVariant::finishing:
+			return makeStatus(ePipelineState::configured, makeKeyText("pipeline.valueFinishing"));
+		case ePipelineTakeRecorderVariant::packing:
+			return makeStatus(ePipelineState::configured, makeKeyText("pipeline.valuePacking"));
+		case ePipelineTakeRecorderVariant::idle:
+			break;
+		}
+		// An idle recorder carries the last recording's failure until the next start
+		if (facts.bFault)
+		{
+			return makeStatus(ePipelineState::notConfigured, makeKeyText("pipeline.valueFailed"),
+							  makeKeyText("pipeline.reasonTakeRecordingFailed"));
+		}
+		return makeStatus(ePipelineState::inactive, makeKeyText("pipeline.valueIdle"));
 	case ePipelineBox::returnFeed:
 		if (!facts.bHasSignal)
 			return makeStatus(ePipelineState::configured, PipelineText());

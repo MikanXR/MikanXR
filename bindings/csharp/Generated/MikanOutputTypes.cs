@@ -137,4 +137,13 @@ namespace MikanXR
 		}
 	};
 
+	public class MikanTakeRecorderOutputComponentValues : MikanOutputComponentValues
+	{
+		public const string k_componentClassName = "TakeRecorderOutputComponent";
+		public const string k_ownerSystemName = "TakeRecorderOutputSystem";
+
+
+		public override string RuntimeClassName => "MikanTakeRecorderOutputComponentValues";
+	};
+
 }

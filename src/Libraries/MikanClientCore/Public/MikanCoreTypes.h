@@ -157,6 +157,34 @@ typedef void(MIKAN_CALLBACK* MikanTextResponseCallback)(MikanRequestID request_i
 
 typedef void(MIKAN_CALLBACK* MikanLogCallback)(int /*log_level*/, const char* /*log_message*/);
 
+/// Called once, from the client's upload worker thread, when an upload it accepted has ended.
+/// It may call Mikan_Shutdown, which then calls the queued uploads' callbacks with
+/// MikanCoreResult_Canceled before it returns.
+typedef void(MIKAN_CALLBACK* MikanUploadCallback)(MikanCoreResult result, void* userdata);
+
+/// An avatar declared to the avatar data buffer: its skeleton and morph targets, which fix
+/// the layout of every pose written for it. The pointers need only outlive the call.
+struct MikanAvatarDescriptor
+{
+	/// The client's own id for the avatar, unique among the buffer's registered avatars
+	int32_t avatar_id= 0;
+	/// UTF-8
+	const char* name= nullptr;
+	/// Lowercase hex SHA-256 of the avatar's model file
+	const char* model_sha256= nullptr;
+	uint32_t joint_count= 0;
+	/// joint_count UTF-8 names, separated by '\n'. Null or empty when joint_count is 0.
+	const char* joint_names= nullptr;
+	/// joint_count parent joint indices, -1 for a root. Parents precede children.
+	const int32_t* joint_parents= nullptr;
+	/// 7 floats per joint in model space: the rotation quaternion (x, y, z, w) then the
+	/// translation (x, y, z), in meters
+	const float* rest_pose= nullptr;
+	uint32_t morph_target_count= 0;
+	/// morph_target_count UTF-8 names, separated by '\n'. Null or empty when the count is 0.
+	const char* morph_target_names= nullptr;
+};
+
 #ifdef MIKANCORE_REFLECTION_ENABLED
 File_MikanCoreTypes_GENERATED
 #endif // MIKANCORE_REFLECTION_ENABLED

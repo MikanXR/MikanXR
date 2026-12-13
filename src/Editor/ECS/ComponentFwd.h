@@ -146,6 +146,16 @@ using RTPOutputComponentPtr= std::shared_ptr<RTPOutputComponent>;
 using RTPOutputComponentConstPtr= std::shared_ptr<const RTPOutputComponent>;
 using RTPOutputComponentWeakPtr= std::weak_ptr<RTPOutputComponent>;
 
+class TakeRecorderOutputDefinition;
+using TakeRecorderOutputDefinitionPtr= std::shared_ptr<TakeRecorderOutputDefinition>;
+using TakeRecorderOutputDefinitionConstPtr= std::shared_ptr<const TakeRecorderOutputDefinition>;
+using TakeRecorderOutputDefinitionWeakPtr= std::weak_ptr<TakeRecorderOutputDefinition>;
+
+class TakeRecorderOutputComponent;
+using TakeRecorderOutputComponentPtr= std::shared_ptr<TakeRecorderOutputComponent>;
+using TakeRecorderOutputComponentConstPtr= std::shared_ptr<const TakeRecorderOutputComponent>;
+using TakeRecorderOutputComponentWeakPtr= std::weak_ptr<TakeRecorderOutputComponent>;
+
 class SpoutOutputDefinition;
 using SpoutOutputDefinitionPtr= std::shared_ptr<SpoutOutputDefinition>;
 using SpoutOutputDefinitionConstPtr= std::shared_ptr<const SpoutOutputDefinition>;

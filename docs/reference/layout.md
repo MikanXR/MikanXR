@@ -64,6 +64,7 @@ The editor/server application itself. All editor code compiles once into the `Mi
 - `AppStages`: top-level app state machine (menus, calibration flows, compositor stage)
 - `Asset`, `Project`, `Config`: persisted project/scene/asset state (Configuru-backed config files); `Asset` also holds the `ProjectAssetCatalog` behind the Assets panels, the shared tile and property-row widgets, and `Asset/Test` for the catalog test module (see [objects.md](./objects.md)); `Project` also holds the two on-load migrations (legacy graph and material layout, loose takes into captures) and `Project/Test`
 - `Capture`: the capture archive library (the ustar reader and writer, the manifest, the opened `Capture` with its member accessors, the guided flow's step machine, and the working directory packer) and its `Test/`, see [videosources.md](./videosources.md)
+- `Export`: the shot exporter, its gather step from a scene, and its `Test/`, see [shot-export.md](./shot-export.md)
 - `Reconstruction`: the occlusion mesh fusion (TSDF volume, marching cubes, depth member reader, builder) and its `Test/`, see [occlusion-mesh.md](./occlusion-mesh.md)
 - `Calibration`: camera/mixed-reality calibration algorithms (OpenCV-based), see [calibration.md](./calibration.md). The calibration pattern finders compile in from MikanCommon; also the ONNX-backed frame estimators behind [scene-lighting.md](./scene-lighting.md) and [depth-proxy-mesh.md](./depth-proxy-mesh.md)
 - `ECS`: entity/component scene representation (see [objects.md](./objects.md))
@@ -80,7 +81,7 @@ The editor/server application itself. All editor code compiles once into the `Mi
 Each is a target of the same name, shared unless noted:
 
 - `MikanClientAPI`: public request/response/event structs of the client API; Refureku-annotated wire contract
-- `MikanClientCore`: the low-level client core (C API, connection/transport types)
+- `MikanClientCore`: the low-level client core (C API, connection/transport types, the avatar data buffer and its upload worker)
 - `MikanCoreApp`: module/device interfaces shared between the editor and plugins (`IMikanModule`, video/VR device interfaces). The logger, the thread helpers, the profiler macros and the USB video device interfaces compile in from MikanCommon.
 - `MikanDMX`: DMX lighting control (`IDMXManager`, E1.31); static
 - `MikanGUI`: ImGui wrapper layer (`MkGui*` scoped helpers, styles)

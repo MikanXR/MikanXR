@@ -10,6 +10,7 @@
 #include "MikanPropertyRequests.h"
 #include "MikanPropertyEvents.h"
 #include "MikanPropertyTypes.h"
+#include "MikanRecordingEvents.h"
 
 #include "TestApp.h"
 #include "TestCameraRenderTarget.h"
@@ -65,6 +66,12 @@ void TestMikanClient::dispose()
 	// Clean up all render targets
 	m_graphicsContext->removeAllCameraRenderTargets(m_mikanApi);
 
+	TestAvatarExercise* avatarExercise= m_graphicsContext->getOwnerApp()->getAvatarExercise();
+	if (avatarExercise != nullptr && m_mikanInitialized)
+	{
+		avatarExercise->dispose(m_mikanApi);
+	}
+
 	// Shut down the mikan client connection
 	if (m_mikanInitialized)
 	{
@@ -111,6 +118,12 @@ void TestMikanClient::onMikanLog(int log_level, const char* log_message)
 
 void TestMikanClient::update(const float deltaSeconds)
 {
+	TestAvatarExercise* avatarExercise= m_graphicsContext->getOwnerApp()->getAvatarExercise();
+	if (avatarExercise != nullptr)
+	{
+		avatarExercise->update();
+	}
+
 	if (m_mikanApi->getIsConnected())
 	{
 		MikanEventPtr mikanEvent;
@@ -140,6 +153,19 @@ void TestMikanClient::update(const float deltaSeconds)
 				auto propertyUpdateEvent= std::static_pointer_cast<MikanPropertyUpdateEvent>(mikanEvent);
 
 				handlePropertyUpdateEvent(*propertyUpdateEvent);
+			}
+			// Take Recorder Events
+			else if (typeid(*mikanEvent) == typeid(MikanRecordingStartedEvent) && avatarExercise != nullptr)
+			{
+				auto startedEvent= std::static_pointer_cast<MikanRecordingStartedEvent>(mikanEvent);
+
+				avatarExercise->handleRecordingStarted(m_mikanApi, *startedEvent);
+			}
+			else if (typeid(*mikanEvent) == typeid(MikanRecordingStoppedEvent) && avatarExercise != nullptr)
+			{
+				auto stoppedEvent= std::static_pointer_cast<MikanRecordingStoppedEvent>(mikanEvent);
+
+				avatarExercise->handleRecordingStopped(m_mikanApi, *stoppedEvent);
 			}
 			// All other events
 			else
@@ -246,6 +272,12 @@ void TestMikanClient::handleMikanDisconnected(const MikanDisconnectedEvent& disc
 	MIKAN_LOG_INFO("MikanDisconnectedEvent") << disconnectEvent.reason.getUtf8Value();
 
 	m_dataStore->handleMikanDisconnected();
+
+	TestAvatarExercise* avatarExercise= m_graphicsContext->getOwnerApp()->getAvatarExercise();
+	if (avatarExercise != nullptr)
+	{
+		avatarExercise->handleDisconnected(m_mikanApi);
+	}
 
 	if (disconnectEvent.code == MikanDisconnectCode_IncompatibleVersion)
 	{

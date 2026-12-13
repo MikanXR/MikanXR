@@ -5,6 +5,9 @@
 #include "MikanTypeFwd.h"
 #include "MkRendererFwd.h"
 
+#include "glm/ext/matrix_float4x4.hpp"
+
+#include <cstdint>
 #include <string>
 
 // One composited frame on its way to the project outputs
@@ -15,6 +18,16 @@ struct OutputFrame
 	float frameRate= 30.f;
 	// The compositor that composited it, the one publishing right now
 	MikanCompositorID compositorId= INVALID_MIKAN_ID;
+
+	// The video frame the composite was made over, for an output that keeps the
+	// frame itself: the index clients published their render of it under, its
+	// undistorted texture, the steady clock time it was queued at, and the stage
+	// space aperture pose it was drawn from
+	int64_t frameIndex= -1;
+	IMkTexturePtr videoTexture;
+	int64_t arrivalTimeUs= 0;
+	bool bHasAperturePose= false;
+	glm::mat4 aperturePose_StageSpace= glm::mat4(1.f);
 };
 
 // The persisted state every project output shares

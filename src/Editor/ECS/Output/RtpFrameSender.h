@@ -2,6 +2,7 @@
 
 #include "IRtpVideoSender.h"
 #include "MkRendererFwd.h"
+#include "OutputFrameReadback.h"
 
 #include <cstdint>
 #include <memory>
@@ -56,10 +57,8 @@ public:
 
 private:
 	bool openSender(int sourceWidth, int sourceHeight);
-	bool ensureFrameBuffer(int width, int height);
 	void refreshStatusText();
 
-	class IMkGraphicsContext* m_graphicsContext= nullptr;
 	IRtpVideoSenderPtr m_sender;
 	Settings m_settings;
 	int m_sourceWidth= 0;
@@ -69,9 +68,8 @@ private:
 	bool m_bHasFailed= false;
 	bool m_bSenderWasOpen= false;
 
-	IMkFrameBufferPtr m_frameBuffer;
-	IMkTriangulatedMeshPtr m_quadMesh;
-	std::vector<uint8_t> m_readbackBuffer;
+	// Unflipped: the composited texture already reads back top row first
+	OutputFrameReadback m_readback;
 
 	// Frames pushed over the last whole second
 	float m_fpsWindowSeconds= 0.f;

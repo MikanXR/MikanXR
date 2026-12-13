@@ -10,6 +10,7 @@
 #include "LightEnvironmentSystem.h"
 #include "LocText.h"
 #include "ModalMessageBox/ModalDialog_MessageBox.h"
+#include "ModalShotExport/ModalDialog_ShotExport.h"
 #include "SceneLightingCapture/AppStage_SceneLightingCapture.h"
 #include "TransactionHistory.h"
 #include "IMkSceneRenderable.h"
@@ -21,6 +22,8 @@
 #include "MikanCamera.h"
 #include "SceneComponent.h"
 #include "SelectionComponent.h"
+#include "ShotExport.h"
+#include "ShotExportGather.h"
 #include "SceneObjectSystem.h"
 #include "StageComponent.h"
 #include "StageObjectSystem.h"
@@ -329,6 +332,7 @@ bool SceneComponent::setPropertyValue(const std::string& propertyName, const Mik
 const std::string SceneComponent::k_activateSceneFunctionId= "activate_scene";
 const std::string SceneComponent::k_captureSceneLightingFunctionId= "capture_scene_lighting";
 const std::string SceneComponent::k_captureDepthMeshFunctionId= "capture_depth_mesh";
+const std::string SceneComponent::k_exportBlenderShotFunctionId= "export_blender_shot";
 
 void SceneComponent::getFunctionDescriptors(std::vector<FunctionDescriptorConstPtr>& outDescriptors)
 {
@@ -338,6 +342,8 @@ void SceneComponent::getFunctionDescriptors(std::vector<FunctionDescriptorConstP
 	outDescriptors.push_back(
 		std::make_shared<FunctionDescriptor>(k_captureSceneLightingFunctionId, "Capture Scene Lighting"));
 	outDescriptors.push_back(std::make_shared<FunctionDescriptor>(k_captureDepthMeshFunctionId, "Capture Depth Mesh"));
+	outDescriptors.push_back(
+		std::make_shared<FunctionDescriptor>(k_exportBlenderShotFunctionId, "Export Shot for Blender"));
 }
 
 bool SceneComponent::invokeFunction(const std::string& functionName)
@@ -361,6 +367,12 @@ bool SceneComponent::invokeFunction(const std::string& functionName)
 	if (functionName == SceneComponent::k_captureDepthMeshFunctionId)
 	{
 		captureDepthMesh();
+		return true;
+	}
+
+	if (functionName == SceneComponent::k_exportBlenderShotFunctionId)
+	{
+		exportBlenderShot();
 		return true;
 	}
 
@@ -429,6 +441,21 @@ void SceneComponent::captureDepthMesh()
 	}
 }
 
+void SceneComponent::exportBlenderShot()
+{
+	AppStage* appStage= getOwnerEditorWindow()->getCurrentAppStage();
+
+	ShotExportRequest request;
+	std::string refusal;
+	if (!gatherShotExportRequest(*this, request, refusal))
+	{
+		ModalDialog_MessageBox::showMessageBox(appStage, refusal);
+		return;
+	}
+
+	ModalDialog_ShotExport::startShotExport(appStage, request);
+}
+
 // -- Lua Binding ----
 void SceneComponent::bindLuaFunctions(struct lua_State* L)
 {
@@ -456,6 +483,7 @@ void SceneComponent::bindLuaFunctions(struct lua_State* L)
 		.addFunction("getParentStage", [](SceneComponent* c) -> StageComponent* { return c->getParentStage().get(); })
 		.addFunction("captureSceneLighting", [](SceneComponent* c) { c->captureSceneLighting(); })
 		.addFunction("captureDepthMesh", [](SceneComponent* c) { c->captureDepthMesh(); })
+		.addFunction("exportBlenderShot", [](SceneComponent* c) { c->exportBlenderShot(); })
 		.addFunction("getCompositor",
 					 [](SceneComponent* c) -> CompositorComponent* { return c->getCompositor().get(); })
 		.endClass();

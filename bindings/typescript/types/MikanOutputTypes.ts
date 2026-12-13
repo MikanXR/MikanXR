@@ -37,3 +37,11 @@ export class MikanSpoutOutputComponentValues extends MikanOutputComponentValues 
   ];
 }
 
+export class MikanTakeRecorderOutputComponentValues extends MikanOutputComponentValues {
+  static readonly k_componentClassName = 'TakeRecorderOutputComponent';
+  static readonly k_ownerSystemName = 'TakeRecorderOutputSystem';
+
+  static __serializationMetadata: SerializationField[] = [
+  ];
+}
+
