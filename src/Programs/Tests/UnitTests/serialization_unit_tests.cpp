@@ -23,8 +23,58 @@ bool run_serialization_unit_tests()
 	UNIT_TEST_MODULE_BEGIN("serialization")
 	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_reflection_from_json);
 	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_remote_control);
+	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_list_element_lifetime);
+	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_list_string_growth);
+	UNIT_TEST_MODULE_CALL_TEST(serialization_utility_test_map_element_lifetime);
 	UNIT_TEST_MODULE_END()
 }
+
+//-- private types -----
+namespace
+{
+// Counts its live instances, so a test can check that a container constructs and destroys
+// every element exactly once.
+struct LifetimeProbe
+{
+	static int s_liveCount;
+
+	int value= 0;
+
+	LifetimeProbe() { ++s_liveCount; }
+	LifetimeProbe(int inValue)
+		: value(inValue)
+	{
+		++s_liveCount;
+	}
+	LifetimeProbe(const LifetimeProbe& other)
+		: value(other.value)
+	{
+		++s_liveCount;
+	}
+	LifetimeProbe(LifetimeProbe&& other) noexcept
+		: value(other.value)
+	{
+		++s_liveCount;
+	}
+	LifetimeProbe& operator=(const LifetimeProbe& other)= default;
+	LifetimeProbe& operator=(LifetimeProbe&& other) noexcept= default;
+	~LifetimeProbe() { --s_liveCount; }
+};
+
+int LifetimeProbe::s_liveCount= 0;
+
+bool listValuesAreSequence(const Serialization::List<LifetimeProbe>& list, std::size_t count)
+{
+	if (list.size() != count)
+		return false;
+	for (std::size_t i= 0; i < count; ++i)
+	{
+		if (list[i].value != static_cast<int>(i))
+			return false;
+	}
+	return true;
+}
+} // namespace
 
 //-- private functions -----
 void build_serialization_test_struct(SerializationTestStruct& outStruct)
@@ -272,5 +322,162 @@ bool serialization_utility_test_remote_control()
 
 		success&= UNIT_TEST_CHECK(actualValue == expectedValue);
 	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool serialization_utility_test_list_element_lifetime()
+{
+	UNIT_TEST_BEGIN("list element lifetime")
+	LifetimeProbe::s_liveCount= 0;
+	{
+		// push_back across several reallocations (capacity 4, 8, 16, 32, 64)
+		Serialization::List<LifetimeProbe> list;
+		for (int i= 0; i < 37; ++i)
+			list.push_back(LifetimeProbe(i));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 37);
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(list, 37));
+
+		// push_back of the list's own element when the push grows the buffer
+		Serialization::List<LifetimeProbe> full;
+		for (int i= 0; i < 4; ++i)
+			full.push_back(LifetimeProbe(i));
+		full.push_back(full[1]);
+		success&= UNIT_TEST_CHECK(full.size() == 5);
+		success&= UNIT_TEST_CHECK(full[4].value == 1);
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 37 + 5);
+		full.clear();
+		success&= UNIT_TEST_CHECK(full.empty());
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 37);
+
+		// Copy construction and copy assignment into larger and smaller lists
+		Serialization::List<LifetimeProbe> copy(list);
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(copy, 37));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 74);
+
+		Serialization::List<LifetimeProbe> shortList({LifetimeProbe(0), LifetimeProbe(1)});
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 76);
+		copy= shortList;
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(copy, 2));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 41);
+		copy= list;
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(copy, 37));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 76);
+
+		// Moves transfer the elements without constructing or destroying any
+		Serialization::List<LifetimeProbe> moved(std::move(copy));
+		success&= UNIT_TEST_CHECK(copy.empty());
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(moved, 37));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 76);
+		shortList= std::move(moved);
+		success&= UNIT_TEST_CHECK(moved.empty());
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(shortList, 37));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 74);
+
+		// Self assignment leaves the list as it was
+		Serialization::List<LifetimeProbe>& alias= list;
+		list= alias;
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(list, 37));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 74);
+		list= std::move(alias);
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(list, 37));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 74);
+
+		// Resizing down destroys the tail, resizing up value-initializes new elements
+		list.resize(10);
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(list, 10));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 47);
+		list.resize(20);
+		success&= UNIT_TEST_CHECK(list.size() == 20);
+		success&= UNIT_TEST_CHECK(list[9].value == 9);
+		success&= UNIT_TEST_CHECK(list[10].value == 0);
+		success&= UNIT_TEST_CHECK(list[19].value == 0);
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 57);
+		list.resize(100);
+		success&= UNIT_TEST_CHECK(list.size() == 100);
+		success&= UNIT_TEST_CHECK(list[9].value == 9);
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 137);
+
+		// clear destroys every element and the list stays usable
+		list.clear();
+		success&= UNIT_TEST_CHECK(list.empty());
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 37);
+		list.push_back(LifetimeProbe(0));
+		success&= UNIT_TEST_CHECK(listValuesAreSequence(list, 1));
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 38);
+	}
+	success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 0);
+
+	// A shrunk then regrown arithmetic list reads zero, not the old values
+	Serialization::List<int> ints({1, 2, 3});
+	ints.resize(1);
+	ints.resize(3);
+	success&= UNIT_TEST_CHECK(ints[0] == 1);
+	success&= UNIT_TEST_CHECK(ints[1] == 0);
+	success&= UNIT_TEST_CHECK(ints[2] == 0);
+	UNIT_TEST_COMPLETE()
+}
+
+bool serialization_utility_test_list_string_growth()
+{
+	UNIT_TEST_BEGIN("list string growth")
+	const std::size_t stringCount= 100;
+	char buffer[32];
+
+	Serialization::List<Serialization::String> strings;
+	for (std::size_t i= 0; i < stringCount; ++i)
+	{
+		snprintf(buffer, sizeof(buffer), "string_%zu", i);
+		strings.push_back(buffer);
+	}
+	success&= UNIT_TEST_CHECK(strings.size() == stringCount);
+	for (std::size_t i= 0; i < stringCount; ++i)
+	{
+		snprintf(buffer, sizeof(buffer), "string_%zu", i);
+		success&= UNIT_TEST_CHECK(strings[i] == buffer);
+	}
+
+	Serialization::List<Serialization::String> copy(strings);
+	strings.resize(3);
+	success&= UNIT_TEST_CHECK(strings.size() == 3);
+	success&= UNIT_TEST_CHECK(strings[2] == "string_2");
+	strings.resize(10);
+	success&= UNIT_TEST_CHECK(strings[2] == "string_2");
+	success&= UNIT_TEST_CHECK(strings[3].isEmpty());
+	success&= UNIT_TEST_CHECK(strings[9].isEmpty());
+	strings= copy;
+	success&= UNIT_TEST_CHECK(strings.size() == stringCount);
+	success&= UNIT_TEST_CHECK(strings[stringCount - 1] == "string_99");
+	strings.clear();
+	success&= UNIT_TEST_CHECK(strings.empty());
+	success&= UNIT_TEST_CHECK(copy[50] == "string_50");
+	UNIT_TEST_COMPLETE()
+}
+
+bool serialization_utility_test_map_element_lifetime()
+{
+	UNIT_TEST_BEGIN("map element lifetime")
+	LifetimeProbe::s_liveCount= 0;
+	{
+		Serialization::Map<int, LifetimeProbe> map;
+		for (int i= 0; i < 20; ++i)
+			map[i].value= i;
+		success&= UNIT_TEST_CHECK(map.size() == 20);
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 20);
+		success&= UNIT_TEST_CHECK(map.findValue(7) != nullptr && map.findValue(7)->value == 7);
+
+		Serialization::Map<int, LifetimeProbe> copy(map);
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 40);
+
+		map.clear();
+		success&= UNIT_TEST_CHECK(map.empty());
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 20);
+		success&= UNIT_TEST_CHECK(map[7].value == 0);
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 21);
+
+		map= std::move(copy);
+		success&= UNIT_TEST_CHECK(map.size() == 20);
+		success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 20);
+	}
+	success&= UNIT_TEST_CHECK(LifetimeProbe::s_liveCount == 0);
 	UNIT_TEST_COMPLETE()
 }
