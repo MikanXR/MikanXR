@@ -154,7 +154,7 @@ bool FrameMapWriter::writeToFile(const std::filesystem::path& path) const
 		std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
 		if (!file.is_open())
 		{
-			MIKAN_LOG_ERROR("FrameMapWriter::writeToFile") << "Could not open " << tempPath;
+			MIKAN_MT_LOG_ERROR("FrameMapWriter::writeToFile") << "Could not open " << tempPath;
 			return false;
 		}
 
@@ -162,7 +162,7 @@ bool FrameMapWriter::writeToFile(const std::filesystem::path& path) const
 		file.close();
 		if (!file)
 		{
-			MIKAN_LOG_ERROR("FrameMapWriter::writeToFile") << "Could not write " << tempPath;
+			MIKAN_MT_LOG_ERROR("FrameMapWriter::writeToFile") << "Could not write " << tempPath;
 			std::filesystem::remove(tempPath, ec);
 			return false;
 		}
@@ -171,7 +171,7 @@ bool FrameMapWriter::writeToFile(const std::filesystem::path& path) const
 	std::filesystem::rename(tempPath, path, ec);
 	if (ec)
 	{
-		MIKAN_LOG_ERROR("FrameMapWriter::writeToFile")
+		MIKAN_MT_LOG_ERROR("FrameMapWriter::writeToFile")
 			<< "Could not move " << tempPath << " into place: " << ec.message();
 		std::filesystem::remove(tempPath, ec);
 		return false;

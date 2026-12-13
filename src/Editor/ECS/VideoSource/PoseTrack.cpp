@@ -3,6 +3,7 @@
 #include "PathUtils.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <system_error>
@@ -303,6 +304,17 @@ int64_t PoseTrack::getMedianFramePeriodUs() const
 	return periods[middle];
 }
 
+double PoseTrack::getFrameRate() const
+{
+	const int64_t medianPeriodUs= getMedianFramePeriodUs();
+	if (medianPeriodUs <= 0)
+		return 0.0;
+
+	const int64_t spanUs= m_frames.back().timeUs - m_frames.front().timeUs;
+	const double periodCount= std::round((double)spanUs / (double)medianPeriodUs);
+	return periodCount > 0.0 ? periodCount * 1.0e6 / (double)spanUs : 0.0;
+}
+
 // -- PoseTrackWriter -----
 PoseTrackWriter::PoseTrackWriter(const std::string& sessionId, int imageWidth, int imageHeight)
 	: m_sessionId(sessionId)
@@ -393,7 +405,7 @@ bool PoseTrackWriter::writeToFile(const std::filesystem::path& path) const
 		std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
 		if (!file.is_open())
 		{
-			MIKAN_LOG_ERROR("PoseTrackWriter::writeToFile") << "Could not open " << tempPath;
+			MIKAN_MT_LOG_ERROR("PoseTrackWriter::writeToFile") << "Could not open " << tempPath;
 			return false;
 		}
 
@@ -401,7 +413,7 @@ bool PoseTrackWriter::writeToFile(const std::filesystem::path& path) const
 		file.close();
 		if (!file)
 		{
-			MIKAN_LOG_ERROR("PoseTrackWriter::writeToFile") << "Could not write " << tempPath;
+			MIKAN_MT_LOG_ERROR("PoseTrackWriter::writeToFile") << "Could not write " << tempPath;
 			std::filesystem::remove(tempPath, ec);
 			return false;
 		}
@@ -410,7 +422,7 @@ bool PoseTrackWriter::writeToFile(const std::filesystem::path& path) const
 	std::filesystem::rename(tempPath, path, ec);
 	if (ec)
 	{
-		MIKAN_LOG_ERROR("PoseTrackWriter::writeToFile")
+		MIKAN_MT_LOG_ERROR("PoseTrackWriter::writeToFile")
 			<< "Could not move " << tempPath << " into place: " << ec.message();
 		std::filesystem::remove(tempPath, ec);
 		return false;

@@ -7,6 +7,7 @@
 #include "FrameMap.h"
 #include "MovieDecoder.h"
 #include "MovieWriter.h"
+#include "Mp4FrameRate.h"
 #include "PathUtils.h"
 #include "PoseTrack.h"
 #include "TakeNaming.h"
@@ -18,14 +19,20 @@
 
 #include "glm/ext/matrix_transform.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
+#include <iterator>
 #include <stdio.h>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace
@@ -266,7 +273,7 @@ bool video_recording_test_capture_flow_steps()
 
 namespace
 {
-void writeBytes(const std::filesystem::path& path, const std::string& content)
+void writeFixtureBytes(const std::filesystem::path& path, const std::string& content)
 {
 	std::ofstream file(path, std::ios::binary);
 	file << content;
@@ -292,8 +299,8 @@ bool video_recording_test_capture_packer_packs_each_kind()
 	{
 		const std::filesystem::path workingDir= fixture.root / ".capture_photo";
 		std::filesystem::create_directories(workingDir);
-		writeBytes(workingDir / "plate.jpg", "plate bytes");
-		writeBytes(workingDir / "marker.jpg", "marker bytes");
+		writeFixtureBytes(workingDir / "plate.jpg", "plate bytes");
+		writeFixtureBytes(workingDir / "marker.jpg", "marker bytes");
 		writeOneFrameTrack(workingDir / "marker.pose.json", sessionId);
 
 		success&=
@@ -330,8 +337,8 @@ bool video_recording_test_capture_packer_packs_each_kind()
 		for (int frameIndex= 0; frameIndex < 6; ++frameIndex)
 			writer.write(cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(frameIndex)));
 		success&= writer.close();
-		writeBytes(workingDir / "plate.jpg", "plate bytes");
-		writeBytes(workingDir / "marker.jpg", "marker bytes");
+		writeFixtureBytes(workingDir / "plate.jpg", "plate bytes");
+		writeFixtureBytes(workingDir / "marker.jpg", "marker bytes");
 		writeOneFrameTrack(workingDir / "marker.pose.json", sessionId);
 
 		CapturePackRequest request;
@@ -360,7 +367,7 @@ bool video_recording_test_capture_packer_packs_each_kind()
 	{
 		const std::filesystem::path workingDir= fixture.root / ".capture_track";
 		std::filesystem::create_directories(workingDir);
-		writeBytes(workingDir / "movie.mp4", "movie bytes");
+		writeFixtureBytes(workingDir / "movie.mp4", "movie bytes");
 		PoseTrackWriter track(sessionId, k_movieWidth, k_movieHeight);
 		for (int frame= 0; frame < 3; ++frame)
 			track.append(frame * 41667, 1000 + frame * 41667, glm::mat4(1.f), 100.0, 100.0, 64.0, 48.0);
@@ -392,7 +399,7 @@ bool video_recording_test_capture_packer_packs_each_kind()
 	{
 		const std::filesystem::path workingDir= fixture.root / ".capture_orphan";
 		std::filesystem::create_directories(workingDir);
-		writeBytes(workingDir / "plate.png", "plate bytes");
+		writeFixtureBytes(workingDir / "plate.png", "plate bytes");
 		writeOneFrameTrack(workingDir / "marker.pose.json", sessionId);
 
 		CapturePackRequest request;
@@ -506,9 +513,18 @@ bool video_recording_test_take_encoder_writes_movie_track_and_map()
 	success&= UNIT_TEST_CHECK(result.framesWritten == frameCount && encoder.getFramesDropped() == 0);
 	success&= UNIT_TEST_CHECK(result.bWrotePoseTrack);
 	success&= UNIT_TEST_CHECK(!result.mediaPath.empty() && std::filesystem::exists(result.mediaPath));
+	success&= UNIT_TEST_CHECK(result.writtenFrames.size() == static_cast<size_t>(frameCount));
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
+	}
+
+	// Every frame written, with the time it was taken at and its presentation time
+	for (int index= 0; index < frameCount; ++index)
+	{
+		const TakeWrittenFrame& writtenFrame= result.writtenFrames[index];
+		success&= UNIT_TEST_CHECK(writtenFrame.captureTimestampUs == 1000 + index * 41667);
+		success&= UNIT_TEST_CHECK(writtenFrame.timeUs == static_cast<int64_t>(std::llround(index * 1000000.0 / fps)));
 	}
 
 	PoseTrack track;
@@ -569,6 +585,487 @@ struct ScopedProjectDirectory
 	~ScopedProjectDirectory() { PathUtils::setProjectDirectory(savedProjectDir); }
 };
 } // namespace
+
+bool video_recording_test_measured_frame_rate()
+{
+	UNIT_TEST_BEGIN("a take's measured rate is the least-squares rate of its arrivals, drops counted")
+
+	// A minute at 30.11 fps whose arrivals jitter by a few milliseconds, the first early
+	// and the last late, as one measured take's were
+	const double trueRate= 30.11;
+	const int64_t arrivalCount= 1806;
+	const int64_t startUs= 2985972384012;
+	auto jitteredArrivalUs= [&](int64_t index) -> int64_t
+	{
+		int64_t jitterUs= ((index * 7919) % 9001) - 4500;
+		if (index == 0)
+			jitterUs= -2190;
+		else if (index == arrivalCount - 1)
+			jitterUs= 4550;
+		return startUs + std::llround((double)index * 1.0e6 / trueRate) + jitterUs;
+	};
+	TakeArrivalFit fit;
+	for (int64_t index= 0; index < arrivalCount; ++index)
+	{
+		fit.addArrival(index, jitteredArrivalUs(index));
+	}
+	const double fittedErrorPpm= (fit.getMeasuredRate() - trueRate) / trueRate * 1.0e6;
+	const double endpointRate=
+		(double)(arrivalCount - 1) * 1.0e6 / (double)(jitteredArrivalUs(arrivalCount - 1) - jitteredArrivalUs(0));
+	const double endpointErrorPpm= (endpointRate - trueRate) / trueRate * 1.0e6;
+	printf("      least squares %.2f ppm off, first and last arrival alone %.2f ppm off\n", fittedErrorPpm,
+		   endpointErrorPpm);
+	success&= UNIT_TEST_CHECK(std::abs(fittedErrorPpm) < 5.0);
+	success&= UNIT_TEST_CHECK(std::abs(endpointErrorPpm) > 100.0);
+	// The line passes through the first arrival, which is plate zero, and reports how far
+	// that arrival lies from the least-squares line
+	success&= UNIT_TEST_CHECK(fit.getLineTimeUs(0) == jitteredArrivalUs(0));
+	success&= UNIT_TEST_CHECK(std::abs(fit.getFirstArrivalResidualUs() - (-2190.0)) < 500.0);
+	success&= UNIT_TEST_CHECK(std::abs(fit.getLineTimeUs(arrivalCount) - startUs
+									   - std::llround((double)arrivalCount * 1.0e6 / trueRate - 2190.0))
+							  < 1000);
+
+	// Frames dropped in the middle leave their indices empty without biasing the rate
+	TakeArrivalFit fitWithDrops;
+	for (int64_t index= 0; index < arrivalCount; ++index)
+	{
+		if (index >= 600 && index < 640)
+			continue;
+		fitWithDrops.addArrival(index, jitteredArrivalUs(index));
+	}
+	success&= UNIT_TEST_CHECK(fitWithDrops.getArrivalCount() == arrivalCount - 40);
+	success&= UNIT_TEST_CHECK(std::abs(fitWithDrops.getMeasuredRate() - trueRate) / trueRate < 5.0e-6);
+
+	// Too few frames, or too short a span, keeps the nominal rate
+	TakeArrivalFit fewFrames;
+	for (int64_t index= 0; index < k_minMeasuredFrames - 1; ++index)
+	{
+		fewFrames.addArrival(index, index * 250000);
+	}
+	success&= UNIT_TEST_CHECK(fewFrames.getMeasuredRate() == 0.0 && fewFrames.getFramePeriodUs() > 0.0);
+	TakeArrivalFit shortSpan;
+	for (int64_t index= 0; index < 30; ++index)
+	{
+		shortSpan.addArrival(index, index * 30000);
+	}
+	success&= UNIT_TEST_CHECK(shortSpan.getMeasuredRate() == 0.0);
+	TakeArrivalFit empty;
+	success&= UNIT_TEST_CHECK(empty.getMeasuredRate() == 0.0 && empty.getFramePeriodUs() == 0.0);
+
+	// The representable rate nearest 30.11 is within a part per million of it
+	const Mp4FrameRate rate= Mp4FrameRate::nearest(30.11, 18000);
+	success&= UNIT_TEST_CHECK(rate.isValid());
+	success&= UNIT_TEST_CHECK(rate.sampleDelta == Mp4FrameRate::k_maxSampleDelta);
+	success&= UNIT_TEST_CHECK(std::abs(rate.getRate() - 30.11) / 30.11 < 1e-6);
+	success&= UNIT_TEST_CHECK(rate.getFrameTimeUs(0) == 0);
+	success&= UNIT_TEST_CHECK(rate.getFrameTimeUs(3011) == 100000000);
+	// A long movie gets a smaller sample delta, so its duration still fits 32 bits
+	const Mp4FrameRate longRate= Mp4FrameRate::nearest(30.11, 200000);
+	success&= UNIT_TEST_CHECK(longRate.isValid() && (uint64_t)longRate.sampleDelta * 200000 <= UINT32_MAX);
+	success&= UNIT_TEST_CHECK(std::abs(longRate.getRate() - 30.11) / 30.11 < 1e-6);
+	success&= UNIT_TEST_CHECK(!Mp4FrameRate::nearest(0.0, 100).isValid());
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
+// A stamped take: the file, the pose track, the written frames and the editor's
+// own decoder all agree on the one stamped rate
+bool checkStampedTake(const TakeEncoderResult& result, const std::filesystem::path& trackPath, int frameCount)
+{
+	bool success= true;
+	success&= UNIT_TEST_CHECK(std::abs(result.frameRate - result.measuredFrameRate) / result.measuredFrameRate < 1e-6);
+
+	Mp4FrameRate stampedRate;
+	int64_t sampleCount= 0;
+	std::string error;
+	success&= UNIT_TEST_CHECK(Mp4FrameRateStamp::read(result.mediaPath, stampedRate, sampleCount, error));
+	success&= UNIT_TEST_CHECK(sampleCount == frameCount);
+	success&= UNIT_TEST_CHECK(stampedRate.getRate() == result.frameRate);
+
+	PoseTrack track;
+	success&= UNIT_TEST_CHECK(track.loadFromFile(trackPath));
+	success&= UNIT_TEST_CHECK(track.getFrameCount() == static_cast<size_t>(frameCount));
+	success&= UNIT_TEST_CHECK(result.writtenFrames.size() == static_cast<size_t>(frameCount));
+	// A shot export states the track's rate, which is the stamped one
+	success&= UNIT_TEST_CHECK(std::abs(track.getFrameRate() - result.frameRate) / result.frameRate < 1e-6);
+	for (int index= 0; success && index < frameCount; ++index)
+	{
+		success&= UNIT_TEST_CHECK(track.getFrame(index).timeUs == stampedRate.getFrameTimeUs(index));
+		success&= UNIT_TEST_CHECK(result.writtenFrames[index].timeUs == stampedRate.getFrameTimeUs(index));
+		success&=
+			UNIT_TEST_CHECK(result.writtenFrames[index].fittedTimestampUs == result.arrivalFit.getLineTimeUs(index));
+	}
+
+	MovieDecoder decoder;
+	success&= UNIT_TEST_CHECK(decoder.open(result.mediaPath));
+	success&= UNIT_TEST_CHECK(std::abs(decoder.getFps() - result.frameRate) < 1e-3);
+	success&= UNIT_TEST_CHECK(decoder.getFrameCount() == frameCount);
+	printf("      decoder reads %.6f fps, %.6f s\n", decoder.getFps(), decoder.getDurationSeconds());
+	cv::Mat frame;
+	int64_t ptsUs= 0;
+	int readCount= 0;
+	while (decoder.readNext(frame, ptsUs))
+	{
+		success&= UNIT_TEST_CHECK(std::abs(ptsUs - stampedRate.getFrameTimeUs(readCount)) <= 1000);
+		++readCount;
+	}
+	success&= UNIT_TEST_CHECK(readCount == frameCount);
+	return success;
+}
+
+// A take whose stamp was refused keeps the nominal rate in its result and its track
+bool checkNominalTake(const TakeEncoderResult& result, const std::filesystem::path& trackPath, int frameCount,
+					  double nominalFps)
+{
+	bool success= true;
+	success&= UNIT_TEST_CHECK(result.frameRate == nominalFps);
+
+	PoseTrack track;
+	success&= UNIT_TEST_CHECK(track.loadFromFile(trackPath));
+	success&= UNIT_TEST_CHECK(track.getFrameCount() == static_cast<size_t>(frameCount));
+	success&= UNIT_TEST_CHECK(result.writtenFrames.size() == static_cast<size_t>(frameCount));
+	for (int index= 0; success && index < frameCount; ++index)
+	{
+		const int64_t nominalTimeUs= static_cast<int64_t>(std::llround(index * 1000000.0 / nominalFps));
+		success&= UNIT_TEST_CHECK(track.getFrame(index).timeUs == nominalTimeUs);
+		success&= UNIT_TEST_CHECK(result.writtenFrames[index].timeUs == nominalTimeUs);
+	}
+	return success;
+}
+
+// -- A hand-built mp4 for the stamp's own tests --
+
+void appendFixtureU32(std::vector<uint8_t>& bytes, uint32_t value)
+{
+	for (int shift= 24; shift >= 0; shift-= 8)
+		bytes.push_back(static_cast<uint8_t>(value >> shift));
+}
+
+void appendFixtureU64(std::vector<uint8_t>& bytes, uint64_t value)
+{
+	appendFixtureU32(bytes, static_cast<uint32_t>(value >> 32));
+	appendFixtureU32(bytes, static_cast<uint32_t>(value));
+}
+
+std::vector<uint8_t> makeFixtureBox(const char* type, const std::vector<uint8_t>& body)
+{
+	std::vector<uint8_t> box;
+	appendFixtureU32(box, static_cast<uint32_t>(8 + body.size()));
+	box.insert(box.end(), type, type + 4);
+	box.insert(box.end(), body.begin(), body.end());
+	return box;
+}
+
+std::vector<uint8_t> joinFixtureBoxes(std::initializer_list<std::vector<uint8_t>> boxes)
+{
+	std::vector<uint8_t> joined;
+	for (const std::vector<uint8_t>& box : boxes)
+		joined.insert(joined.end(), box.begin(), box.end());
+	return joined;
+}
+
+// An mvhd or mdhd body: version, flags, two dates, timescale, duration, then padding
+std::vector<uint8_t> makeTimeHeaderBody(uint8_t version, uint32_t timescale, uint64_t duration, size_t padding)
+{
+	std::vector<uint8_t> body;
+	appendFixtureU32(body, static_cast<uint32_t>(version) << 24);
+	if (version == 1)
+	{
+		appendFixtureU64(body, 0);
+		appendFixtureU64(body, 0);
+		appendFixtureU32(body, timescale);
+		appendFixtureU64(body, duration);
+	}
+	else
+	{
+		appendFixtureU32(body, 0);
+		appendFixtureU32(body, 0);
+		appendFixtureU32(body, timescale);
+		appendFixtureU32(body, static_cast<uint32_t>(duration));
+	}
+	body.resize(body.size() + padding, 0);
+	return body;
+}
+
+// A tkhd body: version, flags, two dates, track id, reserved, duration, then padding
+std::vector<uint8_t> makeTrackHeaderBody(uint8_t version, uint64_t duration)
+{
+	std::vector<uint8_t> body;
+	appendFixtureU32(body, static_cast<uint32_t>(version) << 24);
+	if (version == 1)
+	{
+		appendFixtureU64(body, 0);
+		appendFixtureU64(body, 0);
+		appendFixtureU32(body, 1);
+		appendFixtureU32(body, 0);
+		appendFixtureU64(body, duration);
+	}
+	else
+	{
+		appendFixtureU32(body, 0);
+		appendFixtureU32(body, 0);
+		appendFixtureU32(body, 1);
+		appendFixtureU32(body, 0);
+		appendFixtureU32(body, static_cast<uint32_t>(duration));
+	}
+	body.resize(body.size() + 60, 0);
+	return body;
+}
+
+struct HandBuiltMp4Shape
+{
+	uint8_t version= 0;
+	bool bSecondTrack= false;
+	bool bEditList= false;
+	bool bCompositionOffsets= false;
+	bool bMixedDurations= false;
+};
+
+// 30 samples at 30 fps on the timescale Media Foundation writes
+std::vector<uint8_t> makeHandBuiltMp4(const HandBuiltMp4Shape& shape)
+{
+	const uint32_t timescale= 30000;
+	const uint32_t delta= 1000;
+	const uint32_t sampleCount= 30;
+	const uint64_t duration= (uint64_t)sampleCount * delta;
+
+	std::vector<uint8_t> sttsBody;
+	appendFixtureU32(sttsBody, 0);
+	if (shape.bMixedDurations)
+	{
+		appendFixtureU32(sttsBody, 2);
+		appendFixtureU32(sttsBody, sampleCount - 1);
+		appendFixtureU32(sttsBody, delta);
+		appendFixtureU32(sttsBody, 1);
+		appendFixtureU32(sttsBody, delta + 1);
+	}
+	else
+	{
+		// Two entries of one delta, so the stamp rewrites every entry
+		appendFixtureU32(sttsBody, 2);
+		appendFixtureU32(sttsBody, sampleCount - 10);
+		appendFixtureU32(sttsBody, delta);
+		appendFixtureU32(sttsBody, 10);
+		appendFixtureU32(sttsBody, delta);
+	}
+	std::vector<uint8_t> stblBody= makeFixtureBox("stts", sttsBody);
+	if (shape.bCompositionOffsets)
+	{
+		std::vector<uint8_t> cttsBody;
+		appendFixtureU32(cttsBody, 0);
+		appendFixtureU32(cttsBody, 1);
+		appendFixtureU32(cttsBody, sampleCount);
+		appendFixtureU32(cttsBody, 0);
+		stblBody= joinFixtureBoxes({stblBody, makeFixtureBox("ctts", cttsBody)});
+	}
+
+	std::vector<uint8_t> hdlrBody;
+	appendFixtureU32(hdlrBody, 0);
+	appendFixtureU32(hdlrBody, 0);
+	hdlrBody.insert(hdlrBody.end(), {'v', 'i', 'd', 'e'});
+	hdlrBody.resize(hdlrBody.size() + 13, 0);
+
+	const std::vector<uint8_t> mdia= makeFixtureBox(
+		"mdia",
+		joinFixtureBoxes({makeFixtureBox("mdhd", makeTimeHeaderBody(shape.version, timescale, duration, 4)),
+						  makeFixtureBox("hdlr", hdlrBody), makeFixtureBox("minf", makeFixtureBox("stbl", stblBody))}));
+	std::vector<uint8_t> trakBody= makeFixtureBox("tkhd", makeTrackHeaderBody(shape.version, duration));
+	if (shape.bEditList)
+	{
+		trakBody=
+			joinFixtureBoxes({trakBody, makeFixtureBox("edts", makeFixtureBox("elst", std::vector<uint8_t>(8, 0)))});
+	}
+	const std::vector<uint8_t> trak= makeFixtureBox("trak", joinFixtureBoxes({trakBody, mdia}));
+
+	std::vector<uint8_t> moovBody=
+		joinFixtureBoxes({makeFixtureBox("mvhd", makeTimeHeaderBody(shape.version, timescale, duration, 80)), trak});
+	if (shape.bSecondTrack)
+	{
+		moovBody= joinFixtureBoxes({moovBody, trak});
+	}
+
+	std::vector<uint8_t> ftypBody= {'i', 's', 'o', 'm', 0, 0, 2, 0, 'i', 's', 'o', 'm'};
+	return joinFixtureBoxes({makeFixtureBox("ftyp", ftypBody), makeFixtureBox("mdat", std::vector<uint8_t>(64, 0x5a)),
+							 makeFixtureBox("moov", moovBody)});
+}
+
+void writeFixtureBytes(const std::filesystem::path& path, const std::vector<uint8_t>& bytes)
+{
+	std::ofstream file(path, std::ios::binary | std::ios::trunc);
+	file.write(reinterpret_cast<const char*>(bytes.data()), (std::streamsize)bytes.size());
+}
+
+std::vector<uint8_t> readFixtureBytes(const std::filesystem::path& path)
+{
+	std::ifstream file(path, std::ios::binary);
+	return std::vector<uint8_t>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
+// A refused stamp leaves the file byte for byte as it was
+bool checkStampRefused(const std::filesystem::path& path, const std::vector<uint8_t>& bytes, const char* label)
+{
+	bool success= true;
+	writeFixtureBytes(path, bytes);
+	std::string error;
+	const eMp4StampResult stampResult= Mp4FrameRateStamp::stamp(path, Mp4FrameRate::nearest(30.11, 30), 30, error);
+	success&= UNIT_TEST_CHECK(stampResult == eMp4StampResult::refused);
+	success&= UNIT_TEST_CHECK(!error.empty());
+	success&= UNIT_TEST_CHECK(readFixtureBytes(path) == bytes);
+	printf("      %s: %s\n", label, error.c_str());
+	return success;
+}
+
+} // namespace
+
+bool video_recording_test_mp4_stamp_on_hand_built_movies()
+{
+	UNIT_TEST_BEGIN("the mp4 stamp rewrites one uniform video track, version 0 or 1, and refuses every other shape")
+
+	VideoRecordingFixtureDir fixture;
+	const std::filesystem::path path= fixture.root / "hand_built.mp4";
+	const Mp4FrameRate target= Mp4FrameRate::nearest(30.11, 30);
+
+	for (uint8_t version= 0; version <= 1; ++version)
+	{
+		HandBuiltMp4Shape shape;
+		shape.version= version;
+		const std::vector<uint8_t> original= makeHandBuiltMp4(shape);
+		writeFixtureBytes(path, original);
+
+		Mp4FrameRate rate;
+		int64_t sampleCount= 0;
+		std::string error;
+		success&= UNIT_TEST_CHECK(Mp4FrameRateStamp::read(path, rate, sampleCount, error));
+		success&= UNIT_TEST_CHECK(rate.timescale == 30000 && rate.sampleDelta == 1000 && sampleCount == 30);
+
+		// A sample count that does not match is refused before anything is written
+		success&= UNIT_TEST_CHECK(Mp4FrameRateStamp::stamp(path, target, 31, error) == eMp4StampResult::refused);
+		success&= UNIT_TEST_CHECK(readFixtureBytes(path) == original);
+
+		success&= UNIT_TEST_CHECK(Mp4FrameRateStamp::stamp(path, target, 30, error) == eMp4StampResult::stamped);
+		success&= UNIT_TEST_CHECK(Mp4FrameRateStamp::read(path, rate, sampleCount, error));
+		success&= UNIT_TEST_CHECK(rate.timescale == target.timescale && rate.sampleDelta == target.sampleDelta);
+		success&= UNIT_TEST_CHECK(sampleCount == 30);
+		// The stamp changes no box size, and the ftyp and mdat before moov are untouched
+		const std::vector<uint8_t> stamped= readFixtureBytes(path);
+		success&= UNIT_TEST_CHECK(stamped.size() == original.size());
+		success&= UNIT_TEST_CHECK(std::equal(original.begin(), original.begin() + 92, stamped.begin()));
+	}
+
+	HandBuiltMp4Shape twoTracks;
+	twoTracks.bSecondTrack= true;
+	success&= checkStampRefused(path, makeHandBuiltMp4(twoTracks), "two tracks");
+	HandBuiltMp4Shape editList;
+	editList.bEditList= true;
+	success&= checkStampRefused(path, makeHandBuiltMp4(editList), "edit list");
+	HandBuiltMp4Shape compositionOffsets;
+	compositionOffsets.bCompositionOffsets= true;
+	success&= checkStampRefused(path, makeHandBuiltMp4(compositionOffsets), "composition offsets");
+	HandBuiltMp4Shape mixedDurations;
+	mixedDurations.bMixedDurations= true;
+	success&= checkStampRefused(path, makeHandBuiltMp4(mixedDurations), "mixed durations");
+
+	const std::vector<uint8_t> whole= makeHandBuiltMp4(HandBuiltMp4Shape());
+	success&= checkStampRefused(path, std::vector<uint8_t>(whole.begin(), whole.end() - 40), "truncated");
+
+	// A 64-bit size near 2^64 would wrap a bounds check that adds it to the position
+	std::vector<uint8_t> hugeBox= whole;
+	std::vector<uint8_t> hugeHeader;
+	appendFixtureU32(hugeHeader, 1);
+	hugeHeader.insert(hugeHeader.end(), {'f', 'r', 'e', 'e'});
+	appendFixtureU64(hugeHeader, UINT64_MAX - 7);
+	// After the 20 byte ftyp, so position plus size wraps to a point behind the box
+	hugeBox.insert(hugeBox.begin() + 20, hugeHeader.begin(), hugeHeader.end());
+	success&= checkStampRefused(path, hugeBox, "huge box");
+
+	// A file the stamp cannot open for writing is refused and left as it was
+	writeFixtureBytes(path, whole);
+	std::filesystem::permissions(path,
+								 std::filesystem::perms::owner_write | std::filesystem::perms::group_write
+									 | std::filesystem::perms::others_write,
+								 std::filesystem::perm_options::remove);
+	std::string error;
+	success&= UNIT_TEST_CHECK(Mp4FrameRateStamp::stamp(path, target, 30, error) == eMp4StampResult::refused);
+	success&= UNIT_TEST_CHECK(readFixtureBytes(path) == whole);
+	printf("      read-only: %s\n", error.c_str());
+	std::filesystem::permissions(path, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_take_encoder_stamps_measured_rate()
+{
+	UNIT_TEST_BEGIN("the take encoder stamps the movie and the pose track with the rate the frames arrived at")
+
+	VideoRecordingFixtureDir fixture;
+	const int frameCount= 40;
+	const double nominalFps= 30.0;
+	const double arrivalFps= 30.11;
+
+	TakeEncoderJob job;
+	job.stemPath= fixture.root / "movie";
+	job.sessionId= "session-rate";
+	job.fps= nominalFps;
+	job.bWritePoseTrack= true;
+	job.fx= 100.0;
+	job.fy= 100.0;
+	job.cx= 64.0;
+	job.cy= 48.0;
+	job.bWriteFrameMap= true;
+	job.maxQueuedFrames= frameCount;
+	job.bStampMeasuredRate= true;
+
+	TakeEncoder encoder;
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	for (int index= 0; index < frameCount; ++index)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index % 24));
+		packet.captureTimestampUs= 7000000 + static_cast<int64_t>(std::llround(index * 1000000.0 / arrivalFps));
+		packet.bHasPose= true;
+		packet.sourceFrameIndex= 100 + index;
+		success&= UNIT_TEST_CHECK(encoder.pushFrame(std::move(packet)));
+	}
+	const TakeEncoderResult result= encoder.takeResult();
+	success&= UNIT_TEST_CHECK(result.bOk && result.framesWritten == frameCount);
+	printf("      %s: measured %.6f fps, %s %.9f fps\n", result.backendName.c_str(), result.measuredFrameRate,
+		   result.bStampedMeasuredRate ? "stamped" : "kept", result.frameRate);
+	success&= UNIT_TEST_CHECK(std::abs(result.measuredFrameRate - arrivalFps) / arrivalFps < 2e-5);
+	// Media Foundation writes the one shape the stamp rewrites. Another encoder may write
+	// an edit list or composition offsets, which the stamp refuses.
+	if (result.backendName == "msmf-h264")
+	{
+		success&= UNIT_TEST_CHECK(result.bStampedMeasuredRate);
+	}
+	if (success && result.bStampedMeasuredRate)
+	{
+		success&= checkStampedTake(result, fixture.root / "movie.pose.json", frameCount);
+	}
+	else if (success)
+	{
+		success&= checkNominalTake(result, fixture.root / "movie.pose.json", frameCount, nominalFps);
+	}
+
+	// A take too short to measure keeps the nominal rate
+	job.stemPath= fixture.root / "short";
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	for (int index= 0; index < 5; ++index)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index));
+		packet.captureTimestampUs= 7000000 + static_cast<int64_t>(std::llround(index * 1000000.0 / arrivalFps));
+		packet.bHasPose= true;
+		success&= UNIT_TEST_CHECK(encoder.pushFrame(std::move(packet)));
+	}
+	const TakeEncoderResult shortResult= encoder.takeResult();
+	success&= UNIT_TEST_CHECK(shortResult.bOk && !shortResult.bStampedMeasuredRate);
+	success&= UNIT_TEST_CHECK(shortResult.frameRate == nominalFps && shortResult.measuredFrameRate == 0.0);
+	success&= UNIT_TEST_CHECK(shortResult.writtenFrames.size() == 5 && shortResult.writtenFrames[4].timeUs == 133333);
+
+	UNIT_TEST_COMPLETE()
+}
 
 bool video_recording_test_take_recorder_start_and_stop()
 {
@@ -656,6 +1153,9 @@ bool run_video_recording_tests()
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_capture_packer_packs_each_kind);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_map_round_trips);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_writes_movie_track_and_map);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_measured_frame_rate);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_mp4_stamp_on_hand_built_movies);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_stamps_measured_rate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_start_and_stop);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_refuses_unrecordable_frame);
 	UNIT_TEST_MODULE_END()

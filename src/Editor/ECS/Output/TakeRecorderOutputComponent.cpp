@@ -243,6 +243,8 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 	job.sessionId= makeRecordingId();
 	job.bWritePoseTrack= true;
 	job.bWriteFrameMap= true;
+	// The compositor's rate is nominal, and the camera's frames arrive at their own
+	job.bStampMeasuredRate= true;
 
 	// The frames are undistorted, so the track carries the undistorted matrix
 	// (column-major: fx x0, fy y1, cx z0, cy z1), scaled to the frames' own size

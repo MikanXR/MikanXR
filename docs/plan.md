@@ -143,10 +143,12 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] A hidden MikanStudio performer still records its avatar poses.
 - [ ] Stale avatar data buffers are never swept from the temp directory: a buffer closed and not uploaded before the client shuts down stays there.
 - [ ] `TakeRecorderOutputSystem` keeps every recording of the editor session across project loads. The upload lookup works around it by requiring the capture to lie under the loaded project's folder.
-- [ ] `FrameMapWriter::writeToFile` and `PoseTrackWriter::writeToFile` log from the encoder thread through the logging macros, which are not thread safe.
 - [ ] An avatar data buffer upload that throws leaves its file marked as uploading.
 - [ ] Audio stems on the take recorder output: raw WAV per source, aligned to the plate. Starts with a Windows loopback capture spike.
 - [ ] Audio stems on Linux and macOS: `MikanAudio` builds a backend there that lists no devices and opens no stream.
+- [ ] The Video Source Settings recorder (`VideoSourceRecorder`) stamps its movie and pose track at the nominal rate, while the camera's frames arrive at their own, so its movies likely run slow or fast against the frames' capture timestamps as the take recorder's did. The take recorder's measured rate stamp (`TakeEncoderJob::bStampMeasuredRate`) is the fix once it is measured there.
+- [ ] `MovieWriter` logs through the non-thread-safe log macros, and the take encoder calls it on its own thread.
+- [ ] A take stamped with its measured rate still carries the nominal rate in its H.264 stream's timing info, so a reader that takes the rate from the stream (GStreamer's discoverer) reports the nominal rate with the right duration. ffprobe, Blender and the editor read the container's rate.
 - [ ] RTP output readback latency: `copyTextureIntoBuffer` hands back the previous frame's pixels so the read never waits. A `glFenceSync` polled from `update()` would hand back the current frame once its transfer lands, dropping one source frame of latency from the return feed.
 - [ ] RTP output color conversion: the GStreamer pipeline converts RGBA to NV12 on the CPU (`videoconvert`), fine at 720p. A GLSL pack into NV12 before readback would cut the readback bytes by more than half if the conversion ever shows in a profile.
 - [ ] RTP output on the phone: check whether `nvcudah264enc` with `zero-reorder-delay` writes the VUI `bitstream_restriction`. A missing one made VideoToolbox buffer 10 to 16 frames on the receive side (videosources.md, ARKit receive tuning), and the same decoder sits at the far end of the return feed. The phone receiver has landed, so measure.
