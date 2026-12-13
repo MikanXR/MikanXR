@@ -7705,6 +7705,12 @@ msgid "The scene's camera must play a Track Camera capture from a file video sou
 msgstr ""
 
 #. Section: shotExport
+#, c-format
+msgctxt "shotExport.stencilFromAnotherTakeFmt"
+msgid "The stencil %s was built from another take of this video source and sits where that take placed it. Disable it or play its own take before exporting."
+msgstr ""
+
+#. Section: shotExport
 msgctxt "shotExport.succeeded"
 msgid "The shot was exported to:"
 msgstr ""

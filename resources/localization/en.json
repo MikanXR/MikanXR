@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1447,
-		"translatedCount": 1447,
-		"reviewedCount": 1447
+		"stringCount": 1448,
+		"translatedCount": 1448,
+		"reviewedCount": 1448
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1434,6 +1434,7 @@
 		"noStage": "The scene's camera is not on a stage.",
 		"notAligned": "The take is not aligned to the stage. Align it from its marker shot or with Align Camera first.",
 		"notTrackCamera": "The scene's camera must play a Track Camera capture from a file video source.",
+		"stencilFromAnotherTakeFmt": "The stencil %s was built from another take of this video source and sits where that take placed it. Disable it or play its own take before exporting.",
 		"succeeded": "The shot was exported to:",
 		"title": "Export Shot for Blender"
 	},

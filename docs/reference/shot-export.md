@@ -134,12 +134,13 @@ A consumer applies one axis conversion of its own. Blender's is in the add-on's 
 	- the take is unaligned (an `arkit_world` capture with no pose offset for its session)
 	- the take's alignment is still settling (`isAlignmentSettling`)
 	- the camera has no stage
+	- a stencil it would export was aligned to another session of the same video source (`isStencilAlignedToAnotherSession`)
 
 - `SceneComponent::k_exportBlenderShotFunctionId` (`export_blender_shot`) is the function, with the Lua binding `exportBlenderShot`. It gathers, shows a refusal in a message box, and otherwise opens `ModalDialog_ShotExport` (`src/Editor/AppStages/ModalShotExport`), which owns the exporter, shows its progress with Cancel, and ends on the output folder or the error.
 
 - The exporter runs off the main thread, so it logs through the `MIKAN_MT_LOG_*` macros and writes `camera.json` from `PoseTrackWriter::toConfig` itself, since `PoseTrackWriter::writeToFile` logs with the main-thread ones. The environment map is encoded in memory and written as bytes, since `cv::imwrite` takes a narrow path.
 
-Only enabled model stencils of the scene with a loaded model are exported. A scene with none still exports, and the consumer then has nothing to catch shadows or hide the character. The camera track is always the capture's own movie track, so a pose track override set on the source is not what gets exported.
+Only enabled model stencils of the scene with a loaded model are exported. A scene with none still exports, and the consumer then has nothing to catch shadows or hide the character. An occlusion mesh stencil fused from another pose session of the camera's source sits where that session's alignment placed it ([occlusion-mesh.md](./occlusion-mesh.md)), so the gather refuses the export and names the stencil. A stencil with no aligned source, such as a hand-placed or depth proxy stencil, or one aligned to another source, is exported. The camera track is always the capture's own movie track, so a pose track override set on the source is not what gets exported.
 
 `MikanCmd` loads no project, and the transform, the stencils, and the probe are project state, so there is no headless export.
 

@@ -21,11 +21,14 @@
 
 namespace
 {
-void gatherModelStencils(const SceneComponent& scene, std::vector<ShotExportMesh>& outMeshes)
+bool gatherModelStencils(const SceneComponent& scene, const FileVideoSourceComponent& source,
+						 std::vector<ShotExportMesh>& outMeshes, std::string& outRefusal)
 {
 	ModelStencilSystemPtr stencilSystem= scene.getObjectSystemOfType<ModelStencilSystem>();
 	if (!stencilSystem)
-		return;
+		return true;
+
+	const std::string sessionId= source.getPoseSessionId();
 
 	for (const auto& stencilPair : stencilSystem->getComponentMap())
 	{
@@ -50,6 +53,13 @@ void gatherModelStencils(const SceneComponent& scene, std::vector<ShotExportMesh
 			continue;
 		}
 
+		if (isStencilAlignedToAnotherSession(definition->getAlignedVideoSourceId(), definition->getAlignedSessionId(),
+											 source.getVideoSourceId(), sessionId))
+		{
+			outRefusal= locFormat("shotExport.stencilFromAnotherTakeFmt", definition->getComponentName().c_str());
+			return false;
+		}
+
 		ShotExportMesh mesh;
 		mesh.name= definition->getComponentName();
 		mesh.glbBytes= *glbBytes;
@@ -57,6 +67,8 @@ void gatherModelStencils(const SceneComponent& scene, std::vector<ShotExportMesh
 		mesh.bClientHoldout= definition->getClientHoldout();
 		outMeshes.push_back(std::move(mesh));
 	}
+
+	return true;
 }
 
 void gatherLighting(const SceneComponent& scene, ShotExportLighting& outLighting)
@@ -75,6 +87,14 @@ void gatherLighting(const SceneComponent& scene, ShotExportLighting& outLighting
 	outLighting.stageToWorld= ownerStage ? ownerStage->getWorldTransform() : glm::mat4(1.f);
 }
 } // namespace
+
+bool isStencilAlignedToAnotherSession(MikanVideoSourceID stencilAlignedVideoSourceId,
+									  const std::string& stencilAlignedSessionId,
+									  MikanVideoSourceID exportedVideoSourceId, const std::string& exportedSessionId)
+{
+	return stencilAlignedVideoSourceId != INVALID_MIKAN_ID && stencilAlignedVideoSourceId == exportedVideoSourceId
+		   && !stencilAlignedSessionId.empty() && stencilAlignedSessionId != exportedSessionId;
+}
 
 bool gatherShotExportRequest(const SceneComponent& scene, ShotExportRequest& outRequest, std::string& outRefusal)
 {
@@ -126,7 +146,8 @@ bool gatherShotExportRequest(const SceneComponent& scene, ShotExportRequest& out
 	outRequest= ShotExportRequest();
 	outRequest.capturePath= capture->getPath();
 	outRequest.takeToWorld= FileVideoSourceSystem::computeTakeToWorldTransform(*stage, *source);
-	gatherModelStencils(scene, outRequest.meshes);
+	if (!gatherModelStencils(scene, *source, outRequest.meshes, outRefusal))
+		return false;
 	gatherLighting(scene, outRequest.lighting);
 	outRequest.outputDirectory= ShotExporter::makeOutputDirectory(
 		projectDir, outRequest.capturePath, JsonlSessionLogWriter::makeLocalTimestampString("%Y%m%d_%H%M%S"));

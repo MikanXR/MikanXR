@@ -9,6 +9,7 @@
 #include "PoseTrack.h"
 #include "ShotAvatarExport.h"
 #include "ShotExport.h"
+#include "ShotExportGather.h"
 #include "SphericalHarmonics.h"
 
 #include "opencv2/core.hpp"
@@ -436,6 +437,7 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_refused_and_cancelled_exports_leave_nothing);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_need_a_matching_frame_map);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_stencil_from_another_session_is_refused);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -932,5 +934,34 @@ bool shot_export_test_avatars_need_a_matching_frame_map()
 		success&=
 			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_modelsFolderName));
 	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_stencil_from_another_session_is_refused()
+{
+	UNIT_TEST_BEGIN("a stencil aligned to another session of the exported source refuses the export")
+	const MikanVideoSourceID exportedSourceId= 3;
+	const MikanVideoSourceID otherSourceId= 4;
+	const std::string exportedSessionId= "session_a";
+
+	// Aligned to another session of the exported source
+	success&= UNIT_TEST_CHECK(
+		isStencilAlignedToAnotherSession(exportedSourceId, "session_b", exportedSourceId, exportedSessionId));
+
+	// Aligned to the session being exported
+	success&= UNIT_TEST_CHECK(
+		!isStencilAlignedToAnotherSession(exportedSourceId, exportedSessionId, exportedSourceId, exportedSessionId));
+
+	// Aligned to no source, as a hand-placed or depth proxy stencil is
+	success&=
+		UNIT_TEST_CHECK(!isStencilAlignedToAnotherSession(INVALID_MIKAN_ID, "", exportedSourceId, exportedSessionId));
+
+	// Aligned to another source
+	success&= UNIT_TEST_CHECK(
+		!isStencilAlignedToAnotherSession(otherSourceId, "session_b", exportedSourceId, exportedSessionId));
+
+	// Aligned to the exported source with no session recorded
+	success&=
+		UNIT_TEST_CHECK(!isStencilAlignedToAnotherSession(exportedSourceId, "", exportedSourceId, exportedSessionId));
 	UNIT_TEST_COMPLETE()
 }
