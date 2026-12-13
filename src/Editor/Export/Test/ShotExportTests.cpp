@@ -1,9 +1,13 @@
 #include "ShotExportTests.h"
 #include "unit_test.h"
 
+#include "AvatarTrack.h"
 #include "CaptureManifest.h"
 #include "CapturePacker.h"
+#include "FrameMap.h"
+#include "MikanCoreCAPI.h"
 #include "PoseTrack.h"
+#include "ShotAvatarExport.h"
 #include "ShotExport.h"
 #include "SphericalHarmonics.h"
 
@@ -18,6 +22,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -33,6 +38,13 @@ const char* k_sessionId= "7b1d3d4f-3333-4c4c-9d9d-0123456789ab";
 const char* k_timestamp= "20261212_120000";
 const size_t k_frameCount= 4;
 const int64_t k_framePeriodUs= 33333;
+// The time slot of each pose track record in file order, which the loader sorts
+const size_t k_fileOrder[k_frameCount]= {2, 0, 3, 1};
+const char* k_avatarClientId= "Shot Export Test Client";
+const char* k_avatarRecordingId= "5e1f2a3b-bbbb-4ccc-8ddd-0123456789ab";
+const std::string k_shaA= "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const std::string k_shaB= "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+const std::vector<uint8_t> k_modelABytes= {'g', 'l', 'T', 'F', 2, 0, 0, 0, 42};
 
 // A throwaway project folder holding the captures, removed on destruction
 struct FixtureDir
@@ -104,8 +116,7 @@ bool packCapture(const FixtureDir& fixture, eCaptureKind kind, const std::vector
 	if (kind == eCaptureKind::trackcamera)
 	{
 		PoseTrackWriter movieTrack(k_sessionId, k_imageWidth, k_imageHeight);
-		const size_t fileOrder[k_frameCount]= {2, 0, 3, 1};
-		for (const size_t frameIndex : fileOrder)
+		for (const size_t frameIndex : k_fileOrder)
 		{
 			movieTrack.append((int64_t)frameIndex * k_framePeriodUs, 1000000 + (int64_t)frameIndex * k_framePeriodUs,
 							  makeFramePose(frameIndex), makeFrameFocal(frameIndex), makeFrameFocal(frameIndex) + 1.0,
@@ -233,6 +244,186 @@ SHLightingEnvironment makeDirectionalEnvironment(const glm::vec3& stageDirection
 	environment.coefficients[0]+= glm::vec3(0.1f);
 	return environment;
 }
+
+// The compositor frame index the take holds in a time slot
+int64_t makeCompositorFrameIndex(size_t timeSlot) { return 500 + 10 * (int64_t)timeSlot; }
+
+// A frame map of recordCount records beside the capture, each record's frame index from its time slot
+bool writeFrameMap(const std::filesystem::path& capturePath, size_t recordCount)
+{
+	FrameMapWriter writer(k_sessionId);
+	for (size_t recordIndex= 0; recordIndex < recordCount; ++recordIndex)
+		writer.append(makeCompositorFrameIndex(k_fileOrder[recordIndex % k_frameCount]));
+	return writer.writeToFile(FrameMap::sidecarPathForCapture(capturePath));
+}
+
+glm::mat4 makeAvatarRoot(int variant)
+{
+	glm::mat4 root= glm::translate(glm::mat4(1.f), glm::vec3(0.2f * (float)variant, 0.f, -0.3f));
+	return glm::rotate(root, 0.4f * (float)variant, glm::vec3(0.f, 1.f, 0.f));
+}
+
+struct RowMajorMatrix
+{
+	float values[16]= {};
+};
+
+RowMajorMatrix toRowMajor(const glm::mat4& matrix)
+{
+	RowMajorMatrix rowMajor= {};
+	for (int row= 0; row < 4; ++row)
+	{
+		for (int column= 0; column < 4; ++column)
+			rowMajor.values[row * 4 + column]= matrix[column][row];
+	}
+	return rowMajor;
+}
+
+// count floats starting at base: base, base + 1, ...
+std::vector<float> makeFloats(float base, size_t count)
+{
+	std::vector<float> values(count);
+	for (size_t index= 0; index < count; ++index)
+		values[index]= base + (float)index;
+	return values;
+}
+
+bool writeAvatarPose(MikanContext context, int32_t avatarId, size_t timeSlotOrUnmapped, int rootVariant,
+					 float jointBase, size_t jointFloats, const std::vector<float>& morphs)
+{
+	const RowMajorMatrix root= toRowMajor(makeAvatarRoot(rootVariant));
+	const std::vector<float> joints= makeFloats(jointBase, jointFloats);
+	const int64_t frameIndex= timeSlotOrUnmapped < k_frameCount ? makeCompositorFrameIndex(timeSlotOrUnmapped)
+																: 900 + (int64_t)timeSlotOrUnmapped;
+	return Mikan_WriteAvatarPose(context, avatarId, frameIndex, root.values, joints.empty() ? nullptr : joints.data(),
+								 (uint32_t)joints.size(), morphs.empty() ? nullptr : morphs.data(),
+								 (uint32_t)morphs.size())
+		   == MikanCoreResult_Success;
+}
+
+const size_t k_unmappedSlot= 99;
+
+// One client's avatar track beside the capture, written through the client SDK:
+//	Alice (two joints, one morph target, model A) at slots 1, 3, unmapped, 0, then 3 again
+//	Bob (one joint, model B) at slot 2
+//	a second Alice (one joint, model A) at slot 2
+//	Dan (one joint, model B) only at an unmapped frame
+// Model A's file is beside the capture and model B's is not.
+bool writeAvatarSidecars(const std::filesystem::path& capturePath)
+{
+	MikanContext context= nullptr;
+	if (Mikan_Initialize(k_avatarClientId, MikanLogLevel_Error, nullptr, &context) != MikanCoreResult_Success
+		|| context == nullptr)
+		return false;
+
+	const int32_t parentsTwo[2]= {-1, 0};
+	const int32_t parentsOne[1]= {-1};
+	const std::vector<float> restTwo= makeFloats(0.5f, 14);
+	const std::vector<float> restOne= makeFloats(0.25f, 7);
+
+	MikanAvatarDescriptor alice= {};
+	alice.avatar_id= 7;
+	alice.name= "Alice";
+	alice.model_sha256= k_shaA.c_str();
+	alice.joint_count= 2;
+	alice.joint_names= "hips\nspine";
+	alice.joint_parents= parentsTwo;
+	alice.rest_pose= restTwo.data();
+	alice.morph_target_count= 1;
+	alice.morph_target_names= "blink";
+
+	MikanAvatarDescriptor bob= {};
+	bob.avatar_id= 9;
+	bob.name= "Bob";
+	bob.model_sha256= k_shaB.c_str();
+	bob.joint_count= 1;
+	bob.joint_names= "root";
+	bob.joint_parents= parentsOne;
+	bob.rest_pose= restOne.data();
+
+	MikanAvatarDescriptor secondAlice= bob;
+	secondAlice.avatar_id= 11;
+	secondAlice.name= "Alice";
+	secondAlice.model_sha256= k_shaA.c_str();
+
+	MikanAvatarDescriptor dan= bob;
+	dan.avatar_id= 12;
+	dan.name= "Dan";
+
+	bool bSuccess= Mikan_OpenAvatarDataBuffer(context, k_avatarRecordingId) == MikanCoreResult_Success;
+	bSuccess&= Mikan_RegisterAvatar(context, &alice) == MikanCoreResult_Success;
+	bSuccess&= Mikan_RegisterAvatar(context, &bob) == MikanCoreResult_Success;
+	bSuccess&= Mikan_RegisterAvatar(context, &secondAlice) == MikanCoreResult_Success;
+	bSuccess&= Mikan_RegisterAvatar(context, &dan) == MikanCoreResult_Success;
+	bSuccess&= writeAvatarPose(context, 7, 1, 1, 10.f, 14, {0.1f});
+	bSuccess&= writeAvatarPose(context, 7, 3, 3, 30.f, 14, {0.3f});
+	bSuccess&= writeAvatarPose(context, 7, k_unmappedSlot, 9, 90.f, 14, {0.9f});
+	bSuccess&= writeAvatarPose(context, 7, 0, 0, 0.f, 14, {0.f});
+	bSuccess&= writeAvatarPose(context, 7, 3, 4, 40.f, 14, {0.4f});
+	bSuccess&= writeAvatarPose(context, 9, 2, 2, 20.f, 7, {});
+	bSuccess&= writeAvatarPose(context, 11, 2, 5, 50.f, 7, {});
+	bSuccess&= writeAvatarPose(context, 12, k_unmappedSlot + 1, 6, 60.f, 7, {});
+	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
+	Mikan_Shutdown(context);
+
+	// The SDK names its buffer from the client name and the recording id, each sanitized
+	const std::filesystem::path bufferPath=
+		std::filesystem::temp_directory_path()
+		/ ("mikan_avatars_" + AvatarTrack::sanitizeClientName(k_avatarClientId) + "_"
+		   + AvatarTrack::sanitizeClientName(k_avatarRecordingId) + ".mkavtrk");
+	std::error_code ec;
+	if (bSuccess)
+	{
+		std::filesystem::copy_file(bufferPath, AvatarTrack::trackSidecarPathForCapture(capturePath, k_avatarClientId),
+								   std::filesystem::copy_options::overwrite_existing, ec);
+		bSuccess&= !ec;
+	}
+	std::filesystem::remove(bufferPath, ec);
+
+	writeBytes(AvatarTrack::modelSidecarPathForCapture(capturePath, k_shaA), k_modelABytes);
+	return bSuccess;
+}
+
+// One avatars.bin record as written: the time, the root row-major, then jointFloats and morphFloats floats
+struct ShotAvatarRecord
+{
+	int64_t timeUs= 0;
+	glm::mat4 rootToWorld= glm::mat4(1.f);
+	std::vector<float> joints;
+	std::vector<float> morphs;
+};
+
+size_t shotAvatarRecordBytes(size_t jointFloats, size_t morphFloats)
+{
+	return sizeof(int64_t) + sizeof(float) * (16 + jointFloats + morphFloats);
+}
+
+ShotAvatarRecord readShotAvatarRecord(const std::vector<uint8_t>& bytes, size_t offset, size_t jointFloats,
+									  size_t morphFloats)
+{
+	ShotAvatarRecord record;
+	std::memcpy(&record.timeUs, bytes.data() + offset, sizeof(int64_t));
+	offset+= sizeof(int64_t);
+
+	float rowMajor[16];
+	std::memcpy(rowMajor, bytes.data() + offset, sizeof(rowMajor));
+	offset+= sizeof(rowMajor);
+	for (int row= 0; row < 4; ++row)
+	{
+		for (int column= 0; column < 4; ++column)
+			record.rootToWorld[column][row]= rowMajor[row * 4 + column];
+	}
+
+	record.joints.resize(jointFloats);
+	if (jointFloats > 0)
+		std::memcpy(record.joints.data(), bytes.data() + offset, sizeof(float) * jointFloats);
+	offset+= sizeof(float) * jointFloats;
+
+	record.morphs.resize(morphFloats);
+	if (morphFloats > 0)
+		std::memcpy(record.morphs.data(), bytes.data() + offset, sizeof(float) * morphFloats);
+	return record;
+}
 } // namespace ShotExportTestsInternal
 
 bool run_shot_export_tests()
@@ -243,6 +434,8 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest_and_meshes);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lighting_and_environment_map);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_refused_and_cancelled_exports_leave_nothing);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_need_a_matching_frame_map);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -388,6 +581,11 @@ bool shot_export_test_shot_manifest_and_meshes()
 	success&= UNIT_TEST_CHECK(!shot.has_key("environment"));
 	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotExporter::k_lightingFileName));
 	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotExporter::k_environmentFileName));
+	// A take with no avatar sidecars
+	success&= UNIT_TEST_CHECK(!shot.has_key("avatars"));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_tableFileName));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_recordsFileName));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_modelsFolderName));
 
 	const auto& meshes= shot["meshes"].as_array();
 	success&= UNIT_TEST_CHECK(meshes.size() == 2);
@@ -571,6 +769,168 @@ bool shot_export_test_refused_and_cancelled_exports_leave_nothing()
 		success&= UNIT_TEST_CHECK(state == eShotExportState::cancelled || state == eShotExportState::succeeded);
 		if (state == eShotExportState::cancelled)
 			success&= UNIT_TEST_CHECK(countEntries(fixture.exportsDir()) == 0);
+	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a recorded take's avatars join the pose track by frame index and go into the world")
+	FixtureDir fixture;
+	std::filesystem::path capturePath;
+	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
+	success&= UNIT_TEST_CHECK(success && writeFrameMap(capturePath, k_frameCount));
+	success&= UNIT_TEST_CHECK(success && writeAvatarSidecars(capturePath));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const ShotExportRequest request= makeRequest(fixture, capturePath);
+	std::string error;
+	success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
+
+	configuru::Config shot;
+	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shot));
+	configuru::Config table;
+	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotAvatarExport::k_tableFileName, table));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 1);
+	success&= UNIT_TEST_CHECK(shot["avatars"].as_string() == "avatars.json");
+	success&= UNIT_TEST_CHECK(table["format"].as_string() == "mikan-shot-avatars");
+	success&= UNIT_TEST_CHECK(table["version"].as_integer<int>() == 1);
+
+	// Dan has no record on a frame the take holds, so he is left out
+	const auto& avatars= table["avatars"].as_array();
+	success&= UNIT_TEST_CHECK(avatars.size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const configuru::Config& alice= avatars[0];
+	const configuru::Config& bob= avatars[1];
+	const configuru::Config& secondAlice= avatars[2];
+	const size_t aliceRecordBytes= shotAvatarRecordBytes(14, 1);
+	const size_t oneJointRecordBytes= shotAvatarRecordBytes(7, 0);
+
+	success&= UNIT_TEST_CHECK(alice["name"].as_string() == "Alice");
+	success&= UNIT_TEST_CHECK(alice["client_id"].as_string() == k_avatarClientId);
+	success&= UNIT_TEST_CHECK(alice["model_sha256"].as_string() == k_shaA);
+	success&= UNIT_TEST_CHECK(alice["model"].as_string() == "avatars/" + k_shaA + ".vrm");
+	success&= UNIT_TEST_CHECK(alice["joint_names"].as_array().size() == 2);
+	success&= UNIT_TEST_CHECK(alice["joint_names"][1].as_string() == "spine");
+	success&= UNIT_TEST_CHECK(alice["joint_parents"].as_array().size() == 2);
+	success&= UNIT_TEST_CHECK(alice["joint_parents"][0].as_integer<int>() == -1);
+	success&= UNIT_TEST_CHECK(alice["joint_parents"][1].as_integer<int>() == 0);
+	success&= UNIT_TEST_CHECK(alice["rest_pose"].as_array().size() == 14);
+	success&= UNIT_TEST_CHECK(alice["rest_pose"][13].as_float() == 13.5f);
+	success&= UNIT_TEST_CHECK(alice["morph_target_names"].as_array().size() == 1);
+	success&= UNIT_TEST_CHECK(alice["morph_target_names"][0].as_string() == "blink");
+	success&= UNIT_TEST_CHECK(alice["record_count"].as_integer<int>() == 3);
+	success&= UNIT_TEST_CHECK(alice["record_offset"].as_integer<int64_t>() == 0);
+
+	// Bob's model was never uploaded
+	success&= UNIT_TEST_CHECK(bob["name"].as_string() == "Bob");
+	success&= UNIT_TEST_CHECK(bob["model_sha256"].as_string() == k_shaB);
+	success&= UNIT_TEST_CHECK(!bob.has_key("model"));
+	success&= UNIT_TEST_CHECK(bob["morph_target_names"].as_array().empty());
+	success&= UNIT_TEST_CHECK(bob["record_count"].as_integer<int>() == 1);
+	success&= UNIT_TEST_CHECK(bob["record_offset"].as_integer<int64_t>() == (int64_t)(3 * aliceRecordBytes));
+
+	success&= UNIT_TEST_CHECK(secondAlice["name"].as_string() == "Alice_2");
+	success&= UNIT_TEST_CHECK(secondAlice["model"].as_string() == "avatars/" + k_shaA + ".vrm");
+	success&= UNIT_TEST_CHECK(secondAlice["record_count"].as_integer<int>() == 1);
+	success&= UNIT_TEST_CHECK(secondAlice["record_offset"].as_integer<int64_t>()
+							  == (int64_t)(3 * aliceRecordBytes + oneJointRecordBytes));
+
+	// Model A copied once, model B absent
+	const std::filesystem::path modelsDir= request.outputDirectory / ShotAvatarExport::k_modelsFolderName;
+	success&= UNIT_TEST_CHECK(countEntries(modelsDir) == 1);
+	success&= UNIT_TEST_CHECK(readBytes(modelsDir / (k_shaA + ".vrm")) == k_modelABytes);
+
+	const std::vector<uint8_t> records= readBytes(request.outputDirectory / ShotAvatarExport::k_recordsFileName);
+	success&= UNIT_TEST_CHECK(records.size() == 3 * aliceRecordBytes + 2 * oneJointRecordBytes);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// Alice in time order: slot 0, slot 1, then slot 3 from the later of the two records on it. The record
+	// on an unmapped frame is gone.
+	const glm::mat4 takeToWorld= makeTakeToWorld();
+	const size_t aliceSlots[3]= {0, 1, 3};
+	const int aliceRoots[3]= {0, 1, 4};
+	const float aliceJointBases[3]= {0.f, 10.f, 40.f};
+	const float aliceMorphs[3]= {0.f, 0.1f, 0.4f};
+	for (size_t index= 0; index < 3; ++index)
+	{
+		const ShotAvatarRecord record= readShotAvatarRecord(records, index * aliceRecordBytes, 14, 1);
+		success&= UNIT_TEST_CHECK(record.timeUs == (int64_t)aliceSlots[index] * k_framePeriodUs);
+		success&= UNIT_TEST_CHECK(
+			maxElementDifference(record.rootToWorld, takeToWorld * makeAvatarRoot(aliceRoots[index])) < 1e-5f);
+		success&= UNIT_TEST_CHECK(record.joints == makeFloats(aliceJointBases[index], 14));
+		success&= UNIT_TEST_CHECK(record.morphs.size() == 1 && record.morphs[0] == aliceMorphs[index]);
+	}
+
+	const ShotAvatarRecord bobRecord= readShotAvatarRecord(records, 3 * aliceRecordBytes, 7, 0);
+	success&= UNIT_TEST_CHECK(bobRecord.timeUs == 2 * k_framePeriodUs);
+	success&= UNIT_TEST_CHECK(maxElementDifference(bobRecord.rootToWorld, takeToWorld * makeAvatarRoot(2)) < 1e-5f);
+	success&= UNIT_TEST_CHECK(bobRecord.joints == makeFloats(20.f, 7));
+
+	const ShotAvatarRecord secondAliceRecord=
+		readShotAvatarRecord(records, 3 * aliceRecordBytes + oneJointRecordBytes, 7, 0);
+	success&= UNIT_TEST_CHECK(secondAliceRecord.timeUs == 2 * k_framePeriodUs);
+	success&=
+		UNIT_TEST_CHECK(maxElementDifference(secondAliceRecord.rootToWorld, takeToWorld * makeAvatarRoot(5)) < 1e-5f);
+	success&= UNIT_TEST_CHECK(secondAliceRecord.joints == makeFloats(50.f, 7));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars_need_a_matching_frame_map()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("avatars with no frame map, or one that does not match the pose track, are left out")
+	FixtureDir fixture;
+	std::filesystem::path capturePath;
+	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
+	success&= UNIT_TEST_CHECK(success && writeAvatarSidecars(capturePath));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	for (int attempt= 0; attempt < 2; ++attempt)
+	{
+		// First no frame map, then one a record short
+		if (attempt == 1)
+			success&= UNIT_TEST_CHECK(writeFrameMap(capturePath, k_frameCount - 1));
+
+		const ShotExportRequest request= makeRequest(fixture, capturePath);
+		std::string error;
+		success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
+
+		configuru::Config shot;
+		success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shot));
+		if (!success)
+		{
+			UNIT_TEST_COMPLETE()
+		}
+
+		success&= UNIT_TEST_CHECK(!shot.has_key("avatars"));
+		success&=
+			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_tableFileName));
+		success&=
+			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_recordsFileName));
+		success&=
+			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_modelsFolderName));
 	}
 	UNIT_TEST_COMPLETE()
 }

@@ -67,8 +67,9 @@ enum class eShotExportState : int
 
 // Writes a mikan-shot folder: the take's movie as it was recorded, the camera
 // track in the editor's world, the scene's model stencils, and the scene's
-// lighting as coefficients and as a lat-long environment map. Runs on a worker
-// thread, or synchronously through run.
+// lighting as coefficients and as a lat-long environment map, plus the avatars
+// clients recorded beside the take. Runs on a worker thread, or synchronously
+// through run.
 class ShotExporter
 {
 public:

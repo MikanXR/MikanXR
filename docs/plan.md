@@ -138,7 +138,13 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Depth of field: a half resolution gather for blur radii beyond 32 pixels, where the 64 tap spiral gets sparse.
 - [ ] Stereo calibration: `MikanStereoIntrinsics` and the rectification math exist but no stereo calibration AppStage does.
 - [ ] Video recording: `eSupportedCodec` in `CompositorConstants.h` is defined but nothing records the composited output to a file. The take recorder output keeps the video under the composite, not the composite. The `OutputFrameReadback` the RTP output and the take recorder share is the natural feed for it.
-- [ ] Recording events and an avatar data buffer for clients, built on `TakeRecorderOutputSystem::OnRecordingStarted` and `OnRecordingStopped`, with the shot export and the MikanXR_Blender add-on carrying the avatars.
+- [ ] Avatar recording, the live check: a MikanStudio take with a real VRM, exported as a shot and read into Blender by the MikanXR_Blender add-on.
+- [ ] On Windows `Mikan_Shutdown` can wait tens of seconds on a running upload, because the WinHTTP POST checks its cancel flag only between blocks.
+- [ ] A hidden MikanStudio performer still records its avatar poses.
+- [ ] Stale avatar data buffers are never swept from the temp directory: a buffer closed and not uploaded before the client shuts down stays there.
+- [ ] `TakeRecorderOutputSystem` keeps every recording of the editor session across project loads. The upload lookup works around it by requiring the capture to lie under the loaded project's folder.
+- [ ] `FrameMapWriter::writeToFile` and `PoseTrackWriter::writeToFile` log from the encoder thread through the logging macros, which are not thread safe.
+- [ ] An avatar data buffer upload that throws leaves its file marked as uploading.
 - [ ] Audio stems on the take recorder output: raw WAV per source, aligned to the plate. Starts with a Windows loopback capture spike.
 - [ ] RTP output readback latency: `copyTextureIntoBuffer` hands back the previous frame's pixels so the read never waits. A `glFenceSync` polled from `update()` would hand back the current frame once its transfer lands, dropping one source frame of latency from the return feed.
 - [ ] RTP output color conversion: the GStreamer pipeline converts RGBA to NV12 on the CPU (`videoconvert`), fine at 720p. A GLSL pack into NV12 before readback would cut the readback bytes by more than half if the conversion ever shows in a profile.
@@ -259,6 +265,8 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A tap that drops while connected does not rejoin on its own. The person presses Connect again.
 	- [ ] The bitrate controller's thresholds are tuned against an emulated slow link and have not met a real one with capacity to spare.
 - [ ] The websocket transport never drops a closed connection from its list: `WebsocketClientMessageTransport` clears `m_connections` only in `dispose`, so each closed connection stays, with its queues, until the server restarts. Remove a connection once its disconnect event has been delivered.
+- [ ] `MikanEventManager` keeps its context after `IMikanAPI::shutdown()`.
 - [ ] Client API trust: MikanStudio issues a per-plugin token after an in-app approval, persisted and revocable in its UI, over the same JSON-RPC envelope. The editor's client API has no auth, and binds loopback unless the allow-remote setting opens it to the LAN. Once the studio's flow has run for a while, decide whether the editor adopts it, so a streamer's rig is protected from anything on the machine that can open the socket.
 
 ## Open questions
+- [ ] Whether remote clients (MikanTap) should upload avatar data. They receive the recording events, but reach the editor's HTTP server only through the paths MikanTap proxies, which do not include the upload routes.

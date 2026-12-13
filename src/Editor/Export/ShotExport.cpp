@@ -2,6 +2,7 @@
 #include "Capture.h"
 #include "Logger.h"
 #include "PoseTrack.h"
+#include "ShotAvatarExport.h"
 
 #include "opencv2/core.hpp"
 #include "opencv2/imgcodecs.hpp"
@@ -316,7 +317,8 @@ bool writeEnvironmentMap(const ShotExportLighting& lighting, const std::filesyst
 }
 
 configuru::Config makeShotConfig(const ShotExportRequest& request, const Capture& capture,
-								 const std::string& plateFileName, const std::vector<std::string>& meshStems)
+								 const std::string& plateFileName, const std::vector<std::string>& meshStems,
+								 bool bHasAvatars)
 {
 	const PoseTrack& track= capture.getPoseTrack(eCaptureMemberRole::movie_pose);
 	const int64_t framePeriodUs= track.getMedianFramePeriodUs();
@@ -376,6 +378,11 @@ configuru::Config makeShotConfig(const ShotExportRequest& request, const Capture
 		pt["environment"]= environment;
 	}
 
+	if (bHasAvatars)
+	{
+		pt["avatars"]= ShotAvatarExport::k_tableFileName;
+	}
+
 	return pt;
 }
 
@@ -394,7 +401,10 @@ eShotExportState writeShot(const ShotExportRequest& request, const std::filesyst
 		return eShotExportState::failed;
 	}
 
-	uint64_t totalCopyBytes= movieMember->size;
+	ShotAvatarExport avatarExport;
+	avatarExport.gather(request.capturePath, track);
+
+	uint64_t totalCopyBytes= movieMember->size + avatarExport.getModelBytes();
 	for (const ShotExportMesh& mesh : request.meshes)
 		totalCopyBytes+= mesh.glbBytes.size();
 	ExportProgress progress(outProgress, totalCopyBytes);
@@ -435,6 +445,15 @@ eShotExportState writeShot(const ShotExportRequest& request, const std::filesyst
 		progress.addCopiedBytes(mesh.glbBytes.size());
 	}
 
+	if (avatarExport.hasAvatars())
+	{
+		const eShotExportState avatarResult= avatarExport.write(
+			request.takeToWorld, workingDir, bCancel, [&progress](uint64_t bytes) { progress.addCopiedBytes(bytes); },
+			outError);
+		if (avatarResult != eShotExportState::succeeded)
+			return avatarResult;
+	}
+
 	if (bCancel.load())
 		return eShotExportState::cancelled;
 	if (!writeCameraTrack(track, request.takeToWorld, workingDir / ShotExporter::k_cameraFileName, outError))
@@ -456,7 +475,7 @@ eShotExportState writeShot(const ShotExportRequest& request, const std::filesyst
 	if (bCancel.load())
 		return eShotExportState::cancelled;
 	if (!writeJsonFile(workingDir / ShotExporter::k_shotFileName,
-					   makeShotConfig(request, capture, plateFileName, meshStems), outError))
+					   makeShotConfig(request, capture, plateFileName, meshStems, avatarExport.hasAvatars()), outError))
 		return eShotExportState::failed;
 
 	return eShotExportState::succeeded;

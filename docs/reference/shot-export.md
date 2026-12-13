@@ -1,6 +1,6 @@
 # Shot export
 
-How a take leaves the editor for an offline renderer: the scene function Export Shot for Blender writes a folder holding the take's movie, its camera track in world space, the scene's model stencil meshes, and the scene's lighting. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from the folder, and Blender renders and composites. The editor's compositor, its frame loop, and the wire protocol take no part. The take format is in [videosources.md](./videosources.md), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
+How a take leaves the editor for an offline renderer: the scene function Export Shot for Blender writes a folder holding the take's movie, its camera track in world space, the scene's model stencil meshes, the scene's lighting, and the avatars clients recorded beside the take. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from the folder, and Blender renders and composites. The editor's compositor, its frame loop, and the wire protocol take no part. The take format is in [videosources.md](./videosources.md), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
 
 ---
 
@@ -22,8 +22,11 @@ An export lands in `<project>/exports/<capture stem>_<YYYYMMDD_HHMMSS>/`, in loc
 | `meshes/<name>.glb` | one per model stencil |
 | `lighting.json` | the spherical harmonic coefficients and the key light |
 | `environment.hdr` | the lighting as a lat-long image |
+| `avatars.json` | the avatar table |
+| `avatars.bin` | every avatar's pose records |
+| `avatars/<sha256>.vrm` | one per distinct avatar model the take holds |
 
-`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them.
+`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. The avatar members are written only when at least one avatar has a record on a frame the take holds, and the manifest then names `avatars.json` as `avatars`. A consumer that does not know them reads the rest of the folder unchanged, so the folder stays version 1.
 
 ```
 {
@@ -42,7 +45,8 @@ An export lands in `<project>/exports/<capture stem>_<YYYYMMDD_HHMMSS>/`, in loc
   ],
   "lighting": "lighting.json",
   "environment": {"file": "environment.hdr", "projection": "equirectangular",
-                  "width": 128, "height": 64, "center": "-Z", "right": "+X", "top": "+Y"}
+                  "width": 128, "height": 64, "center": "-Z", "right": "+X", "top": "+Y"},
+  "avatars": "avatars.json"
 }
 ```
 
@@ -62,6 +66,43 @@ An export lands in `<project>/exports/<capture stem>_<YYYYMMDD_HHMMSS>/`, in loc
 
 ---
 
+## The avatars
+
+A client that records avatars beside a take uploads one avatar track per client and each avatar's model as sidecars of the capture ([videosources.md](./videosources.md) holds the take side). A record names the compositor frame index it was published under, and the take's frame map (`<capture stem>.frames.json`) names the frame index of each pose track record. The exporter joins the two:
+
+- A record's frame index goes through the frame map to a pose record, and that record's `time_us` is the avatar record's time. A record on a frame the map does not hold is dropped.
+
+- When two records of one avatar land on the same pose record, the later one in the track file wins.
+
+- A take with no frame map, or a frame map whose record count differs from the pose track's, exports no avatars, and the log carries a `ShotExporter` warning. So does a track sidecar that does not load, which leaves out that track alone.
+
+There is one shot avatar per avatar table entry of each track that has at least one joined record, in the order of the track files by name and then of each track's table. Its `name` is the entry's name, made unique across the shot with `_2`, `_3` appended.
+
+```
+{
+  "format": "mikan-shot-avatars", "version": 1,
+  "avatars": [
+    {"name": "Alice", "client_id": "<the recording client's name>",
+     "model_sha256": "<64 lowercase hex>", "model": "avatars/<sha256>.vrm",
+     "joint_names": ["hips", "spine"], "joint_parents": [-1, 0],
+     "rest_pose": [7 floats per joint], "morph_target_names": ["blink"],
+     "record_count": 3, "record_offset": 0}
+  ]
+}
+```
+
+- **`model` is absent when the take has no model file** for the hash. A restricted avatar's model is never uploaded. Each distinct model is copied once, byte for byte.
+
+- **`rest_pose` and each record's joint poses are 7 floats per joint in model space**: the rotation quaternion (x, y, z, w), then the translation (x, y, z). `joint_parents` holds each joint's parent index, -1 for a root.
+
+- **`avatars.bin` is little endian with no header.** Each avatar's records sit in one contiguous block at its `record_offset`, in time order, and each record is laid out as below, so a record of an avatar with J joints and M morph targets is `8 + 4 (16 + 7 J + M)` bytes.
+	- `int64` `time_us`, the pose record's time
+	- `float[16]` the root transform, row-major, model space to editor world
+	- `float[7 J]` the joint poses
+	- `float[M]` the morph weights, in the order of `morph_target_names`
+
+---
+
 ## Spaces
 
 Everything in the folder is in the editor's world space: right handed, +Y up, -Z forward, meters ([conventions.md](./conventions.md)). The exporter is the single place a take's poses become world space for a consumer outside the editor.
@@ -69,6 +110,8 @@ Everything in the folder is in the editor's world space: right handed, +Y up, -Z
 | member | in the capture or project | in the folder | where |
 |---|---|---|---|
 | camera | camera-to-world in the take's own world (ARKit world, or stage for an editor recording), camera axes +Y up, -Z forward | camera-to-world in editor world, same camera axes | `takeToWorld * cameraToWorld`, with `FileVideoSourceSystem::computeTakeToWorldTransform` |
+| avatar root | model space to the take's own world, as the camera's | model space to editor world | `takeToWorld * rootTransform` |
+| avatar joints | model space | model space, untouched | none |
 | mesh | the model's own space | the model's own space, with its world transform in the manifest | `ModelStencilComponent`'s world transform |
 | lighting | stage space | stage space in `lighting.json`, world in `environment.hdr` | the rotation of the probe's stage |
 
@@ -81,6 +124,8 @@ A consumer applies one axis conversion of its own. Blender's is in the add-on's 
 - `ShotExportRequest` is everything an export writes, gathered up front: the capture path, the take-to-world transform, each mesh's bytes and transform, the lighting, and the output folder. It names no ECS, GL, or window type.
 
 - `ShotExporter` writes the folder from a request on a worker thread, with progress, cancel, and a plain-text error. It opens the capture itself and refuses anything but a `trackcamera` with a movie and a movie track.
+
+- `ShotAvatarExport` reads the capture's avatar track and frame map sidecars on the exporter's worker, joins the records, and writes the avatar members. The model copies count toward the export's copy progress. It reads the sidecar bytes itself rather than through `AvatarTrack::loadFromFile`, which resolves the path through the project.
 
 - `gatherShotExportRequest` fills a request from a `SceneComponent` on the main thread. The scene supplies the camera, the camera its file video source, the scene its model stencils and its light probe. It refuses, with a message, when:
 	- no project is loaded
@@ -112,7 +157,7 @@ The command returns as the export starts, or as the refusal's message box opens,
 
 ## Tests
 
-The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) exports a synthetic packed take and checks the camera track against the take-to-world transform, the plate's bytes, the manifest, the environment's orientation, and that a refused or cancelled export leaves no folder.
+The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) exports a synthetic packed take and checks the camera track against the take-to-world transform, the plate's bytes, the manifest, the environment's orientation, and that a refused or cancelled export leaves no folder. Its avatar cases write an avatar track through the client SDK's C API beside a take with a frame map, and check the table, the model present and absent, the record times from the pose track, the roots carried into the world, the dropped and the duplicate records, and that a take with no frame map or a mismatched one exports no avatars.
 
 The add-on's own checks import a folder into headless Blender and compare each mesh vertex's projection through Blender's camera against the pinhole projection from `camera.json`.
 
