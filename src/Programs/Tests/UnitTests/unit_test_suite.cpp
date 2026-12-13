@@ -39,6 +39,12 @@ int main(int argc, char* argv[])
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_sh_lighting_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_onnx_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_wireframe_mesh_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_stem_writer_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_stem_aligner_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_stem_recorder_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_capture_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_index_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_anchor_conversion_unit_tests);
 	UNIT_TEST_SUITE_END()
 
 	return success ? EXIT_SUCCESS : EXIT_FAILURE;
