@@ -1,6 +1,6 @@
 # Recordings and their shots
 
-How a take leaves the editor for an offline renderer: a take recorder output writes each recording as a folder that holds one shot folder per scene it passed through, and each shot folder holds the plate, its camera track in world space, the scene's model stencil meshes, the scene's lighting, the avatars clients recorded in the shot, and the shot's audio stems. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from a shot folder, and Blender renders and composites. The recorder itself is in [compositor.md](./compositor.md), the client side of avatar recording in [wire-protocol.md](./wire-protocol.md#avatar-recording), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
+How a take leaves the editor for an offline renderer: a take recorder output writes each recording as a folder that holds one shot folder per scene it passed through, and each shot folder holds the plate, its camera track in world space, the scene's model stencil meshes, the scene's quad shapes with a movie of each picture they show, the scene's lighting, the avatars clients recorded in the shot, and the shot's audio stems. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from a shot folder, and Blender renders and composites. The recorder itself is in [compositor.md](./compositor.md), the client side of avatar recording in [wire-protocol.md](./wire-protocol.md#avatar-recording), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
 
 ---
 
@@ -31,6 +31,7 @@ take_20261213_143334/
     avatars.bin
     avatars/<client>_<recording id>_<shot index>.mkavtrk
     audio/<label>.wav
+    textures/<source>.mp4
   shot_02_Garden/
     ...
 ```
@@ -73,8 +74,9 @@ take_20261213_143334/
 | `avatars.bin` | every avatar's pose records |
 | `avatars/*.mkavtrk` | the avatar tracks clients uploaded for this shot |
 | `audio/<label>.wav` | one per audio stem the recording held |
+| `textures/<source>.<ext>` | one movie per texture source the shot's quad shapes show, frame for frame with the plate |
 
-`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. The avatar members are written only when at least one avatar has a record on a frame the shot holds, and the manifest then names `avatars.json` as `avatars`. The audio members are written only when at least one stem finished whole, and the manifest then carries the `audio` block.
+`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. The avatar members are written only when at least one avatar has a record on a frame the shot holds, and the manifest then names `avatars.json` as `avatars`. The audio members are written only when at least one stem finished whole, and the manifest then carries the `audio` block. The `shapes` block is written only when the compositor draws at least one quad shape of the scene, and the `textures` block only when at least one texture movie was written whole.
 
 ```
 {
@@ -102,7 +104,16 @@ take_20261213_143334/
     {"label": "mic", "kind": "input", "file": "audio/mic.wav",
      "sample_rate": 96000, "channel_count": 2, "sample_format": "f32",
      "frame_count": 2879680, "anchors": [[0, 0], [96000, 1000021], ...]}
-  ]}
+  ]},
+  "textures": [
+    {"name": "SRC_Browser", "file": "textures/SRC_Browser.mp4",
+     "width": 1024, "height": 768, "frame_count": 900}
+  ],
+  "shapes": [
+    {"name": "SHP_TierList", "kind": "quad", "width": 0.128, "height": 0.072, "double_sided": true,
+     "transform": [16 floats, row-major, shape local to world],
+     "material": "shapePT", "sampler": "rgbaTexture", "texture": "SRC_Browser"}
+  ]
 }
 ```
 
@@ -112,6 +123,8 @@ Version 2 differs from version 1 in four places:
 - `source.capture` is gone, since a shot is not packed into a capture, and `source.session_id` is the recording id
 - a mesh `file` and an avatar `model` name the recording's shared folder, `../shared/meshes/<sha256>.glb` and `../shared/avatars/<sha256>.vrm`, where version 1 named `meshes/<name>.glb` and `avatars/<sha256>.vrm` in the shot folder
 - the plate is the encoder's own movie, not a capture member
+
+The `textures` and `shapes` blocks came later within version 2. They are optional, so a reader that does not know them reads the rest unchanged.
 
 The members read as follows:
 
@@ -126,6 +139,24 @@ The members read as follows:
 - **`lighting.json`** carries the 27 coefficients (coefficient times 3 plus channel) with the probe's exposure scale applied, the directionality, and the key light direction, all in stage space as the probe stores them, plus `stage_to_world` and the key light direction rotated into world as `key_light_direction_world`.
 
 - **`environment.hdr`** is 128 by 64, linear float RGB, Radiance encoded. The centre of the image looks along world -Z, right of centre is +X, and the top row is +Y: a pixel centre `(u, v)` in [0,1) looks along `(sin(theta) sin(phi), cos(theta), -sin(theta) cos(phi))` with `phi = (u - 0.5) 2 pi` and `theta = v pi`. Each pixel is `SHLightingEnvironment::evalRadianceClamped` of that direction rotated into stage space. The coefficients are never rotated: spherical harmonics do not transform like vectors ([conventions.md](./conventions.md)), so the image is evaluated in the space the probe lives in. The clamp is why the image exists beside the coefficients, since a consumer that evaluated them unclamped would emit negative light.
+
+---
+
+## Shapes and their texture movies
+
+A shot lists the quad shapes of its scene that the compositor's graph draws, and records a movie of each texture source those shapes show, so a renderer can build a plane per shape that plays its movie as an emissive picture. A shape is in the shot when its scene owns it and `CompositorNodeGraph::gatherReferencedSceneObjects` names it among the shapes the graph pulls. A quad whose width or height is 0 or less is left out of the shot with a warning.
+
+- **A quad is a rectangle in its own XY plane.** It is `width` by `height`, centred on the origin, facing local +Z, with the picture's top row at local +Y. `transform` is the shape's world transform without its size, so the size is carried apart in `width` and `height`.
+
+- **A texture movie holds the source's picture frame for frame with the plate.** It has exactly the plate's frame count and stamped rate, and its frame N is the source's picture when plate frame N was composited. The pictures ride the plate's packets to the encoder, so a frame the encoder queue drops is dropped from every movie together. The movie's top row is the picture's top row as the quad shows it.
+
+- **A frame with no picture is black.** A source whose texture is missing or empty on a frame records a black frame for it, so the count never drifts. A source that has no picture when the shot begins takes the size it is set up for, such as a browser source's page size, and a source with neither is left out with a warning.
+
+- **A movie is the source's picture at its size when the shot began**, each dimension rounded down to even. A picture that changes size during the shot is scaled into the movie. The pictures are opaque: the alpha channel is not recorded.
+
+- **Only one shape graph pattern is understood.** A shape's saved graph that reaches exactly one `DrawShapeMeshNode` from `OnRenderShape`, with exactly one connected texture pin fed by a texture source, gives the shape its `material` (the material asset's file stem), its `sampler` (the texture uniform the pin feeds) and its `texture` (the source's name, the `name` of a `textures` entry). A shape with no graph or a graph of another pattern, a source of no known size, or a movie not written whole, is listed without the three keys, and the log carries a warning naming the shape and why.
+
+- **A movie's name is the source's component name, unique within the shot.** Component names are not unique, so a source whose name another source of the shot already took gets `_2`, `_3` appended, and each shape's `texture` names its own source's entry. Its file stem is that name made file safe as a shot folder's scene name is, with `_2`, `_3` appended when another source of the shot took the stem, ignoring case. The extension is the one its movie writer chose, named in `file`. Each movie's writer picks its backend on its own, so it can differ from the plate's.
 
 ---
 
@@ -192,6 +223,7 @@ Everything in a shot folder is in the editor's world space: right handed, +Y up,
 | avatar root | model space to stage, as the camera's | model space to editor world | `stageToWorld * rootTransform` |
 | avatar joints | model space | model space, untouched | none |
 | mesh | the model's own space | the model's own space, with its world transform in the manifest | `ModelStencilComponent`'s world transform |
+| quad shape | shape local, scaled by its size | shape local to world, without the size | `QuadShapeComponent`'s world transform |
 | lighting | stage space | stage space in `lighting.json`, world in `environment.hdr` | the rotation of the probe's stage |
 
 A consumer applies one axis conversion of its own. Blender's is in the add-on's `convert.py`, and it needs none for the camera's own axes, since a Blender camera also looks down -Z with +Y up.
@@ -200,9 +232,11 @@ A consumer applies one axis conversion of its own. Blender's is in the add-on's 
 
 ## The code
 
-- `TakeRecorderOutputComponent` (`src/Editor/ECS/Output`) owns a recording: the recording folder, the shot sequencing on a change of compositor, the audio segments, `recording.json`, and the upload refreshes. Its default `resolveShotSetup` gathers a shot's setup on the main thread when the shot begins: the camera and its undistorted intrinsics, its stage-to-world transform, the scene's name and id, the enabled model stencils of the scene with a loaded model and the GLB bytes of each, and the scene's light probe. Tests replace it and the pixel reader through `setShotSetupResolver` and `setFramePixelReader`.
+- `TakeRecorderOutputComponent` (`src/Editor/ECS/Output`) owns a recording: the recording folder, the shot sequencing on a change of compositor, the audio segments, `recording.json`, and the upload refreshes. Its default `resolveShotSetup` gathers a shot's setup on the main thread when the shot begins: the camera and its undistorted intrinsics, its stage-to-world transform, the scene's name and id, the enabled model stencils of the scene with a loaded model and the GLB bytes of each, the scene's light probe, and the quad shapes the compositor draws with the texture sources they show. Per frame it reads each texture source's picture back beside the video frame, each through an `OutputFrameReadback` of its own, and hands the pictures to the shot in the frame's packet. Tests replace the setup and the pixels through `setShotSetupResolver`, `setFramePixelReader` and `setSourcePixelReader`.
 
-- `TakeShotWriter` (`src/Editor/ECS/Output/TakeShotWriter.h`) is one shot: it creates the shot folder, runs a `TakeEncoder` into `.working/`, and once the encoder and the shot's audio segment are done writes every member on a worker thread of its own, in the order plate, camera, frame map, meshes, lighting, audio, avatars, `shot.json`. Its states run recording, encoding, writing, then finished, empty (no frame, folder removed) or failed. `requestAvatarRefresh` runs the avatar join and `shot.json` again on the worker, from the camera track and frame map it keeps in memory.
+- `ShapeNodeGraph::gatherDrawBindings` (`src/Editor/NodeEditors/Graphs/ShapeNodeGraph.h`) names what each draw node of a shape graph draws with, by walking the graph, and `findSingleTextureSourceBinding` picks the one pattern the shot understands ([scripting.md](./scripting.md)).
+
+- `TakeShotWriter` (`src/Editor/ECS/Output/TakeShotWriter.h`) is one shot: it creates the shot folder, runs a `TakeEncoder` into `.working/` with one extra movie per texture source, and once the encoder and the shot's audio segment are done writes every member on a worker thread of its own, in the order plate, texture movies, camera, frame map, meshes, lighting, audio, avatars, `shot.json`. The encoder writes each packet's pictures into the extra movies beside the plate frame, closes them with the plate, and stamps them with the plate's rate, and a movie that does not hold every plate frame is left out. Its states run recording, encoding, writing, then finished, empty (no frame, folder removed) or failed. `requestAvatarRefresh` runs the avatar join and `shot.json` again on the worker, from the camera track and frame map it keeps in memory.
 
 - `TakeAudioStems` (`src/Editor/ECS/Output/TakeAudioStems.h`) opens one `AudioStemRecorder` per source at arming, and per shot begins a segment at the shot's plate zero into `.working/audio/` and ends it at the shot's audio end on a thread of its own. `placeInShot` moves a finished segment's stems to `audio/` and carries their anchors to plate time.
 
@@ -227,9 +261,11 @@ python tools/automate.py "function invoke TakeRecorderOutputSystem <id> start_re
 
 ## Tests
 
-The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) checks the member writers: the camera track against the stage-to-world transform, the manifest's version 2 keys and `recording.json`, a shared mesh written once for two shots, the environment's orientation, the audio block and its anchors, and the shot folder names. Its avatar cases write an avatar track through the client SDK's C API and check the table, the shared model present and absent, the record times from the camera track, the roots carried into the world, the dropped and the duplicate records, the join by client frame for a client free running at twice the plate rate, one slower than the plate, and client frames never composited, the fallback on `frame_indices` for a version 1 map and for a map with no array for the client, that a mismatched frame map joins no avatars, and that a `TakeShotWriter` rewrites `shot.json` when a track and then a model arrive after the shot is written.
+The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) checks the member writers: the camera track against the stage-to-world transform, the manifest's version 2 keys and `recording.json`, the `textures` and `shapes` blocks with a shape's transform round trip and a shape without a texture, the texture movie stems of sources whose names sanitize alike, the unique manifest names of sources that share a name, a shared mesh written once for two shots, the environment's orientation, the audio block and its anchors, and the shot folder names. Its avatar cases write an avatar track through the client SDK's C API and check the table, the shared model present and absent, the record times from the camera track, the roots carried into the world, the dropped and the duplicate records, the join by client frame for a client free running at twice the plate rate, one slower than the plate, and client frames never composited, the fallback on `frame_indices` for a version 1 map and for a map with no array for the client, that a mismatched frame map joins no avatars, and that a `TakeShotWriter` rewrites `shot.json` when a track and then a model arrive after the shot is written.
 
-The `take_recorder` module drives a recorder through scripted frames of two compositors and a scripted audio stream, and checks the two shot folders, their entries in `recording.json`, the recording events in order, the per-shot stems split at the second shot's plate zero with no gap, and that a shot with no frame leaves nothing.
+The `take_recorder` module drives a recorder through scripted frames of two compositors and a scripted audio stream, and checks the two shot folders, their entries in `recording.json`, the recording events in order, the per-shot stems split at the second shot's plate zero with no gap, that a shot with no frame leaves nothing, that a texture source's movie lands in each shot's `textures/` under the source's name with the plate's frame count, that a source with no picture records that many black frames, and that a source whose movie cannot be written leaves the shot whole, out of `textures` and its shape without a binding, with the other source's movie intact.
+
+The `video_recording` module checks that a frame the encoder queue drops leaves the plate and its extra movie with equal frame counts and each extra frame paired with its plate frame, that a packet missing its picture writes a black frame, and that an extra movie is stamped with the plate's measured rate. The `shape_graph_bindings` module checks the draw binding walk on shape graphs built in memory: one draw node sampling one texture source, two draw nodes and their two materials, and a texture asset in place of a source. Without a window a material loads no uniforms, so those tests add the draw node's texture pin themselves.
 
 The add-on's own checks import a folder into headless Blender and compare each mesh vertex's projection through Blender's camera against the pinhole projection from `camera.json`.
 
@@ -239,6 +275,10 @@ The add-on's own checks import a folder into headless Blender and compare each m
 
 - A recording is not replayed in the editor: a shot folder is not a capture, and no file video source opens one.
 - Quad and box stencils are not written.
+- Box and model shapes are not written, only quad shapes.
+- A shape's transform and size are taken when the shot begins, so a shape that moves during the shot is written where it began.
+- A texture movie has no alpha, so a picture with transparent parts is recorded opaque.
+- A shape graph of any other pattern than one draw node sampling one texture source carries no material, sampler or texture.
 - The occlusion matte is not built for a recording, so a consumer gets the mesh's silhouettes uncorrected ([occlusion-matte.md](./occlusion-matte.md)).
 - The meshes, lighting and stage-to-world transform are taken when the shot begins, so an edit during the shot is not in it.
 - The lighting is order-2 spherical harmonics, which lights a matte surface and gives a glossy one nothing to reflect.

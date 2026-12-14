@@ -120,6 +120,54 @@ std::string ShotExport::sanitizeFileStem(const std::string& name, const std::str
 	return stem;
 }
 
+std::vector<std::string> ShotExport::makeUniqueFileStems(const std::vector<std::string>& names,
+														 const std::string& fallback)
+{
+	auto toLower= [](std::string text)
+	{
+		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+		return text;
+	};
+
+	std::vector<std::string> stems;
+	stems.reserve(names.size());
+	std::set<std::string> usedKeys;
+	for (const std::string& name : names)
+	{
+		const std::string base= sanitizeFileStem(name, fallback);
+		std::string candidate= base;
+		for (int suffixNumber= 2; usedKeys.count(toLower(candidate)) > 0; ++suffixNumber)
+		{
+			candidate= base + "_" + std::to_string(suffixNumber);
+		}
+
+		usedKeys.insert(toLower(candidate));
+		stems.push_back(candidate);
+	}
+
+	return stems;
+}
+
+std::vector<std::string> ShotExport::makeUniqueNames(const std::vector<std::string>& names)
+{
+	std::vector<std::string> uniqueNames;
+	uniqueNames.reserve(names.size());
+	std::set<std::string> usedNames;
+	for (const std::string& name : names)
+	{
+		std::string candidate= name;
+		for (int suffixNumber= 2; usedNames.count(candidate) > 0; ++suffixNumber)
+		{
+			candidate= name + "_" + std::to_string(suffixNumber);
+		}
+
+		usedNames.insert(candidate);
+		uniqueNames.push_back(candidate);
+	}
+
+	return uniqueNames;
+}
+
 std::string ShotExport::makeShotFolderName(int32_t shotIndex, const std::string& sceneName)
 {
 	char number[16];
@@ -323,6 +371,46 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	if (!manifest.audioStems.empty())
 	{
 		pt["audio"]= makeAudioConfig(manifest.audioStems);
+	}
+
+	if (!manifest.textures.empty())
+	{
+		configuru::Config textures= configuru::Config::array();
+		for (const ShotManifestTexture& texture : manifest.textures)
+		{
+			configuru::Config textureConfig= configuru::Config::object();
+			textureConfig["name"]= texture.name;
+			textureConfig["file"]= texture.file;
+			textureConfig["width"]= static_cast<int64_t>(texture.width);
+			textureConfig["height"]= static_cast<int64_t>(texture.height);
+			textureConfig["frame_count"]= static_cast<int64_t>(texture.frameCount);
+			textures.push_back(textureConfig);
+		}
+		pt["textures"]= textures;
+	}
+
+	if (!manifest.shapes.empty())
+	{
+		configuru::Config shapes= configuru::Config::array();
+		for (const ShotShape& shape : manifest.shapes)
+		{
+			configuru::Config shapeConfig= configuru::Config::object();
+			shapeConfig["name"]= shape.name;
+			shapeConfig["kind"]= "quad";
+			shapeConfig["width"]= static_cast<double>(shape.width);
+			shapeConfig["height"]= static_cast<double>(shape.height);
+			shapeConfig["double_sided"]= shape.bDoubleSided;
+			shapeConfig["transform"]= matrixToRowMajorConfig(shape.worldTransform);
+			// The binding is whole or absent
+			if (!shape.textureName.empty())
+			{
+				shapeConfig["material"]= shape.materialName;
+				shapeConfig["sampler"]= shape.samplerName;
+				shapeConfig["texture"]= shape.textureName;
+			}
+			shapes.push_back(shapeConfig);
+		}
+		pt["shapes"]= shapes;
 	}
 
 	return pt;

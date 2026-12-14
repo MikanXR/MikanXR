@@ -52,6 +52,36 @@ struct ShotManifestMesh
 	bool bClientHoldout= true;
 };
 
+// A quad shape of the shot's scene
+struct ShotShape
+{
+	std::string name;
+	// The rectangle width by height in the shape's local XY plane, centred on the origin, facing local +Z, the
+	// picture's top row at local +Y
+	float width= 1.f;
+	float height= 1.f;
+	bool bDoubleSided= true;
+	// Shape local to the editor's world, without the size
+	glm::mat4 worldTransform= glm::mat4(1.f);
+	// The material the shape draws with, the texture uniform it samples, and the texture movie that uniform shows,
+	// all empty when the shape's graph is not the one pattern understood or its picture was not written
+	std::string materialName;
+	std::string samplerName;
+	std::string textureName;
+};
+
+// A texture movie as shot.json lists it, one per texture source the shot's shapes draw
+struct ShotManifestTexture
+{
+	// The texture source's name, which a shape's textureName names
+	std::string name;
+	// Relative to the shot folder: textures/<stem>.<ext>
+	std::string file;
+	int width= 0;
+	int height= 0;
+	int64_t frameCount= 0;
+};
+
 // An audio stem as shot.json lists it
 struct ShotAudioStem
 {
@@ -84,6 +114,8 @@ struct ShotManifest
 	bool bHasLighting= false;
 	bool bHasAvatars= false;
 	std::vector<ShotAudioStem> audioStems;
+	std::vector<ShotManifestTexture> textures;
+	std::vector<ShotShape> shapes;
 };
 
 // A finished shot as recording.json lists it
@@ -116,6 +148,7 @@ inline const std::string k_sharedFolderName= "shared";
 inline const std::string k_meshesFolderName= "meshes";
 inline const std::string k_avatarsFolderName= "avatars";
 inline const std::string k_audioFolderName= "audio";
+inline const std::string k_texturesFolderName= "textures";
 inline const std::string k_shotFileName= "shot.json";
 inline const std::string k_cameraFileName= "camera.json";
 inline const std::string k_framesFileName= "frames.json";
@@ -131,6 +164,11 @@ std::string makeShotFolderName(int32_t shotIndex, const std::string& sceneName);
 // A file-safe ASCII token: letters, digits, '-' and '_' kept, anything else '_', and
 // fallback when nothing is left
 std::string sanitizeFileStem(const std::string& name, const std::string& fallback);
+// Each name through sanitizeFileStem, with _2, _3 appended to a stem an earlier one took. Stems that differ only in
+// case name the same file, so they count as taken.
+std::vector<std::string> makeUniqueFileStems(const std::vector<std::string>& names, const std::string& fallback);
+// Each name as given, with _2, _3 appended to a name an earlier one took
+std::vector<std::string> makeUniqueNames(const std::vector<std::string>& names);
 
 // A pose track whose transforms are each stage-space transform premultiplied by
 // stageToWorld, with time_us and the pinhole values passed through, in time order

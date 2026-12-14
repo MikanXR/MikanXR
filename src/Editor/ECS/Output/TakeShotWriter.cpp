@@ -6,6 +6,7 @@
 #include <configuru.hpp>
 
 #include <cmath>
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -37,14 +38,27 @@ TakeShotWriter::TakeShotWriter(const TakeRecordingContext& recording, int32_t sh
 	, m_setup(std::move(setup))
 {
 	m_shotFolder= m_recording.recordingFolder / ShotExport::makeShotFolderName(m_shotIndex, m_setup.sceneName);
+
+	std::vector<std::string> textureNames;
+	for (const TakeShotTextureSource& textureSource : m_setup.textureSources)
+	{
+		textureNames.push_back(textureSource.name);
+	}
+	m_textureStems= ShotExport::makeUniqueFileStems(textureNames, "texture");
 }
 
 TakeShotWriter::~TakeShotWriter() { finishNow(); }
 
 bool TakeShotWriter::begin(std::string& outError)
 {
+	const std::filesystem::path texturesWorkingFolder=
+		m_shotFolder / k_workingFolderName / ShotExport::k_texturesFolderName;
 	std::error_code ec;
 	std::filesystem::create_directories(getAudioWorkingFolder(), ec);
+	if (!ec && !m_setup.textureSources.empty())
+	{
+		std::filesystem::create_directories(texturesWorkingFolder, ec);
+	}
 	if (ec)
 	{
 		outError= "Could not create " + m_shotFolder.string() + ": " + ec.message();
@@ -64,6 +78,14 @@ bool TakeShotWriter::begin(std::string& outError)
 	job.bWriteFrameMap= true;
 	// The compositor's rate is nominal, and the camera's frames arrive at their own
 	job.bStampMeasuredRate= true;
+	for (size_t index= 0; index < m_setup.textureSources.size(); ++index)
+	{
+		TakeExtraMovieJob extraMovie;
+		extraMovie.stemPath= texturesWorkingFolder / m_textureStems[index];
+		extraMovie.width= m_setup.textureSources[index].width;
+		extraMovie.height= m_setup.textureSources[index].height;
+		job.extraMovies.push_back(extraMovie);
+	}
 	if (!m_encoder.start(job))
 	{
 		outError= "Could not start the encoder for " + m_shotFolder.string();
@@ -290,6 +312,10 @@ bool TakeShotWriter::writeMembers()
 		return false;
 	}
 
+	// The texture movies and the shapes that show them. A movie that failed costs its shapes their binding, not the
+	// shot.
+	placeTextures();
+
 	// The camera track, carried from the stage into the world
 	const std::filesystem::path stageTrackPath= workingFolder / (k_movieStem + ".pose.json");
 	if (!loadStageTrack(stageTrackPath, m_stageTrack, m_error)
@@ -381,6 +407,63 @@ bool TakeShotWriter::writeMembers()
 	return writeManifest();
 }
 
+void TakeShotWriter::placeTextures()
+{
+	m_manifest.textures.clear();
+	std::set<std::string> placedNames;
+	const std::filesystem::path texturesFolder= m_shotFolder / ShotExport::k_texturesFolderName;
+	for (size_t index= 0; index < m_setup.textureSources.size(); ++index)
+	{
+		const TakeShotTextureSource& textureSource= m_setup.textureSources[index];
+		const TakeExtraMovieResult* movie=
+			index < m_encoderResult.extraMovies.size() ? &m_encoderResult.extraMovies[index] : nullptr;
+		if (movie == nullptr || !movie->bWhole)
+		{
+			MIKAN_MT_LOG_WARNING("TakeShotWriter") << "Left the texture movie of " << textureSource.name << " out of "
+												   << m_shotFolder.filename().string() << ": it was not written whole";
+			continue;
+		}
+
+		const std::string fileName= m_textureStems[index] + movie->mediaPath.extension().string();
+		std::error_code ec;
+		std::filesystem::create_directories(texturesFolder, ec);
+		if (!ec)
+		{
+			std::filesystem::rename(movie->mediaPath, texturesFolder / fileName, ec);
+		}
+		if (ec)
+		{
+			MIKAN_MT_LOG_WARNING("TakeShotWriter")
+				<< "Left the texture movie of " << textureSource.name << " out of " << m_shotFolder.filename().string()
+				<< ": it could not be moved into place: " << ec.message();
+			continue;
+		}
+
+		ShotManifestTexture texture;
+		texture.name= textureSource.name;
+		texture.file= ShotExport::k_texturesFolderName + "/" + fileName;
+		texture.width= textureSource.width;
+		texture.height= textureSource.height;
+		texture.frameCount= movie->framesWritten;
+		m_manifest.textures.push_back(texture);
+		placedNames.insert(textureSource.name);
+	}
+
+	m_manifest.shapes= m_setup.shapes;
+	for (ShotShape& shape : m_manifest.shapes)
+	{
+		if (shape.textureName.empty() || placedNames.count(shape.textureName) > 0)
+			continue;
+
+		MIKAN_MT_LOG_WARNING("TakeShotWriter")
+			<< "The shape " << shape.name << " in " << m_shotFolder.filename().string()
+			<< " carries no texture: the movie of " << shape.textureName << " was not written";
+		shape.materialName.clear();
+		shape.samplerName.clear();
+		shape.textureName.clear();
+	}
+}
+
 bool TakeShotWriter::writeAvatars()
 {
 	const std::vector<std::filesystem::path> trackPaths= ShotAvatarExport::findShotTracks(m_shotFolder);
@@ -422,7 +505,9 @@ bool TakeShotWriter::writeManifest()
 
 	MIKAN_MT_LOG_INFO("TakeShotWriter") << "Wrote " << m_shotFolder.string() << ": " << m_manifest.frameCount
 										<< " frames at " << m_manifest.frameRate << " fps, " << m_manifest.meshes.size()
-										<< " meshes, " << m_manifest.audioStems.size() << " audio stems"
+										<< " meshes, " << m_manifest.shapes.size() << " shapes, "
+										<< m_manifest.textures.size() << " texture movies, "
+										<< m_manifest.audioStems.size() << " audio stems"
 										<< (m_manifest.bHasAvatars ? ", avatars" : "");
 	return true;
 }

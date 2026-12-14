@@ -1092,6 +1092,12 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 	job.bWriteFrameMap= true;
 	job.maxQueuedFrames= frameCount;
 	job.bStampMeasuredRate= true;
+	// An extra movie is stamped with the movie's rate
+	TakeExtraMovieJob extraMovie;
+	extraMovie.stemPath= fixture.root / "extra";
+	extraMovie.width= 64;
+	extraMovie.height= 48;
+	job.extraMovies.push_back(extraMovie);
 
 	TakeEncoder encoder;
 	success&= UNIT_TEST_CHECK(encoder.start(job));
@@ -1102,6 +1108,7 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 		packet.captureTimestampUs= 7000000 + static_cast<int64_t>(std::llround(index * 1000000.0 / arrivalFps));
 		packet.bHasPose= true;
 		packet.sourceFrameIndex= 100 + index;
+		packet.extraBgr.push_back(cv::Mat(extraMovie.height, extraMovie.width, CV_8UC3, movieFrameColor(index % 24)));
 		success&= UNIT_TEST_CHECK(encoder.pushFrame(std::move(packet)));
 	}
 	const TakeEncoderResult result= encoder.takeResult();
@@ -1118,6 +1125,18 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 	if (success && result.bStampedMeasuredRate)
 	{
 		success&= checkStampedTake(result, fixture.root / "movie.pose.json", frameCount);
+
+		success&= UNIT_TEST_CHECK(result.extraMovies.size() == 1 && result.extraMovies[0].bWhole);
+		if (result.extraMovies.size() == 1)
+		{
+			Mp4FrameRate extraRate;
+			int64_t extraSampleCount= 0;
+			std::string extraError;
+			success&= UNIT_TEST_CHECK(
+				Mp4FrameRateStamp::read(result.extraMovies[0].mediaPath, extraRate, extraSampleCount, extraError));
+			success&= UNIT_TEST_CHECK(extraSampleCount == frameCount);
+			success&= UNIT_TEST_CHECK(extraRate.getRate() == result.frameRate);
+		}
 	}
 	else if (success)
 	{
@@ -1126,6 +1145,7 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 
 	// A take too short to measure keeps the nominal rate
 	job.stemPath= fixture.root / "short";
+	job.extraMovies.clear();
 	success&= UNIT_TEST_CHECK(encoder.start(job));
 	for (int index= 0; index < 5; ++index)
 	{
@@ -1139,6 +1159,125 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 	success&= UNIT_TEST_CHECK(shortResult.bOk && !shortResult.bStampedMeasuredRate);
 	success&= UNIT_TEST_CHECK(shortResult.frameRate == nominalFps && shortResult.measuredFrameRate == 0.0);
 	success&= UNIT_TEST_CHECK(shortResult.writtenFrames.size() == 5 && shortResult.writtenFrames[4].timeUs == 133333);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
+{
+	UNIT_TEST_BEGIN("a frame the encoder queue drops is dropped from its extra movies too, so they keep the movie's "
+					"frame count, and a packet missing its pictures writes black")
+
+	VideoRecordingFixtureDir fixture;
+	const int framesPushed= 40;
+	// A size the Media Foundation encoder takes, as it does the movie's
+	const int extraWidth= 64;
+	const int extraHeight= 48;
+
+	TakeEncoderJob job;
+	job.stemPath= fixture.root / "movie";
+	job.sessionId= "session-extra";
+	job.fps= 30.0;
+	// A queue of one fills while the encoder opens its movies on the first frame
+	job.maxQueuedFrames= 1;
+	TakeExtraMovieJob extraMovie;
+	extraMovie.stemPath= fixture.root / "extra";
+	extraMovie.width= extraWidth;
+	extraMovie.height= extraHeight;
+	job.extraMovies.push_back(extraMovie);
+
+	TakeEncoder encoder;
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	int framesTaken= 0;
+	auto makePacket= [&](int index, bool bWithPicture)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index % 24));
+		packet.captureTimestampUs= 1000 + index * 33333;
+		if (bWithPicture)
+		{
+			packet.extraBgr.push_back(cv::Mat(extraHeight, extraWidth, CV_8UC3, movieFrameColor(index % 24)));
+		}
+		return packet;
+	};
+	for (int index= 0; index + 1 < framesPushed; ++index)
+	{
+		if (encoder.pushFrame(makePacket(index, true)))
+		{
+			++framesTaken;
+		}
+	}
+
+	// The last packet carries no picture, which the encoder writes as black. It waits for the queue to empty, so
+	// it is taken.
+	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (encoder.getFramesWritten() < framesTaken && std::chrono::steady_clock::now() < deadline)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	const bool bLastTaken= encoder.pushFrame(makePacket(framesPushed - 1, false));
+	success&= UNIT_TEST_CHECK(bLastTaken);
+	if (bLastTaken)
+	{
+		++framesTaken;
+	}
+	const TakeEncoderResult result= encoder.takeResult();
+	printf("      %d of %d frames taken, %lld dropped\n", framesTaken, framesPushed,
+		   (long long)encoder.getFramesDropped());
+	success&= UNIT_TEST_CHECK(result.bOk && result.framesWritten == framesTaken);
+	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() == framesPushed - framesTaken);
+	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() > 0);
+	success&= UNIT_TEST_CHECK(result.extraMovies.size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const TakeExtraMovieResult& extraResult= result.extraMovies[0];
+	success&= UNIT_TEST_CHECK(extraResult.bWhole);
+	success&= UNIT_TEST_CHECK(extraResult.framesWritten == result.framesWritten);
+
+	MovieDecoder plateDecoder;
+	MovieDecoder extraDecoder;
+	success&= UNIT_TEST_CHECK(plateDecoder.open(result.mediaPath));
+	success&= UNIT_TEST_CHECK(extraDecoder.open(extraResult.mediaPath));
+	cv::Mat frame;
+	int64_t ptsUs= 0;
+	std::vector<cv::Vec3b> plateColors;
+	while (plateDecoder.readNext(frame, ptsUs))
+	{
+		plateColors.push_back(frame.at<cv::Vec3b>(frame.rows / 2, frame.cols / 2));
+	}
+	std::vector<cv::Vec3b> extraColors;
+	double lastFrameMean= 255.0;
+	while (extraDecoder.readNext(frame, ptsUs))
+	{
+		success&= UNIT_TEST_CHECK(frame.cols == extraWidth && frame.rows == extraHeight);
+		const cv::Scalar mean= cv::mean(frame);
+		lastFrameMean= (mean[0] + mean[1] + mean[2]) / 3.0;
+		extraColors.push_back(frame.at<cv::Vec3b>(frame.rows / 2, frame.cols / 2));
+	}
+	success&= UNIT_TEST_CHECK(static_cast<int64_t>(plateColors.size()) == result.framesWritten);
+	success&= UNIT_TEST_CHECK(extraColors.size() == plateColors.size());
+
+	// Each extra frame shows the colour of the plate frame it rode with. Neighbouring frames differ by 10 in two
+	// channels, so a tolerance under that catches a picture paired with the wrong frame.
+	const int pairingTolerance= 6;
+	int largestDifference= 0;
+	const size_t pairedCount= std::min(extraColors.size(), plateColors.size());
+	for (size_t frameIndex= 0; frameIndex + 1 < pairedCount; ++frameIndex)
+	{
+		for (int channel= 0; channel < 3; ++channel)
+		{
+			largestDifference=
+				std::max(largestDifference, std::abs(static_cast<int>(extraColors[frameIndex][channel])
+													 - static_cast<int>(plateColors[frameIndex][channel])));
+		}
+	}
+	printf("      largest extra to plate colour difference: %d\n", largestDifference);
+	success&= UNIT_TEST_CHECK(largestDifference <= pairingTolerance);
+	// The last frame is the one whose packet had no picture
+	success&= UNIT_TEST_CHECK(lastFrameMean < 16.0);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -1237,6 +1376,7 @@ bool run_video_recording_tests()
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_measured_frame_rate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_mp4_stamp_on_hand_built_movies);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_stamps_measured_rate);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_start_and_stop);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_refuses_unrecordable_frame);
 	UNIT_TEST_MODULE_END()

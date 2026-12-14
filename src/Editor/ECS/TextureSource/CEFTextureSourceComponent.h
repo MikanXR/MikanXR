@@ -81,6 +81,8 @@ public:
 	virtual IMkTexturePtr getClientColorSourceTexture(MikanCameraID cameraId,
 													  eTextureSourceColorType textureSourceColorType,
 													  int64_t frameIndex= -1) const override;
+	// The browser's page size
+	virtual bool getNominalColorSize(int& outWidth, int& outHeight) const override;
 
 	// -- IEntityAccessor ----
 	virtual Serialization::StructTypeHandle getClientAPIValuesStructType() const override;

@@ -5,8 +5,27 @@
 
 #include <set>
 #include <string>
+#include <vector>
 
 #include "glm/ext/matrix_float4x4.hpp"
+
+// A connected texture pin of a draw node
+struct ShapeDrawTextureBinding
+{
+	// The material uniform the pin feeds, which is the pin's name
+	std::string uniformName;
+	// The texture source whose node feeds the pin, null when anything else feeds it
+	TextureSourceComponentPtr textureSource;
+};
+
+// What one DrawShapeMeshNode of a shape graph draws with
+struct ShapeDrawBinding
+{
+	// The material asset's file stem, empty with no material wired in
+	std::string materialName;
+	// The connected texture pins, in pin order
+	std::vector<ShapeDrawTextureBinding> textures;
+};
 
 class ShapeNodeGraph : public NodeGraph
 {
@@ -25,6 +44,13 @@ public:
 	// The texture sources the OnRenderShape chain reads, by component id, found by
 	// walking the graph rather than evaluating it
 	void gatherReferencedTextureSources(std::set<int>& outTextureSourceIds) const;
+	// What each DrawShapeMeshNode the OnRenderShape chain reaches draws with, found by
+	// walking the graph rather than evaluating it
+	void gatherDrawBindings(std::vector<ShapeDrawBinding>& outBindings) const;
+	// The one binding a graph of exactly one draw node with exactly one connected texture
+	// pin, fed by a texture source, draws with. False with the reason otherwise.
+	static bool findSingleTextureSourceBinding(const std::vector<ShapeDrawBinding>& bindings,
+											   ShapeDrawBinding& outBinding, std::string& outReason);
 
 	// Binding
 	bool bindToShapeComponent(ShapeComponentPtr shapeComponent);

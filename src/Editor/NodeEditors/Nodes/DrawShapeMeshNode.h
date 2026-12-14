@@ -48,6 +48,9 @@ public:
 	virtual FlowPinPtr getOutputFlowPin() const override;
 	virtual bool hasAnyFlowPins() const override { return true; }
 
+	// The material property wired into the material pin, null when none is
+	GraphMaterialPropertyPtr getMaterialProperty() const;
+
 	virtual void editorRenderPropertySheet(const NodeEditorState& editorState) override;
 	// Opens the source graph of the material wired into the material pin
 	virtual void editorOnDoubleClicked(const NodeEditorState& editorState) override;

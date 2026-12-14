@@ -20,11 +20,17 @@
 #include "PathUtils.h"
 #include "ProjectManager.h"
 #include "PropertyInterface.h"
+#include "QuadShapeComponent.h"
+#include "QuadShapeSystem.h"
 #include "SceneComponent.h"
 #include "StageComponent.h"
 #include "TakeNaming.h"
 #include "TakeRecorderOutputSystem.h"
+#include "TextureSourceComponent.h"
 #include "VideoSourceComponent.h"
+
+#include "Graphs/CompositorNodeGraph.h"
+#include "Graphs/ShapeNodeGraph.h"
 
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
@@ -139,6 +145,147 @@ void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMe
 		mesh.worldTransform= stencil->getWorldTransform();
 		mesh.bClientHoldout= definition->getClientHoldout();
 		outMeshes.push_back(std::move(mesh));
+	}
+}
+
+// The size a texture source's movie records at: its current picture's, or the size it is set up for while it has no
+// picture yet, each dimension rounded down to even for the encoder. False when neither is known.
+bool resolveTextureSourceMovieSize(const TextureSourceComponent& textureSource, int& outWidth, int& outHeight)
+{
+	int width= 0;
+	int height= 0;
+	IMkTexturePtr texture=
+		textureSource.getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA);
+	if (texture && texture->getTextureWidth() > 0 && texture->getTextureHeight() > 0)
+	{
+		width= static_cast<int>(texture->getTextureWidth());
+		height= static_cast<int>(texture->getTextureHeight());
+	}
+	else if (!textureSource.getNominalColorSize(width, height))
+	{
+		return false;
+	}
+
+	outWidth= width & ~1;
+	outHeight= height & ~1;
+	return outWidth > 0 && outHeight > 0;
+}
+
+// The scene's quad shapes the compositor's graph pulls, each with what it draws when its saved graph is one draw node
+// sampling one texture source, and the texture sources those shapes draw, in the order they are first drawn
+void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledShapeIds,
+					   std::vector<ShotShape>& outShapes, std::vector<TakeShotTextureSource>& outTextureSources,
+					   std::vector<TextureSourceComponentWeakPtr>& outTextureSourceComponents)
+{
+	QuadShapeSystemPtr shapeSystem= scene.getObjectSystemOfType<QuadShapeSystem>();
+	if (!shapeSystem)
+		return;
+
+	// Per shape this adds to outShapes, the index of the texture source it draws, or -1
+	const size_t firstShapeIndex= outShapes.size();
+	std::vector<int> shapeSourceIndices;
+	for (const auto& shapePair : shapeSystem->getComponentMap())
+	{
+		QuadShapeComponentPtr quad= shapePair.second.lock();
+		if (!quad || pulledShapeIds.count(quad->getComponentId()) == 0
+			|| findOwnerSceneId(quad->getOwnerObject()) != scene.getSceneId())
+			continue;
+
+		QuadShapeDefinitionPtr definition= quad->getQuadShapeDefinition();
+		if (definition->getQuadWidth() <= 0.f || definition->getQuadHeight() <= 0.f)
+		{
+			MIKAN_LOG_WARNING("TakeRecorderOutputComponent") << "Left the shape " << definition->getComponentName()
+															 << " out of the shot: its width or height is not positive";
+			continue;
+		}
+
+		int sourceIndex= -1;
+		ShotShape shape;
+		shape.name= definition->getComponentName();
+		shape.width= definition->getQuadWidth();
+		shape.height= definition->getQuadHeight();
+		shape.bDoubleSided= definition->getIsDoubleSided();
+		// The renderable scales by the size, which the manifest carries apart
+		shape.worldTransform= quad->getWorldTransform();
+
+		ShapeDrawBinding binding;
+		std::string reason;
+		ShapeNodeGraphPtr shapeGraph= quad->getSavedShapeNodeGraph();
+		if (!shapeGraph)
+		{
+			reason= "it has no shape graph";
+		}
+		else
+		{
+			std::vector<ShapeDrawBinding> bindings;
+			shapeGraph->gatherDrawBindings(bindings);
+			ShapeNodeGraph::findSingleTextureSourceBinding(bindings, binding, reason);
+		}
+
+		TextureSourceComponentPtr textureSource= reason.empty() ? binding.textures.front().textureSource : nullptr;
+		if (textureSource)
+		{
+			const std::string sourceName= textureSource->getDefinition()->getComponentName();
+			auto known= std::find_if(outTextureSourceComponents.begin(), outTextureSourceComponents.end(),
+									 [&textureSource](const TextureSourceComponentWeakPtr& component)
+									 { return component.lock() == textureSource; });
+			if (known != outTextureSourceComponents.end())
+			{
+				sourceIndex= static_cast<int>(known - outTextureSourceComponents.begin());
+			}
+			else
+			{
+				TakeShotTextureSource movieSource;
+				movieSource.name= sourceName;
+				if (resolveTextureSourceMovieSize(*textureSource, movieSource.width, movieSource.height))
+				{
+					sourceIndex= static_cast<int>(outTextureSourceComponents.size());
+					outTextureSources.push_back(movieSource);
+					outTextureSourceComponents.push_back(textureSource);
+				}
+				else
+				{
+					MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+						<< "Left the texture source " << sourceName
+						<< " out of the shot: it has no picture and no size of its own";
+				}
+			}
+
+			if (sourceIndex >= 0)
+			{
+				shape.materialName= binding.materialName;
+				shape.samplerName= binding.textures.front().uniformName;
+			}
+			else
+			{
+				reason= "its texture source " + sourceName + " has no known size";
+			}
+		}
+
+		if (!reason.empty())
+		{
+			MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+				<< "The shape " << shape.name << " is in the shot without its texture: " << reason;
+		}
+		outShapes.push_back(shape);
+		shapeSourceIndices.push_back(sourceIndex);
+	}
+
+	// Texture source names are not unique, so each movie's manifest name is made unique and each shape names its own
+	std::vector<std::string> sourceNames;
+	for (const TakeShotTextureSource& textureSource : outTextureSources)
+	{
+		sourceNames.push_back(textureSource.name);
+	}
+	const std::vector<std::string> uniqueNames= ShotExport::makeUniqueNames(sourceNames);
+	for (size_t sourceIndex= 0; sourceIndex < outTextureSources.size(); ++sourceIndex)
+	{
+		outTextureSources[sourceIndex].name= uniqueNames[sourceIndex];
+	}
+	for (size_t shapeIndex= 0; shapeIndex < shapeSourceIndices.size(); ++shapeIndex)
+	{
+		if (shapeSourceIndices[shapeIndex] >= 0)
+			outShapes[firstShapeIndex + shapeIndex].textureName= uniqueNames[shapeSourceIndices[shapeIndex]];
 	}
 }
 
@@ -298,6 +445,7 @@ void TakeRecorderOutputComponent::dispose()
 
 	unbindFromOwnerSystem();
 	m_readback.reset();
+	m_sourceReadbacks.clear();
 
 	OutputComponent::dispose();
 }
@@ -409,8 +557,9 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 
 		// A recording whose first shot cannot begin is refused before it leaves anything
 		TakeShotSetup setup;
+		std::vector<TextureSourceComponentWeakPtr> textureSources;
 		eTakeRecorderError error= eTakeRecorderError::none;
-		if (!resolveShotSetup(frame, setup, error))
+		if (!resolveShotSetup(frame, setup, textureSources, error))
 		{
 			m_lastError= error;
 			discardArming();
@@ -423,7 +572,7 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 			return;
 		}
 
-		if (!beginShot(std::move(setup)))
+		if (!beginShot(std::move(setup), textureSources))
 		{
 			requestStop();
 			return;
@@ -439,15 +588,16 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 			endShot();
 
 			TakeShotSetup setup;
+			std::vector<TextureSourceComponentWeakPtr> textureSources;
 			eTakeRecorderError error= eTakeRecorderError::none;
-			if (!resolveShotSetup(frame, setup, error))
+			if (!resolveShotSetup(frame, setup, textureSources, error))
 			{
 				m_lastError= error;
 				requestStop();
 				return;
 			}
 
-			if (!beginShot(std::move(setup)))
+			if (!beginShot(std::move(setup), textureSources))
 			{
 				requestStop();
 				return;
@@ -507,6 +657,7 @@ void TakeRecorderOutputComponent::closeOutput()
 	}
 
 	m_readback.reset();
+	m_sourceReadbacks.clear();
 	m_pendingFrame= PendingFrame();
 }
 
@@ -554,9 +705,11 @@ bool TakeRecorderOutputComponent::beginRecording()
 	return true;
 }
 
-bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup)
+bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup,
+											const std::vector<TextureSourceComponentWeakPtr>& textureSources)
 {
 	std::unique_ptr<OutputFrameReadback> readback;
+	std::vector<ShotSourceReadback> sourceReadbacks;
 	if (!m_framePixelReader)
 	{
 		// The compositor's video texture holds image row 0 at v=1, so the flipped quad lands image row 0 in the
@@ -567,6 +720,28 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup)
 		{
 			m_lastError= eTakeRecorderError::writerOpenFailed;
 			return false;
+		}
+
+		// A quad shows texture row 0 at its top, where v=0, so the unflipped quad lands row 0 in the framebuffer's
+		// bottom row, which reads back first and becomes the movie's top row
+		for (size_t index= 0; index < setup.textureSources.size(); ++index)
+		{
+			const TakeShotTextureSource& textureSource= setup.textureSources[index];
+			ShotSourceReadback sourceReadback;
+			sourceReadback.source=
+				index < textureSources.size() ? textureSources[index] : TextureSourceComponentWeakPtr();
+			sourceReadback.readback=
+				std::make_unique<OutputFrameReadback>(getGraphicsContext(), "Take Recorder Source Frame Buffer",
+													  "Take Recorder Source Readback Scope", false);
+			if (!sourceReadback.readback->ensureFrameBuffer(textureSource.width, textureSource.height))
+			{
+				// Its movie is black rather than the shot refused
+				MIKAN_LOG_WARNING("TakeRecorderOutputComponent::beginShot")
+					<< "Could not create the readback of the texture source " << textureSource.name
+					<< ", so its movie is black";
+				sourceReadback.readback.reset();
+			}
+			sourceReadbacks.push_back(std::move(sourceReadback));
 		}
 	}
 
@@ -583,6 +758,7 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup)
 	}
 
 	m_readback= std::move(readback);
+	m_sourceReadbacks= std::move(sourceReadbacks);
 	m_pendingFrame= PendingFrame();
 	m_currentShot= shot;
 	m_shots.push_back(shot);
@@ -605,8 +781,10 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup)
 }
 
 bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup,
+												   std::vector<TextureSourceComponentWeakPtr>& outTextureSources,
 												   eTakeRecorderError& outError) const
 {
+	outTextureSources.clear();
 	if (m_shotSetupResolver)
 		return m_shotSetupResolver(frame, outSetup, outError);
 
@@ -676,6 +854,15 @@ bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, Tak
 		outSetup.sceneName= scene->getDefinition()->getComponentName();
 		gatherSceneMeshes(*scene, outSetup.meshes);
 		gatherSceneLighting(*scene, outSetup.lighting);
+
+		// Only the shapes the composite draws are in the shot
+		if (CompositorNodeGraphPtr compositorGraph= compositor->getActiveCompositorNodeGraph())
+		{
+			CompositorGraphReferences graphReferences;
+			compositorGraph->gatherReferencedSceneObjects(graphReferences);
+			gatherSceneShapes(*scene, graphReferences.shapeIds, outSetup.shapes, outSetup.textureSources,
+							  outTextureSources);
+		}
 	}
 	else
 	{
@@ -703,7 +890,7 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 		cv::Mat bgr;
 		if (m_framePixelReader(frame, bgr))
 		{
-			pushShotFrame(bgr, thisFrame);
+			pushShotFrame(bgr, readSourcePixelsNow(frame), thisFrame);
 		}
 		return;
 	}
@@ -715,6 +902,9 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 	if (!m_readback->blitTexture(frame.videoTexture))
 		return;
 
+	// Each source's readback steps with the plate's, so the pictures it hands back are of the same frame
+	std::vector<cv::Mat> sourcePictures= cycleSourceReadbacks(true);
+
 	// The pixels handed back are the previous frame's, so they pair with the metadata kept from that frame
 	if (m_readback->copyPreviousPixels() && m_pendingFrame.bValid)
 	{
@@ -722,13 +912,93 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 						   const_cast<uint8_t*>(m_readback->getPixels()));
 		cv::Mat bgr;
 		cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
-		pushShotFrame(bgr, m_pendingFrame);
+		pushShotFrame(bgr, std::move(sourcePictures), m_pendingFrame);
 	}
 
 	m_pendingFrame= std::move(thisFrame);
 }
 
-void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, const PendingFrame& pending)
+std::vector<cv::Mat> TakeRecorderOutputComponent::readSourcePixelsNow(const OutputFrame& frame) const
+{
+	std::vector<cv::Mat> pictures;
+	if (!m_currentShot)
+		return pictures;
+
+	const std::vector<TakeShotTextureSource>& textureSources= m_currentShot->getTextureSources();
+	for (size_t index= 0; index < textureSources.size(); ++index)
+	{
+		const TakeShotTextureSource& textureSource= textureSources[index];
+		const cv::Size movieSize(textureSource.width, textureSource.height);
+		cv::Mat bgr;
+		if (movieSize.width <= 0 || movieSize.height <= 0)
+		{
+			// The encoder leaves out a movie with no size, so it takes no picture
+		}
+		else if (m_sourcePixelReader && m_sourcePixelReader(index, textureSource.name, frame, bgr) && !bgr.empty()
+				 && bgr.type() == CV_8UC3)
+		{
+			if (bgr.size() != movieSize)
+			{
+				cv::Mat scaled;
+				cv::resize(bgr, scaled, movieSize);
+				bgr= scaled;
+			}
+		}
+		else
+		{
+			bgr= cv::Mat::zeros(movieSize, CV_8UC3);
+		}
+		pictures.push_back(bgr);
+	}
+	return pictures;
+}
+
+// Every readback copies once a frame, blitted or not, so each hands back the picture blitted one copy before, as the
+// plate's does. A source with no picture that frame is not blitted, and the flag kept with it makes its frame black.
+std::vector<cv::Mat> TakeRecorderOutputComponent::cycleSourceReadbacks(bool bBlitCurrent)
+{
+	std::vector<cv::Mat> pictures;
+	const std::vector<TakeShotTextureSource>* textureSources=
+		m_currentShot ? &m_currentShot->getTextureSources() : nullptr;
+	for (size_t index= 0; index < m_sourceReadbacks.size(); ++index)
+	{
+		ShotSourceReadback& sourceReadback= m_sourceReadbacks[index];
+		OutputFrameReadback* readback=
+			sourceReadback.readback && sourceReadback.readback->isValid() ? sourceReadback.readback.get() : nullptr;
+
+		bool bHasPicture= false;
+		if (bBlitCurrent && readback != nullptr)
+		{
+			TextureSourceComponentPtr textureSource= sourceReadback.source.lock();
+			IMkTexturePtr texture=
+				textureSource
+					? textureSource->getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA)
+					: IMkTexturePtr();
+			bHasPicture= texture && texture->getTextureWidth() > 0 && texture->getTextureHeight() > 0
+						 && readback->blitTexture(texture);
+		}
+
+		const bool bCopied= readback != nullptr && readback->copyPreviousPixels();
+		cv::Mat bgr;
+		if (bCopied && sourceReadback.bPendingHasPicture)
+		{
+			const cv::Mat rgba(readback->getHeight(), readback->getWidth(), CV_8UC4,
+							   const_cast<uint8_t*>(readback->getPixels()));
+			cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
+		}
+		else if (textureSources != nullptr && index < textureSources->size())
+		{
+			bgr= cv::Mat::zeros((*textureSources)[index].height, (*textureSources)[index].width, CV_8UC3);
+		}
+
+		sourceReadback.bPendingHasPicture= bHasPicture;
+		pictures.push_back(bgr);
+	}
+	return pictures;
+}
+
+void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, std::vector<cv::Mat>&& sourcePictures,
+												const PendingFrame& pending)
 {
 	TakeShotWriter* shot= m_currentShot.get();
 	if (shot == nullptr)
@@ -736,6 +1006,7 @@ void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, const Pendin
 
 	TakeFramePacket packet;
 	packet.bgr= bgr;
+	packet.extraBgr= std::move(sourcePictures);
 	packet.captureTimestampUs= pending.arrivalTimeUs;
 	packet.bHasPose= pending.bHasPose;
 	packet.cameraToStage= pending.cameraToStage;
@@ -764,11 +1035,12 @@ void TakeRecorderOutputComponent::drainReadback()
 						   const_cast<uint8_t*>(m_readback->getPixels()));
 		cv::Mat bgr;
 		cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
-		pushShotFrame(bgr, m_pendingFrame);
+		pushShotFrame(bgr, cycleSourceReadbacks(false), m_pendingFrame);
 	}
 
 	m_pendingFrame= PendingFrame();
 	m_readback.reset();
+	m_sourceReadbacks.clear();
 }
 
 void TakeRecorderOutputComponent::endShot()
@@ -914,6 +1186,7 @@ void TakeRecorderOutputComponent::completeRecording()
 	m_recordingId.clear();
 	m_currentShot.reset();
 	m_readback.reset();
+	m_sourceReadbacks.clear();
 	m_pendingFrame= PendingFrame();
 	m_state= eTakeRecorderState::idle;
 }

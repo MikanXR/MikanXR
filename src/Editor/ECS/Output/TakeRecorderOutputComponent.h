@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ComponentFwd.h"
 #include "MikanCoreTypes.h"
 #include "ObjectSystemFwd.h"
 #include "OutputComponent.h"
@@ -87,8 +88,10 @@ private:
 // A recording is armed by startRecording() and begins on the next frame that arrived no earlier than every audio
 // stem's first sample, or once k_audioStartTimeoutUs has passed. Each frame's video texture is read back through a
 // pixel buffer object, so its pixels arrive one frame later and are paired with the metadata kept from that frame.
-// A shot's last frame is read back as the shot ends. Each shot's encoder and member writer run on threads of their
-// own, which update() polls, and the recording is over once every shot is written.
+// The picture of each texture source the scene's quad shapes draw is read back the same way beside it, and rides in
+// the same packet, so the texture movies keep the plate's frames. A shot's last frame is read back as the shot ends.
+// Each shot's encoder and member writer run on threads of their own, which update() polls, and the recording is over
+// once every shot is written.
 //
 // Each audio source records from the moment the recorder is armed until the recording is over, and each shot is
 // one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a full queue
@@ -141,6 +144,11 @@ public:
 	// Reads a frame's pixels at once in place of the GPU readback, which hands them back a frame later
 	using FramePixelReader= std::function<bool(const OutputFrame& frame, cv::Mat& outBgr)>;
 	void setFramePixelReader(FramePixelReader reader) { m_framePixelReader= std::move(reader); }
+	// Reads a shot's texture source picture for a frame at once, alongside the frame pixel reader, by the source's
+	// index among the shot's texture sources and its name. False, or no reader, records a black frame.
+	using SourcePixelReader= std::function<bool(size_t sourceIndex, const std::string& sourceName,
+												const OutputFrame& frame, cv::Mat& outBgr)>;
+	void setSourcePixelReader(SourcePixelReader reader) { m_sourcePixelReader= std::move(reader); }
 	// The system that hears the recording's events, for a component no object system owns
 	void setOwnerSystemOverride(TakeRecorderOutputSystemPtr ownerSystem) { m_ownerSystemOverride= ownerSystem; }
 
@@ -203,11 +211,28 @@ private:
 		std::vector<RecordingManifestShot> finishedShots;
 	};
 
+	// A texture source the current shot records, read back beside the video frame
+	struct ShotSourceReadback
+	{
+		TextureSourceComponentWeakPtr source;
+		std::unique_ptr<OutputFrameReadback> readback;
+		// Whether the frame whose pixels the readback hands back next had a picture
+		bool bPendingHasPicture= false;
+	};
+
 	bool beginRecording();
-	bool beginShot(TakeShotSetup&& setup);
-	bool resolveShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError) const;
+	bool beginShot(TakeShotSetup&& setup, const std::vector<TextureSourceComponentWeakPtr>& textureSources);
+	// The texture source components are those of outSetup.textureSources, in order
+	bool resolveShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup,
+						  std::vector<TextureSourceComponentWeakPtr>& outTextureSources,
+						  eTakeRecorderError& outError) const;
 	void recordFrame(const OutputFrame& frame);
-	void pushShotFrame(const cv::Mat& bgr, const PendingFrame& pending);
+	void pushShotFrame(const cv::Mat& bgr, std::vector<cv::Mat>&& sourcePictures, const PendingFrame& pending);
+	// The shot's texture source pictures for a frame from the source pixel reader, black where it has none
+	std::vector<cv::Mat> readSourcePixelsNow(const OutputFrame& frame) const;
+	// Blits each texture source's current picture when bBlitCurrent and hands back the pictures blitted a frame
+	// before, which go with the pending frame, black for a source that had none then
+	std::vector<cv::Mat> cycleSourceReadbacks(bool bBlitCurrent);
 	// Hands the current shot its last frame's pixels, which the readback still holds
 	void drainReadback();
 	// Ends the current shot at its last frame taken
@@ -254,6 +279,8 @@ private:
 	std::vector<TakeShotWriterPtr> m_recordingShots;
 
 	std::unique_ptr<OutputFrameReadback> m_readback;
+	// One per texture source of the current shot, in its order
+	std::vector<ShotSourceReadback> m_sourceReadbacks;
 	PendingFrame m_pendingFrame;
 	// Steady clock time of the arming, which the wait for the stems' first audio runs from
 	int64_t m_armedTimeUs= 0;
@@ -262,6 +289,7 @@ private:
 
 	ShotSetupResolver m_shotSetupResolver;
 	FramePixelReader m_framePixelReader;
+	SourcePixelReader m_sourcePixelReader;
 	TakeRecorderOutputSystemWeakPtr m_ownerSystemOverride;
 	// The system whose uploads this component listens to
 	TakeRecorderOutputSystemWeakPtr m_boundSystem;

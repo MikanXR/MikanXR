@@ -18,6 +18,16 @@
 #include <thread>
 #include <vector>
 
+// A texture source the shot's quad shapes draw, recorded as a movie frame for frame beside the plate
+struct TakeShotTextureSource
+{
+	// The source's name, which a shape's textureName names
+	std::string name;
+	// The movie's size, each dimension even
+	int width= 0;
+	int height= 0;
+};
+
 // What a shot is recorded through, read on the main thread as the shot begins
 struct TakeShotSetup
 {
@@ -38,6 +48,10 @@ struct TakeShotSetup
 	// The scene's enabled model stencils and its lighting
 	std::vector<ShotMesh> meshes;
 	ShotLighting lighting;
+	// The scene's quad shapes the compositor draws, and the texture sources they draw, in the order of each frame's
+	// pictures
+	std::vector<ShotShape> shapes;
+	std::vector<TakeShotTextureSource> textureSources;
 };
 
 // The recording a shot belongs to, which its shots share
@@ -69,10 +83,10 @@ enum class eTakeShotState : int
 
 // One shot of a take recording: the frames through one compositor from its first to its last, written into the
 // shot's folder of the recording folder. The folder is created with its final name when the shot begins, so the
-// shot's avatar tracks can be uploaded into it from then on, and the movie, the pose track and the stems are
-// written under its .working folder. Once the encoder and the stems are done, a worker moves the plate into place
-// and writes the shot's members, shot.json last, which marks the shot complete. Each avatar upload afterwards
-// rewrites the avatar members and shot.json on a worker.
+// shot's avatar tracks can be uploaded into it from then on, and the movie, the texture movies, the pose track and
+// the stems are written under its .working folder. Once the encoder and the stems are done, a worker moves the plate
+// into place and writes the shot's members, shot.json last, which marks the shot complete. Each avatar upload
+// afterwards rewrites the avatar members and shot.json on a worker.
 //
 // Called from the main thread, which polls update().
 class TakeShotWriter
@@ -123,6 +137,9 @@ public:
 	// recording.json's entry for a finished shot
 	RecordingManifestShot getManifestEntry() const;
 
+	// The texture sources whose pictures each frame carries, in order
+	const std::vector<TakeShotTextureSource>& getTextureSources() const { return m_setup.textureSources; }
+
 	// The audio segment the shot's stems are in, held for the owner
 	int audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;
 
@@ -141,11 +158,16 @@ private:
 	// Worker. Joins every uploaded track to the camera track and writes the avatar members.
 	bool writeAvatars();
 	bool writeManifest();
+	// Worker. Moves each whole texture movie into the textures folder, and leaves a shape whose movie is missing
+	// without its binding.
+	void placeTextures();
 	void removeShotFolder();
 
 	TakeRecordingContext m_recording;
 	int32_t m_shotIndex= 0;
 	TakeShotSetup m_setup;
+	// Each texture source's file stem, unique within the shot
+	std::vector<std::string> m_textureStems;
 	std::filesystem::path m_shotFolder;
 	eTakeShotState m_state= eTakeShotState::recording;
 	std::string m_error;

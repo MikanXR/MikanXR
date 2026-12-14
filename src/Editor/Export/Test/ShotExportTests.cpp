@@ -631,6 +631,8 @@ bool shot_export_test_shot_manifest()
 	success&= UNIT_TEST_CHECK(!shot.has_key("environment"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("avatars"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("audio"));
+	success&= UNIT_TEST_CHECK(!shot.has_key("textures"));
+	success&= UNIT_TEST_CHECK(!shot.has_key("shapes"));
 
 	const auto& meshes= shot["meshes"].as_array();
 	success&= UNIT_TEST_CHECK(meshes.size() == 1);
@@ -687,6 +689,129 @@ bool shot_export_test_shot_manifest()
 		success&= UNIT_TEST_CHECK(entry["frame_count"].as_integer<int>() == 120);
 		success&= UNIT_TEST_CHECK(std::fabs(entry["frame_rate"].as_double() - 29.97) < 1e-9);
 		success&= UNIT_TEST_CHECK(entry["duration_us"].as_integer<int64_t>() == 3970000);
+	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_shapes_and_textures()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("shot.json lists the texture movies and the quad shapes, a shape's transform round trips, and a "
+					"shape without a texture carries no material, sampler or texture")
+	ShotManifest manifest= makeManifest();
+
+	ShotManifestTexture browser;
+	browser.name= "SRC_Browser";
+	browser.file= "textures/SRC_Browser.mp4";
+	browser.width= 1024;
+	browser.height= 768;
+	browser.frameCount= (int64_t)k_frameCount;
+	manifest.textures.push_back(browser);
+
+	ShotShape tierList;
+	tierList.name= "SHP_TierList";
+	tierList.width= 0.128f;
+	tierList.height= 0.072f;
+	tierList.bDoubleSided= true;
+	tierList.worldTransform= glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(0.25f, 1.5f, -2.f)),
+										 glm::radians(-35.f), glm::vec3(0.f, 1.f, 0.f));
+	tierList.materialName= "shapePT";
+	tierList.samplerName= "rgbaTexture";
+	tierList.textureName= "SRC_Browser";
+	manifest.shapes.push_back(tierList);
+
+	ShotShape blank;
+	blank.name= "SHP_Blank";
+	blank.width= 2.f;
+	blank.height= 1.f;
+	blank.bDoubleSided= false;
+	blank.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.f, -3.f));
+	manifest.shapes.push_back(blank);
+
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
+	success&= UNIT_TEST_CHECK(shot["textures"].is_array() && shot["textures"].array_size() == 1);
+	success&= UNIT_TEST_CHECK(shot["shapes"].is_array() && shot["shapes"].array_size() == 2);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const configuru::Config& texture= shot["textures"][0];
+	success&= UNIT_TEST_CHECK(texture["name"].as_string() == "SRC_Browser");
+	success&= UNIT_TEST_CHECK(texture["file"].as_string() == "textures/SRC_Browser.mp4");
+	success&= UNIT_TEST_CHECK(texture["width"].as_integer<int>() == 1024);
+	success&= UNIT_TEST_CHECK(texture["height"].as_integer<int>() == 768);
+	success&= UNIT_TEST_CHECK(texture["frame_count"].as_integer<int64_t>() == (int64_t)k_frameCount);
+
+	const configuru::Config& bound= shot["shapes"][0];
+	success&= UNIT_TEST_CHECK(bound["name"].as_string() == "SHP_TierList");
+	success&= UNIT_TEST_CHECK(bound["kind"].as_string() == "quad");
+	success&= UNIT_TEST_CHECK(std::fabs(bound["width"].as_float() - 0.128f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(bound["height"].as_float() - 0.072f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(bound["double_sided"].as_bool());
+	success&= UNIT_TEST_CHECK(bound["transform"].array_size() == 16);
+	success&= UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(bound["transform"]), tierList.worldTransform)
+							  < 1e-6f);
+	// Element 3 of the row-major list is the translation's x
+	success&= UNIT_TEST_CHECK(std::fabs(bound["transform"][3].as_float() - 0.25f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(bound["material"].as_string() == "shapePT");
+	success&= UNIT_TEST_CHECK(bound["sampler"].as_string() == "rgbaTexture");
+	success&= UNIT_TEST_CHECK(bound["texture"].as_string() == "SRC_Browser");
+
+	const configuru::Config& unbound= shot["shapes"][1];
+	success&= UNIT_TEST_CHECK(unbound["name"].as_string() == "SHP_Blank");
+	success&= UNIT_TEST_CHECK(!unbound["double_sided"].as_bool());
+	success&= UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(unbound["transform"]), blank.worldTransform)
+							  < 1e-6f);
+	success&= UNIT_TEST_CHECK(!unbound.has_key("material"));
+	success&= UNIT_TEST_CHECK(!unbound.has_key("sampler"));
+	success&= UNIT_TEST_CHECK(!unbound.has_key("texture"));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_texture_file_stems()
+{
+	UNIT_TEST_BEGIN("texture movie stems are the source names made file safe and unique in the shot, ignoring case")
+	const std::vector<std::string> stems= ShotExport::makeUniqueFileStems(
+		{"SRC Browser", "SRC/Browser", "src_browser", "", "CON", "SRC_Other"}, "texture");
+	success&= UNIT_TEST_CHECK(stems.size() == 6);
+	if (stems.size() == 6)
+	{
+		success&= UNIT_TEST_CHECK(stems[0] == "SRC_Browser");
+		success&= UNIT_TEST_CHECK(stems[1] == "SRC_Browser_2");
+		success&= UNIT_TEST_CHECK(stems[2] == "src_browser_3");
+		success&= UNIT_TEST_CHECK(stems[3] == "texture");
+		success&= UNIT_TEST_CHECK(stems[4] == "CON_");
+		success&= UNIT_TEST_CHECK(stems[5] == "SRC_Other");
+	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_texture_names()
+{
+	UNIT_TEST_BEGIN("two texture sources with one name get unique manifest names, and each name's stem follows it")
+	const std::vector<std::string> names=
+		ShotExport::makeUniqueNames({"SRC Browser", "SRC Browser", "src browser", "SRC Browser_2"});
+	success&= UNIT_TEST_CHECK(names.size() == 4);
+	if (names.size() == 4)
+	{
+		success&= UNIT_TEST_CHECK(names[0] == "SRC Browser");
+		success&= UNIT_TEST_CHECK(names[1] == "SRC Browser_2");
+		// A name that differs only in case is already a different name
+		success&= UNIT_TEST_CHECK(names[2] == "src browser");
+		success&= UNIT_TEST_CHECK(names[3] == "SRC Browser_2_2");
+
+		const std::vector<std::string> stems= ShotExport::makeUniqueFileStems(names, "texture");
+		success&= UNIT_TEST_CHECK(stems.size() == 4);
+		if (stems.size() == 4)
+		{
+			success&= UNIT_TEST_CHECK(stems[0] == "SRC_Browser");
+			success&= UNIT_TEST_CHECK(stems[1] == "SRC_Browser_2");
+			success&= UNIT_TEST_CHECK(stems[2] == "src_browser_3");
+			success&= UNIT_TEST_CHECK(stems[3] == "SRC_Browser_2_2");
+		}
 	}
 	UNIT_TEST_COMPLETE()
 }
@@ -1231,6 +1356,9 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_folder_names);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_camera_track);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shapes_and_textures);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_file_stems);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_names);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shared_meshes);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lighting_and_environment_map);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_audio_config);
