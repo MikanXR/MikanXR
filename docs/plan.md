@@ -145,6 +145,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Stale avatar data buffers are never swept: the closed buffers of a recording that is never uploaded, one per shot, stay for the SDK's lifetime and in the temp directory after it, and no call discards them.
 - [ ] `TakeRecorderOutputSystem` keeps every recording of the editor session, so an upload that arrives after its output was disposed or the project changed lands in the shot folder and is never joined into `shot.json`.
 - [ ] An avatar data buffer upload that throws leaves its file marked as uploading.
+- [ ] A stall right after a scene switch can offset a shot's timing: the shot's first frame arrives far from the arrival line fitted to the rest, and plate zero is that first arrival.
 - [ ] Audio stems, per-application capture: a source that records one program's sound, through the Windows process loopback activation, beside the device input and loopback kinds.
 - [ ] Audio stems on Linux and macOS: `MikanAudio` builds a backend there that lists no devices and opens no stream.
 - [ ] Deleting a capture from the Assets panel leaves its sidecars: `ProjectAssetCatalog::deleteAsset` removes the capture file only, so the occlusion matte stays behind in `captures`.
@@ -271,8 +272,8 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A remote client renders at the size the camera's render scale gives it, and MikanTap scales anything wider than 1920 down before sending. The editor could give a remote client a size that already fits, which would save the client's own render time.
 	- [ ] The launcher's pin for MikanTap `v0.3.0`, the release with client mode. It pins `v0.2.0`.
 	- [ ] Client mode has no released other end. The newest editor release, `v2026.12.08`, has no Remote Client source and turns a client mode tap away, and MikanStudio `v0.1.123` speaks an older client API and drops every camera. It waits on an editor release from `main` and a MikanStudio release built against the current client SDK.
-	- [ ] A tap that drops while connected does not rejoin on its own. The person presses Connect again.
 	- [ ] A remote client's frames are recorded under the editor's frame index: MikanTap carries no client frame index, and the editor's announced-frame read path would need to carry one beside the index each picture announces.
+	- [ ] A tap that drops while connected does not rejoin on its own. The person presses Connect again.
 	- [ ] The bitrate controller's thresholds are tuned against an emulated slow link and have not met a real one with capacity to spare.
 - [ ] The websocket transport never drops a closed connection from its list: `WebsocketClientMessageTransport` clears `m_connections` only in `dispose`, so each closed connection stays, with its queues, until the server restarts. Remove a connection once its disconnect event has been delivered.
 - [ ] `MikanEventManager` keeps its context after `IMikanAPI::shutdown()`.
