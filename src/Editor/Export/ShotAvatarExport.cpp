@@ -17,6 +17,9 @@
 
 namespace
 {
+// The camera track records an index joins, in record order
+using RecordsByIndex= std::unordered_map<int64_t, std::vector<size_t>>;
+
 // The model is named by the hash, so only a well formed one may name a file
 bool isModelSha256(const std::string& sha256)
 {
@@ -117,10 +120,11 @@ void ShotAvatarExport::gather(const std::vector<std::filesystem::path>& trackPat
 			positionByRecord[recordIndex]= position;
 	}
 
-	// The first record holding a frame index wins, as in FrameMap::findRecord
-	std::unordered_map<int64_t, size_t> recordByFrameIndex;
+	// Without a client's own array, a pose joins the first record holding its index as a frame index, as in
+	// FrameMap::findRecord
+	RecordsByIndex recordsByFrameIndex;
 	for (size_t recordIndex= 0; recordIndex < frameMap.getRecordCount(); ++recordIndex)
-		recordByFrameIndex.emplace(frameMap.getFrameIndex(recordIndex), recordIndex);
+		recordsByFrameIndex.emplace(frameMap.getFrameIndex(recordIndex), std::vector<size_t>{recordIndex});
 
 	std::set<std::string> takenNames;
 	for (const std::filesystem::path& trackPath : trackPaths)
@@ -134,17 +138,33 @@ void ShotAvatarExport::gather(const std::vector<std::filesystem::path>& trackPat
 			continue;
 		}
 
+		// With the client's own array, a pose joins every record that served its client frame, and a client frame
+		// no record served joins none
+		RecordsByIndex recordsByClientFrameIndex;
+		const RecordsByIndex* recordsByIndex= &recordsByFrameIndex;
+		if (const std::vector<int64_t>* clientFrameIndices= frameMap.findClientFrameIndices(avatarTrack.getClientId()))
+		{
+			for (size_t recordIndex= 0; recordIndex < clientFrameIndices->size(); ++recordIndex)
+			{
+				const int64_t clientFrameIndex= (*clientFrameIndices)[recordIndex];
+				if (clientFrameIndex >= 0)
+					recordsByClientFrameIndex[clientFrameIndex].push_back(recordIndex);
+			}
+			recordsByIndex= &recordsByClientFrameIndex;
+		}
+
 		// Per table entry, the track's record per camera track position. A later record on the same
 		// position replaces an earlier one.
 		std::vector<std::map<size_t, size_t>> joinedRecords(avatarTrack.getAvatars().size());
 		for (size_t recordIndex= 0; recordIndex < avatarTrack.getRecordCount(); ++recordIndex)
 		{
 			const AvatarTrackRecord& record= avatarTrack.getRecord(recordIndex);
-			const auto poseRecordIt= recordByFrameIndex.find(record.frameIndex);
-			if (poseRecordIt == recordByFrameIndex.end())
+			const auto poseRecordsIt= recordsByIndex->find(record.clientFrameIndex);
+			if (poseRecordsIt == recordsByIndex->end())
 				continue;
 
-			joinedRecords[record.avatarIndex][positionByRecord[poseRecordIt->second]]= recordIndex;
+			for (const size_t poseRecordIndex : poseRecordsIt->second)
+				joinedRecords[record.avatarIndex][positionByRecord[poseRecordIndex]]= recordIndex;
 		}
 
 		const size_t trackIndex= m_tracks.size();

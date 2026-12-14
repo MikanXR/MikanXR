@@ -266,6 +266,8 @@ OutputFrame makeTestFrame(MikanCompositorID compositorId, int64_t frameIndex, in
 	frame.bHasAperturePose= true;
 	frame.aperturePose_StageSpace=
 		glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.f, static_cast<float>(frameIndex) * 0.01f));
+	// A client whose own index runs at twice the frame index, so a frame map shows which picture each frame took
+	frame.clientFrames.push_back({"tester", 2 * frameIndex});
 	return frame;
 }
 
@@ -721,6 +723,22 @@ bool take_recorder_test_two_compositors_make_two_shots()
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "camera.json"));
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "frames.json"));
 		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / ".working"));
+
+		// The frame map names the client frame each record's frame took
+		const configuru::Config frames= parseTakeRecorderJsonFile(shotFolder / "frames.json");
+		success&= UNIT_TEST_CHECK(frames.is_object() && frames["version"].as_integer<int>() == 2);
+		if (success)
+		{
+			const configuru::Config& frameIndices= frames["frame_indices"];
+			const configuru::Config& clientIndices= frames["client_frame_indices"]["tester"];
+			success&=
+				UNIT_TEST_CHECK(clientIndices.is_array() && clientIndices.array_size() == frameIndices.array_size());
+			for (size_t recordIndex= 0; success && recordIndex < frameIndices.array_size(); ++recordIndex)
+			{
+				success&= UNIT_TEST_CHECK(clientIndices[recordIndex].as_integer<int64_t>()
+										  == 2 * frameIndices[recordIndex].as_integer<int64_t>());
+			}
+		}
 		framesInShots+= shot["frame_count"].as_integer<int64_t>();
 	}
 	success&= UNIT_TEST_CHECK(framesInShots == framesTaken);

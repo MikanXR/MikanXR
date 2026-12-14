@@ -238,17 +238,21 @@ A still kind, and a raw file without an override track, offers no pose at all, a
 
 ### Frame maps
 
-A shot the take recorder output wrote ([compositor.md](./compositor.md)) has a frame map, `frames.json` in the shot folder ([shot-export.md](./shot-export.md)). It names the compositor frame index of every camera record, the one clock the editor shares with a client: a render a client published under an index was drawn for the frame the take holds under that index. `FrameMap` reads it and `FrameMapWriter` writes it (`src/Editor/ECS/VideoSource/FrameMap.h`):
+A shot the take recorder output wrote ([compositor.md](./compositor.md)) has a frame map, `frames.json` in the shot folder ([shot-export.md](./shot-export.md)). It names the compositor frame index of every camera record, the one clock the editor shares with a video-frame synced client, and for each client source rendering for the camera, the client frame index its ring served the composite of each record, whether or not a node of the graph sampled it. `FrameMap` reads it and `FrameMapWriter` writes it (`src/Editor/ECS/VideoSource/FrameMap.h`):
 
 ```
 {
-  "format": "mikan-frame-map", "version": 1,
+  "format": "mikan-frame-map", "version": 2,
   "session_id": "<the capture's session id>",
-  "frame_indices": [1042, 1043, 1045]
+  "frame_indices": [1042, 1043, 1045],
+  "client_frame_indices": {
+    "<client id>": [88, 90, 92],
+    "<late client id>": [-1, 7, 7]
+  }
 }
 ```
 
-Entry `i` of `frame_indices` is the frame index of pose record `i` in record order. The indices are not promised to ascend, so `FrameMap::findRecord` scans. A missing key, another format or version, an empty session id, or a non-integer entry leaves the map empty. Only the take recorder writes one: the encoder writes `movie.frames.json` in the shot's working folder only beside a written pose track, and the shot writer moves it into the shot folder.
+Entry `i` of `frame_indices` is the frame index of pose record `i` in record order. The indices are not promised to ascend, so `FrameMap::findRecord` scans. Entry `i` of a client's `client_frame_indices` array is the client frame index that client's ring served for record `i`'s composite (`OutputFrame::clientFrames`, [compositor.md](./compositor.md)), and -1 where it served none: before the client's first picture of the shot, while its source held no picture, and for a picture published with no index, as a free-running client that sends no `client_frame_index` publishes. A free-running client must send `client_frame_index` for its poses to join. Every array is as long as `frame_indices`. A client frame repeats across records when the client renders slower than the plate, and client frames go missing between records when it renders faster. The writer always writes `client_frame_indices`, an empty object when no client source served the shot. Version 1 has no `client_frame_indices` and still loads, with no client arrays. A missing key, another format or a version other than 1 or 2, an empty session id, a non-integer entry, or a version 2 map whose `client_frame_indices` is missing, not an object, or holds an array of another length leaves the map empty. Only the take recorder writes one: the encoder writes `movie.frames.json` in the shot's working folder only beside a written pose track, and the shot writer moves it into the shot folder.
 
 ### Avatar tracks
 
@@ -262,7 +266,7 @@ A take recorder output gives each shot a folder of its own inside the recording 
 A track is `mikan-avatar-track` version 2, little endian, written by the client SDK's `MikanAvatarDataBuffer`. The reader also takes version 1, which has no shot index and reads as shot 0:
 
 - a 24 byte preamble: the magic `MKAVTRK` and a zero byte, a uint32 version (2), a uint32 reserved word (0), and a uint64 trailer offset, which stays 0 until the client closes the buffer
-- from offset 24 to the trailer, one record per written pose: a uint32 count of the bytes that follow it, an int32 avatar index, an int64 frame index, the root transform as 16 floats in row major order, 7 floats per joint of the avatar, and one float per morph target
+- from offset 24 to the trailer, one record per written pose: a uint32 count of the bytes that follow it, an int32 avatar index, an int64 client frame index, the root transform as 16 floats in row major order, 7 floats per joint of the avatar, and one float per morph target
 - from the trailer offset to the end of the file, a UTF-8 JSON trailer
 
 ```
@@ -281,7 +285,7 @@ A track is `mikan-avatar-track` version 2, little endian, written by the client 
 }
 ```
 
-A record's avatar index is the index of its avatar in `avatars`, and an entry's `id` is the client's own avatar id. Every registration appends an entry, so an id registered again after an unregister has an entry for each registration, and each record names the layout it was written with. The root transform maps model space to stage space, the space of the shot's camera records. Joint poses and the rest pose are in model space, each joint the rotation quaternion (x, y, z, w) then the translation, in meters. The frame index is the compositor frame index the client published the frame under, which the frame map ties to a pose record. The reader refuses a file that is not this format, a version other than 1 or 2, a trailer whose version differs from the preamble's, a version 2 trailer with no `shot_index`, one with no trailer (a buffer never closed), a record whose size disagrees with its avatar's layout or that names an avatar the table lacks, and a trailer whose `record_count` differs from the records found.
+A record's avatar index is the index of its avatar in `avatars`, and an entry's `id` is the client's own avatar id. Every registration appends an entry, so an id registered again after an unregister has an entry for each registration, and each record names the layout it was written with. The root transform maps model space to stage space, the space of the shot's camera records. Joint poses and the rest pose are in model space, each joint the rotation quaternion (x, y, z, w) then the translation, in meters. The client frame index is the one the client published the picture under (`client_frame_index`, [wire-protocol.md](./wire-protocol.md)), the frame index for a client that sends none, which the frame map ties to the pose records whose composites used that picture. The reader refuses a file that is not this format, a version other than 1 or 2, a trailer whose version differs from the preamble's, a version 2 trailer with no `shot_index`, one with no trailer (a buffer never closed), a record whose size disagrees with its avatar's layout or that names an avatar the table lacks, and a trailer whose `record_count` differs from the records found.
 
 The compositor announces several frames ahead of the one it composites, and a recording begins on a composited frame. The frames announced before the client heard the shot started event were rendered with no buffer open, so the first frame map entries of a shot have no avatar records.
 

@@ -176,7 +176,7 @@ namespace MikanXR
 
 			MikanAPIResult result= _writer.WriteAvatarPose(
 				request.avatar_id,
-				request.frame_index,
+				request.client_frame_index,
 				_rootTransformRowMajor,
 				_jointPoses,
 				jointFloatCount,

@@ -29,6 +29,7 @@
 #include <iterator>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ShotExportTestsInternal
@@ -418,6 +419,112 @@ bool waitForShotWriter(TakeShotWriter& writer)
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	}
 	return false;
+}
+
+// One pose of a one-joint avatar, written under an index, whose joints start at jointBase so the record it lands
+// on says which pose it was
+struct IndexedPose
+{
+	int64_t index= 0;
+	float jointBase= 0.f;
+};
+
+// A track of the test client holding one avatar, Solo, with the poses in the order given, placed where its upload
+// lands in the shot folder
+bool writeIndexedPoseTrack(const std::filesystem::path& shotFolder, const std::vector<IndexedPose>& poses)
+{
+	MikanContext context= nullptr;
+	if (Mikan_Initialize(k_avatarClientId, MikanLogLevel_Error, nullptr, &context) != MikanCoreResult_Success
+		|| context == nullptr)
+		return false;
+
+	const int32_t parents[1]= {-1};
+	const std::vector<float> rest= makeFloats(0.25f, 7);
+	MikanAvatarDescriptor solo= {};
+	solo.avatar_id= 1;
+	solo.name= "Solo";
+	solo.model_sha256= k_shaB.c_str();
+	solo.joint_count= 1;
+	solo.joint_names= "root";
+	solo.joint_parents= parents;
+	solo.rest_pose= rest.data();
+
+	const RowMajorMatrix root= toRowMajor(makeAvatarRoot(0));
+	bool bSuccess= Mikan_OpenAvatarDataBuffer(context, k_recordingId, k_avatarShotIndex) == MikanCoreResult_Success;
+	bSuccess&= Mikan_RegisterAvatar(context, &solo) == MikanCoreResult_Success;
+	for (const IndexedPose& pose : poses)
+	{
+		const std::vector<float> joints= makeFloats(pose.jointBase, 7);
+		bSuccess&= Mikan_WriteAvatarPose(context, 1, pose.index, root.values, joints.data(), 7, nullptr, 0)
+				   == MikanCoreResult_Success;
+	}
+	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
+	Mikan_Shutdown(context);
+
+	const std::filesystem::path bufferPath=
+		std::filesystem::temp_directory_path()
+		/ ("mikan_avatars_" + AvatarTrack::sanitizeClientName(k_avatarClientId) + "_"
+		   + AvatarTrack::sanitizeClientName(k_recordingId) + "_" + std::to_string(k_avatarShotIndex) + ".mkavtrk");
+	std::error_code ec;
+	if (bSuccess)
+	{
+		const std::filesystem::path trackPath= RecordingRequestHandler::makeAvatarTrackPath(
+			shotFolder, k_recordingId, k_avatarShotIndex, k_avatarClientId);
+		std::filesystem::create_directories(trackPath.parent_path(), ec);
+		std::filesystem::copy_file(bufferPath, trackPath, std::filesystem::copy_options::overwrite_existing, ec);
+		bSuccess&= !ec;
+	}
+	std::filesystem::remove(bufferPath, ec);
+	return bSuccess;
+}
+
+// A version 2 frame map whose records, in file order, name the client frame clientFrameBySlot gives their time slot
+// for clientId
+FrameMap makeClientFrameMap(const std::string& clientId, const std::vector<int64_t>& clientFrameBySlot)
+{
+	FrameMapWriter writer(k_recordingId);
+	for (size_t recordIndex= 0; recordIndex < k_frameCount; ++recordIndex)
+	{
+		const size_t timeSlot= k_fileOrder[recordIndex];
+		writer.append(makeCompositorFrameIndex(timeSlot), {{clientId, clientFrameBySlot[timeSlot]}});
+	}
+
+	FrameMap frameMap;
+	frameMap.loadFromJSON(writer.toConfig());
+	return frameMap;
+}
+
+// Joins Solo's poses through the frame map and reads back, per joined record in time order, its time slot and the
+// joint base of the pose it took
+bool joinIndexedPoses(const std::vector<IndexedPose>& poses, const FrameMap& frameMap,
+					  std::vector<std::pair<size_t, float>>& outSlotPoses)
+{
+	outSlotPoses.clear();
+
+	FixtureDir fixture;
+	if (!writeIndexedPoseTrack(fixture.shotFolder, poses))
+		return false;
+
+	ShotAvatarExport avatarExport;
+	avatarExport.gather(ShotAvatarExport::findShotTracks(fixture.shotFolder), frameMap, makeStageTrack());
+	if (!avatarExport.hasAvatars())
+		return true;
+
+	std::string error;
+	if (!avatarExport.write(makeStageToWorld(), fixture.shotFolder, fixture.sharedFolder(), error))
+		return false;
+
+	const std::vector<uint8_t> records= readBytes(fixture.shotFolder / ShotExport::k_avatarRecordsFileName);
+	const size_t recordBytes= shotAvatarRecordBytes(7, 0);
+	if (records.size() % recordBytes != 0)
+		return false;
+
+	for (size_t offset= 0; offset < records.size(); offset+= recordBytes)
+	{
+		const ShotAvatarRecord record= readShotAvatarRecord(records, offset, 7, 0);
+		outSlotPoses.emplace_back((size_t)(record.timeUs / k_framePeriodUs), record.joints[0]);
+	}
+	return true;
 }
 } // namespace ShotExportTestsInternal
 
@@ -937,6 +1044,97 @@ bool shot_export_test_avatars_need_a_matching_frame_map()
 	UNIT_TEST_COMPLETE()
 }
 
+bool shot_export_test_avatars_join_free_running_client()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN(
+		"a client free running at twice the plate rate joins each plate record to the client frame it served")
+
+	// The client publishes every frame 0..7 under its own index, and the plate took every second one
+	std::vector<IndexedPose> poses;
+	for (int64_t clientFrame= 0; clientFrame < 8; ++clientFrame)
+		poses.push_back({clientFrame, 100.f + (float)clientFrame});
+
+	std::vector<std::pair<size_t, float>> slotPoses;
+	const FrameMap frameMap= makeClientFrameMap(k_avatarClientId, {1, 3, 5, 7});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	const std::vector<std::pair<size_t, float>> expected= {{0, 101.f}, {1, 103.f}, {2, 105.f}, {3, 107.f}};
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars_join_slow_client()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a client slower than the plate gives one pose to every plate record that served its frame")
+
+	// Frame 10 is written twice, and the later pose wins both records that served it
+	const std::vector<IndexedPose> poses= {{10, 10.f}, {10, 110.f}, {11, 11.f}};
+
+	std::vector<std::pair<size_t, float>> slotPoses;
+	const FrameMap frameMap= makeClientFrameMap(k_avatarClientId, {10, 10, 11, 11});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	const std::vector<std::pair<size_t, float>> expected= {{0, 110.f}, {1, 110.f}, {2, 11.f}, {3, 11.f}};
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars_skip_uncomposited_client_frames()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a pose whose client frame was never composited is left out, as is a record with no picture")
+
+	std::vector<IndexedPose> poses;
+	for (int64_t clientFrame= 20; clientFrame <= 24; ++clientFrame)
+		poses.push_back({clientFrame, (float)clientFrame});
+
+	// Slot 2 had no picture from the client, and frames 21 and 23 never reached a plate record
+	std::vector<std::pair<size_t, float>> slotPoses;
+	const FrameMap frameMap= makeClientFrameMap(k_avatarClientId, {20, 22, -1, 24});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	const std::vector<std::pair<size_t, float>> expected= {{0, 20.f}, {1, 22.f}, {3, 24.f}};
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars_join_falls_back_to_frame_indices()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a frame map with no array for the track's client joins by frame index, version 1 included")
+
+	// The client published under the editor's frame indices, as an older client does
+	std::vector<IndexedPose> poses;
+	for (size_t timeSlot= 0; timeSlot < k_frameCount; ++timeSlot)
+		poses.push_back({makeCompositorFrameIndex(timeSlot), 200.f + (float)timeSlot});
+	const std::vector<std::pair<size_t, float>> expected= {{0, 200.f}, {1, 201.f}, {2, 202.f}, {3, 203.f}};
+
+	// A version 1 map
+	configuru::Config versionOne= configuru::Config::object();
+	versionOne["format"]= FrameMap::k_formatName;
+	versionOne["version"]= static_cast<int64_t>(1);
+	versionOne["session_id"]= k_recordingId;
+	configuru::Config frameIndices= configuru::Config::array();
+	for (const size_t timeSlot : k_fileOrder)
+		frameIndices.push_back(makeCompositorFrameIndex(timeSlot));
+	versionOne["frame_indices"]= frameIndices;
+	FrameMap versionOneMap;
+	success&= UNIT_TEST_CHECK(versionOneMap.loadFromJSON(versionOne));
+
+	std::vector<std::pair<size_t, float>> slotPoses;
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, versionOneMap, slotPoses));
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+
+	// A version 2 map that holds another client's array only
+	const FrameMap frameMap= makeClientFrameMap("Another Client", {0, 1, 2, 3});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+	UNIT_TEST_COMPLETE()
+}
+
 bool shot_export_test_late_avatar_upload()
 {
 	using namespace ShotExportTestsInternal;
@@ -1038,6 +1236,10 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_audio_config);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_need_a_matching_frame_map);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_join_free_running_client);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_join_slow_client);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_skip_uncomposited_client_frames);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_join_falls_back_to_frame_indices);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_late_avatar_upload);
 	UNIT_TEST_MODULE_END()
 }

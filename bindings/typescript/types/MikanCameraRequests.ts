@@ -86,6 +86,7 @@ export class MikanCameraPropertiesResponse extends MikanResponse {
 export class PublishCameraRenderTargetTextures extends MikanRequest {
   camera_id: number = -1;
   frame_index: bigint = 0n;
+  client_frame_index: bigint = -1n;
 
   constructor() {
     super();
@@ -96,7 +97,8 @@ export class PublishCameraRenderTargetTextures extends MikanRequest {
 
   static __serializationMetadata: SerializationField[] = [
     { name: 'camera_id', type: 'int32' },
-    { name: 'frame_index', type: 'int64' }
+    { name: 'frame_index', type: 'int64' },
+    { name: 'client_frame_index', type: 'int64' }
   ];
 }
 

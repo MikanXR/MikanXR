@@ -20,7 +20,7 @@ namespace
 constexpr char k_magic[8]= {'M', 'K', 'A', 'V', 'T', 'R', 'K', '\0'};
 constexpr size_t k_versionOffset= 8;
 constexpr size_t k_trailerOffsetOffset= 16;
-// avatar_index, frame_index
+// avatar_index, client_frame_index
 constexpr size_t k_recordHeaderBytes= sizeof(int32_t) + sizeof(int64_t);
 
 // The file is little endian, as is every platform the editor builds for
@@ -351,7 +351,7 @@ bool AvatarTrack::parseRecords(size_t trailerOffset)
 
 				AvatarTrackRecord record;
 				record.avatarIndex= avatarIndex;
-				record.frameIndex= readValue<int64_t>(m_bytes, bodyOffset + sizeof(int32_t));
+				record.clientFrameIndex= readValue<int64_t>(m_bytes, bodyOffset + sizeof(int32_t));
 				record.rootTransform= glm::transpose(glm::make_mat4(rootRowMajor));
 				record.jointPoses= jointPoses;
 				record.morphWeights= jointPoses + jointFloats;

@@ -12,10 +12,10 @@
 class FrameMap;
 class PoseTrack;
 
-// The avatars clients recorded during a shot, joined to the shot's camera track by compositor frame index and
-// written into the shot folder: the avatar table as avatars.json and every avatar's records as avatars.bin. The
-// uploads arrive after the shot has finished, so this runs on a worker each time one does, and logs through the
-// thread safe macros.
+// The avatars clients recorded during a shot, joined to the shot's camera track by the client frame each camera
+// record's composite took from the track's client, and written into the shot folder: the avatar table as avatars.json
+// and every avatar's records as avatars.bin. The uploads arrive after the shot has finished, so this runs on a worker
+// each time one does, and logs through the thread safe macros.
 class ShotAvatarExport
 {
 public:
@@ -28,9 +28,10 @@ public:
 	// Reads a frame map from its bytes. False when it is missing or does not load.
 	static bool loadFrameMap(const std::filesystem::path& path, FrameMap& outFrameMap);
 
-	// Joins each track's records to the camera track record holding its frame index. A frame map whose record count
-	// differs from the camera track's joins nothing and logs a warning, as does a track that does not load, which
-	// leaves out that track alone.
+	// Joins each track's records to every camera track record that served its client frame index, through the frame
+	// map's array for the track's client. A map with no array for the client joins a record to the first camera
+	// record holding its index as a frame index. A frame map whose record count differs from the camera track's joins
+	// nothing and logs a warning, as does a track that does not load, which leaves out that track alone.
 	void gather(const std::vector<std::filesystem::path>& trackPaths, const FrameMap& frameMap,
 				const PoseTrack& cameraTrack);
 	bool hasAvatars() const { return !m_avatars.empty(); }

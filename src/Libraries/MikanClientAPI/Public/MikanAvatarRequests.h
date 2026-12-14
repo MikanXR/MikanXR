@@ -86,16 +86,17 @@ public:
 #endif
 };
 
-/// Appends one avatar's pose to the open buffer, for the frame the client
-/// publishes under frame_index: the pose its render of that frame shows.
+/// Appends one avatar's pose to the open buffer, for the picture the client
+/// publishes under client_frame_index: the pose that render shows.
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanAvatarRequests")) WriteAvatarPose : public MikanRequest
 {
 public:
 	WriteAvatarPose(){MIKAN_REQUEST_TYPE_INFO_INIT(WriteAvatarPose)}
 
 	FIELD() int32_t avatar_id= 0;
-	/// The frame index of the PublishCameraRenderTargetTextures this pose goes with
-	FIELD() int64_t frame_index= 0;
+	/// The client_frame_index of the PublishCameraRenderTargetTextures this pose goes with.
+	/// A pose left at -1 joins no picture.
+	FIELD() int64_t client_frame_index= -1;
 	/// Model space to stage space, the space the camera's pose arrives in
 	FIELD() MikanMatrix4f root_transform;
 	/// Model space, seven floats per registered joint, laid out as rest_pose is

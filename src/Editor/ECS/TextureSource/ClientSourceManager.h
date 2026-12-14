@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ClientFrameLagTracker.h"
+#include "ClientFrameStamp.h"
 #include "ClientTextureFrameQueue.h"
 #include "CompositorConstants.h"
 #include "MikanAPITypes.h"
@@ -66,6 +67,10 @@ public:
 	IMkTexturePtr getClientDepthSourceTexture(const std::string& clientId, MikanCameraID cameraId,
 											  eTextureSourceDepthType textureSourceDepthType,
 											  int64_t frameIndex= -1) const;
+	// Appends, for every client source of the camera, the client frame index of the picture its
+	// ring serves for the frame index, -1 for a source with no picture yet
+	void appendServedClientFrames(MikanCameraID cameraId, int64_t frameIndex,
+								  ClientFrameStampList& outClientFrames) const;
 
 	MulticastDelegate<void(const std::string& clientId, MikanCameraID cameraId)> OnClientSourceConnected;
 	MulticastDelegate<void(const std::string& clientId, MikanCameraID cameraId)> OnClientSourceDisconnected;
@@ -82,7 +87,8 @@ protected:
 	void onClientRenderTargetAllocated(const char* clientId, const MikanClientInfo& clientInfo,
 									   class SharedTextureReadAccessor* readAccessor);
 	void onClientRenderTargetReleased(const char* clientId, class SharedTextureReadAccessor* readAccessor);
-	void onClientRenderTargetUpdated(const char* clientId, MikanCameraID cameraId, int64_t frameIndex);
+	void onClientRenderTargetUpdated(const char* clientId, MikanCameraID cameraId, int64_t frameIndex,
+									 int64_t clientFrameIndex);
 
 private:
 	int m_textureQueueSize= 3;

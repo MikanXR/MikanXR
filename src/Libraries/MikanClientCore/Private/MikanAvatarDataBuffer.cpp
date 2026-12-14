@@ -276,7 +276,7 @@ MikanCoreResult MikanAvatarDataBuffer::unregisterAvatar(int32_t avatarId)
 	return MikanCoreResult_Success;
 }
 
-MikanCoreResult MikanAvatarDataBuffer::writePose(int32_t avatarId, int64_t frameIndex,
+MikanCoreResult MikanAvatarDataBuffer::writePose(int32_t avatarId, int64_t clientFrameIndex,
 												 const float* rootTransformRowMajor, const float* jointPoses,
 												 uint32_t jointFloatCount, const float* morphWeights,
 												 uint32_t morphCount)
@@ -310,7 +310,7 @@ MikanCoreResult MikanAvatarDataBuffer::writePose(int32_t avatarId, int64_t frame
 										   + sizeof(float) * (k_rootTransformFloats + jointFloatCount + morphCount));
 
 	const bool bWritten= writeBytes(&recordBytes, sizeof(recordBytes)) && writeBytes(&tableIndex, sizeof(tableIndex))
-						 && writeBytes(&frameIndex, sizeof(frameIndex))
+						 && writeBytes(&clientFrameIndex, sizeof(clientFrameIndex))
 						 && writeBytes(rootTransformRowMajor, sizeof(float) * k_rootTransformFloats)
 						 && (jointFloatCount == 0 || writeBytes(jointPoses, sizeof(float) * jointFloatCount))
 						 && (morphCount == 0 || writeBytes(morphWeights, sizeof(float) * morphCount));

@@ -28,8 +28,8 @@ struct AvatarTrackRecord
 {
 	// Index into the track's avatar table
 	int avatarIndex= -1;
-	// The compositor frame index the client published the frame under
-	int64_t frameIndex= -1;
+	// The client frame index of the publish the pose was drawn for
+	int64_t clientFrameIndex= -1;
 	// Model space to stage space, column-major, transposed from the file's row-major layout
 	glm::mat4 rootTransform= glm::mat4(1.f);
 	// Seven floats per joint of the avatar, laid out as its rest pose
@@ -43,7 +43,7 @@ struct AvatarTrackRecord
 //
 // The file is "mikan-avatar-track" version 1 or 2, little endian: a 24 byte preamble (the
 // magic, the version, a reserved word and the trailer offset), the records from offset 24
-// to the trailer, each a uint32 byte count, the avatar index, the frame index, the row-major
+// to the trailer, each a uint32 byte count, the avatar index, the client frame index, the row-major
 // root transform, the joint poses and the morph weights, then a UTF-8 JSON trailer to the
 // end of the file holding the recording id, the client id, the record count and the avatar
 // table, and from version 2 the shot index. The whole file is held in one buffer the records

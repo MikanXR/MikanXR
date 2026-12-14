@@ -108,7 +108,7 @@ Mikan_SetTextResponseCallback(MikanContext context, MikanTextResponseCallback ca
  - a 24 byte preamble: the magic "MKAVTRK" and a zero byte, uint32 version (2), uint32 reserved (0), and
    uint64 trailer_offset, which stays 0 until the buffer is closed
  - from offset 24, one record per written pose: uint32 record_bytes (the bytes that follow this field),
-   int32 avatar_index, int64 frame_index, float[16] root transform (row major), float[7 * joint_count] joint
+   int32 avatar_index, int64 client_frame_index, float[16] root transform (row major), float[7 * joint_count] joint
    poses, float[morph_target_count] morph weights
  - at trailer_offset, to the end of the file, a UTF-8 JSON trailer: {"format":"mikan-avatar-track",
    "version":2, "recording_id", "shot_index", "client_id", "record_count", "avatars":[{"id", "name",
@@ -141,6 +141,7 @@ MIKAN_CORE_CAPI(MikanCoreResult)
 Mikan_UnregisterAvatar(MikanContext context, int32_t avatar_id);
 
 /** \brief Appends one avatar's pose to the open buffer.
+ \param client_frame_index The client frame index of the publish whose render shows the pose
  \param root_transform16_row_major Model space to stage space, 16 floats in row major order
  \param joint_poses 7 floats per registered joint, laid out as the rest pose is
  \param joint_float_count Must be 7 times the registered joint count
@@ -150,7 +151,7 @@ Mikan_UnregisterAvatar(MikanContext context, int32_t avatar_id);
  MikanCoreResult_MalformedParameters when a count differs from the registration.
  */
 MIKAN_CORE_CAPI(MikanCoreResult)
-Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t frame_index,
+Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t client_frame_index,
 					  const float* root_transform16_row_major, const float* joint_poses, uint32_t joint_float_count,
 					  const float* morph_weights, uint32_t morph_count);
 

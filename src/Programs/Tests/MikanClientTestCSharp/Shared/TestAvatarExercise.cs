@@ -203,8 +203,8 @@ namespace Mikan
 			}
 		}
 
-		// Called beside the publish of each frame a camera renders
-		public void WritePoses(MikanAPI mikanAPI, int cameraId, long frameIndex)
+		// Called beside the publish of each frame a camera renders, with the publish's client frame index
+		public void WritePoses(MikanAPI mikanAPI, int cameraId, long clientFrameIndex)
 		{
 			if (!_isBufferOpen)
 			{
@@ -217,7 +217,7 @@ namespace Mikan
 				return;
 			}
 
-			double frame = frameIndex;
+			double frame = clientFrameIndex;
 			double swingAngle = SwingAmplitudeRadians * Math.Sin(2.0 * Math.PI * frame / SwingFrames);
 			float morphWeight = (float)(0.5 + 0.5 * Math.Sin(2.0 * Math.PI * frame / MorphFrames));
 
@@ -228,7 +228,7 @@ namespace Mikan
 				var poseRequest = new WriteAvatarPose()
 				{
 					avatar_id = avatar.AvatarId,
-					frame_index = frameIndex
+					client_frame_index = clientFrameIndex
 				};
 
 				// Identity rotation, translated along the circle on the stage floor. The
@@ -262,7 +262,7 @@ namespace Mikan
 				MikanAPIResult result = mikanAPI.SendRequest(poseRequest).FetchResponse().resultCode;
 				if (result != MikanAPIResult.Success)
 				{
-					Console.WriteLine($"ERROR: WriteAvatarPose {avatar.AvatarId} at frame {frameIndex} failed ({result})");
+					Console.WriteLine($"ERROR: WriteAvatarPose {avatar.AvatarId} at client frame {clientFrameIndex} failed ({result})");
 				}
 			}
 		}

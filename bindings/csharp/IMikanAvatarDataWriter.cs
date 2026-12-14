@@ -35,7 +35,7 @@ namespace MikanXR
 		// their counts and are only read during the call. rootTransformRowMajor holds 16 floats.
 		MikanAPIResult WriteAvatarPose(
 			int avatarId,
-			long frameIndex,
+			long clientFrameIndex,
 			float[] rootTransformRowMajor,
 			float[] jointPoses,
 			int jointFloatCount,

@@ -11,8 +11,11 @@
 #include <vector>
 
 #include "HttpDownloader.h"
+#include "JsonDeserializer.h"
+#include "JsonSerializer.h"
 #include "MikanAPI.h"
 #include "MikanAvatarRequests.h"
+#include "MikanCameraRequests.h"
 #include "MikanCoreCAPI.h"
 #include "MikanCoreTypes.h"
 #include "PathUtils.h"
@@ -61,7 +64,7 @@ t_value_type readAvatarTrackValue(const std::vector<uint8_t>& bytes, size_t offs
 struct AvatarTrackRecord
 {
 	int32_t avatarIndex= -1;
-	int64_t frameIndex= 0;
+	int64_t clientFrameIndex= 0;
 	std::vector<float> floats;
 };
 
@@ -94,7 +97,7 @@ bool parseAvatarTrackBytes(const std::vector<uint8_t>& bytes, uint64_t& outTrail
 
 		AvatarTrackRecord record;
 		record.avatarIndex= readAvatarTrackValue<int32_t>(bytes, recordStart);
-		record.frameIndex= readAvatarTrackValue<int64_t>(bytes, recordStart + sizeof(int32_t));
+		record.clientFrameIndex= readAvatarTrackValue<int64_t>(bytes, recordStart + sizeof(int32_t));
 		record.floats.resize(floatBytes / sizeof(float));
 		std::memcpy(record.floats.data(), bytes.data() + recordStart + sizeof(int32_t) + sizeof(int64_t), floatBytes);
 		outRecords.push_back(std::move(record));
@@ -180,6 +183,7 @@ bool run_avatar_buffer_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_c_api_round_trip);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_shots_upload_together);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_request_router);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_publish_client_frame_index);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_requests_after_shutdown);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_non_ascii_model_path);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_shutdown_from_upload_callback);
@@ -348,13 +352,13 @@ bool avatar_buffer_test_c_api_round_trip()
 		UNIT_TEST_COMPLETE()
 	}
 
-	success&= UNIT_TEST_CHECK(records[0].avatarIndex == 0 && records[0].frameIndex == 100);
+	success&= UNIT_TEST_CHECK(records[0].avatarIndex == 0 && records[0].clientFrameIndex == 100);
 	success&= UNIT_TEST_CHECK(records[0].floats == concatAvatarTestFloats(rootTransform1, jointsA1, morphsA1));
-	success&= UNIT_TEST_CHECK(records[1].avatarIndex == 1 && records[1].frameIndex == 100);
+	success&= UNIT_TEST_CHECK(records[1].avatarIndex == 1 && records[1].clientFrameIndex == 100);
 	success&= UNIT_TEST_CHECK(records[1].floats == concatAvatarTestFloats(rootTransform2, jointsB1, noFloats));
-	success&= UNIT_TEST_CHECK(records[2].avatarIndex == 0 && records[2].frameIndex == 101);
+	success&= UNIT_TEST_CHECK(records[2].avatarIndex == 0 && records[2].clientFrameIndex == 101);
 	success&= UNIT_TEST_CHECK(records[2].floats == concatAvatarTestFloats(rootTransform2, jointsA2, morphsA2));
-	success&= UNIT_TEST_CHECK(records[3].avatarIndex == 2 && records[3].frameIndex == 102);
+	success&= UNIT_TEST_CHECK(records[3].avatarIndex == 2 && records[3].clientFrameIndex == 102);
 	success&= UNIT_TEST_CHECK(records[3].floats == concatAvatarTestFloats(rootTransform1, jointsB2, noFloats));
 
 	success&= UNIT_TEST_CHECK(trailer.value("format", "") == "mikan-avatar-track");
@@ -481,7 +485,7 @@ bool avatar_buffer_test_shots_upload_together()
 		return readAvatarTrackBytes(path, bytes) && parseAvatarTrackBytes(bytes, trailerOffset, records, trailer)
 			   && trailer.value("version", 0) == 2 && trailer.value("recording_id", "") == recordingId
 			   && trailer.value("shot_index", -1) == shotIndex && records.size() == recordCount
-			   && records[0].frameIndex == 100 * shotIndex;
+			   && records[0].clientFrameIndex == 100 * shotIndex;
 	};
 	success&= UNIT_TEST_CHECK(checkShotFile(shotPath0, 0, 1));
 	success&= UNIT_TEST_CHECK(checkShotFile(shotPath1, 1, 2));
@@ -575,7 +579,7 @@ bool avatar_buffer_test_request_router()
 	// Columns hold x0..x3, y0..y3, z0..z3, w0..w3, so the row major record reads x0, y0, z0, w0 first
 	WriteAvatarPose poseRequest;
 	poseRequest.avatar_id= 3;
-	poseRequest.frame_index= 42;
+	poseRequest.client_frame_index= 42;
 	MikanMatrix4f& m= poseRequest.root_transform;
 	m.x0= 1.f;
 	m.x1= 2.f;
@@ -631,7 +635,7 @@ bool avatar_buffer_test_request_router()
 		const std::vector<float> rowMajor= {1.f, 5.f, 9.f,  13.f, 2.f, 6.f, 10.f, 14.f,
 											3.f, 7.f, 11.f, 15.f, 4.f, 8.f, 12.f, 16.f};
 		const std::vector<float> morphWeights= {0.5f};
-		success&= UNIT_TEST_CHECK(records[0].avatarIndex == 0 && records[0].frameIndex == 42);
+		success&= UNIT_TEST_CHECK(records[0].avatarIndex == 0 && records[0].clientFrameIndex == 42);
 		success&= UNIT_TEST_CHECK(records[0].floats == concatAvatarTestFloats(rowMajor, jointPoses, morphWeights));
 		success&= UNIT_TEST_CHECK(trailer["avatars"][0].value("name", "") == "Router Avatar");
 		success&= UNIT_TEST_CHECK(trailer["avatars"][0]["morph_target_names"] == json({"blink"}));
@@ -640,6 +644,51 @@ bool avatar_buffer_test_request_router()
 
 	api->shutdown();
 	std::filesystem::remove(bufferPath, ec);
+
+	UNIT_TEST_COMPLETE()
+}
+
+// A publish carries the client frame index the poses are written under, -1 when the client sets none
+bool avatar_buffer_test_publish_client_frame_index()
+{
+	UNIT_TEST_BEGIN("publish with and without a client frame index")
+
+	PublishCameraRenderTargetTextures unset;
+	unset.camera_id= 4;
+	unset.frame_index= 42;
+	success&= UNIT_TEST_CHECK(unset.client_frame_index == -1);
+
+	PublishCameraRenderTargetTextures freeRunning;
+	freeRunning.camera_id= 4;
+	freeRunning.frame_index= -1;
+	freeRunning.client_frame_index= 17;
+
+	std::string error;
+	json unsetParams;
+	json freeRunningParams;
+	success&= UNIT_TEST_CHECK(Serialization::serializeToJson(unset, unsetParams, error));
+	success&= UNIT_TEST_CHECK(Serialization::serializeToJson(freeRunning, freeRunningParams, error));
+	success&=
+		UNIT_TEST_CHECK(unsetParams.value("frame_index", 0) == 42 && unsetParams.value("client_frame_index", 0) == -1);
+	success&= UNIT_TEST_CHECK(freeRunningParams.value("frame_index", 0) == -1
+							  && freeRunningParams.value("client_frame_index", 0) == 17);
+
+	PublishCameraRenderTargetTextures received;
+	success&= UNIT_TEST_CHECK(Serialization::deserializeFromJson(freeRunningParams, received, error));
+	success&=
+		UNIT_TEST_CHECK(received.camera_id == 4 && received.frame_index == -1 && received.client_frame_index == 17);
+
+	// The core takes the frame index alone, and a context that is not connected refuses the publish
+	success&= UNIT_TEST_CHECK(Mikan_PublishCameraRenderTargetTextures(nullptr, 4, -1) == MikanCoreResult_Uninitialized);
+	MikanContext context= nullptr;
+	success&= UNIT_TEST_CHECK(Mikan_Initialize("avatar_publish_test", MikanLogLevel_Fatal, nullptr, &context)
+							  == MikanCoreResult_Success);
+	if (context != nullptr)
+	{
+		success&=
+			UNIT_TEST_CHECK(Mikan_PublishCameraRenderTargetTextures(context, 4, -1) == MikanCoreResult_NotConnected);
+		Mikan_Shutdown(context);
+	}
 
 	UNIT_TEST_COMPLETE()
 }

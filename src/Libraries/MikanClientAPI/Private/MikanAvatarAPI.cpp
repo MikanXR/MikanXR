@@ -164,7 +164,7 @@ MikanResponseFuture MikanAvatarAPI::writeAvatarPose(MikanRequest& request)
 
 	MikanContext context= m_requestManager->getContext();
 	MikanAPIResult result= (MikanAPIResult)Mikan_WriteAvatarPose(
-		context, writeRequest.avatar_id, writeRequest.frame_index, rootTransformRowMajor,
+		context, writeRequest.avatar_id, writeRequest.client_frame_index, rootTransformRowMajor,
 		writeRequest.joint_poses.data(), (uint32_t)writeRequest.joint_poses.size(), writeRequest.morph_weights.data(),
 		(uint32_t)writeRequest.morph_weights.size());
 

@@ -284,7 +284,7 @@ namespace MikanXR
 	public class WriteAvatarPose : MikanRequest
 	{
 		public int avatar_id;
-		public long frame_index;
+		public long client_frame_index = -1L;
 		public MikanMatrix4f root_transform = new MikanMatrix4f();
 		public List<float> joint_poses = new List<float>();
 		public List<float> morph_weights = new List<float>();
@@ -300,7 +300,7 @@ namespace MikanXR
 		{
 			base.WriteFields(json);
 			json.Add("avatar_id", MikanJson.WriteInt(this.avatar_id));
-			json.Add("frame_index", MikanJson.WriteLong(this.frame_index));
+			json.Add("client_frame_index", MikanJson.WriteLong(this.client_frame_index));
 			json.Add("root_transform", MikanJson.WriteObject(this.root_transform));
 			json.Add("joint_poses", MikanJson.WriteList(this.joint_poses, e0 => MikanJson.WriteFloat(e0)));
 			json.Add("morph_weights", MikanJson.WriteList(this.morph_weights, e0 => MikanJson.WriteFloat(e0)));
@@ -310,7 +310,7 @@ namespace MikanXR
 		{
 			base.ReadFields(json);
 			this.avatar_id = MikanJson.ReadInt(MikanJson.Field(json, "avatar_id"));
-			this.frame_index = MikanJson.ReadLong(MikanJson.Field(json, "frame_index"));
+			this.client_frame_index = MikanJson.ReadLong(MikanJson.Field(json, "client_frame_index"));
 			this.root_transform = MikanJson.ReadObject(MikanJson.Field(json, "root_transform"), this.root_transform ?? new MikanMatrix4f());
 			this.joint_poses = MikanJson.ReadList(MikanJson.Field(json, "joint_poses"), this.joint_poses, e0 => MikanJson.ReadFloat(e0));
 			this.morph_weights = MikanJson.ReadList(MikanJson.Field(json, "morph_weights"), this.morph_weights, e0 => MikanJson.ReadFloat(e0));
@@ -321,7 +321,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "avatar_id": value = this.avatar_id; return true;
-				case "frame_index": value = this.frame_index; return true;
+				case "client_frame_index": value = this.client_frame_index; return true;
 				case "root_transform": value = this.root_transform; return true;
 				case "joint_poses": value = this.joint_poses; return true;
 				case "morph_weights": value = this.morph_weights; return true;
@@ -334,7 +334,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "avatar_id": return MikanJson.TryAssign(value, ref this.avatar_id);
-				case "frame_index": return MikanJson.TryAssign(value, ref this.frame_index);
+				case "client_frame_index": return MikanJson.TryAssign(value, ref this.client_frame_index);
 				case "root_transform": return MikanJson.TryAssign(value, ref this.root_transform);
 				case "joint_poses": return MikanJson.TryAssign(value, ref this.joint_poses);
 				case "morph_weights": return MikanJson.TryAssign(value, ref this.morph_weights);

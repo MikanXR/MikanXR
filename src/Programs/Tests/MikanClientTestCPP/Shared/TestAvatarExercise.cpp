@@ -185,7 +185,7 @@ void TestAvatarExercise::registerAvatars(IMikanAPIPtr mikanAPI)
 	}
 }
 
-void TestAvatarExercise::writePoses(IMikanAPIPtr mikanAPI, MikanCameraID cameraId, int64_t frameIndex)
+void TestAvatarExercise::writePoses(IMikanAPIPtr mikanAPI, MikanCameraID cameraId, int64_t clientFrameIndex)
 {
 	if (!m_bIsBufferOpen)
 		return;
@@ -194,7 +194,7 @@ void TestAvatarExercise::writePoses(IMikanAPIPtr mikanAPI, MikanCameraID cameraI
 	if (m_recordingCameraId != INVALID_MIKAN_ID && cameraId != m_recordingCameraId)
 		return;
 
-	const double frame= (double)frameIndex;
+	const double frame= (double)clientFrameIndex;
 	const double swingAngle= k_swingAmplitudeRadians * std::sin(2.0 * k_pi * frame / k_swingFrames);
 	const float morphWeight= (float)(0.5 + 0.5 * std::sin(2.0 * k_pi * frame / k_morphFrames));
 
@@ -204,7 +204,7 @@ void TestAvatarExercise::writePoses(IMikanAPIPtr mikanAPI, MikanCameraID cameraI
 
 		WriteAvatarPose poseRequest;
 		poseRequest.avatar_id= avatar.avatarId;
-		poseRequest.frame_index= frameIndex;
+		poseRequest.client_frame_index= clientFrameIndex;
 
 		// Identity rotation, translated along the circle on the stage floor. The translation is the
 		// fourth column, w0..w2.
@@ -241,8 +241,8 @@ void TestAvatarExercise::writePoses(IMikanAPIPtr mikanAPI, MikanCameraID cameraI
 		const MikanAPIResult result= mikanAPI->sendRequest(poseRequest).fetchResponse()->resultCode;
 		if (result != MikanAPIResult::Success)
 		{
-			MIKAN_LOG_ERROR("TestAvatarExercise") << "WriteAvatarPose " << avatar.avatarId << " at frame " << frameIndex
-												  << " failed (" << (int)result << ")";
+			MIKAN_LOG_ERROR("TestAvatarExercise") << "WriteAvatarPose " << avatar.avatarId << " at client frame "
+												  << clientFrameIndex << " failed (" << (int)result << ")";
 		}
 	}
 }

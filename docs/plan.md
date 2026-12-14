@@ -23,7 +23,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The occlusion matte for a recording's shots, as a mask sequence with the add-on's compositor nodes for it
 	- [ ] Quad and box stencils
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
-	- [ ] MikanXR_UE and the other integrations follow the avatar and recording API: shot events, a buffer per shot, the shot index on uploads
+	- [ ] MikanXR_UE and the other integrations follow the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing
@@ -272,6 +272,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The launcher's pin for MikanTap `v0.3.0`, the release with client mode. It pins `v0.2.0`.
 	- [ ] Client mode has no released other end. The newest editor release, `v2026.12.08`, has no Remote Client source and turns a client mode tap away, and MikanStudio `v0.1.123` speaks an older client API and drops every camera. It waits on an editor release from `main` and a MikanStudio release built against the current client SDK.
 	- [ ] A tap that drops while connected does not rejoin on its own. The person presses Connect again.
+	- [ ] A remote client's frames are recorded under the editor's frame index: MikanTap carries no client frame index, and the editor's announced-frame read path would need to carry one beside the index each picture announces.
 	- [ ] The bitrate controller's thresholds are tuned against an emulated slow link and have not met a real one with capacity to spare.
 - [ ] The websocket transport never drops a closed connection from its list: `WebsocketClientMessageTransport` clears `m_connections` only in `dispose`, so each closed connection stays, with its queues, until the server restarts. Remove a connection once its disconnect event has been delivered.
 - [ ] `MikanEventManager` keeps its context after `IMikanAPI::shutdown()`.

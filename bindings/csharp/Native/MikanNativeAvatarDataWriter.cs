@@ -79,7 +79,7 @@ namespace MikanXR
 
 		public MikanAPIResult WriteAvatarPose(
 			int avatarId,
-			long frameIndex,
+			long clientFrameIndex,
 			float[] rootTransformRowMajor,
 			float[] jointPoses,
 			int jointFloatCount,
@@ -87,7 +87,7 @@ namespace MikanXR
 			int morphCount)
 		{
 			return (MikanAPIResult)MikanCoreNative.Mikan_WriteAvatarPose(
-				Context, avatarId, frameIndex, rootTransformRowMajor,
+				Context, avatarId, clientFrameIndex, rootTransformRowMajor,
 				jointPoses, (uint)jointFloatCount, morphWeights, (uint)morphCount);
 		}
 

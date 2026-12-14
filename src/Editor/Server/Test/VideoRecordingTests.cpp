@@ -459,6 +459,74 @@ bool video_recording_test_frame_map_round_trips()
 	success&= UNIT_TEST_CHECK(!frameMap.loadFromJSON(wrongVersion));
 	success&= UNIT_TEST_CHECK(!frameMap.isLoaded());
 
+	// A map with no client still carries the client object, empty
+	const configuru::Config written= writer.toConfig();
+	success&= UNIT_TEST_CHECK(written["version"].as_integer<int>() == 2);
+	success&= UNIT_TEST_CHECK(written["client_frame_indices"].is_object()
+							  && written["client_frame_indices"].object_size() == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_frame_map_client_frame_indices()
+{
+	UNIT_TEST_BEGIN("frame map version 2 round-trips each client's frame per record, padding a late client with -1")
+
+	VideoRecordingFixtureDir fixture;
+	const std::filesystem::path mapPath= fixture.root / "movie.frames.json";
+
+	FrameMapWriter writer("session-abc");
+	writer.append(100, {{"alpha", 5}});
+	// beta appears partway through
+	writer.append(101, {{"alpha", 6}, {"beta", 200}});
+	// alpha is missing from a record
+	writer.append(102, {{"beta", 201}});
+	// beta's ring had nothing for this record
+	writer.append(103, {{"alpha", 7}, {"beta", -1}});
+	success&= UNIT_TEST_CHECK(writer.writeToFile(mapPath));
+
+	FrameMap frameMap;
+	success&= UNIT_TEST_CHECK(frameMap.loadFromFile(mapPath));
+	success&= UNIT_TEST_CHECK(frameMap.getRecordCount() == 4);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::vector<int64_t>* alpha= frameMap.findClientFrameIndices("alpha");
+	const std::vector<int64_t>* beta= frameMap.findClientFrameIndices("beta");
+	success&= UNIT_TEST_CHECK(alpha != nullptr && *alpha == std::vector<int64_t>({5, 6, -1, 7}));
+	success&= UNIT_TEST_CHECK(beta != nullptr && *beta == std::vector<int64_t>({-1, 200, 201, -1}));
+	success&= UNIT_TEST_CHECK(frameMap.findClientFrameIndices("gamma") == nullptr);
+
+	// An array that does not hold one entry per record is refused
+	configuru::Config shortArray= writer.toConfig();
+	shortArray["client_frame_indices"]["alpha"]= configuru::Config::array({5, 6});
+	success&= UNIT_TEST_CHECK(!frameMap.loadFromJSON(shortArray) && !frameMap.isLoaded());
+
+	// Version 2 without the client object is refused
+	configuru::Config noClients= writer.toConfig();
+	noClients.erase("client_frame_indices");
+	success&= UNIT_TEST_CHECK(!frameMap.loadFromJSON(noClients) && !frameMap.isLoaded());
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_frame_map_loads_version_1()
+{
+	UNIT_TEST_BEGIN("a version 1 frame map still loads, with no client arrays")
+
+	configuru::Config pt= configuru::Config::object();
+	pt["format"]= FrameMap::k_formatName;
+	pt["version"]= static_cast<int64_t>(1);
+	pt["session_id"]= "session-old";
+	pt["frame_indices"]= configuru::Config::array({40, 41, 43});
+
+	FrameMap frameMap;
+	success&= UNIT_TEST_CHECK(frameMap.loadFromJSON(pt));
+	success&= UNIT_TEST_CHECK(frameMap.isLoaded() && frameMap.getRecordCount() == 3 && frameMap.getFrameIndex(2) == 43);
+	success&= UNIT_TEST_CHECK(frameMap.findClientFrameIndices("alpha") == nullptr);
+
 	UNIT_TEST_COMPLETE()
 }
 
@@ -496,6 +564,8 @@ bool video_recording_test_take_encoder_writes_movie_track_and_map()
 		packet.bHasPose= true;
 		packet.cameraToStage= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.f, static_cast<float>(index)));
 		packet.sourceFrameIndex= sourceIndices[index];
+		// A client that free runs at twice the plate rate
+		packet.clientFrames.push_back({"client", 1000 + 2 * index});
 		success&= UNIT_TEST_CHECK(encoder.pushFrame(std::move(packet)));
 	}
 	encoder.requestFinish();
@@ -550,9 +620,18 @@ bool video_recording_test_take_encoder_writes_movie_track_and_map()
 		UNIT_TEST_COMPLETE()
 	}
 
+	const std::vector<int64_t>* clientFrameIndices= frameMap.findClientFrameIndices("client");
+	success&=
+		UNIT_TEST_CHECK(clientFrameIndices != nullptr && clientFrameIndices->size() == static_cast<size_t>(frameCount));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
 	for (int index= 0; index < frameCount; ++index)
 	{
 		success&= UNIT_TEST_CHECK(frameMap.getFrameIndex(index) == sourceIndices[index]);
+		success&= UNIT_TEST_CHECK((*clientFrameIndices)[index] == 1000 + 2 * index);
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -1152,6 +1231,8 @@ bool run_video_recording_tests()
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_capture_flow_steps);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_capture_packer_packs_each_kind);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_map_round_trips);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_map_client_frame_indices);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_map_loads_version_1);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_writes_movie_track_and_map);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_measured_frame_rate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_mp4_stamp_on_hand_built_movies);

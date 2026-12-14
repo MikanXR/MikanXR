@@ -130,9 +130,11 @@ namespace Mikan
                     {
                         camera_id = _cameraId,
                         frame_index = newFrameEvent.frame,
+                        // The client renders on frame events alone, so the event's frame is its own index too
+                        client_frame_index = newFrameEvent.frame,
                     });
 
-                    // The avatars' poses for this frame go under the index it was published with
+                    // The avatars' poses for this frame go under the client frame index it was published with
                     _ownerContext.OwnerApp.AvatarExercise?.WritePoses(mikanAPI, _cameraId, newFrameEvent.frame);
                 }
             }

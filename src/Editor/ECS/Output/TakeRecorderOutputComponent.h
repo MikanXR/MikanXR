@@ -193,6 +193,7 @@ private:
 		int64_t arrivalTimeUs= 0;
 		bool bHasPose= false;
 		glm::mat4 cameraToStage= glm::mat4(1.f);
+		ClientFrameStampList clientFrames;
 	};
 
 	// The recording in progress, kept until its last shot is written

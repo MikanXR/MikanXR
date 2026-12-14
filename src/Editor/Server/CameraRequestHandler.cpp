@@ -165,12 +165,13 @@ bool RenderTargetClientState::allocateRenderTargetTextures(MikanCameraID cameraI
 	return true;
 }
 
-bool RenderTargetClientState::readRenderTargetTextures(MikanCameraID cameraId, const int64_t newFrameIndex)
+bool RenderTargetClientState::readRenderTargetTextures(MikanCameraID cameraId, const int64_t newFrameIndex,
+													   const int64_t newClientFrameIndex)
 {
 	SharedTextureReadAccessor* readAccessor= getRenderTargetReadAccessor(cameraId);
 	if (readAccessor)
 	{
-		return readAccessor->readRenderTargetTextures(newFrameIndex);
+		return readAccessor->readRenderTargetTextures(newFrameIndex, newClientFrameIndex);
 	}
 
 	return false;
@@ -265,18 +266,53 @@ void CameraRequestHandler::readPendingRenderTargets()
 		for (const auto& accessorEntry : renderTargetState->getRenderTargetAccessorMap())
 		{
 			int64_t frameIndex= 0;
-			if (accessorEntry.second->readPendingRenderTargetTextures(frameIndex))
+			int64_t clientFrameIndex= 0;
+			if (accessorEntry.second->readPendingRenderTargetTextures(frameIndex, clientFrameIndex))
 			{
-				OnClientRenderTargetUpdated(clientState->getClientId(), accessorEntry.first, frameIndex);
+				OnClientRenderTargetUpdated(clientState->getClientId(), accessorEntry.first, frameIndex,
+											clientFrameIndex);
 			}
 		}
 	}
 }
 
+bool CameraRequestHandler::readPublishRequest(const std::string& utf8RequestString,
+											  PublishCameraRenderTargetTextures& outRequest)
+{
+	// A client built before client_frame_index existed sends a publish without it, which the
+	// reader would refuse as malformed
+	json requestJson= json::parse(utf8RequestString, nullptr, false);
+	if (requestJson.is_discarded() || !requestJson.is_object())
+	{
+		MIKAN_LOG_ERROR("CameraRequestHandler::readPublishRequest") << "Publish request is not a JSON object";
+		return false;
+	}
+
+	if (!requestJson.contains("client_frame_index"))
+	{
+		requestJson["client_frame_index"]= -1;
+	}
+
+	std::string errorMsg;
+	if (!Serialization::deserializeFromJson(requestJson, outRequest, errorMsg))
+	{
+		MIKAN_LOG_ERROR("CameraRequestHandler::readPublishRequest") << "Failed to parse JSON: " << errorMsg;
+		return false;
+	}
+
+	// A publish with no client frame index is known by its frame index
+	if (outRequest.client_frame_index < 0)
+	{
+		outRequest.client_frame_index= outRequest.frame_index;
+	}
+
+	return true;
+}
+
 void CameraRequestHandler::frameRenderedHandler(const ClientRequest& request, ClientResponse& response)
 {
 	PublishCameraRenderTargetTextures frameRenderedRequest= {};
-	if (!readTypedRequest(request.utf8RequestString, frameRenderedRequest))
+	if (!readPublishRequest(request.utf8RequestString, frameRenderedRequest))
 	{
 		writeSimpleJsonResponse(request.requestId, MikanAPIResult::MalformedParameters, response);
 		return;
@@ -294,10 +330,11 @@ void CameraRequestHandler::frameRenderedHandler(const ClientRequest& request, Cl
 		if (OnClientRenderTargetUpdated)
 		{
 			if (renderTargetState->readRenderTargetTextures(frameRenderedRequest.camera_id,
-															frameRenderedRequest.frame_index))
+															frameRenderedRequest.frame_index,
+															frameRenderedRequest.client_frame_index))
 			{
 				OnClientRenderTargetUpdated(clientState->getClientId(), frameRenderedRequest.camera_id,
-											frameRenderedRequest.frame_index);
+											frameRenderedRequest.frame_index, frameRenderedRequest.client_frame_index);
 			}
 		}
 

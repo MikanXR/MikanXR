@@ -668,11 +668,11 @@ MikanCoreResult MikanClient::unregisterAvatar(int32_t avatarId)
 	return m_avatarDataBuffer->unregisterAvatar(avatarId);
 }
 
-MikanCoreResult MikanClient::writeAvatarPose(int32_t avatarId, int64_t frameIndex, const float* rootTransformRowMajor,
-											 const float* jointPoses, uint32_t jointFloatCount,
-											 const float* morphWeights, uint32_t morphCount)
+MikanCoreResult MikanClient::writeAvatarPose(int32_t avatarId, int64_t clientFrameIndex,
+											 const float* rootTransformRowMajor, const float* jointPoses,
+											 uint32_t jointFloatCount, const float* morphWeights, uint32_t morphCount)
 {
-	return m_avatarDataBuffer->writePose(avatarId, frameIndex, rootTransformRowMajor, jointPoses, jointFloatCount,
+	return m_avatarDataBuffer->writePose(avatarId, clientFrameIndex, rootTransformRowMajor, jointPoses, jointFloatCount,
 										 morphWeights, morphCount);
 }
 

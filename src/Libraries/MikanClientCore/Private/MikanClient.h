@@ -55,7 +55,7 @@ public:
 	MikanCoreResult closeAvatarDataBuffer();
 	MikanCoreResult registerAvatar(const MikanAvatarDescriptor& descriptor);
 	MikanCoreResult unregisterAvatar(int32_t avatarId);
-	MikanCoreResult writeAvatarPose(int32_t avatarId, int64_t frameIndex, const float* rootTransformRowMajor,
+	MikanCoreResult writeAvatarPose(int32_t avatarId, int64_t clientFrameIndex, const float* rootTransformRowMajor,
 									const float* jointPoses, uint32_t jointFloatCount, const float* morphWeights,
 									uint32_t morphCount);
 	MikanCoreResult uploadAvatarDataBuffer(const std::string& httpBaseUrl, const std::string& recordingId,

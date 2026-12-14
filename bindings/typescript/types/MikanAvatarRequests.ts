@@ -116,7 +116,7 @@ export class UploadAvatarModel extends MikanRequest {
 
 export class WriteAvatarPose extends MikanRequest {
   avatar_id: number = 0;
-  frame_index: bigint = 0n;
+  client_frame_index: bigint = -1n;
   root_transform: MikanMatrix4f = new MikanMatrix4f();
   joint_poses: number[] = [];
   morph_weights: number[] = [];
@@ -130,7 +130,7 @@ export class WriteAvatarPose extends MikanRequest {
 
   static __serializationMetadata: SerializationField[] = [
     { name: 'avatar_id', type: 'int32' },
-    { name: 'frame_index', type: 'int64' },
+    { name: 'client_frame_index', type: 'int64' },
     { name: 'root_transform', type: 'MikanMatrix4f' },
     { name: 'joint_poses', type: 'float', isArray: true },
     { name: 'morph_weights', type: 'float', isArray: true }

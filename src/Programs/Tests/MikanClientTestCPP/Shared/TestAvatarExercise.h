@@ -35,8 +35,8 @@ public:
 	void handleShotStopped(IMikanAPIPtr mikanAPI, const MikanRecordingShotStoppedEvent& shotEvent);
 	void handleDisconnected(IMikanAPIPtr mikanAPI);
 
-	// Called beside the publish of each frame a camera renders
-	void writePoses(IMikanAPIPtr mikanAPI, MikanCameraID cameraId, int64_t frameIndex);
+	// Called beside the publish of each frame a camera renders, with the publish's client frame index
+	void writePoses(IMikanAPIPtr mikanAPI, MikanCameraID cameraId, int64_t clientFrameIndex);
 
 	// Logs the uploads that have finished
 	void update();

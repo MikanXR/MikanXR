@@ -1086,8 +1086,9 @@ bool http_server_test_recording_sdk_uploads_every_shot()
 		const std::filesystem::path trackPath=
 			RecordingRequestHandler::makeAvatarTrackPath(capturesDir, recordingId, shotIndex, clientName);
 		success&= UNIT_TEST_CHECK(track.loadFromFile(trackPath));
-		success&= UNIT_TEST_CHECK(track.getRecordingId() == recordingId && track.getShotIndex() == shotIndex
-								  && track.getRecordCount() == 1 && track.getRecord(0).frameIndex == 100 + shotIndex);
+		success&=
+			UNIT_TEST_CHECK(track.getRecordingId() == recordingId && track.getShotIndex() == shotIndex
+							&& track.getRecordCount() == 1 && track.getRecord(0).clientFrameIndex == 100 + shotIndex);
 	}
 
 	Mikan_Shutdown(context);

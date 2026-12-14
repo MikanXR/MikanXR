@@ -11,6 +11,8 @@ struct ClientTextureFrameEntry
 	IMkTexturePtr depthTexture;
 	IMkTexturePtr shadowTexture;
 	int64_t frameIndex= -1;
+	// The client's own index for the picture, the frame index for a client that sends none
+	int64_t clientFrameIndex= -1;
 };
 
 class ClientTextureFrameQueue
@@ -27,14 +29,18 @@ public:
 	IMkTexturePtr getPendingWriteDepthTexture() const;
 	IMkTexturePtr getPendingWriteShadowTexture() const;
 
-	// Called from onClientRenderTargetUpdated: stamps frameIndex on current slot,
+	// Called from onClientRenderTargetUpdated: stamps both indices on current slot,
 	// advances pointer. Caller must then re-assign getPendingWrite*() to the accessor.
-	void advanceWriteIndex(int64_t frameIndex);
+	void advanceWriteIndex(int64_t frameIndex, int64_t clientFrameIndex);
 
 	// Lookup by frame index. Returns newest if frameIndex == -1 or not found.
 	IMkTexturePtr getColorTexture(int64_t frameIndex= -1) const;
 	IMkTexturePtr getDepthTexture(int64_t frameIndex= -1) const;
 	IMkTexturePtr getShadowTexture(int64_t frameIndex= -1) const;
+
+	// The client frame index of the slot the getters serve for a frame index, by the
+	// same rule. Counts no miss. False with -1 when nothing has been written.
+	bool getServedClientFrameIndex(int64_t frameIndex, int64_t& outClientFrameIndex) const;
 
 	// Lookups for a specific frame that had to settle for the newest slot. Counted
 	// on the color lookup only, since the depth and shadow lookups for the same
@@ -42,6 +48,9 @@ public:
 	inline uint64_t getFrameIndexMissCount() const { return m_frameIndexMissCount; }
 
 private:
+	// The slot a frame index resolves to: the one stamped with it, otherwise the newest
+	// written. -1 when nothing has been written. outExactMatch tells the two apart.
+	int resolveSlotIndex(int64_t frameIndex, bool& outExactMatch) const;
 	void noteFrameIndexMiss(int64_t requestedFrameIndex) const;
 
 	ClientTextureFrameEntry* m_entries= nullptr;

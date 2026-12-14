@@ -41,7 +41,7 @@ public:
 	MikanCoreResult close();
 	MikanCoreResult registerAvatar(const MikanAvatarDescriptor& descriptor);
 	MikanCoreResult unregisterAvatar(int32_t avatarId);
-	MikanCoreResult writePose(int32_t avatarId, int64_t frameIndex, const float* rootTransformRowMajor,
+	MikanCoreResult writePose(int32_t avatarId, int64_t clientFrameIndex, const float* rootTransformRowMajor,
 							  const float* jointPoses, uint32_t jointFloatCount, const float* morphWeights,
 							  uint32_t morphCount);
 

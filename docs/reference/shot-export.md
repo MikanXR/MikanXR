@@ -66,7 +66,7 @@ take_20261213_143334/
 | `shot.json` | the manifest, written last |
 | `plate.<ext>` | the movie the encoder wrote, at the shot's stamped rate |
 | `camera.json` | a `mikan-pose-track` whose transforms are world space |
-| `frames.json` | the frame map, the compositor frame index of each camera record |
+| `frames.json` | the frame map, the compositor frame index of each camera record and the client frame it took from each client |
 | `lighting.json` | the spherical harmonic coefficients and the key light |
 | `environment.hdr` | the lighting as a lat-long image |
 | `avatars.json` | the avatar table |
@@ -143,11 +143,13 @@ A take recorder with audio sources ([compositor.md](./compositor.md)) records on
 
 ## The avatars
 
-A client that records avatars during a recording uploads one avatar track per client per shot into the shot folder's `avatars/`, and each avatar's model into the shared folder's `avatars/` ([videosources.md](./videosources.md#avatar-tracks) holds the file layout). A record names the compositor frame index it was published under, and the shot's `frames.json` names the frame index of each camera record. The shot writer joins the two:
+A client that records avatars during a recording uploads one avatar track per client per shot into the shot folder's `avatars/`, and each avatar's model into the shared folder's `avatars/` ([videosources.md](./videosources.md#avatar-tracks) holds the file layout). A record names the client frame index of the picture it goes with, and the shot's `frames.json` names, for each camera record, the client frame its composite took from each client. The shot writer joins the two:
 
-- A record's frame index goes through the frame map to a camera record, and that record's `time_us` is the avatar record's time. A record on a frame the map does not hold is dropped.
+- Each camera record takes the pose of the client frame the frame map names for it under the track's `client_id`, and that record's `time_us` is the avatar record's time. A client frame that served two camera records, as a client slower than the plate gives, joins both. A client frame no composite took, as a client faster than the plate gives, is dropped, and so is a camera record whose entry is -1.
 
-- When two records of one avatar land on the same camera record, the later one in the track file wins.
+- A frame map with no array for the track's client, a version 1 map among them, joins by `frame_indices` instead: a record's index goes to the camera record holding that frame index. That is the join for a track recorded before clients sent their own frame index, whose records carry the editor's frame index.
+
+- When two records of one avatar name the same client frame, the later one in the track file wins.
 
 - A frame map whose record count differs from the camera track's joins no avatars, and the log carries a warning. So does a track that does not load, which leaves out that track alone.
 
@@ -225,7 +227,7 @@ python tools/automate.py "function invoke TakeRecorderOutputSystem <id> start_re
 
 ## Tests
 
-The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) checks the member writers: the camera track against the stage-to-world transform, the manifest's version 2 keys and `recording.json`, a shared mesh written once for two shots, the environment's orientation, the audio block and its anchors, and the shot folder names. Its avatar cases write an avatar track through the client SDK's C API and check the table, the shared model present and absent, the record times from the camera track, the roots carried into the world, the dropped and the duplicate records, that a mismatched frame map joins no avatars, and that a `TakeShotWriter` rewrites `shot.json` when a track and then a model arrive after the shot is written.
+The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) checks the member writers: the camera track against the stage-to-world transform, the manifest's version 2 keys and `recording.json`, a shared mesh written once for two shots, the environment's orientation, the audio block and its anchors, and the shot folder names. Its avatar cases write an avatar track through the client SDK's C API and check the table, the shared model present and absent, the record times from the camera track, the roots carried into the world, the dropped and the duplicate records, the join by client frame for a client free running at twice the plate rate, one slower than the plate, and client frames never composited, the fallback on `frame_indices` for a version 1 map and for a map with no array for the client, that a mismatched frame map joins no avatars, and that a `TakeShotWriter` rewrites `shot.json` when a track and then a model arrive after the shot is written.
 
 The `take_recorder` module drives a recorder through scripted frames of two compositors and a scripted audio stream, and checks the two shot folders, their entries in `recording.json`, the recording events in order, the per-shot stems split at the second shot's plate zero with no gap, and that a shot with no frame leaves nothing.
 

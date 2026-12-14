@@ -105,7 +105,7 @@ namespace MikanXR
 					writer.RegisteredMorphTargetNames == "blink\nsmile";
 				Debug.Assert(success, "register did not reach the writer as joined names and arrays");
 
-				var pose = new WriteAvatarPose() { avatar_id = 1, frame_index = 42 };
+				var pose = new WriteAvatarPose() { avatar_id = 1, client_frame_index = 42 };
 				FillDistinctMatrix(pose.root_transform);
 				pose.joint_poses.AddRange(new float[14]);
 				pose.joint_poses[3] = 1.0f;
@@ -129,12 +129,12 @@ namespace MikanXR
 				Debug.Assert(success, "root transform not handed over in row major order");
 
 				success &= writer.LastAvatarId == 1 &&
-					writer.LastFrameIndex == 42 &&
+					writer.LastClientFrameIndex == 42 &&
 					writer.LastJointFloatCount == 14 &&
 					writer.LastJointPoses[3] == 1.0f &&
 					writer.LastMorphCount == 2 &&
 					writer.LastMorphWeights[1] == 0.75f;
-				Debug.Assert(success, "pose not handed over with its counts");
+				Debug.Assert(success, "pose not handed over with its client frame index and counts");
 
 				success &= Send(api, new UnregisterAvatar() { avatar_id = 1 }) == MikanAPIResult.Success;
 				success &= writer.UnregisteredAvatarId == 1;
@@ -217,7 +217,7 @@ namespace MikanXR
 				float[] jointPoses = writer.LastJointPoses;
 				float[] morphWeights = writer.LastMorphWeights;
 
-				pose.frame_index = 1;
+				pose.client_frame_index = 1;
 				Send(api, pose);
 				success &= ReferenceEquals(rootTransform, writer.LastRootTransform) &&
 					ReferenceEquals(jointPoses, writer.LastJointPoses) &&
@@ -500,7 +500,7 @@ namespace MikanXR
 			public string RegisteredMorphTargetNames;
 			public int UnregisteredAvatarId;
 			public int LastAvatarId;
-			public long LastFrameIndex;
+			public long LastClientFrameIndex;
 			public float[] LastRootTransform;
 			public float[] LastJointPoses;
 			public int LastJointFloatCount;
@@ -552,11 +552,11 @@ namespace MikanXR
 			}
 
 			public MikanAPIResult WriteAvatarPose(
-				int avatarId, long frameIndex, float[] rootTransformRowMajor, float[] jointPoses,
+				int avatarId, long clientFrameIndex, float[] rootTransformRowMajor, float[] jointPoses,
 				int jointFloatCount, float[] morphWeights, int morphCount)
 			{
 				LastAvatarId = avatarId;
-				LastFrameIndex = frameIndex;
+				LastClientFrameIndex = clientFrameIndex;
 				LastRootTransform = rootTransformRowMajor;
 				LastJointPoses = jointPoses;
 				LastJointFloatCount = jointFloatCount;

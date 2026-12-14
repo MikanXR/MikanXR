@@ -89,11 +89,11 @@ struct TrackFileBuilder
 	}
 
 	// A record whose body is laid out for the given avatar, filed under avatarIndex
-	void addRecord(int recordIndex, int32_t avatarIndex, int64_t frameIndex, const TestAvatar& layout)
+	void addRecord(int recordIndex, int32_t avatarIndex, int64_t clientFrameIndex, const TestAvatar& layout)
 	{
 		putU32((uint32_t)layout.recordBytes());
 		putI32(avatarIndex);
-		putI64(frameIndex);
+		putI64(clientFrameIndex);
 		const size_t floatCount= 16 + 7 * layout.jointNames.size() + layout.morphTargetNames.size();
 		for (size_t slot= 0; slot < floatCount; ++slot)
 			putF32(recordFloat(recordIndex, slot));
@@ -242,7 +242,7 @@ bool avatar_track_test_reads_two_layouts()
 	{
 		const AvatarTrackRecord& record= track.getRecord(recordIndex);
 		success&= UNIT_TEST_CHECK(record.avatarIndex == expectedAvatarIndices[recordIndex]);
-		success&= UNIT_TEST_CHECK(record.frameIndex == expectedFrameIndices[recordIndex]);
+		success&= UNIT_TEST_CHECK(record.clientFrameIndex == expectedFrameIndices[recordIndex]);
 
 		// The file's row-major element (row, column) is glm's [column][row]
 		bool bRootMatches= true;
@@ -462,18 +462,18 @@ bool avatar_track_test_sdk_round_trip()
 								  && track.getAvatars()[2].morphTargetNames.size() == 2);
 
 		const AvatarTrackRecord& recordA= track.getRecord(0);
-		success&= UNIT_TEST_CHECK(recordA.avatarIndex == 0 && recordA.frameIndex == 100);
+		success&= UNIT_TEST_CHECK(recordA.avatarIndex == 0 && recordA.clientFrameIndex == 100);
 		// Row-major element 3 is the x translation, glm's [3][0]
 		success&= UNIT_TEST_CHECK(recordA.rootTransform[3][0] == 3.f && recordA.rootTransform[0][3] == 12.f);
 		success&= UNIT_TEST_CHECK(std::memcmp(recordA.jointPoses, jointsA, sizeof(jointsA)) == 0);
 		success&= UNIT_TEST_CHECK(recordA.morphWeights[0] == 0.25f);
 
 		const AvatarTrackRecord& recordB= track.getRecord(1);
-		success&= UNIT_TEST_CHECK(recordB.avatarIndex == 1 && recordB.frameIndex == 100);
+		success&= UNIT_TEST_CHECK(recordB.avatarIndex == 1 && recordB.clientFrameIndex == 100);
 		success&= UNIT_TEST_CHECK(std::memcmp(recordB.jointPoses, jointsB, sizeof(jointsB)) == 0);
 
 		const AvatarTrackRecord& recordBAgain= track.getRecord(2);
-		success&= UNIT_TEST_CHECK(recordBAgain.avatarIndex == 2 && recordBAgain.frameIndex == 101);
+		success&= UNIT_TEST_CHECK(recordBAgain.avatarIndex == 2 && recordBAgain.clientFrameIndex == 101);
 		success&= UNIT_TEST_CHECK(recordBAgain.morphWeights[0] == 0.5f && recordBAgain.morphWeights[1] == 0.75f);
 	}
 	else

@@ -696,6 +696,7 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 	thisFrame.arrivalTimeUs= frame.arrivalTimeUs;
 	thisFrame.bHasPose= frame.bHasAperturePose;
 	thisFrame.cameraToStage= frame.aperturePose_StageSpace;
+	thisFrame.clientFrames= frame.clientFrames;
 
 	if (m_framePixelReader)
 	{
@@ -724,7 +725,7 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 		pushShotFrame(bgr, m_pendingFrame);
 	}
 
-	m_pendingFrame= thisFrame;
+	m_pendingFrame= std::move(thisFrame);
 }
 
 void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, const PendingFrame& pending)
@@ -739,6 +740,7 @@ void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, const Pendin
 	packet.bHasPose= pending.bHasPose;
 	packet.cameraToStage= pending.cameraToStage;
 	packet.sourceFrameIndex= pending.frameIndex;
+	packet.clientFrames= pending.clientFrames;
 	// A full queue drops the frame and counts it. The queue is empty for the first frame, so the first frame taken
 	// is the movie's frame 0 and the shot's plate zero.
 	if (!shot->pushFrame(std::move(packet)) || shot->getFramesPushed() != 1)

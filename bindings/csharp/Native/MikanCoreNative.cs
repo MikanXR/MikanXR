@@ -235,7 +235,7 @@ namespace MikanXR
 		public static extern int Mikan_WriteAvatarPose(
 			IntPtr context,
 			int avatar_id,
-			long frame_index,
+			long client_frame_index,
 			float[] root_transform16_row_major,
 			float[] joint_poses,
 			uint joint_float_count,
