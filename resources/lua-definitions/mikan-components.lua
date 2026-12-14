@@ -64,10 +64,6 @@ function SceneComponent:captureSceneLighting() end
 --- Open the depth mesh capture tool through the scene's camera.
 function SceneComponent:captureDepthMesh() end
 
---- Export the take the scene's camera plays, its camera track, the scene's model
---- stencils, and its lighting as a shot folder for the Blender add-on.
-function SceneComponent:exportBlenderShot() end
-
 --- Get the compositor this scene owns.
 ---@return CompositorComponent
 function SceneComponent:getCompositor() end
@@ -539,9 +535,9 @@ local RTPOutputComponent = {}
 
 ---@class TakeRecorderOutputComponent : OutputComponent
 ---@field statusText string The recorder's state, its frame counts while recording, or the last error (read-only)
----@field framesWritten integer Frames the current or last recording wrote (read-only)
----@field framesDropped integer Frames the current or last recording dropped (read-only)
----@field lastStoredPath string Project-relative path of the last take stored, empty until one is (read-only)
+---@field framesWritten integer Frames the shots of the current or last recording wrote (read-only)
+---@field framesDropped integer Frames the shots of the current or last recording dropped (read-only)
+---@field lastRecordingPath string Folder of the last recording, project relative when it is in the project, empty until one begins (read-only)
 ---@field recordingId string Id of the recording in progress, empty when none is (read-only)
 local TakeRecorderOutputComponent = {}
 

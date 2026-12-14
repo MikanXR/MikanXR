@@ -17,9 +17,6 @@ public:
 	inline static const std::string k_formatName= "mikan-frame-map";
 	static constexpr int k_version= 1;
 
-	// <capture stem>.frames.json beside the capture
-	static std::filesystem::path sidecarPathForCapture(const std::filesystem::path& capturePath);
-
 	bool loadFromFile(const std::filesystem::path& path);
 	// On any structural error the map is left empty and false is returned
 	bool loadFromJSON(const configuru::Config& pt);

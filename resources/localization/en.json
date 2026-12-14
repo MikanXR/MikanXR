@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1460,
-		"translatedCount": 1460,
-		"reviewedCount": 1460
+		"stringCount": 1449,
+		"translatedCount": 1449,
+		"reviewedCount": 1449
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -247,6 +247,11 @@
 		"noVideoSources": "No Video Sources",
 		"none": "<none>",
 		"originMarker": "Origin Marker",
+		"outputFolder": "Output Folder",
+		"outputFolderBrowse": "Browse...",
+		"outputFolderDefault": "The project's recordings folder",
+		"outputFolderDialogTitle": "Choose the folder recordings are written into",
+		"outputFolderReset": "Use Default",
 		"parent": "Parent",
 		"presetGroup": "Group",
 		"protocol": "Protocol",
@@ -346,7 +351,6 @@
 		"capture_preset": "Capture From Live",
 		"capture_scene_lighting": "Capture Scene Lighting",
 		"edit_anchor": "Edit Anchor",
-		"export_blender_shot": "Export Shot for Blender",
 		"match_resolution_to_browser_window": "Match Resolution to Window",
 		"pause": "Pause",
 		"pause_sequence": "Pause",
@@ -953,7 +957,6 @@
 		"valueNotRecentered": "not recentered",
 		"valueNotRunning": "not running",
 		"valueOff": "off",
-		"valuePacking": "packing",
 		"valuePublishingFmt": "%.0f publishing",
 		"valueReady": "ready",
 		"valueReceiving": "receiving",
@@ -1215,6 +1218,7 @@
 		"is_frame_mirrored": "Frame Mirrored",
 		"keep_invitation_open": "Keep Invitation Open",
 		"key_light_direction": "Key Light Direction",
+		"last_recording_path": "Last Recording",
 		"length_mm": "Length (mm)",
 		"loop": "Loop",
 		"lumens_per_watt": "Lumens per Watt",
@@ -1432,23 +1436,6 @@
 		"openInEditor": "Open in editor",
 		"title": "Script Errors",
 		"traceback": "Traceback"
-	},
-	"shotExport": {
-		"alignmentSettling": "The take's alignment is still settling. Try again in a moment.",
-		"cancel": "Cancel",
-		"cancelled": "Export cancelled. Nothing was written.",
-		"cancelling": "Cancelling...",
-		"close": "Close",
-		"exporting": "Exporting the shot...",
-		"failed": "The export did not finish.",
-		"noCamera": "Assign a camera to the scene before exporting a shot.",
-		"noProjectLoaded": "Open a project before exporting a shot.",
-		"noStage": "The scene's camera is not on a stage.",
-		"notAligned": "The take is not aligned to the stage. Align it from its marker shot or with Align Camera first.",
-		"notTrackCamera": "The scene's camera must play a Track Camera capture from a file video source.",
-		"stencilFromAnotherTakeFmt": "The stencil %s was built from another take of this video source and sits where that take placed it. Disable it or play its own take before exporting.",
-		"succeeded": "The shot was exported to:",
-		"title": "Export Shot for Blender"
 	},
 	"startupError": {
 		"internalShaderCompileFailedFmt": "Internal Shader: %s failed to compile with error: %s. App cannot launch. See log for details.",

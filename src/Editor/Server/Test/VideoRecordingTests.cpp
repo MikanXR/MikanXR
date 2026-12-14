@@ -424,9 +424,6 @@ bool video_recording_test_frame_map_round_trips()
 	VideoRecordingFixtureDir fixture;
 	const std::filesystem::path mapPath= fixture.root / "movie.frames.json";
 
-	success&= UNIT_TEST_CHECK(FrameMap::sidecarPathForCapture(fixture.root / "take.trackcamera")
-							  == fixture.root / "take.frames.json");
-
 	FrameMapWriter writer("session-abc");
 	writer.append(100);
 	writer.append(101);
@@ -1071,6 +1068,9 @@ bool video_recording_test_take_recorder_start_and_stop()
 {
 	UNIT_TEST_BEGIN("take recorder arms only from idle while enabled, and stop disarms or refuses")
 
+	// Arming needs the output folder, which is under the project
+	VideoRecordingFixtureDir fixture;
+	ScopedProjectDirectory projectDir(fixture.root);
 	TakeRecorderOutputComponentPtr recorder= makeUnownedTakeRecorder();
 	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
 	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "idle");
@@ -1107,8 +1107,8 @@ bool video_recording_test_take_recorder_start_and_stop()
 
 bool video_recording_test_take_recorder_refuses_unrecordable_frame()
 {
-	UNIT_TEST_BEGIN(
-		"take recorder refuses a frame with no project or no camera, keeps the error, and clears it on start")
+	UNIT_TEST_BEGIN("take recorder refuses to arm with no project and a frame with no camera, keeps the error, and "
+					"clears it on start")
 
 	VideoRecordingFixtureDir fixture;
 	TakeRecorderOutputComponentPtr recorder= makeUnownedTakeRecorder();
@@ -1116,8 +1116,8 @@ bool video_recording_test_take_recorder_refuses_unrecordable_frame()
 	{
 		ScopedProjectDirectory projectDir((std::filesystem::path()));
 
-		success&= UNIT_TEST_CHECK(recorder->startRecording());
-		recorder->writeFrame(OutputFrame());
+		// The default output folder is under the project
+		success&= UNIT_TEST_CHECK(!recorder->startRecording());
 		success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
 		success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noProject);
 		success&= UNIT_TEST_CHECK(recorder->getStatusText()
@@ -1136,8 +1136,8 @@ bool video_recording_test_take_recorder_refuses_unrecordable_frame()
 		success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
 		success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noCamera);
 		success&= UNIT_TEST_CHECK(recorder->getRecordingId().empty());
-		// A refused recording leaves no working directory behind
-		success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root));
+		// A refused recording leaves nothing in the output folder
+		success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
 	}
 
 	UNIT_TEST_COMPLETE()

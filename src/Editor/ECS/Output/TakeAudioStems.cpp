@@ -1,6 +1,7 @@
 #include "TakeAudioStems.h"
 #include "Logger.h"
 #include "MikanProfiler.h"
+#include "ShotExport.h"
 
 #include <algorithm>
 #include <system_error>
@@ -12,9 +13,9 @@ std::vector<TakeAudioSource> normalizeTakeAudioSources(const std::vector<TakeAud
 	labels.reserve(sources.size());
 	for (const TakeAudioSource& source : sources)
 	{
-		labels.push_back(AudioIndex::sanitizeLabel(source.label));
+		labels.push_back(AudioStemLabels::sanitizeLabel(source.label));
 	}
-	labels= AudioIndex::makeUniqueLabels(labels);
+	labels= AudioStemLabels::makeUniqueLabels(labels);
 
 	std::vector<TakeAudioSource> normalized= sources;
 	for (size_t index= 0; index < normalized.size(); ++index)
@@ -29,20 +30,14 @@ TakeAudioStems::TakeAudioStems() {}
 
 TakeAudioStems::~TakeAudioStems() { cancel(); }
 
-void TakeAudioStems::open(const std::vector<TakeAudioSource>& sources, const std::filesystem::path& workingStemPath)
+void TakeAudioStems::open(const std::vector<TakeAudioSource>& sources)
 {
 	cancel();
-
-	// A stem is named after its capture's stem, so any extension on the movie's stem path
-	// names the working stem <movie>.audio.<label>.wav
-	std::filesystem::path stemBase= workingStemPath;
-	stemBase+= ".capture";
 
 	for (const TakeAudioSource& source : normalizeTakeAudioSources(sources))
 	{
 		Stem stem;
 		stem.source= source;
-		stem.workingPath= AudioIndex::stemPathForCapture(stemBase, source.label);
 		stem.recorder= std::make_unique<AudioStemRecorder>();
 
 		AudioCaptureRequest request;
@@ -54,11 +49,11 @@ void TakeAudioStems::open(const std::vector<TakeAudioSource>& sources, const std
 		if (m_streamOpener)
 		{
 			std::unique_ptr<IAudioCaptureStream> stream= m_streamOpener(request, error);
-			bOpened= stream && stem.recorder->open(std::move(stream), stem.workingPath, error);
+			bOpened= stream && stem.recorder->open(std::move(stream), error);
 		}
 		else
 		{
-			bOpened= stem.recorder->open(request, stem.workingPath, error);
+			bOpened= stem.recorder->open(request, error);
 		}
 
 		if (!bOpened)
@@ -79,79 +74,100 @@ void TakeAudioStems::open(const std::vector<TakeAudioSource>& sources, const std
 	}
 }
 
-void TakeAudioStems::setPlateZero(int64_t steadyUs)
+int TakeAudioStems::beginSegment(const std::filesystem::path& stemFolder, int64_t plateZeroUs)
 {
-	if (m_bHasPlateZero)
+	if (m_stems.empty())
+		return k_invalidSegmentKey;
+
+	auto segment= std::make_unique<Segment>();
+	segment->plateZeroUs= plateZeroUs;
+	for (size_t stemIndex= 0; stemIndex < m_stems.size(); ++stemIndex)
+	{
+		Stem& stem= m_stems[stemIndex];
+
+		SegmentStem segmentStem;
+		segmentStem.stemIndex= stemIndex;
+		segmentStem.workingPath= stemFolder / (stem.source.label + ".wav");
+
+		std::string error;
+		segmentStem.recorderSegmentId= stem.recorder->beginSegment(segmentStem.workingPath, plateZeroUs, error);
+		if (segmentStem.recorderSegmentId == AudioStemRecorder::k_invalidSegmentId)
+		{
+			MIKAN_LOG_ERROR("TakeAudioStems::beginSegment")
+				<< "The audio stem " << stem.source.label << " is left out of this shot: " << error;
+			continue;
+		}
+
+		segment->stems.push_back(segmentStem);
+	}
+
+	const int segmentKey= m_nextSegmentKey++;
+	m_segments[segmentKey]= std::move(segment);
+	return segmentKey;
+}
+
+void TakeAudioStems::requestSegmentEnd(int segmentKey, int64_t endSteadyUs)
+{
+	auto segmentIt= m_segments.find(segmentKey);
+	if (segmentIt == m_segments.end() || segmentIt->second->bEndRequested)
 		return;
 
-	m_bHasPlateZero= true;
-	m_plateZeroUs= steadyUs;
-	for (Stem& stem : m_stems)
-	{
-		stem.recorder->setPlateZero(steadyUs);
-	}
+	startEndThread(*segmentIt->second, endSteadyUs);
 }
 
-void TakeAudioStems::requestFinish(int64_t endSteadyUs)
+bool TakeAudioStems::isSegmentDone(int segmentKey) const
 {
-	if (m_bFinishRequested || m_stems.empty())
-		return;
-
-	m_bFinishRequested= true;
-	m_finishEndUs= endSteadyUs;
-	m_bFinishDone= false;
+	auto segmentIt= m_segments.find(segmentKey);
+	return segmentIt == m_segments.end() || segmentIt->second->bEnded;
 }
 
-void TakeAudioStems::update(int64_t nowSteadyUs)
+TakeAudioStemsResult TakeAudioStems::takeSegmentResult(int segmentKey)
 {
-	if (m_bFinishRequested && !m_finishThread.joinable() && !m_bFinishDone
-		&& nowSteadyUs >= m_finishEndUs + k_finishMarginUs)
+	auto segmentIt= m_segments.find(segmentKey);
+	if (segmentIt == m_segments.end())
+		return TakeAudioStemsResult();
+
+	Segment& segment= *segmentIt->second;
+	if (!segment.bEndRequested)
 	{
-		startFinishThread();
+		startEndThread(segment, segment.plateZeroUs);
 	}
-}
-
-bool TakeAudioStems::isIdle() const { return m_stems.empty() && !m_bFinishRequested && !m_finishThread.joinable(); }
-
-bool TakeAudioStems::isFinishDone() const { return m_bFinishRequested && m_bFinishDone; }
-
-TakeAudioStemsResult TakeAudioStems::takeFinishResult()
-{
-	if (m_bFinishRequested && !m_finishThread.joinable() && !m_bFinishDone)
+	if (segment.endThread.joinable())
 	{
-		startFinishThread();
+		segment.endThread.join();
 	}
-	joinFinishThread();
 
-	TakeAudioStemsResult result= std::move(m_finishResult);
-	m_finishResult= TakeAudioStemsResult();
-	m_stems.clear();
-	m_failedLabels.clear();
-	m_bHasPlateZero= false;
-	m_plateZeroUs= 0;
-	m_bFinishRequested= false;
-	m_bFinishDone= false;
+	TakeAudioStemsResult result= std::move(segment.result);
+	m_segments.erase(segmentIt);
 	return result;
 }
 
-void TakeAudioStems::cancel()
+void TakeAudioStems::close()
 {
-	joinFinishThread();
+	joinEndThreads();
 
+	// Closing a recorder drops the segments it still holds and their files
 	for (Stem& stem : m_stems)
 	{
-		stem.recorder->cancel();
+		stem.recorder->close();
 	}
-	removeStemFiles();
+	for (const auto& segmentPair : m_segments)
+	{
+		std::error_code ec;
+		for (const TakeAudioStemsResult::FinishedStem& finished : segmentPair.second->result.stems)
+		{
+			std::filesystem::remove(finished.workingPath, ec);
+		}
+	}
 
 	m_stems.clear();
 	m_failedLabels.clear();
-	m_finishResult= TakeAudioStemsResult();
-	m_bHasPlateZero= false;
-	m_plateZeroUs= 0;
-	m_bFinishRequested= false;
-	m_bFinishDone= false;
+	m_segments.clear();
 }
+
+void TakeAudioStems::cancel() { close(); }
+
+bool TakeAudioStems::isIdle() const { return m_stems.empty() && m_segments.empty(); }
 
 std::vector<std::string> TakeAudioStems::getOpenLabels() const
 {
@@ -192,9 +208,6 @@ bool TakeAudioStems::getLatestFirstSampleTime(int64_t& outSteadyUs) const
 std::vector<std::string> TakeAudioStems::getLostLabels() const
 {
 	std::vector<std::string> labels;
-	if (m_finishThread.joinable() || m_bFinishDone)
-		return labels;
-
 	for (const Stem& stem : m_stems)
 	{
 		if (stem.recorder->isDeviceLost())
@@ -205,53 +218,58 @@ std::vector<std::string> TakeAudioStems::getLostLabels() const
 	return labels;
 }
 
-void TakeAudioStems::startFinishThread()
+// The recorders outlive the thread: close() joins every ending before it closes them
+void TakeAudioStems::startEndThread(Segment& segment, int64_t endSteadyUs)
 {
-	m_bFinishDone= false;
-	m_finishResult= TakeAudioStemsResult();
-	m_finishThread= std::thread(
-		[this]()
+	segment.bEndRequested= true;
+	segment.bEnded= false;
+
+	std::vector<std::pair<TakeAudioSource, AudioStemRecorder*>> stemRecorders;
+	for (const SegmentStem& segmentStem : segment.stems)
+	{
+		Stem& stem= m_stems[segmentStem.stemIndex];
+		stemRecorders.emplace_back(stem.source, stem.recorder.get());
+	}
+
+	segment.endThread= std::thread(
+		[&segment, stemRecorders, endSteadyUs]()
 		{
-			MIKAN_PROFILE_THREAD("Recorder audio finish");
+			MIKAN_PROFILE_THREAD("Recorder audio segment end");
 
 			TakeAudioStemsResult result;
-			for (Stem& stem : m_stems)
+			for (size_t index= 0; index < segment.stems.size(); ++index)
 			{
+				const SegmentStem& segmentStem= segment.stems[index];
+
 				TakeAudioStemsResult::FinishedStem finished;
-				finished.source= stem.source;
-				finished.workingPath= stem.workingPath;
-				finished.result= stem.recorder->finish(m_finishEndUs);
+				finished.source= stemRecorders[index].first;
+				finished.workingPath= segmentStem.workingPath;
+				finished.result= stemRecorders[index].second->endSegment(segmentStem.recorderSegmentId, endSteadyUs);
 				result.stems.push_back(std::move(finished));
 			}
 
-			m_finishResult= std::move(result);
-			m_bFinishDone= true;
+			segment.result= std::move(result);
+			segment.bEnded= true;
 		});
 }
 
-void TakeAudioStems::joinFinishThread()
+void TakeAudioStems::joinEndThreads()
 {
-	if (m_finishThread.joinable())
+	for (const auto& segmentPair : m_segments)
 	{
-		m_finishThread.join();
+		if (segmentPair.second->endThread.joinable())
+		{
+			segmentPair.second->endThread.join();
+		}
 	}
 }
 
-void TakeAudioStems::removeStemFiles()
+std::vector<ShotAudioStem> TakeAudioStems::placeInShot(const TakeAudioStemsResult& result,
+													   const std::vector<AudioPlateRecord>& plateRecords,
+													   const std::filesystem::path& shotFolder)
 {
-	std::error_code ec;
-	for (const Stem& stem : m_stems)
-	{
-		std::filesystem::remove(stem.workingPath, ec);
-	}
-}
-
-int TakeAudioStems::placeBesideCapture(const TakeAudioStemsResult& result,
-									   const std::vector<AudioPlateRecord>& plateRecords,
-									   const std::filesystem::path& capturePath, const std::string& sessionId)
-{
-	AudioIndex index;
-	index.setSessionId(sessionId);
+	std::vector<ShotAudioStem> shotStems;
+	const std::filesystem::path audioFolder= shotFolder / ShotExport::k_audioFolderName;
 
 	for (const TakeAudioStemsResult::FinishedStem& finished : result.stems)
 	{
@@ -259,57 +277,41 @@ int TakeAudioStems::placeBesideCapture(const TakeAudioStemsResult& result,
 		std::error_code ec;
 		if (!stemResult.bSuccess)
 		{
-			MIKAN_LOG_ERROR("TakeAudioStems::placeBesideCapture")
+			MIKAN_MT_LOG_ERROR("TakeAudioStems::placeInShot")
 				<< "The audio stem " << finished.source.label << " is left out: it was not written whole";
 			std::filesystem::remove(finished.workingPath, ec);
 			continue;
 		}
 
-		const std::filesystem::path stemPath= AudioIndex::stemPathForCapture(capturePath, finished.source.label);
-		std::filesystem::remove(stemPath, ec);
+		std::filesystem::create_directories(audioFolder, ec);
+		const std::filesystem::path stemPath= audioFolder / (finished.source.label + ".wav");
 		ec.clear();
 		std::filesystem::rename(finished.workingPath, stemPath, ec);
 		if (ec)
 		{
-			MIKAN_LOG_ERROR("TakeAudioStems::placeBesideCapture")
+			MIKAN_MT_LOG_ERROR("TakeAudioStems::placeInShot")
 				<< "The audio stem " << finished.source.label << " is left out: could not move it to "
 				<< stemPath.string() << ": " << ec.message();
 			std::filesystem::remove(finished.workingPath, ec);
 			continue;
 		}
 
-		AudioStemRecord record;
-		record.label= finished.source.label;
-		record.kind= finished.source.kind;
-		record.deviceName= stemResult.deviceName;
-		record.file= stemPath.filename().string();
-		record.sampleRate= stemResult.format.sampleRate;
-		record.channelCount= stemResult.format.channelCount;
-		record.sampleKind= stemResult.format.sampleKind;
-		record.frameCount= stemResult.frameCount;
-		record.anchors= convertAnchorsToPlateTime(stemResult.steadyAnchors, plateRecords);
-		index.addStem(record);
+		ShotAudioStem shotStem;
+		shotStem.label= finished.source.label;
+		shotStem.kind= finished.source.kind;
+		shotStem.sampleRate= stemResult.format.sampleRate;
+		shotStem.channelCount= stemResult.format.channelCount;
+		shotStem.sampleKind= stemResult.format.sampleKind;
+		shotStem.frameCount= stemResult.frameCount;
+		shotStem.anchors= convertAnchorsToPlateTime(stemResult.steadyAnchors, plateRecords);
+		shotStems.push_back(shotStem);
 
-		MIKAN_LOG_INFO("TakeAudioStems::placeBesideCapture")
-			<< "Wrote the audio stem " << record.file << ": " << record.frameCount << " frames at " << record.sampleRate
-			<< " Hz from " << record.deviceName << ", " << stemResult.silenceFramesInserted
+		MIKAN_MT_LOG_INFO("TakeAudioStems::placeInShot")
+			<< "Wrote the audio stem " << stemPath.string() << ": " << shotStem.frameCount << " frames at "
+			<< shotStem.sampleRate << " Hz from " << stemResult.deviceName << ", " << stemResult.silenceFramesInserted
 			<< " silent frames inserted, " << stemResult.buffersDropped << " buffers dropped"
 			<< (stemResult.bDeviceLost ? ", device lost" : "");
 	}
 
-	if (index.getStems().empty())
-		return 0;
-
-	if (!index.writeToFile(AudioIndex::sidecarPathForCapture(capturePath)))
-	{
-		// The stems name nothing without their index, so they go too
-		std::error_code ec;
-		for (const AudioStemRecord& record : index.getStems())
-		{
-			std::filesystem::remove(capturePath.parent_path() / record.file, ec);
-		}
-		return 0;
-	}
-
-	return static_cast<int>(index.getStems().size());
+	return shotStems;
 }

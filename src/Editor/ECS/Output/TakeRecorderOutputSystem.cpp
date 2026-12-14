@@ -22,33 +22,67 @@ TakeRecorderOutputSystem::TakeRecorderOutputSystem(ProjectManagerPtr ownerObject
 }
 
 // -- Recordings ----
-void TakeRecorderOutputSystem::notifyRecordingStarted(const TakeRecordingInfo& info)
+void TakeRecorderOutputSystem::notifyRecordingStarted(const std::string& recordingId,
+													  const std::filesystem::path& sharedFolder)
 {
-	m_recordings[info.recordingId]= info;
-
-	if (OnRecordingStarted)
-		OnRecordingStarted(info);
+	TakeRecordingEntry& entry= m_recordings[recordingId];
+	entry.sharedFolder= sharedFolder;
+	entry.shots.clear();
 
 	if (MikanServer* mikanServer= MikanServer::getInstance())
-		mikanServer->getRecordingRequestHandler()->publishRecordingStartedEvent(info);
+		mikanServer->getRecordingRequestHandler()->publishRecordingStartedEvent(recordingId);
+	if (OnRecordingEventPublished)
+		OnRecordingEventPublished(RecordingRequestHandler::makeRecordingStartedEventJson(recordingId));
 }
 
-void TakeRecorderOutputSystem::notifyRecordingStopped(const TakeRecordingInfo& info)
+void TakeRecorderOutputSystem::notifyShotStarted(const TakeRecordingShotInfo& shot)
 {
-	if (OnRecordingStopped)
-		OnRecordingStopped(info);
+	m_recordings[shot.recordingId].shots[shot.shotIndex]= shot;
 
 	if (MikanServer* mikanServer= MikanServer::getInstance())
-		mikanServer->getRecordingRequestHandler()->publishRecordingStoppedEvent(info);
+		mikanServer->getRecordingRequestHandler()->publishShotStartedEvent(shot);
+	if (OnRecordingEventPublished)
+		OnRecordingEventPublished(RecordingRequestHandler::makeShotStartedEventJson(shot));
 }
 
-bool TakeRecorderOutputSystem::findRecording(const std::string& recordingId, TakeRecordingInfo& outInfo) const
+void TakeRecorderOutputSystem::notifyShotStopped(const std::string& recordingId, int32_t shotIndex)
+{
+	if (MikanServer* mikanServer= MikanServer::getInstance())
+		mikanServer->getRecordingRequestHandler()->publishShotStoppedEvent(recordingId, shotIndex);
+	if (OnRecordingEventPublished)
+		OnRecordingEventPublished(RecordingRequestHandler::makeShotStoppedEventJson(recordingId, shotIndex));
+}
+
+void TakeRecorderOutputSystem::notifyRecordingStopped(const std::string& recordingId)
+{
+	if (MikanServer* mikanServer= MikanServer::getInstance())
+		mikanServer->getRecordingRequestHandler()->publishRecordingStoppedEvent(recordingId);
+	if (OnRecordingEventPublished)
+		OnRecordingEventPublished(RecordingRequestHandler::makeRecordingStoppedEventJson(recordingId));
+}
+
+bool TakeRecorderOutputSystem::findShot(const std::string& recordingId, int32_t shotIndex,
+										TakeRecordingShotInfo& outShot) const
+{
+	auto recordingIt= m_recordings.find(recordingId);
+	if (recordingIt == m_recordings.end())
+		return false;
+
+	auto shotIt= recordingIt->second.shots.find(shotIndex);
+	if (shotIt == recordingIt->second.shots.end())
+		return false;
+
+	outShot= shotIt->second;
+	return true;
+}
+
+bool TakeRecorderOutputSystem::findSharedFolder(const std::string& recordingId, std::filesystem::path& outFolder) const
 {
 	auto it= m_recordings.find(recordingId);
 	if (it == m_recordings.end())
 		return false;
 
-	outInfo= it->second;
+	outFolder= it->second.sharedFolder;
 	return true;
 }
 

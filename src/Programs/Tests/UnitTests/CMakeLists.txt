@@ -102,11 +102,6 @@ if(MIKAN_ARKIT_CUDA_ENABLED)
   endif()
 endif()
 
-# The audio module compiles the suite's one configuru implementation, so it stays out of
-# the unity build where an earlier configuru include would swallow it
-set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/audio_unit_tests.cpp
-  PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
-
 list(APPEND UNIT_TEST_INCL_DIRS
   ${CMAKE_CURRENT_LIST_DIR}
   ${RFK_INCLUDE_DIR}

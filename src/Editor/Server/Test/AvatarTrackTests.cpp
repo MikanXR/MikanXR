@@ -63,6 +63,10 @@ float recordFloat(int recordIndex, size_t slot) { return (float)(recordIndex * 1
 struct TrackFileBuilder
 {
 	std::vector<uint8_t> bytes;
+	// Version 2 carries a shot index, version 1 none
+	uint32_t version= 1;
+	int32_t shotIndex= 0;
+	bool bWriteShotIndex= true;
 
 	void putBytes(const void* data, size_t size)
 	{
@@ -79,7 +83,7 @@ struct TrackFileBuilder
 	{
 		const char magic[8]= {'M', 'K', 'A', 'V', 'T', 'R', 'K', '\0'};
 		putBytes(magic, sizeof(magic));
-		putU32(1);
+		putU32(version);
 		putU32(0);
 		putU64(0);
 	}
@@ -111,8 +115,12 @@ struct TrackFileBuilder
 
 		nlohmann::json trailer;
 		trailer["format"]= "mikan-avatar-track";
-		trailer["version"]= 1;
+		trailer["version"]= version;
 		trailer["recording_id"]= k_recordingId;
+		if (version >= 2 && bWriteShotIndex)
+		{
+			trailer["shot_index"]= shotIndex;
+		}
 		trailer["client_id"]= k_clientId;
 		trailer["record_count"]= recordCount;
 		trailer["avatars"]= avatarTable;
@@ -125,11 +133,13 @@ struct TrackFileBuilder
 };
 
 // Three records: A and B at frame 10, then A at frame 11
-std::vector<uint8_t> makeValidTrackBytes()
+std::vector<uint8_t> makeValidTrackBytes(uint32_t version= 1, int32_t shotIndex= 0)
 {
 	const std::vector<TestAvatar> avatars= makeTestAvatars();
 
 	TrackFileBuilder builder;
+	builder.version= version;
+	builder.shotIndex= shotIndex;
 	builder.begin();
 	builder.addRecord(0, 0, 10, avatars[0]);
 	builder.addRecord(1, 1, 10, avatars[1]);
@@ -173,49 +183,17 @@ struct FixtureDir
 		std::error_code ignored;
 		std::filesystem::remove_all(root, ignored);
 	}
-
-	void touch(const char* fileName) const { std::ofstream(root / fileName, std::ios::binary) << "x"; }
 };
 } // namespace
 
-bool avatar_track_test_sidecar_paths()
+bool avatar_track_test_client_names()
 {
-	UNIT_TEST_BEGIN("sidecar paths sit beside the capture by stem and the scan finds every client's track")
-
-	FixtureDir fixture;
-	const std::filesystem::path capturePath= fixture.root / "take_20261212_120000.trackcamera";
+	UNIT_TEST_BEGIN("a client name becomes file safe")
 
 	success&= UNIT_TEST_CHECK(AvatarTrack::sanitizeClientName("Unity Client/1:x") == "Unity_Client_1_x");
 	success&= UNIT_TEST_CHECK(AvatarTrack::sanitizeClientName("a.B-c_9") == "a.B-c_9");
 	// Each byte of a multibyte character becomes its own underscore
 	success&= UNIT_TEST_CHECK(AvatarTrack::sanitizeClientName("caf\xC3\xA9") == "caf__");
-
-	success&= UNIT_TEST_CHECK(AvatarTrack::trackSidecarPathForCapture(capturePath, "Unity Client")
-							  == fixture.root / "take_20261212_120000.avatars.Unity_Client.bin");
-	success&= UNIT_TEST_CHECK(AvatarTrack::modelSidecarPathForCapture(capturePath, k_shaA)
-							  == fixture.root / ("take_20261212_120000.avatar." + k_shaA + ".vrm"));
-
-	fixture.touch("take_20261212_120000.trackcamera");
-	fixture.touch("take_20261212_120000.frames.json");
-	fixture.touch("take_20261212_120000.avatars.Warudo.bin");
-	fixture.touch("take_20261212_120000.avatars.Unity_Client.bin");
-	fixture.touch(("take_20261212_120000.avatar." + k_shaA + ".vrm").c_str());
-	// No client name, another take's track, and a track with the wrong extension
-	fixture.touch("take_20261212_120000.avatars..bin");
-	fixture.touch("take_20261212_130000.avatars.Warudo.bin");
-	fixture.touch("take_20261212_120000.avatars.Warudo.json");
-
-	const std::vector<std::filesystem::path> sidecars= AvatarTrack::findTrackSidecarsForCapture(capturePath);
-	success&= UNIT_TEST_CHECK(sidecars.size() == 2);
-	if (sidecars.size() == 2)
-	{
-		success&= UNIT_TEST_CHECK(sidecars[0].filename() == "take_20261212_120000.avatars.Unity_Client.bin");
-		success&= UNIT_TEST_CHECK(sidecars[1].filename() == "take_20261212_120000.avatars.Warudo.bin");
-	}
-
-	// A capture whose folder is gone has no sidecars
-	success&=
-		UNIT_TEST_CHECK(AvatarTrack::findTrackSidecarsForCapture(fixture.root / "gone" / "x.trackcamera").empty());
 
 	UNIT_TEST_COMPLETE()
 }
@@ -225,7 +203,7 @@ bool avatar_track_test_reads_two_layouts()
 	UNIT_TEST_BEGIN("the reader takes two avatars of different layouts and every record's pose")
 
 	FixtureDir fixture;
-	const std::filesystem::path trackPath= fixture.root / "take.avatars.client.bin";
+	const std::filesystem::path trackPath= fixture.root / "client_rec_0.mkavtrk";
 	{
 		const std::vector<uint8_t> bytes= makeValidTrackBytes();
 		std::ofstream file(trackPath, std::ios::binary);
@@ -242,6 +220,8 @@ bool avatar_track_test_reads_two_layouts()
 
 	success&= UNIT_TEST_CHECK(track.getRecordingId() == k_recordingId);
 	success&= UNIT_TEST_CHECK(track.getClientId() == k_clientId);
+	// Version 1 has no shot index, so it is the recording's only shot
+	success&= UNIT_TEST_CHECK(track.getShotIndex() == 0);
 
 	const std::vector<TestAvatar> expected= makeTestAvatars();
 	for (size_t avatarIndex= 0; avatarIndex < expected.size(); ++avatarIndex)
@@ -287,6 +267,11 @@ bool avatar_track_test_reads_two_layouts()
 	AvatarTrack moved= std::move(track);
 	success&= UNIT_TEST_CHECK(moved.getRecordCount() == 3 && moved.getRecord(2).jointPoses[0] == recordFloat(2, 16));
 
+	// Version 2 names its shot
+	AvatarTrack shotTrack;
+	success&= UNIT_TEST_CHECK(shotTrack.loadFromBytes(makeValidTrackBytes(2, 4)));
+	success&= UNIT_TEST_CHECK(shotTrack.getShotIndex() == 4 && shotTrack.getRecordCount() == 3);
+
 	UNIT_TEST_COMPLETE()
 }
 
@@ -303,8 +288,24 @@ bool avatar_track_test_rejections()
 	success&= UNIT_TEST_CHECK(isRefused(badMagic));
 
 	std::vector<uint8_t> badVersion= validBytes;
-	patchU32(badVersion, 8, 2);
+	patchU32(badVersion, 8, 3);
 	success&= UNIT_TEST_CHECK(isRefused(badVersion));
+
+	// A preamble version the trailer does not repeat
+	std::vector<uint8_t> versionMismatch= validBytes;
+	patchU32(versionMismatch, 8, 2);
+	success&= UNIT_TEST_CHECK(isRefused(versionMismatch));
+
+	// Version 2 without its shot index
+	{
+		TrackFileBuilder builder;
+		builder.version= 2;
+		builder.bWriteShotIndex= false;
+		builder.begin();
+		builder.addRecord(0, 0, 10, avatars[0]);
+		builder.finish(avatars, 1);
+		success&= UNIT_TEST_CHECK(isRefused(builder.bytes));
+	}
 
 	// A buffer the client never closed
 	std::vector<uint8_t> noTrailer= validBytes;
@@ -361,8 +362,7 @@ bool avatar_track_test_rejections()
 	success&= UNIT_TEST_CHECK(isRefused(std::vector<uint8_t>()));
 
 	AvatarTrack missing;
-	success&=
-		UNIT_TEST_CHECK(!missing.loadFromFile(std::filesystem::temp_directory_path() / "mikan_no_such.avatars.bin"));
+	success&= UNIT_TEST_CHECK(!missing.loadFromFile(std::filesystem::temp_directory_path() / "mikan_no_such.mkavtrk"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -422,7 +422,7 @@ bool avatar_track_test_sdk_round_trip()
 	const float jointsB[7]= {0.f, 0.f, 0.f, 1.f, 1.f, 2.f, 3.f};
 	const float morphBAgain[2]= {0.5f, 0.75f};
 
-	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, k_recordingId) == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, k_recordingId, 3) == MikanCoreResult_Success);
 	success&= UNIT_TEST_CHECK(Mikan_RegisterAvatar(context, &avatarA) == MikanCoreResult_Success);
 	success&= UNIT_TEST_CHECK(Mikan_RegisterAvatar(context, &avatarB) == MikanCoreResult_Success);
 	success&= UNIT_TEST_CHECK(Mikan_WriteAvatarPose(context, 7, 100, root, jointsA, 14, morphA, 1)
@@ -435,10 +435,10 @@ bool avatar_track_test_sdk_round_trip()
 							  == MikanCoreResult_Success);
 	success&= UNIT_TEST_CHECK(Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success);
 
-	// The SDK names its buffer from the client name and the recording id, each sanitized
+	// The SDK names its buffer from the client name, the recording id and the shot index, each sanitized
 	const std::filesystem::path bufferPath= std::filesystem::temp_directory_path()
 											/ ("mikan_avatars_" + AvatarTrack::sanitizeClientName(k_clientId) + "_"
-											   + AvatarTrack::sanitizeClientName(k_recordingId) + ".mkavtrk");
+											   + AvatarTrack::sanitizeClientName(k_recordingId) + "_3.mkavtrk");
 
 	AvatarTrack track;
 	success&= UNIT_TEST_CHECK(track.loadFromFile(bufferPath));
@@ -447,6 +447,7 @@ bool avatar_track_test_sdk_round_trip()
 	if (bShapeMatches)
 	{
 		success&= UNIT_TEST_CHECK(track.getRecordingId() == k_recordingId);
+		success&= UNIT_TEST_CHECK(track.getShotIndex() == 3);
 		success&= UNIT_TEST_CHECK(track.getClientId() == k_clientId);
 
 		const AvatarTrackAvatar& tableA= track.getAvatars()[0];
@@ -491,7 +492,7 @@ bool avatar_track_test_sdk_round_trip()
 bool run_avatar_track_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("avatar_track")
-	UNIT_TEST_MODULE_CALL_TEST(avatar_track_test_sidecar_paths);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_track_test_client_names);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_track_test_reads_two_layouts);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_track_test_rejections);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_track_test_sdk_round_trip);

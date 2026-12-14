@@ -6,11 +6,6 @@
 #include <system_error>
 #include <utility>
 
-std::filesystem::path FrameMap::sidecarPathForCapture(const std::filesystem::path& capturePath)
-{
-	return capturePath.parent_path() / (capturePath.stem().string() + ".frames.json");
-}
-
 bool FrameMap::loadFromFile(const std::filesystem::path& path)
 {
 	clear();

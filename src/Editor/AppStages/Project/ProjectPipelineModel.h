@@ -170,7 +170,6 @@ enum class ePipelineTakeRecorderVariant : int
 	armed,
 	recording,
 	finishing,
-	packing,
 };
 // Where a remote source stands, from no invitation to pictures arriving
 enum class ePipelineRemoteSourceVariant : int

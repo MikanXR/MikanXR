@@ -117,17 +117,17 @@ These reach every object system and component through the property and function 
 
 A component id of `-1` targets the system itself in `property get`/`set` and `function invoke`.
 
-`function invoke SceneObjectSystem <sceneId> export_blender_shot` starts a shot export of the scene's take, or opens a message box with the refusal. The export is done when its folder appears under the project's `exports` ([shot-export.md](./shot-export.md)).
-
-A take recorder output records the take under the composite ([compositor.md](./compositor.md)):
+A take recorder output records the take under the composite as a recording folder of shots ([compositor.md](./compositor.md), [shot-export.md](./shot-export.md)):
 
 - `component create TakeRecorderOutputSystem TakeRecorderOutputComponent` adds an enabled output and replies its id
 - `function invoke TakeRecorderOutputSystem <id> start_recording` arms it, and the next composited frame begins the recording, once its audio stems have delivered audio or 500 ms have passed
 - `function invoke TakeRecorderOutputSystem <id> stop_recording` disarms it or finishes the recording
-- `property get TakeRecorderOutputSystem <id> take_recorder_status` reads `armed`, `recording N frames (D dropped)`, `finishing`, `packing`, and `idle` once the capture is in `captures`, or the error that ended the last recording. While armed or recording it appends the audio stem count and any source that failed or lost its device (`recording 344 frames (0 dropped), 2 audio stems`)
+- `property get TakeRecorderOutputSystem <id> take_recorder_status` reads `armed`, `recording N frames (D dropped)` with `, shot K` appended past the first shot, `finishing`, and `idle` once every shot is written, or the error that ended the last recording. While armed or recording it appends the audio stem count and any source that failed or lost its device (`recording 344 frames (0 dropped), shot 2, 2 audio stems`)
+- `property get|set TakeRecorderOutputSystem <id> output_folder` reads or sets the folder recordings land in, empty for `<project>/recordings`. The set is refused while the output is armed or recording. The property is hidden from the property sheet and from clients
+- `property get TakeRecorderOutputSystem <id> last_recording_path` reads the last recording folder, project relative when it is under the project
 - `property get|set TakeRecorderOutputSystem <id> audio_sources` reads or replaces the audio source list as JSON text, an array of `{"device_id", "kind", "label"}` objects with an empty device id naming the default device and `kind` either `input` or `loopback`. The set sanitizes the labels and is refused while the output is armed or recording. The property is hidden from the property sheet and from clients
 
-A drive that records stems from the default devices and checks them beside the capture (`<take>.audio.json` and `<take>.audio.<label>.wav`), quoted for a POSIX shell, where the JSON text is one quoted string with each inner quote escaped:
+A drive that records stems from the default devices and checks them in the recording's shot folders (`audio/<label>.wav`, listed in `shot.json`), quoted for a POSIX shell, where the JSON text is one quoted string with each inner quote escaped:
 
 ```
 python tools/automate.py 'property set TakeRecorderOutputSystem <id> audio_sources "[{\"device_id\":\"\",\"kind\":\"input\",\"label\":\"mic\"},{\"device_id\":\"\",\"kind\":\"loopback\",\"label\":\"desktop\"}]"' "function invoke TakeRecorderOutputSystem <id> start_recording" sleep:10 "function invoke TakeRecorderOutputSystem <id> stop_recording" "until:property get TakeRecorderOutputSystem <id> take_recorder_status:idle" "log tail 10 info"

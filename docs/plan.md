@@ -17,13 +17,13 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A shape graph's texture source that no longer resolves reads as nothing rather than as Missing Source, since `GraphTextureSourceProperty` drops a name it cannot resolve on load
 	- [ ] Signals that need runtime work: whether a marker volume sees its origin marker, and which writer last held a light group (a script's write is invisible)
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
-- [ ] Shot export for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The scene function, the `mikan-shot` folder and the MikanXR_Blender add-on are in, and one LiDAR take has gone through to a Cycles frame composited over its plate.
-	- [ ] The occlusion matte track as a mask sequence, with the add-on's compositor nodes for it
-	- [ ] Quad and box stencils, and the still capture kinds
-	- [ ] Export the pose track the source plays, so an override is honoured
+- [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
+	- [ ] The MikanXR_Blender add-on reads version 2: the `../shared/` mesh and model paths, `recording`, `shot_index` and `scene`
 	- [ ] The add-on places the `audio` stems by their anchors, so the device clock's drift against the plate is corrected in Blender
-	- [ ] A Pipeline box or tool for the export, if it belongs on the strip
-	- [ ] `Capture::open` and `CaptureArchiveReader::open` log failures with the main-thread macros, and the exporter's worker opens the capture
+	- [ ] The occlusion matte for a recording's shots, as a mask sequence with the add-on's compositor nodes for it
+	- [ ] Quad and box stencils
+	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
+	- [ ] MikanXR_UE and the other integrations follow the avatar and recording API: shot events, a buffer per shot, the shot index on uploads
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing
@@ -139,17 +139,18 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Depth of field: a half resolution gather for blur radii beyond 32 pixels, where the 64 tap spiral gets sparse.
 - [ ] Stereo calibration: `MikanStereoIntrinsics` and the rectification math exist but no stereo calibration AppStage does.
 - [ ] Video recording: `eSupportedCodec` in `CompositorConstants.h` is defined but nothing records the composited output to a file. The take recorder output keeps the video under the composite, not the composite. The `OutputFrameReadback` the RTP output and the take recorder share is the natural feed for it.
-- [ ] Avatar recording, the live check: a MikanStudio take with a real VRM, exported as a shot and read into Blender by the MikanXR_Blender add-on.
+- [ ] Avatar recording, the live check: a MikanStudio recording with a real VRM, its shot read into Blender by the MikanXR_Blender add-on.
 - [ ] On Windows `Mikan_Shutdown` can wait tens of seconds on a running upload, because the WinHTTP POST checks its cancel flag only between blocks.
 - [ ] A hidden MikanStudio performer still records its avatar poses.
-- [ ] Stale avatar data buffers are never swept from the temp directory: a buffer closed and not uploaded before the client shuts down stays there.
-- [ ] `TakeRecorderOutputSystem` keeps every recording of the editor session across project loads. The upload lookup works around it by requiring the capture to lie under the loaded project's folder.
+- [ ] Stale avatar data buffers are never swept: the closed buffers of a recording that is never uploaded, one per shot, stay for the SDK's lifetime and in the temp directory after it, and no call discards them.
+- [ ] `TakeRecorderOutputSystem` keeps every recording of the editor session, so an upload that arrives after its output was disposed or the project changed lands in the shot folder and is never joined into `shot.json`.
 - [ ] An avatar data buffer upload that throws leaves its file marked as uploading.
 - [ ] Audio stems, per-application capture: a source that records one program's sound, through the Windows process loopback activation, beside the device input and loopback kinds.
 - [ ] Audio stems on Linux and macOS: `MikanAudio` builds a backend there that lists no devices and opens no stream.
-- [ ] Deleting a capture from the Assets panel leaves its sidecars: `ProjectAssetCatalog::deleteAsset` removes the capture file only, so the frame map, the occlusion matte, the avatar tracks and models, and the audio index and stems stay behind in `captures`.
+- [ ] Deleting a capture from the Assets panel leaves its sidecars: `ProjectAssetCatalog::deleteAsset` removes the capture file only, so the occlusion matte stays behind in `captures`.
 - [ ] The Video Source Settings recorder (`VideoSourceRecorder`) stamps its movie and pose track at the nominal rate, while the camera's frames arrive at their own, so its movies likely run slow or fast against the frames' capture timestamps as the take recorder's did. The take recorder's measured rate stamp (`TakeEncoderJob::bStampMeasuredRate`) is the fix once it is measured there.
 - [ ] `MovieWriter` logs through the non-thread-safe log macros, and the take encoder calls it on its own thread.
+- [ ] A take recorder output keeps every finished shot's camera track and frame map in memory for the editor session so a late upload can rejoin, which grows over many recordings.
 - [ ] A take stamped with its measured rate still carries the nominal rate in its H.264 stream's timing info, so a reader that takes the rate from the stream (GStreamer's discoverer) reports the nominal rate with the right duration. ffprobe, Blender and the editor read the container's rate.
 - [ ] Arming a take recorder opens each audio device on the main thread and blocks until its stream has started, and the take recorder panel lists the audio devices on the main thread too, so a slow device stalls the editor's frame.
 - [ ] Audio stems, the device events by hand: unplugging a recording device mid-take and changing the default device mid-take have not been tried live. The loss path is covered only by the library tests' scripted stream.

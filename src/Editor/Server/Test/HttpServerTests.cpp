@@ -4,10 +4,14 @@
 #include "AvatarTrack.h"
 #include "HashUtils.h"
 #include "HttpInterprocessMessageServer.h"
+#include "MikanCoreCAPI.h"
 #include "RecordingRequestHandler.h"
+#include "TakeRecorderOutputSystem.h"
 
 #include "ixwebsocket/IXHttpClient.h"
 #include "ixwebsocket/IXSocket.h"
+
+#include <nlohmann/json.hpp>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -689,7 +693,7 @@ bool http_server_test_prefix_routes_headers_and_preflight()
 
 bool http_server_test_recording_upload_routes()
 {
-	UNIT_TEST_BEGIN("recording upload routes refuse each bad request and place sidecars beside the capture")
+	UNIT_TEST_BEGIN("recording upload routes refuse each bad request and place uploads in the shot's folder")
 
 	HttpInterprocessMessageServer server;
 	const int port= bindTestServer(server);
@@ -701,26 +705,34 @@ bool http_server_test_recording_upload_routes()
 
 	UploadFixtureDir fixture;
 	const std::filesystem::path projectDir= fixture.root / "project";
-	const std::filesystem::path capturePath= projectDir / "captures" / "take_1.trackcamera";
-	std::filesystem::create_directories(capturePath.parent_path());
+	const std::filesystem::path capturesDir= projectDir / "captures";
+	std::filesystem::create_directories(capturesDir);
 	const std::string sha256= "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-	// A stub editor that knows recording "rec-1" and the connected client "Unity Client". The
-	// capture itself is never written, as while a take is still packing.
+	// A stub editor that knows recording "rec-1" with shots 0 and 1, both in one folder that is also
+	// the recording's shared folder, and the connected client "Unity Client". No shot member is ever
+	// written, as while a shot is still being written.
 	bool bProjectLoaded= false;
 	std::string lastClientName;
+	int32_t lastShotIndex= -2;
+	std::vector<RecordingUploadPlacement> placements;
 	success&= UNIT_TEST_CHECK(RecordingRequestHandler::registerRoutes(
 		&server,
-		[&](const std::string& recordingId, const std::string& clientName, RecordingUploadLookup& outLookup)
+		[&](const std::string& recordingId, int32_t shotIndex, const std::string& clientName,
+			RecordingUploadLookup& outLookup)
 		{
 			lastClientName= clientName;
+			lastShotIndex= shotIndex;
 			outLookup= RecordingUploadLookup();
 			outLookup.bProjectLoaded= bProjectLoaded;
 			outLookup.projectDir= projectDir;
 			outLookup.bRecordingFound= bProjectLoaded && recordingId == "rec-1";
-			outLookup.capturePath= capturePath;
+			outLookup.sharedFolder= capturesDir;
+			outLookup.bShotFound= outLookup.bRecordingFound && (shotIndex == 0 || shotIndex == 1);
+			outLookup.shotFolder= capturesDir;
 			outLookup.bClientConnected= clientName == "Unity Client";
-		}));
+		},
+		[&](const RecordingUploadPlacement& placement) { placements.push_back(placement); }));
 
 	auto post= [&](const std::string& pathAndQuery, const std::string& body, std::string& outBody) -> int
 	{
@@ -749,18 +761,30 @@ bool http_server_test_recording_upload_routes()
 	success&= UNIT_TEST_CHECK(post("/recordings/models?recording=rec-1&sha256=" + upperSha, "x", reply) == 400);
 	success&= UNIT_TEST_CHECK(reply == R"({"error":"sha256 must be 64 lowercase hex digits"})");
 
+	// A shot that is not a non-negative integer
+	success&= UNIT_TEST_CHECK(post(avatarsPath + "&shot=-1", "x", reply) == 400);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"shot must be a non-negative integer"})");
+	success&= UNIT_TEST_CHECK(post(avatarsPath + "&shot=one", "x", reply) == 400);
+	success&= UNIT_TEST_CHECK(post(avatarsPath + "&shot=99999999999", "x", reply) == 400);
+
 	// Refused by the main thread
 	success&= UNIT_TEST_CHECK(post(avatarsPath, "track", reply) == 503);
 	success&= UNIT_TEST_CHECK(reply == R"({"error":"No project is loaded"})");
 	bProjectLoaded= true;
 	success&= UNIT_TEST_CHECK(post("/recordings/avatars?recording=rec-2&client=Unity%20Client", "track", reply) == 404);
 	success&= UNIT_TEST_CHECK(reply == R"({"error":"Unknown recording"})");
+	success&= UNIT_TEST_CHECK(post(avatarsPath + "&shot=2", "track", reply) == 404);
+	success&= UNIT_TEST_CHECK(reply == R"({"error":"Unknown shot"})");
+	success&= UNIT_TEST_CHECK(lastShotIndex == 2);
 	success&= UNIT_TEST_CHECK(post("/recordings/avatars?recording=rec-1&client=Other", "track", reply) == 403);
 	success&= UNIT_TEST_CHECK(reply == R"({"error":"client is not a connected client"})");
 	success&= UNIT_TEST_CHECK(lastClientName == "Other");
-	// The model route names no client
+	// A missing shot is shot 0
+	success&= UNIT_TEST_CHECK(lastShotIndex == 0);
+	// The model route names no client and no shot
 	success&= UNIT_TEST_CHECK(post("/recordings/models?recording=rec-2&sha256=" + sha256, "model", reply) == 404);
 	success&= UNIT_TEST_CHECK(lastClientName.empty());
+	success&= UNIT_TEST_CHECK(lastShotIndex == -1);
 
 	// An empty body is refused before the main thread is asked
 	RawUploadOnWorker emptyUpload(port, avatarsPath, 0, 0);
@@ -768,18 +792,35 @@ bool http_server_test_recording_upload_routes()
 	success&= UNIT_TEST_CHECK(emptyUpload.statusCode == 400);
 	success&= UNIT_TEST_CHECK(emptyUpload.responseBody == R"({"error":"Empty body"})");
 
-	// The decoded client name, sanitized, names the track. A second upload replaces the first.
-	const std::filesystem::path trackPath= projectDir / "captures" / "take_1.avatars.Unity_Client.bin";
+	// The decoded client name, sanitized, the recording and the shot name the track. A second upload
+	// replaces the first, and each shot has its own.
+	const std::filesystem::path trackPath= capturesDir / "avatars" / "Unity_Client_rec-1_0.mkavtrk";
+	success&= UNIT_TEST_CHECK(RecordingRequestHandler::makeAvatarTrackPath(capturesDir, "rec-1", 0, "Unity Client")
+							  == trackPath);
 	success&= UNIT_TEST_CHECK(post(avatarsPath, "first track", reply) == 200);
-	success&= UNIT_TEST_CHECK(reply == R"({"replaced":false,"storedPath":"captures/take_1.avatars.Unity_Client.bin"})");
-	success&= UNIT_TEST_CHECK(post(avatarsPath, "second track", reply) == 200);
-	success&= UNIT_TEST_CHECK(reply == R"({"replaced":true,"storedPath":"captures/take_1.avatars.Unity_Client.bin"})");
+	success&=
+		UNIT_TEST_CHECK(reply == R"({"replaced":false,"storedPath":"captures/avatars/Unity_Client_rec-1_0.mkavtrk"})");
+	success&= UNIT_TEST_CHECK(post(avatarsPath + "&shot=0", "second track", reply) == 200);
+	success&=
+		UNIT_TEST_CHECK(reply == R"({"replaced":true,"storedPath":"captures/avatars/Unity_Client_rec-1_0.mkavtrk"})");
 	{
 		std::ifstream trackFile(trackPath, std::ios::binary);
 		const std::string contents((std::istreambuf_iterator<char>(trackFile)), std::istreambuf_iterator<char>());
 		success&= UNIT_TEST_CHECK(contents == "second track");
 	}
-	success&= UNIT_TEST_CHECK(AvatarTrack::findTrackSidecarsForCapture(capturePath).size() == 1);
+	success&= UNIT_TEST_CHECK(post(avatarsPath + "&shot=1", "shot one track", reply) == 200);
+	success&=
+		UNIT_TEST_CHECK(reply == R"({"replaced":false,"storedPath":"captures/avatars/Unity_Client_rec-1_1.mkavtrk"})");
+
+	// Each track that moved into place is reported with its shot and client
+	success&= UNIT_TEST_CHECK(placements.size() == 3);
+	if (placements.size() == 3)
+	{
+		success&= UNIT_TEST_CHECK(!placements[0].bModel && placements[0].recordingId == "rec-1"
+								  && placements[0].shotIndex == 0 && placements[0].clientName == "Unity Client"
+								  && placements[0].storedPath == trackPath);
+		success&= UNIT_TEST_CHECK(placements[2].shotIndex == 1);
+	}
 
 	// A model body has to hash to the sha256 it is stored under
 	const std::string modelBody= "vrm bytes";
@@ -789,13 +830,15 @@ bool http_server_test_recording_upload_routes()
 	success&= UNIT_TEST_CHECK(reply == R"({"error":"The body does not hash to sha256"})");
 	success&=
 		UNIT_TEST_CHECK(post("/recordings/models?recording=rec-1&sha256=" + modelSha256, modelBody, reply) == 200);
-	success&= UNIT_TEST_CHECK(
-		reply == R"({"replaced":false,"storedPath":"captures/take_1.avatar.)" + modelSha256 + R"(.vrm"})");
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(projectDir / "captures" / ("take_1.avatar." + sha256 + ".vrm")));
+	success&=
+		UNIT_TEST_CHECK(reply == R"({"replaced":false,"storedPath":"captures/avatars/)" + modelSha256 + R"(.vrm"})");
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(capturesDir / "avatars" / (sha256 + ".vrm")));
+	success&= UNIT_TEST_CHECK(placements.size() == 4 && placements.back().bModel
+							  && placements.back().modelSha256 == modelSha256);
 
 	// No temporary file is left behind by a refusal or a success
 	size_t hiddenCount= 0;
-	for (const auto& entry : std::filesystem::directory_iterator(capturePath.parent_path()))
+	for (const auto& entry : std::filesystem::recursive_directory_iterator(capturesDir))
 	{
 		if (entry.path().filename().string()[0] == '.')
 			++hiddenCount;
@@ -804,6 +847,330 @@ bool http_server_test_recording_upload_routes()
 
 	RecordingRequestHandler::removeRoutes(&server);
 	server.dispose();
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool http_server_test_recording_shared_models_outside_project()
+{
+	UNIT_TEST_BEGIN("a recording's folders may lie outside the project, and a model already shared is kept")
+
+	HttpInterprocessMessageServer server;
+	const int port= bindTestServer(server);
+	if (port == 0)
+	{
+		printf("      skipped: no test port free\n");
+		UNIT_TEST_COMPLETE()
+	}
+
+	// The registry puts the recording's folders beside the project rather than in it
+	UploadFixtureDir fixture;
+	const std::filesystem::path projectDir= fixture.root / "project";
+	const std::filesystem::path sharedFolder= fixture.root / "elsewhere" / "rec-9";
+	const std::filesystem::path shotFolder= sharedFolder / "shot_0";
+	std::filesystem::create_directories(projectDir);
+	std::filesystem::create_directories(shotFolder);
+
+	size_t placedModels= 0;
+	success&= UNIT_TEST_CHECK(RecordingRequestHandler::registerRoutes(
+		&server,
+		[&](const std::string& recordingId, int32_t shotIndex, const std::string& clientName,
+			RecordingUploadLookup& outLookup)
+		{
+			outLookup= RecordingUploadLookup();
+			outLookup.bProjectLoaded= true;
+			outLookup.projectDir= projectDir;
+			outLookup.bRecordingFound= recordingId == "rec-9";
+			outLookup.sharedFolder= sharedFolder;
+			outLookup.bShotFound= outLookup.bRecordingFound && shotIndex == 0;
+			outLookup.shotFolder= shotFolder;
+			outLookup.bClientConnected= clientName == "Client";
+		},
+		[&](const RecordingUploadPlacement& placement)
+		{
+			if (placement.bModel)
+				++placedModels;
+		}));
+
+	auto post= [&](const std::string& pathAndQuery, const std::string& body, std::string& outBody) -> int
+	{
+		PostOnWorker request(makeTestUrl(port, pathAndQuery.c_str()), body);
+		request.pumpUntilDone(server);
+		outBody= request.responseBody;
+		return request.statusCode;
+	};
+
+	const std::string modelBody= "shared vrm bytes";
+	const std::string modelSha256=
+		HashUtils::sha256Bytes(reinterpret_cast<const unsigned char*>(modelBody.data()), modelBody.size());
+	const std::string modelsPath= "/recordings/models?recording=rec-9&sha256=" + modelSha256;
+	const std::filesystem::path modelPath= sharedFolder / "avatars" / (modelSha256 + ".vrm");
+	success&= UNIT_TEST_CHECK(RecordingRequestHandler::makeAvatarModelPath(sharedFolder, modelSha256) == modelPath);
+
+	// Stored outside the project, so the reply names the absolute path
+	std::string reply;
+	success&= UNIT_TEST_CHECK(post(modelsPath, modelBody, reply) == 200);
+	const std::string expectedModelReply=
+		nlohmann::json{{"replaced", false}, {"storedPath", modelPath.lexically_normal().generic_string()}}.dump();
+	success&= UNIT_TEST_CHECK(reply == expectedModelReply);
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(modelPath));
+
+	// A second client's upload of the same model keeps the file and answers as stored
+	const auto firstWriteTime= std::filesystem::last_write_time(modelPath);
+	std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	success&= UNIT_TEST_CHECK(post(modelsPath, modelBody, reply) == 200);
+	success&= UNIT_TEST_CHECK(reply == expectedModelReply);
+	success&= UNIT_TEST_CHECK(std::filesystem::last_write_time(modelPath) == firstWriteTime);
+	success&= UNIT_TEST_CHECK(placedModels == 1);
+
+	// The shot's track lands in its own folder outside the project too
+	success&= UNIT_TEST_CHECK(post("/recordings/avatars?recording=rec-9&shot=0&client=Client", "track", reply) == 200);
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "avatars" / "Client_rec-9_0.mkavtrk"));
+
+	size_t hiddenCount= 0;
+	for (const auto& entry : std::filesystem::recursive_directory_iterator(sharedFolder))
+	{
+		if (entry.path().filename().string()[0] == '.')
+			++hiddenCount;
+	}
+	success&= UNIT_TEST_CHECK(hiddenCount == 0);
+
+	RecordingRequestHandler::removeRoutes(&server);
+	server.dispose();
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
+// What one SDK upload's callback saw
+struct SdkUploadResult
+{
+	std::atomic<int> callCount{0};
+	std::atomic<int> result{-1};
+};
+
+void MIKAN_CALLBACK onSdkUploadCompleted(MikanCoreResult result, void* userdata)
+{
+	SdkUploadResult* upload= static_cast<SdkUploadResult*>(userdata);
+	upload->result= (int)result;
+	++upload->callCount;
+}
+
+// Pumps the server, which the upload routes hop to, until the upload's callback has run
+bool pumpUntilUploaded(HttpInterprocessMessageServer& server, const SdkUploadResult& upload, int expectedCalls)
+{
+	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(20);
+	while (upload.callCount.load() < expectedCalls)
+	{
+		if (std::chrono::steady_clock::now() > deadline)
+			return false;
+		server.processRequests();
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	return true;
+}
+
+// Writes one closed shot holding a single one-joint avatar's pose
+bool writeTestShot(MikanContext context, const char* recordingId, int32_t shotIndex)
+{
+	const int32_t parents[1]= {-1};
+	const float restPose[7]= {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f};
+	MikanAvatarDescriptor avatar= {};
+	avatar.avatar_id= 1;
+	avatar.name= "Shot Avatar";
+	avatar.model_sha256= "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+	avatar.joint_count= 1;
+	avatar.joint_names= "root";
+	avatar.joint_parents= parents;
+	avatar.rest_pose= restPose;
+
+	float root[16]= {};
+	return Mikan_OpenAvatarDataBuffer(context, recordingId, shotIndex) == MikanCoreResult_Success
+		   && Mikan_RegisterAvatar(context, &avatar) == MikanCoreResult_Success
+		   && Mikan_WriteAvatarPose(context, 1, 100 + shotIndex, root, restPose, 7, nullptr, 0)
+				  == MikanCoreResult_Success
+		   && Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
+}
+} // namespace
+
+bool http_server_test_recording_sdk_uploads_every_shot()
+{
+	UNIT_TEST_BEGIN("one SDK upload posts every shot of a recording and a failed shot is retried")
+
+	HttpInterprocessMessageServer server;
+	const int port= bindTestServer(server);
+	if (port == 0)
+	{
+		printf("      skipped: no test port free\n");
+		UNIT_TEST_COMPLETE()
+	}
+
+	UploadFixtureDir fixture;
+	const std::filesystem::path projectDir= fixture.root / "project";
+	const std::filesystem::path capturesDir= projectDir / "captures";
+	std::filesystem::create_directories(capturesDir);
+
+	const char* clientName= "Shot Test Client";
+	const char* recordingId= "rec-shots";
+
+	// Shot 1 is unknown to the editor until bShotOneKnown is set
+	bool bShotOneKnown= false;
+	std::vector<int32_t> placedShots;
+	success&= UNIT_TEST_CHECK(RecordingRequestHandler::registerRoutes(
+		&server,
+		[&](const std::string& lookupRecordingId, int32_t shotIndex, const std::string& lookupClientName,
+			RecordingUploadLookup& outLookup)
+		{
+			outLookup= RecordingUploadLookup();
+			outLookup.bProjectLoaded= true;
+			outLookup.projectDir= projectDir;
+			outLookup.bRecordingFound= lookupRecordingId == recordingId;
+			outLookup.sharedFolder= capturesDir;
+			outLookup.bShotFound= outLookup.bRecordingFound && (shotIndex == 0 || (shotIndex == 1 && bShotOneKnown));
+			outLookup.shotFolder= capturesDir;
+			outLookup.bClientConnected= lookupClientName == clientName;
+		},
+		[&](const RecordingUploadPlacement& placement) { placedShots.push_back(placement.shotIndex); }));
+
+	MikanContext context= nullptr;
+	success&= UNIT_TEST_CHECK(Mikan_Initialize(clientName, MikanLogLevel_Fatal, nullptr, &context)
+							  == MikanCoreResult_Success);
+	if (!success)
+	{
+		RecordingRequestHandler::removeRoutes(&server);
+		server.dispose();
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::filesystem::path bufferPath0=
+		std::filesystem::temp_directory_path() / "mikan_avatars_Shot_Test_Client_rec-shots_0.mkavtrk";
+	const std::filesystem::path bufferPath1=
+		std::filesystem::temp_directory_path() / "mikan_avatars_Shot_Test_Client_rec-shots_1.mkavtrk";
+	success&= UNIT_TEST_CHECK(writeTestShot(context, recordingId, 0));
+	success&= UNIT_TEST_CHECK(writeTestShot(context, recordingId, 1));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(bufferPath0) && std::filesystem::exists(bufferPath1));
+
+	const std::string baseUrl= "http://127.0.0.1:" + std::to_string(port);
+
+	// The first upload lands shot 0 and fails shot 1, so it fails as a whole
+	SdkUploadResult firstUpload;
+	success&= UNIT_TEST_CHECK(
+		Mikan_UploadAvatarDataBuffer(context, baseUrl.c_str(), recordingId, onSdkUploadCompleted, &firstUpload)
+		== MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(pumpUntilUploaded(server, firstUpload, 1));
+	success&= UNIT_TEST_CHECK(firstUpload.result.load() == (int)MikanCoreResult_RequestFailed);
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(bufferPath0) && std::filesystem::exists(bufferPath1));
+	success&= UNIT_TEST_CHECK(placedShots == std::vector<int32_t>({0}));
+
+	// The retry posts only the shot that failed
+	bShotOneKnown= true;
+	SdkUploadResult secondUpload;
+	success&= UNIT_TEST_CHECK(
+		Mikan_UploadAvatarDataBuffer(context, baseUrl.c_str(), recordingId, onSdkUploadCompleted, &secondUpload)
+		== MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(pumpUntilUploaded(server, secondUpload, 1));
+	success&= UNIT_TEST_CHECK(secondUpload.result.load() == (int)MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(bufferPath1));
+	success&= UNIT_TEST_CHECK(placedShots == std::vector<int32_t>({0, 1}));
+
+	// Nothing of the recording is left to upload
+	success&= UNIT_TEST_CHECK(
+		Mikan_UploadAvatarDataBuffer(context, baseUrl.c_str(), recordingId, onSdkUploadCompleted, &secondUpload)
+		== MikanCoreResult_NoData);
+
+	// Each shot's track reads back with its own shot index
+	for (int32_t shotIndex= 0; shotIndex < 2; ++shotIndex)
+	{
+		AvatarTrack track;
+		const std::filesystem::path trackPath=
+			RecordingRequestHandler::makeAvatarTrackPath(capturesDir, recordingId, shotIndex, clientName);
+		success&= UNIT_TEST_CHECK(track.loadFromFile(trackPath));
+		success&= UNIT_TEST_CHECK(track.getRecordingId() == recordingId && track.getShotIndex() == shotIndex
+								  && track.getRecordCount() == 1 && track.getRecord(0).frameIndex == 100 + shotIndex);
+	}
+
+	Mikan_Shutdown(context);
+	std::error_code ec;
+	std::filesystem::remove(bufferPath0, ec);
+	std::filesystem::remove(bufferPath1, ec);
+
+	RecordingRequestHandler::removeRoutes(&server);
+	server.dispose();
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool http_server_test_recording_registry_and_events()
+{
+	UNIT_TEST_BEGIN("the recording registry finds shots and folders, and the events carry their fields")
+
+	// No editor server runs in the tests, so the notifications publish nothing
+	TakeRecorderOutputSystem system(nullptr);
+	TakeRecordingShotInfo shot0;
+	shot0.recordingId= "rec-a";
+	shot0.shotIndex= 0;
+	shot0.sceneId= 4;
+	shot0.cameraId= 7;
+	shot0.frameRate= 29.97f;
+	shot0.shotFolder= "C:/elsewhere/rec-a/shot_0";
+	TakeRecordingShotInfo shot1= shot0;
+	shot1.shotIndex= 1;
+	shot1.sceneId= 5;
+	shot1.cameraId= 8;
+	shot1.shotFolder= "C:/elsewhere/rec-a/shot_1";
+
+	system.notifyRecordingStarted("rec-a", "C:/elsewhere/rec-a");
+	system.notifyShotStarted(shot0);
+	system.notifyShotStopped("rec-a", 0);
+	system.notifyShotStarted(shot1);
+	system.notifyShotStopped("rec-a", 1);
+	system.notifyRecordingStopped("rec-a");
+
+	// A stopped recording is still found, so its uploads land
+	std::filesystem::path sharedFolder;
+	success&= UNIT_TEST_CHECK(system.findSharedFolder("rec-a", sharedFolder));
+	success&= UNIT_TEST_CHECK(sharedFolder == std::filesystem::path("C:/elsewhere/rec-a"));
+	TakeRecordingShotInfo found;
+	success&= UNIT_TEST_CHECK(system.findShot("rec-a", 1, found));
+	success&= UNIT_TEST_CHECK(found.sceneId == 5 && found.cameraId == 8 && found.shotFolder == shot1.shotFolder);
+	success&= UNIT_TEST_CHECK(system.findShot("rec-a", 0, found) && found.shotFolder == shot0.shotFolder);
+	success&= UNIT_TEST_CHECK(!system.findShot("rec-a", 2, found));
+	success&= UNIT_TEST_CHECK(!system.findShot("rec-b", 0, found));
+	success&= UNIT_TEST_CHECK(!system.findSharedFolder("rec-b", sharedFolder));
+
+	// The recording events name the recording alone, and the shot events carry the rest
+	const nlohmann::json started=
+		nlohmann::json::parse(RecordingRequestHandler::makeRecordingStartedEventJson("rec-a"));
+	success&= UNIT_TEST_CHECK(started["method"] == "MikanRecordingStartedEvent");
+	success&= UNIT_TEST_CHECK(started["params"]["recording_id"] == "rec-a");
+	success&= UNIT_TEST_CHECK(!started["params"].contains("camera_id") && !started["params"].contains("frame_rate"));
+	const nlohmann::json stopped=
+		nlohmann::json::parse(RecordingRequestHandler::makeRecordingStoppedEventJson("rec-a"));
+	success&= UNIT_TEST_CHECK(stopped["method"] == "MikanRecordingStoppedEvent");
+	success&= UNIT_TEST_CHECK(!stopped["params"].contains("camera_id"));
+
+	const nlohmann::json shotStarted= nlohmann::json::parse(RecordingRequestHandler::makeShotStartedEventJson(shot1));
+	success&= UNIT_TEST_CHECK(shotStarted["method"] == "MikanRecordingShotStartedEvent");
+	success&=
+		UNIT_TEST_CHECK(shotStarted["params"]["recording_id"] == "rec-a" && shotStarted["params"]["shot_index"] == 1
+						&& shotStarted["params"]["scene_id"] == 5 && shotStarted["params"]["camera_id"] == 8
+						&& shotStarted["params"]["frame_rate"].get<float>() == 29.97f);
+	const nlohmann::json shotStopped=
+		nlohmann::json::parse(RecordingRequestHandler::makeShotStoppedEventJson("rec-a", 1));
+	success&= UNIT_TEST_CHECK(shotStopped["method"] == "MikanRecordingShotStoppedEvent");
+	success&= UNIT_TEST_CHECK(shotStopped["params"]["shot_index"] == 1);
+
+	const nlohmann::json sceneChanged=
+		nlohmann::json::parse(RecordingRequestHandler::makeSceneChangedEventJson(5, "Second Scene", 8));
+	success&= UNIT_TEST_CHECK(sceneChanged["method"] == "MikanSceneChangedEvent");
+	success&= UNIT_TEST_CHECK(sceneChanged["params"]["scene_id"] == 5
+							  && sceneChanged["params"]["scene_name"] == "Second Scene"
+							  && sceneChanged["params"]["camera_id"] == 8);
+
+	// A recording started again under the same id begins with no shots
+	system.notifyRecordingStarted("rec-a", "C:/elsewhere/rec-a-again");
+	success&= UNIT_TEST_CHECK(!system.findShot("rec-a", 0, found));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -818,5 +1185,8 @@ bool run_http_server_tests()
 	UNIT_TEST_MODULE_CALL_TEST(http_server_test_streaming_route_idle_timeout);
 	UNIT_TEST_MODULE_CALL_TEST(http_server_test_prefix_routes_headers_and_preflight);
 	UNIT_TEST_MODULE_CALL_TEST(http_server_test_recording_upload_routes);
+	UNIT_TEST_MODULE_CALL_TEST(http_server_test_recording_shared_models_outside_project);
+	UNIT_TEST_MODULE_CALL_TEST(http_server_test_recording_sdk_uploads_every_shot);
+	UNIT_TEST_MODULE_CALL_TEST(http_server_test_recording_registry_and_events);
 	UNIT_TEST_MODULE_END()
 }

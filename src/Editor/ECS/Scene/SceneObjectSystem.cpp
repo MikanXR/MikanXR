@@ -10,6 +10,8 @@
 #include "LightEnvironmentSystem.h"
 #include "MikanObject.h"
 #include "MikanPropertyDatabase.h"
+#include "MikanServer.h"
+#include "RecordingRequestHandler.h"
 #include "SceneComponent.h"
 #include "SceneObjectSystem.h"
 #include "ProjectConfig.h"
@@ -17,6 +19,20 @@
 
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
+
+namespace
+{
+// Tells every client the current scene changed, which a recording under way follows as a new shot
+void publishSceneChangedEvent(SceneComponentPtr newScene)
+{
+	MikanServer* mikanServer= MikanServer::getInstance();
+	if (mikanServer == nullptr || !newScene)
+		return;
+
+	mikanServer->getRecordingRequestHandler()->publishSceneChangedEvent(
+		newScene->getSceneId(), newScene->getName(), newScene->getSceneComponentDefinition()->getCameraId());
+}
+} // namespace
 
 // -- SceneObjectSystemDefinition -----
 const std::string SceneObjectSystemDefinition::k_currentSceneIdPropertyId= "current_scene_id";
@@ -66,6 +82,8 @@ bool SceneObjectSystem::init(MikanObjectSystemDefinitionPtr definitionPtr)
 	// Listen for project load completion to activate the current scene
 	getOwnerProjectManager()->OnProjectLoaded+= MakeDelegate(this, &SceneObjectSystem::onProjectLoaded);
 
+	OnSceneActivated+= MakeDelegate(&publishSceneChangedEvent);
+
 	return true;
 }
 
@@ -105,6 +123,8 @@ void SceneObjectSystem::dispose()
 
 	// Stop listening for project load events
 	getOwnerProjectManager()->OnProjectLoaded-= MakeDelegate(this, &SceneObjectSystem::onProjectLoaded);
+
+	OnSceneActivated-= MakeDelegate(&publishSceneChangedEvent);
 
 	Super::dispose();
 }

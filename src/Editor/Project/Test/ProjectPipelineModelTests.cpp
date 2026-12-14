@@ -712,8 +712,6 @@ bool project_pipeline_model_test_outputs()
 	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::finishing;
 	takeRecorder.bActive= false;
 	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::configured, "pipeline.valueFinishing", "");
-	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::packing;
-	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::configured, "pipeline.valuePacking", "");
 	takeRecorder.variant= (int)ePipelineTakeRecorderVariant::idle;
 	takeRecorder.bFault= true;
 	success&= expectOwnStatus(snapshot, "output.702", ePipelineState::notConfigured, "pipeline.valueFailed",
