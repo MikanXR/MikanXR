@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CapturePacker.h"
+#include "ClientFrameStamp.h"
 
 #include "glm/ext/matrix_float4x4.hpp"
 
@@ -36,6 +37,8 @@ struct TakeFramePacket
 	glm::mat4 cameraToStage= glm::mat4(1.f);
 	// The index the frame's producer knows it by, written to the frame map
 	int64_t sourceFrameIndex= -1;
+	// The client frame each client's picture in the frame came from, written to the frame map
+	ClientFrameStampList clientFrames;
 	// The frame's place among every frame pushed to the encoder, dropped ones
 	// included. Assigned by TakeEncoder::pushFrame.
 	int64_t arrivalIndex= 0;

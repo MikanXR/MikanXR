@@ -16,7 +16,7 @@ enum class eAudioSampleKind : int
 	COUNT
 };
 
-// The spelling a sample kind takes in an audio index: s16, s24, s32 or f32
+// The spelling a sample kind takes in a shot's manifest: s16, s24, s32 or f32
 const char* audioSampleKindToString(eAudioSampleKind kind);
 // INVALID when the text names no sample kind
 eAudioSampleKind parseAudioSampleKind(const std::string& text);

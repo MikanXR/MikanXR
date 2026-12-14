@@ -59,6 +59,32 @@ public:
 	std::vector<int64_t> discardedFrameIndices;
 };
 
+// A receiver whose buffers follow the publish, holding the frames given to it
+class FakeLateReceiver : public ISharedTextureReceiver
+{
+public:
+	bool getFrameSize(uint32_t& outWidth, uint32_t& outHeight) override
+	{
+		outWidth= 64;
+		outHeight= 32;
+		return true;
+	}
+	bool hasFrame(int64_t frameIndex) override
+	{
+		for (const int64_t arrivedFrameIndex : arrivedFrameIndices)
+		{
+			if (arrivedFrameIndex == frameIndex)
+				return true;
+		}
+		return false;
+	}
+	bool receiveFrame(int64_t frameIndex, uint32_t glTextureId) override { return false; }
+	void discardFrame(int64_t frameIndex) override { discardedFrameIndices.push_back(frameIndex); }
+
+	std::vector<int64_t> arrivedFrameIndices;
+	std::vector<int64_t> discardedFrameIndices;
+};
+
 struct ReceiverRequest
 {
 	std::string senderName;
@@ -110,6 +136,7 @@ bool run_shared_texture_receiver_factory_tests()
 	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_no_receiver_fails_without_fallback);
 	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_dispose_releases_receivers);
 	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_announced_frames);
+	UNIT_TEST_MODULE_CALL_TEST(receiver_factory_test_pending_frame_keeps_client_frame_index);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -176,7 +203,7 @@ bool receiver_factory_test_no_receiver_fails_without_fallback()
 			makeDescriptor(MikanClientGraphicsApi_OpenGL, MikanDepthBuffer_NODEPTH, MikanShadowBuffer_NOSHADOW);
 		success&= UNIT_TEST_CHECK(!accessor.initialize(&descriptor));
 		success&= UNIT_TEST_CHECK(fakeFactory.requests.size() == 1);
-		success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(1));
+		success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(1, 1));
 	}
 
 	// A missing depth receiver fails the whole reader, and the color receiver it made is let go
@@ -214,7 +241,7 @@ bool receiver_factory_test_dispose_releases_receivers()
 	success&= UNIT_TEST_CHECK(fakeFactory.receivers.size() == 3);
 
 	// No frame has arrived, so the publish is held pending rather than read
-	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(1));
+	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(1, 1));
 
 	accessor.dispose();
 	for (const std::weak_ptr<ISharedTextureReceiver>& receiver : fakeFactory.receivers)
@@ -224,8 +251,9 @@ bool receiver_factory_test_dispose_releases_receivers()
 	success&= UNIT_TEST_CHECK(accessor.getClientGraphicsAPI() == MikanClientGraphicsApi_UNKNOWN);
 
 	int64_t pendingFrameIndex= 0;
-	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(2));
-	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(pendingFrameIndex));
+	int64_t pendingClientFrameIndex= 0;
+	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(2, 2));
+	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(pendingFrameIndex, pendingClientFrameIndex));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -245,9 +273,10 @@ bool receiver_factory_test_announced_frames()
 
 	// The publish crosses ahead of its frame: it reads nothing and nothing is asked for it
 	int64_t readFrameIndex= 0;
-	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(7));
+	int64_t readClientFrameIndex= 0;
+	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(7, 300));
 	success&= UNIT_TEST_CHECK(receiver->askedFrameIndices.empty());
-	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex));
+	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex, readClientFrameIndex));
 	success&= UNIT_TEST_CHECK(receiver->askedFrameIndices.empty());
 	success&= UNIT_TEST_CHECK(receiver->discardedFrameIndices.empty());
 
@@ -256,10 +285,56 @@ bool receiver_factory_test_announced_frames()
 	// held up behind it.
 	receiver->bHasArrivedFrame= true;
 	receiver->arrivedFrameIndex= 5;
-	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex));
+	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex, readClientFrameIndex));
 	success&= UNIT_TEST_CHECK(receiver->askedFrameIndices == std::vector<int64_t>{5});
 	success&= UNIT_TEST_CHECK(receiver->discardedFrameIndices == std::vector<int64_t>{5});
 	success&= UNIT_TEST_CHECK(accessor.getLastFrameRenderedIndex() == 0);
+
+	accessor.dispose();
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool receiver_factory_test_pending_frame_keeps_client_frame_index()
+{
+	UNIT_TEST_BEGIN("a publish held for its buffers gives its client frame index when they arrive")
+
+	std::shared_ptr<FakeLateReceiver> receiver= std::make_shared<FakeLateReceiver>();
+	SharedTextureReadAccessor accessor("remote_client", 5);
+	accessor.setReceiverFactory([receiver](const std::string&, SharedColorBufferType) -> ISharedTextureReceiverPtr
+								{ return receiver; });
+
+	const MikanRenderTargetDescriptor descriptor=
+		makeDescriptor(MikanClientGraphicsApi_OpenGL, MikanDepthBuffer_NODEPTH, MikanShadowBuffer_NOSHADOW);
+	success&= UNIT_TEST_CHECK(accessor.initialize(&descriptor));
+
+	// The publish of frame 7, the client's frame 300, arrives ahead of its buffers
+	int64_t readFrameIndex= -2;
+	int64_t readClientFrameIndex= -2;
+	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(7, 300));
+	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex, readClientFrameIndex));
+	success&= UNIT_TEST_CHECK(readFrameIndex == -2 && readClientFrameIndex == -2);
+
+	// The buffers arrive. With no texture to read them into the read fails, and the frame's
+	// indices are still given.
+	receiver->arrivedFrameIndices.push_back(7);
+	accessor.readPendingRenderTargetTextures(readFrameIndex, readClientFrameIndex);
+	success&= UNIT_TEST_CHECK(readFrameIndex == 7);
+	success&= UNIT_TEST_CHECK(readClientFrameIndex == 300);
+	success&= UNIT_TEST_CHECK(accessor.getLastFrameRenderedIndex() == 7);
+
+	// The frame is no longer pending
+	readFrameIndex= -2;
+	success&= UNIT_TEST_CHECK(!accessor.readPendingRenderTargetTextures(readFrameIndex, readClientFrameIndex));
+	success&= UNIT_TEST_CHECK(readFrameIndex == -2);
+
+	// A newer publish replaces a pending one whose buffers never came, keeping its own index
+	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(8, 301));
+	success&= UNIT_TEST_CHECK(!accessor.readRenderTargetTextures(9, 302));
+	success&= UNIT_TEST_CHECK(receiver->discardedFrameIndices == std::vector<int64_t>{8});
+	receiver->arrivedFrameIndices.push_back(9);
+	accessor.readPendingRenderTargetTextures(readFrameIndex, readClientFrameIndex);
+	success&= UNIT_TEST_CHECK(readFrameIndex == 9 && readClientFrameIndex == 302);
 
 	accessor.dispose();
 

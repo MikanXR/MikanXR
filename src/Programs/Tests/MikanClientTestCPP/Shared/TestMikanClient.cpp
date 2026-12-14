@@ -11,6 +11,7 @@
 #include "MikanPropertyEvents.h"
 #include "MikanPropertyTypes.h"
 #include "MikanRecordingEvents.h"
+#include "MikanSceneEvents.h"
 
 #include "TestApp.h"
 #include "TestCameraRenderTarget.h"
@@ -166,6 +167,28 @@ void TestMikanClient::update(const float deltaSeconds)
 				auto stoppedEvent= std::static_pointer_cast<MikanRecordingStoppedEvent>(mikanEvent);
 
 				avatarExercise->handleRecordingStopped(m_mikanApi, *stoppedEvent);
+			}
+			else if (typeid(*mikanEvent) == typeid(MikanRecordingShotStartedEvent) && avatarExercise != nullptr)
+			{
+				auto shotEvent= std::static_pointer_cast<MikanRecordingShotStartedEvent>(mikanEvent);
+
+				avatarExercise->handleShotStarted(m_mikanApi, *shotEvent);
+			}
+			else if (typeid(*mikanEvent) == typeid(MikanRecordingShotStoppedEvent) && avatarExercise != nullptr)
+			{
+				auto shotEvent= std::static_pointer_cast<MikanRecordingShotStoppedEvent>(mikanEvent);
+
+				avatarExercise->handleShotStopped(m_mikanApi, *shotEvent);
+			}
+			// Scene Events
+			else if (typeid(*mikanEvent) == typeid(MikanSceneChangedEvent))
+			{
+				auto sceneEvent= std::static_pointer_cast<MikanSceneChangedEvent>(mikanEvent);
+				const char* sceneName= sceneEvent->scene_name.getUtf8Value();
+
+				MIKAN_LOG_INFO("TestMikanClient")
+					<< "Scene changed to " << sceneEvent->scene_id << " (" << (sceneName != nullptr ? sceneName : "")
+					<< ", camera " << sceneEvent->camera_id << ")";
 			}
 			// All other events
 			else

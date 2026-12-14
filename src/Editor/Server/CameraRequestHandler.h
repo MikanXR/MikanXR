@@ -7,6 +7,7 @@
 
 #include <map>
 #include <memory>
+#include <string>
 
 using SharedTextureReadAccessorPtr= std::shared_ptr<class SharedTextureReadAccessor>;
 using SharedTextureReadAccessorCameraMap= std::map<MikanCameraID, SharedTextureReadAccessorPtr>;
@@ -30,7 +31,8 @@ public:
 	bool hasAllocatedRenderTarget(MikanCameraID cameraId) const;
 	bool allocateRenderTargetTextures(MikanCameraID cameraId, const MikanRenderTargetDescriptor& desc);
 	void disposeRenderTargetAccessor(MikanCameraID cameraId);
-	bool readRenderTargetTextures(MikanCameraID cameraId, const int64_t newFrameIndex);
+	bool readRenderTargetTextures(MikanCameraID cameraId, const int64_t newFrameIndex,
+								  const int64_t newClientFrameIndex);
 
 protected:
 	class SharedTextureReadAccessor* getOrAllocateRenderTargetAccessor(MikanCameraID cameraId,
@@ -57,6 +59,11 @@ public:
 	/// once per tick, after the tick's requests.
 	void readPendingRenderTargets();
 
+	// Reads a publish request's params. A publish without a client frame index, as an older client
+	// sends, or with one below 0, takes its frame index as its client frame index.
+	static bool readPublishRequest(const std::string& utf8RequestString,
+								   struct PublishCameraRenderTargetTextures& outRequest);
+
 	void publishCameraNewFrameEvent(const struct MikanCameraNewFrameEvent& newFrameEvent);
 	/// The index of the newest video frame a frame event was published for on the camera,
 	/// which is the newest one queued for compositing. False when there has been none.
@@ -70,7 +77,9 @@ public:
 		OnClientRenderTargetAllocated;
 	MulticastDelegate<void(const char* clientId, class SharedTextureReadAccessor* readAccessor)>
 		OnClientRenderTargetReleased;
-	MulticastDelegate<void(const char* clientId, MikanCameraID cameraId, int64_t frameIndex)>
+	// The frame index is the editor video frame the picture answers, -1 free running. The client
+	// frame index is the client's own index for it, the frame index for a client that sends none.
+	MulticastDelegate<void(const char* clientId, MikanCameraID cameraId, int64_t frameIndex, int64_t clientFrameIndex)>
 		OnClientRenderTargetUpdated;
 
 protected:

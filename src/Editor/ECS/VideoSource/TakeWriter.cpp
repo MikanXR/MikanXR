@@ -24,6 +24,7 @@ struct PendingPoseRecord
 	int64_t captureTimestampUs= 0;
 	glm::mat4 cameraToStage= glm::mat4(1.f);
 	int64_t sourceFrameIndex= -1;
+	ClientFrameStampList clientFrames;
 };
 } // namespace
 
@@ -258,8 +259,8 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 		arrivalIndices.push_back(packet.arrivalIndex);
 		if (poseTrackWriter && packet.bHasPose)
 		{
-			pendingPoses.push_back(
-				{frameIndex, packet.captureTimestampUs, packet.cameraToStage, packet.sourceFrameIndex});
+			pendingPoses.push_back({frameIndex, packet.captureTimestampUs, packet.cameraToStage,
+									packet.sourceFrameIndex, std::move(packet.clientFrames)});
 		}
 
 		++frameIndex;
@@ -337,7 +338,7 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 									pose.cameraToStage, job->fx, job->fy, job->cx, job->cy);
 			if (frameMapWriter)
 			{
-				frameMapWriter->append(pose.sourceFrameIndex);
+				frameMapWriter->append(pose.sourceFrameIndex, pose.clientFrames);
 			}
 		}
 	}

@@ -14,10 +14,20 @@
 #include <vector>
 
 //-- definitions -----
+/// A closed avatar data buffer: a completed file waiting to be uploaded
+struct MikanClosedAvatarDataBuffer
+{
+	std::filesystem::path filePath;
+	std::string recordingId;
+	int32_t shotIndex= 0;
+	std::string clientName;
+};
+
 /// The avatar data buffer: the "mikan-avatar-track" file a client appends avatar poses to while a
-/// recording runs, whose layout MikanCoreCAPI.h states beside Mikan_OpenAvatarDataBuffer. The upload
-/// worker takes a closed buffer's file through beginUpload and hands it back through endUpload, which
-/// is why the state sits behind a mutex.
+/// shot of a recording runs, whose layout MikanCoreCAPI.h states beside Mikan_OpenAvatarDataBuffer.
+/// One buffer is open at a time, and each closed one is kept until it uploads. The upload worker
+/// takes a recording's closed files through beginUpload and hands each back through endUpload,
+/// which is why the state sits behind a mutex.
 class MikanAvatarDataBuffer
 {
 public:
@@ -27,24 +37,24 @@ public:
 	MikanAvatarDataBuffer(const MikanAvatarDataBuffer&)= delete;
 	MikanAvatarDataBuffer& operator=(const MikanAvatarDataBuffer&)= delete;
 
-	MikanCoreResult open(const std::string& recordingId, const std::string& clientName);
+	MikanCoreResult open(const std::string& recordingId, int32_t shotIndex, const std::string& clientName);
 	MikanCoreResult close();
 	MikanCoreResult registerAvatar(const MikanAvatarDescriptor& descriptor);
 	MikanCoreResult unregisterAvatar(int32_t avatarId);
-	MikanCoreResult writePose(int32_t avatarId, int64_t frameIndex, const float* rootTransformRowMajor,
+	MikanCoreResult writePose(int32_t avatarId, int64_t clientFrameIndex, const float* rootTransformRowMajor,
 							  const float* jointPoses, uint32_t jointFloatCount, const float* morphWeights,
 							  uint32_t morphCount);
 
-	// Hands the closed buffer's file to an upload, which keeps it until endUpload
-	MikanCoreResult beginUpload(std::filesystem::path& outFilePath, std::string& outRecordingId,
-								std::string& outClientName);
-	// A successful upload deletes the file. A failed one leaves it for another try, unless a newer
-	// buffer has replaced it, which would have deleted it had it not been in use.
+	// Hands every closed buffer of the recording, in shot order, to an upload, which keeps each
+	// file until its endUpload
+	MikanCoreResult beginUpload(const std::string& recordingId, std::vector<MikanClosedAvatarDataBuffer>& outBuffers);
+	// A successful upload deletes the file. A failed one stays closed for another try.
 	void endUpload(const std::filesystem::path& filePath, bool bSuccess);
 
-	// <temp>/mikan_avatars_<client name>_<recording id>.mkavtrk, each name with every character outside
-	// [A-Za-z0-9._-] replaced by '_'
-	static std::filesystem::path makeFilePath(const std::string& recordingId, const std::string& clientName);
+	// <temp>/mikan_avatars_<client name>_<recording id>_<shot index>.mkavtrk, each name with every
+	// character outside [A-Za-z0-9._-] replaced by '_'
+	static std::filesystem::path makeFilePath(const std::string& recordingId, int32_t shotIndex,
+											  const std::string& clientName);
 
 private:
 	struct AvatarEntry
@@ -66,12 +76,15 @@ private:
 	std::unique_ptr<std::ofstream> m_stream;
 	std::vector<char> m_streamBuffer;
 
-	// The open buffer's file, or the closed buffer's while m_bHasClosedBuffer
+	// The open buffer's file and what it records
 	std::filesystem::path m_filePath;
 	std::string m_recordingId;
+	int32_t m_shotIndex= 0;
 	std::string m_clientName;
 	bool m_bIsOpen= false;
-	bool m_bHasClosedBuffer= false;
+
+	// The completed files not yet uploaded, in the order they closed
+	std::vector<MikanClosedAvatarDataBuffer> m_closedBuffers;
 	// Set by the open buffer's first failed pose write, after which every pose is refused unlogged
 	bool m_bWriteFailed= false;
 

@@ -83,7 +83,15 @@ public:
 
 	FIELD() MikanCameraID camera_id= INVALID_MIKAN_ID;
 
+	/// The editor video frame the picture answers, from the frame event it was rendered
+	/// for, or -1 for a picture rendered free running
 	FIELD() int64_t frame_index= 0;
+
+	/// The client's own index for the picture: any value that increases with each publish
+	/// the client makes for the camera, typically its frame counter, and that does not
+	/// restart while a recording runs. Avatar poses are written under it. Below 0 the editor
+	/// takes frame_index in its place.
+	FIELD() int64_t client_frame_index= -1;
 
 #ifdef MIKANAPI_REFLECTION_ENABLED
 	PublishCameraRenderTargetTextures_GENERATED

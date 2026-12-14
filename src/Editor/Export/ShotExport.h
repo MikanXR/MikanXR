@@ -1,26 +1,31 @@
 #pragma once
 
+#include "AudioStemAnchor.h"
+#include "AudioStemKind.h"
+#include "AudioStreamFormat.h"
+#include "MikanCoreTypes.h"
+#include "MikanTypeFwd.h"
 #include "SphericalHarmonics.h"
 
 #include "glm/ext/matrix_float4x4.hpp"
 #include "glm/ext/vector_float3.hpp"
 
-#include <atomic>
+#include <configuru.hpp>
+
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <memory>
-#include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
-// A model stencil written into the shot as a GLB
-struct ShotExportMesh
+class PoseTrack;
+
+// A model stencil of the shot's scene
+struct ShotMesh
 {
-	// The stencil's name, sanitized into the file name
 	std::string name;
-	std::vector<uint8_t> glbBytes;
+	// The bytes the geometry route serves for the stencil's model
+	std::shared_ptr<const std::vector<uint8_t>> glbBytes;
 	// Mesh local to the editor's world
 	glm::mat4 worldTransform= glm::mat4(1.f);
 	bool bClientHoldout= true;
@@ -28,7 +33,7 @@ struct ShotExportMesh
 
 // The scene's lighting probe. The environment and the key light direction are in
 // the probe's stage space, and the environment already carries the exposure scale.
-struct ShotExportLighting
+struct ShotLighting
 {
 	bool bHasLighting= false;
 	SHLightingEnvironment environment;
@@ -37,106 +42,123 @@ struct ShotExportLighting
 	glm::mat4 stageToWorld= glm::mat4(1.f);
 };
 
-// Everything the export needs, gathered on the main thread so the worker reads
-// no editor state
-struct ShotExportRequest
+// A mesh as shot.json lists it, its file in the recording's shared folder
+struct ShotManifestMesh
 {
-	// A trackcamera capture with movie and movie_pose members
-	std::filesystem::path capturePath;
-	// Carries the take's recorded camera poses into the editor's world
-	glm::mat4 takeToWorld= glm::mat4(1.f);
-	std::vector<ShotExportMesh> meshes;
-	ShotExportLighting lighting;
-	// The finished folder. The export is written beside it in a hidden working
-	// directory and renamed into place once complete.
-	std::filesystem::path outputDirectory;
+	std::string name;
+	// Relative to the shot folder: ../shared/meshes/<sha256>.glb
+	std::string file;
+	glm::mat4 worldTransform= glm::mat4(1.f);
+	bool bClientHoldout= true;
+};
+
+// An audio stem as shot.json lists it
+struct ShotAudioStem
+{
+	std::string label;
+	eAudioStemKind kind= eAudioStemKind::INVALID;
+	uint32_t sampleRate= 0;
+	uint16_t channelCount= 0;
+	eAudioSampleKind sampleKind= eAudioSampleKind::INVALID;
+	uint64_t frameCount= 0;
+	// [stem frame index, plate time_us], as the recorder converted them
+	std::vector<AudioStemAnchor> anchors;
+};
+
+// Everything shot.json says
+struct ShotManifest
+{
 	std::string producer;
+	std::string createdUtc;
+	std::string recordingId;
+	int32_t shotIndex= 0;
+	std::string sceneName;
+	MikanSceneID sceneId= INVALID_MIKAN_ID;
+	int imageWidth= 0;
+	int imageHeight= 0;
+	int64_t frameCount= 0;
+	double frameRate= 0.0;
+	int64_t durationUs= 0;
+	std::string plateFileName;
+	std::vector<ShotManifestMesh> meshes;
+	bool bHasLighting= false;
+	bool bHasAvatars= false;
+	std::vector<ShotAudioStem> audioStems;
 };
 
-enum class eShotExportState : int
+// A finished shot as recording.json lists it
+struct RecordingManifestShot
 {
-	INVALID= -1,
-
-	idle,
-	running,
-	succeeded,
-	failed,
-	cancelled,
-
-	COUNT
+	std::string folder;
+	int32_t shotIndex= 0;
+	std::string sceneName;
+	MikanSceneID sceneId= INVALID_MIKAN_ID;
+	int64_t frameCount= 0;
+	double frameRate= 0.0;
+	int64_t durationUs= 0;
 };
 
-// Writes a mikan-shot folder: the take's movie as it was recorded, the camera
-// track in the editor's world, the scene's model stencils, and the scene's
-// lighting as coefficients and as a lat-long environment map, plus the avatars
-// clients recorded beside the take and the take's audio stems. Runs on a worker
-// thread, or synchronously through run.
-class ShotExporter
+// The writers of a recording folder's members: recording.json, the shared meshes, and
+// each shot's camera track, lighting, environment map and shot.json. They run on the
+// take recorder's workers, so they log through the thread safe macros and touch no
+// editor state.
+namespace ShotExport
 {
-public:
-	inline static const std::string k_formatName= "mikan-shot";
-	static constexpr int k_version= 1;
-	inline static const std::string k_lightingFormatName= "mikan-shot-lighting";
-	static constexpr int k_lightingVersion= 1;
-	inline static const std::string k_exportsFolderName= "exports";
-	inline static const std::string k_workingDirPrefix= ".export_";
-	inline static const std::string k_shotFileName= "shot.json";
-	inline static const std::string k_cameraFileName= "camera.json";
-	inline static const std::string k_lightingFileName= "lighting.json";
-	inline static const std::string k_environmentFileName= "environment.hdr";
-	inline static const std::string k_meshesFolderName= "meshes";
-	static constexpr int k_environmentWidth= 128;
-	static constexpr int k_environmentHeight= 64;
+inline const std::string k_formatName= "mikan-shot";
+constexpr int k_version= 2;
+inline const std::string k_lightingFormatName= "mikan-shot-lighting";
+constexpr int k_lightingVersion= 1;
+inline const std::string k_recordingFormatName= "mikan-recording";
+constexpr int k_recordingVersion= 1;
 
-	ShotExporter()= default;
-	ShotExporter(const ShotExporter&)= delete;
-	ShotExporter& operator=(const ShotExporter&)= delete;
-	// Cancels and joins a running export, which removes its working directory
-	~ShotExporter();
+inline const std::string k_recordingFileName= "recording.json";
+inline const std::string k_sharedFolderName= "shared";
+inline const std::string k_meshesFolderName= "meshes";
+inline const std::string k_avatarsFolderName= "avatars";
+inline const std::string k_audioFolderName= "audio";
+inline const std::string k_shotFileName= "shot.json";
+inline const std::string k_cameraFileName= "camera.json";
+inline const std::string k_framesFileName= "frames.json";
+inline const std::string k_lightingFileName= "lighting.json";
+inline const std::string k_environmentFileName= "environment.hdr";
+inline const std::string k_avatarTableFileName= "avatars.json";
+inline const std::string k_avatarRecordsFileName= "avatars.bin";
+constexpr int k_environmentWidth= 128;
+constexpr int k_environmentHeight= 64;
 
-	// False when an export is already running
-	bool start(ShotExportRequest request);
-	// Only signals: the state turns cancelled once the worker has cleaned up
-	void cancel();
-	eShotExportState getState() const { return m_state.load(); }
-	bool isFinished() const;
-	// In [0, 1]
-	float getProgress() const { return m_progress.load(); }
-	// Plain text, empty unless the export failed
-	std::string getError() const;
-	const std::filesystem::path& getOutputDirectory() const { return m_outputDirectory; }
+// shot_01_<scene>: the 1-based shot number in two digits and the scene name made file safe
+std::string makeShotFolderName(int32_t shotIndex, const std::string& sceneName);
+// A file-safe ASCII token: letters, digits, '-' and '_' kept, anything else '_', and
+// fallback when nothing is left
+std::string sanitizeFileStem(const std::string& name, const std::string& fallback);
 
-	// Writes the folder on the calling thread. Returns succeeded, failed with
-	// outError set, or cancelled once bCancel is seen. Anything but succeeded
-	// leaves no folder behind.
-	static eShotExportState run(const ShotExportRequest& request, const std::atomic<bool>& bCancel,
-								std::atomic<float>& outProgress, std::string& outError);
+// A pose track whose transforms are each stage-space transform premultiplied by
+// stageToWorld, with time_us and the pinhole values passed through, in time order
+bool writeCameraTrack(const PoseTrack& stageTrack, const glm::mat4& stageToWorld, const std::filesystem::path& path,
+					  std::string& outError);
+bool writeLighting(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
+bool writeEnvironmentMap(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
+// Writes the GLB to <sharedFolder>/meshes/<sha256>.glb unless that file is there, and
+// hands back the file as a shot lists it
+bool writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
+					 std::string& outShotRelativeFile, std::string& outError);
 
-	// <projectDir>/exports/<capture stem>_<timestamp>, with a numeric suffix when
-	// that folder or its working directory already exists
-	static std::filesystem::path makeOutputDirectory(const std::filesystem::path& projectDir,
-													 const std::filesystem::path& capturePath,
-													 const std::string& timestamp);
-	// The hidden sibling an output directory is written into
-	static std::filesystem::path makeWorkingDirectory(const std::filesystem::path& outputDirectory);
-	// The world direction at the centre of environment map pixel (column, row):
-	// the image centre looks along -Z, the top row is +Y, right of centre is +X
-	static glm::vec3 environmentPixelDirection(int column, int row);
-	// Copies a file in chunks, checking bCancel before each and reporting each chunk's
-	// bytes. Returns succeeded, failed with outError set, or cancelled.
-	static eShotExportState copyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
-									 const std::atomic<bool>& bCancel,
-									 const std::function<void(uint64_t)>& onBytesCopied, std::string& outError);
+configuru::Config makeShotConfig(const ShotManifest& manifest);
+configuru::Config makeRecordingConfig(const std::string& recordingId, const std::string& producer,
+									  const std::string& createdUtc, const std::vector<RecordingManifestShot>& shots);
+// The audio member of shot.json: {"stems": [...]}
+configuru::Config makeAudioConfig(const std::vector<ShotAudioStem>& stems);
+// [stem frame index, plate time_us] pairs strictly increasing in both, starting at
+// [0, 0]: stem frame 0 is the sample at plate zero, and an anchor that does not move
+// both forward is dropped
+std::vector<AudioStemAnchor> makeShotAnchors(const std::vector<AudioStemAnchor>& plateAnchors);
 
-private:
-	void workerMain();
+// Writes to a hidden sibling temporary file and renames it into place, so a reader
+// never sees a partial file
+bool writeFileAtomically(const std::filesystem::path& path, const void* data, size_t size, std::string& outError);
+bool writeJsonFileAtomically(const std::filesystem::path& path, const configuru::Config& config, std::string& outError);
 
-	ShotExportRequest m_request;
-	std::filesystem::path m_outputDirectory;
-	std::thread m_worker;
-	std::atomic<eShotExportState> m_state= eShotExportState::idle;
-	std::atomic<float> m_progress= 0.f;
-	std::atomic<bool> m_bCancelRequested= false;
-	mutable std::mutex m_errorMutex;
-	std::string m_error;
-};
+// The world direction at the centre of environment map pixel (column, row): the image
+// centre looks along -Z, the top row is +Y, right of centre is +X
+glm::vec3 environmentPixelDirection(int column, int row);
+} // namespace ShotExport

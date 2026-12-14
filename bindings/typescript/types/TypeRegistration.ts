@@ -28,10 +28,11 @@ import { MikanOutputComponentValues, MikanRTPOutputComponentValues, MikanSpoutOu
 import { MikanPropertyUpdateEvent } from './MikanPropertyEvents.js';
 import { ComponentGetValuesRequest, ComponentGetValuesResponse, ComponentListResponse, GetComponentListRequest, GetPropertyDescriptors, PropertyDescriptorResponse, PropertyGetValueRequest, PropertyGetValueResponse, PropertySetValueRequest, PropertySetValueResponse, SetPropertyNotifyMode, SystemCreateObjectRequest, SystemDestroyObjectRequest, SystemGetValuesRequest, SystemGetValuesResponse } from './MikanPropertyRequests.js';
 import { MikanPropertyDescriptor, MikanPropertyValue, MikanSystemValues } from './MikanPropertyTypes.js';
-import { MikanRecordingStartedEvent, MikanRecordingStoppedEvent } from './MikanRecordingEvents.js';
+import { MikanRecordingShotStartedEvent, MikanRecordingShotStoppedEvent, MikanRecordingStartedEvent, MikanRecordingStoppedEvent } from './MikanRecordingEvents.js';
 import { MikanAppStageChangedEvent, MikanRemoteControlEvent } from './MikanRemoteControlEvents.js';
 import { GetAppStageInfo, MikanAppStageInfoResponse, MikanRemoteControlCommand, MikanRemoteControlCommandResult, PopAppStage, PushAppStage } from './MikanRemoteControlRequest.js';
 import { MikanAppStageInfo } from './MikanRemoteControlTypes.js';
+import { MikanSceneChangedEvent } from './MikanSceneEvents.js';
 import { MikanSceneComponentValues, MikanSceneSystemValues } from './MikanSceneTypes.js';
 import { MikanScriptMessagePostedEvent } from './MikanScriptEvents.js';
 import { InvokeScriptTrigger, SendScriptMessage } from './MikanScriptRequest.js';
@@ -154,6 +155,8 @@ export function registerAllTypes(): void {
   TypeRegistry.register('MikanPropertyDescriptor', MikanPropertyDescriptor);
   TypeRegistry.register('MikanPropertyValue', MikanPropertyValue);
   TypeRegistry.register('MikanSystemValues', MikanSystemValues);
+  TypeRegistry.register('MikanRecordingShotStartedEvent', MikanRecordingShotStartedEvent);
+  TypeRegistry.register('MikanRecordingShotStoppedEvent', MikanRecordingShotStoppedEvent);
   TypeRegistry.register('MikanRecordingStartedEvent', MikanRecordingStartedEvent);
   TypeRegistry.register('MikanRecordingStoppedEvent', MikanRecordingStoppedEvent);
   TypeRegistry.register('MikanAppStageChangedEvent', MikanAppStageChangedEvent);
@@ -165,6 +168,7 @@ export function registerAllTypes(): void {
   TypeRegistry.register('PopAppStage', PopAppStage);
   TypeRegistry.register('PushAppStage', PushAppStage);
   TypeRegistry.register('MikanAppStageInfo', MikanAppStageInfo);
+  TypeRegistry.register('MikanSceneChangedEvent', MikanSceneChangedEvent);
   TypeRegistry.register('MikanSceneComponentValues', MikanSceneComponentValues);
   TypeRegistry.register('MikanSceneSystemValues', MikanSceneSystemValues);
   TypeRegistry.register('MikanScriptMessagePostedEvent', MikanScriptMessagePostedEvent);

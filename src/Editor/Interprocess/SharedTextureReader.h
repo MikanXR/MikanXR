@@ -43,12 +43,15 @@ public:
 	/// when the read failed, and also when the transport delivers a frame's buffers after
 	/// its publish and they have not all arrived, in which case the frame is held pending.
 	/// False too for a transport whose frames announce themselves: those are read when they
-	/// arrive, under the index they carry, and the publish reads nothing.
-	bool readRenderTargetTextures(const int64_t newFrameIndex);
-	/// Reads the pending frame once its buffers have all arrived, giving its frame index.
-	/// A frame still incomplete past its deadline is dropped. For a transport whose frames
-	/// announce themselves, reads the oldest frame that has arrived, one frame a call.
-	bool readPendingRenderTargetTextures(int64_t& outFrameIndex);
+	/// arrive, under the index they carry, and the publish reads nothing. A frame held
+	/// pending keeps the publish's client frame index.
+	bool readRenderTargetTextures(const int64_t newFrameIndex, const int64_t newClientFrameIndex);
+	/// Reads the pending frame once its buffers have all arrived, giving its frame index and
+	/// its publish's client frame index, which are given even when the read into the textures
+	/// fails. A frame still incomplete past its deadline is dropped. For a transport whose
+	/// frames announce themselves, reads the oldest frame that has arrived, one frame a call,
+	/// and gives the index it carries as both.
+	bool readPendingRenderTargetTextures(int64_t& outFrameIndex, int64_t& outClientFrameIndex);
 
 	MikanClientGraphicsApi getClientGraphicsAPI() const { return m_descriptor.graphicsAPI; }
 	inline const std::string& getColorSenderName() const { return m_colorSenderName; }
@@ -75,6 +78,7 @@ private:
 	// The published frame whose buffers have not all arrived yet
 	bool m_bHasPendingFrame= false;
 	int64_t m_pendingFrameIndex= 0;
+	int64_t m_pendingClientFrameIndex= 0;
 	std::chrono::steady_clock::time_point m_pendingFrameTime;
 	int m_droppedFrameCount= 0;
 };

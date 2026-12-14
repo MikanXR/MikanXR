@@ -19,6 +19,7 @@ namespace MikanXR
 			success &= TestResponseRoundTrip();
 			success &= TestErrorResponseResultCode();
 			success &= TestEventNotificationRoundTrip();
+			success &= TestPublishCarriesClientFrameIndex();
 			Console.WriteLine($"  MikanAPIUnitTests module - {(success ? "PASSED" : "FAILED")}");
 			return success;
 		}
@@ -374,6 +375,48 @@ namespace MikanXR
 			return frame.ToString();
 		}
 
+		// A publish hands the writer its frame index before it goes out, and carries the client frame
+		// index on the wire alone, -1 when it sets none, which the editor reads as the frame index
+		private bool TestPublishCarriesClientFrameIndex()
+		{
+			const string testName = "publish hands the writer its frame index and carries the client frame index on the wire";
+			bool success = true;
+
+			try
+			{
+				var transport = new FakeTransport();
+				var writer = new RecordingRenderTargetWriter();
+				var api = new MikanAPI(transport, writer);
+				api.Initialize("PublishTest", MikanLogLevel.Error);
+
+				api.SendRequest(new PublishCameraRenderTargetTextures() { camera_id = 3, frame_index = -1, client_frame_index = 17 });
+				success &= writer.LastCameraId == 3 && writer.LastFrameIndex == -1;
+				Debug.Assert(success, "a free-running publish did not hand the writer its frame index");
+
+				var parameters = JObject.Parse(transport.LastSentFrame)["params"] as JObject;
+				success &= parameters != null && (long)parameters["frame_index"] == -1 &&
+					(long)parameters["client_frame_index"] == 17;
+				Debug.Assert(success, "the publish did not carry its client frame index on the wire");
+
+				api.SendRequest(new PublishCameraRenderTargetTextures() { camera_id = 3, frame_index = 42 });
+				success &= writer.LastFrameIndex == 42;
+				Debug.Assert(success, "a publish did not hand the writer its frame index");
+
+				parameters = JObject.Parse(transport.LastSentFrame)["params"] as JObject;
+				success &= parameters != null && (long)parameters["frame_index"] == 42 &&
+					(long)parameters["client_frame_index"] == -1;
+				Debug.Assert(success, "a publish without a client frame index did not carry -1 on the wire");
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine($"    {testName} - EXCEPTION: {e.Message}");
+				success = false;
+			}
+
+			Console.WriteLine($"    {testName} - {(success ? "PASSED" : "FAILED")}");
+			return success;
+		}
+
 		private static void IgnoreLog(MikanLogLevel logLevel, string logMessage)
 		{
 		}
@@ -427,6 +470,33 @@ namespace MikanXR
 
 				utf8EventString = null;
 				return MikanAPIResult.NoData;
+			}
+		}
+
+		// Records the publish the router hands over, and owns no senders
+		private class RecordingRenderTargetWriter : IMikanRenderTargetWriter, IMikanRenderTargetPublisher
+		{
+			public int LastCameraId = -1;
+			public long LastFrameIndex;
+
+			public MikanAPIResult AllocateRenderTargetTextures(int cameraId, ref MikanRenderTargetDescriptor descriptor)
+			{
+				return MikanAPIResult.Success;
+			}
+
+			public MikanAPIResult FreeRenderTargetTextures(int cameraId) { return MikanAPIResult.Success; }
+			public MikanAPIResult WriteColorRenderTargetTexture(int cameraId, IntPtr apiTexturePtr) { return MikanAPIResult.Success; }
+			public MikanAPIResult WriteDepthRenderTargetTexture(int cameraId, IntPtr apiTexturePtr, float zNear, float zFar)
+			{
+				return MikanAPIResult.Success;
+			}
+			public MikanAPIResult WriteShadowRenderTargetTexture(int cameraId, IntPtr apiTexturePtr) { return MikanAPIResult.Success; }
+
+			public MikanAPIResult PublishRenderTargetTextures(int cameraId, long frameIndex)
+			{
+				LastCameraId = cameraId;
+				LastFrameIndex = frameIndex;
+				return MikanAPIResult.Success;
 			}
 		}
 	}

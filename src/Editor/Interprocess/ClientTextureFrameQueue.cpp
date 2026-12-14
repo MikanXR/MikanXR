@@ -29,6 +29,7 @@ bool ClientTextureFrameQueue::initialize(const MikanRenderTargetDescriptor& desc
 	{
 		ClientTextureFrameEntry& entry= m_entries[i];
 		entry.frameIndex= -1;
+		entry.clientFrameIndex= -1;
 
 		// Create color texture
 		switch (desc.color_buffer_type)
@@ -143,6 +144,7 @@ void ClientTextureFrameQueue::dispose()
 			m_entries[i].depthTexture= nullptr;
 			m_entries[i].shadowTexture= nullptr;
 			m_entries[i].frameIndex= -1;
+			m_entries[i].clientFrameIndex= -1;
 		}
 	}
 
@@ -177,12 +179,13 @@ IMkTexturePtr ClientTextureFrameQueue::getPendingWriteShadowTexture() const
 	return IMkTexturePtr();
 }
 
-void ClientTextureFrameQueue::advanceWriteIndex(int64_t frameIndex)
+void ClientTextureFrameQueue::advanceWriteIndex(int64_t frameIndex, int64_t clientFrameIndex)
 {
 	if (m_entries != nullptr && m_queueSize > 0)
 	{
-		// Stamp the frame index on the slot that was just written to
+		// Stamp the indices on the slot that was just written to
 		m_entries[m_pendingWriteIndex].frameIndex= frameIndex;
+		m_entries[m_pendingWriteIndex].clientFrameIndex= clientFrameIndex;
 
 		// Track the most recently completed write slot
 		m_lastWriteIndex= m_pendingWriteIndex;
@@ -207,86 +210,66 @@ void ClientTextureFrameQueue::noteFrameIndexMiss(int64_t requestedFrameIndex) co
 	}
 }
 
-IMkTexturePtr ClientTextureFrameQueue::getColorTexture(int64_t frameIndex) const
+int ClientTextureFrameQueue::resolveSlotIndex(int64_t frameIndex, bool& outExactMatch) const
 {
-	if (m_entries != nullptr)
+	outExactMatch= false;
+	if (m_entries == nullptr)
+		return -1;
+
+	// Search for a matching frame index. A free-running slot carries -1, which names no frame.
+	if (frameIndex != -1)
 	{
-		// Search for a matching frame index
-		if (frameIndex != -1)
+		for (int i= 0; i < m_queueSize; ++i)
 		{
-			for (int i= 0; i < m_queueSize; ++i)
+			if (m_entries[i].frameIndex == frameIndex)
 			{
-				if (m_entries[i].frameIndex == frameIndex)
-				{
-					return m_entries[i].colorTexture;
-				}
+				outExactMatch= true;
+				return i;
 			}
-
-			// A free-running client stamps -1 on every slot and is never a miss
-			if (m_lastWriteIndex >= 0 && m_entries[m_lastWriteIndex].frameIndex != -1)
-			{
-				noteFrameIndexMiss(frameIndex);
-			}
-		}
-
-		// Fall back to the most recently written slot
-		if (m_lastWriteIndex >= 0)
-		{
-			return m_entries[m_lastWriteIndex].colorTexture;
 		}
 	}
 
-	return IMkTexturePtr();
+	// Fall back to the most recently written slot
+	return m_lastWriteIndex;
+}
+
+IMkTexturePtr ClientTextureFrameQueue::getColorTexture(int64_t frameIndex) const
+{
+	bool bExactMatch= false;
+	const int slotIndex= resolveSlotIndex(frameIndex, bExactMatch);
+	if (slotIndex < 0)
+		return IMkTexturePtr();
+
+	// A free-running client stamps -1 on every slot and is never a miss
+	if (!bExactMatch && frameIndex != -1 && m_entries[slotIndex].frameIndex != -1)
+	{
+		noteFrameIndexMiss(frameIndex);
+	}
+
+	return m_entries[slotIndex].colorTexture;
 }
 
 IMkTexturePtr ClientTextureFrameQueue::getDepthTexture(int64_t frameIndex) const
 {
-	if (m_entries != nullptr)
-	{
-		// Search for a matching frame index
-		if (frameIndex != -1)
-		{
-			for (int i= 0; i < m_queueSize; ++i)
-			{
-				if (m_entries[i].frameIndex == frameIndex)
-				{
-					return m_entries[i].depthTexture;
-				}
-			}
-		}
+	bool bExactMatch= false;
+	const int slotIndex= resolveSlotIndex(frameIndex, bExactMatch);
 
-		// Fall back to the most recently written slot
-		if (m_lastWriteIndex >= 0)
-		{
-			return m_entries[m_lastWriteIndex].depthTexture;
-		}
-	}
-
-	return IMkTexturePtr();
+	return slotIndex >= 0 ? m_entries[slotIndex].depthTexture : IMkTexturePtr();
 }
 
 IMkTexturePtr ClientTextureFrameQueue::getShadowTexture(int64_t frameIndex) const
 {
-	if (m_entries != nullptr)
-	{
-		// Search for a matching frame index
-		if (frameIndex != -1)
-		{
-			for (int i= 0; i < m_queueSize; ++i)
-			{
-				if (m_entries[i].frameIndex == frameIndex)
-				{
-					return m_entries[i].shadowTexture;
-				}
-			}
-		}
+	bool bExactMatch= false;
+	const int slotIndex= resolveSlotIndex(frameIndex, bExactMatch);
 
-		// Fall back to the most recently written slot
-		if (m_lastWriteIndex >= 0)
-		{
-			return m_entries[m_lastWriteIndex].shadowTexture;
-		}
-	}
+	return slotIndex >= 0 ? m_entries[slotIndex].shadowTexture : IMkTexturePtr();
+}
 
-	return IMkTexturePtr();
+bool ClientTextureFrameQueue::getServedClientFrameIndex(int64_t frameIndex, int64_t& outClientFrameIndex) const
+{
+	bool bExactMatch= false;
+	const int slotIndex= resolveSlotIndex(frameIndex, bExactMatch);
+	outClientFrameIndex= slotIndex >= 0 ? m_entries[slotIndex].clientFrameIndex : -1;
+
+	return slotIndex >= 0;
 }

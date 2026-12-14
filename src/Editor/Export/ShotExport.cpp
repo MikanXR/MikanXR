@@ -1,9 +1,7 @@
 #include "ShotExport.h"
-#include "Capture.h"
+#include "HashUtils.h"
 #include "Logger.h"
 #include "PoseTrack.h"
-#include "ShotAudioExport.h"
-#include "ShotAvatarExport.h"
 
 #include "opencv2/core.hpp"
 #include "opencv2/imgcodecs.hpp"
@@ -12,22 +10,18 @@
 #include "glm/geometric.hpp"
 #include "glm/matrix.hpp"
 
-#include <configuru.hpp>
-
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <set>
 #include <system_error>
 
 namespace
 {
-constexpr uint64_t k_copyChunkBytes= 4 * 1024 * 1024;
 constexpr float k_pi= 3.14159265358979323846f;
-// The share of the progress bar the byte copies take; the small files written
-// after them take the rest
-constexpr float k_copyProgressShare= 0.95f;
 
 // Element [row][column] of the file's row-major layout is glm's [column][row]
 configuru::Config matrixToRowMajorConfig(const glm::mat4& matrix)
@@ -89,12 +83,6 @@ bool writeFileBytes(const std::filesystem::path& path, const void* data, size_t 
 	return true;
 }
 
-bool writeJsonFile(const std::filesystem::path& path, const configuru::Config& config, std::string& outError)
-{
-	const std::string text= configuru::dump_string(config, configuru::JSON);
-	return writeFileBytes(path, text.data(), text.size(), outError);
-}
-
 bool isReservedWindowsName(const std::string& stem)
 {
 	std::string upper= stem;
@@ -106,8 +94,15 @@ bool isReservedWindowsName(const std::string& stem)
 	return k_reserved.count(upper) > 0;
 }
 
-// A file-safe ASCII stem: letters, digits, '-' and '_' kept, anything else '_'
-std::string sanitizeFileStem(const std::string& name)
+// Hidden and unique within the process, so two shots writing beside each other never share one
+std::filesystem::path makeTemporarySibling(const std::filesystem::path& path)
+{
+	static std::atomic<uint64_t> s_counter{0};
+	return path.parent_path() / ("." + path.filename().string() + ".tmp" + std::to_string(s_counter++));
+}
+} // namespace
+
+std::string ShotExport::sanitizeFileStem(const std::string& name, const std::string& fallback)
 {
 	std::string stem;
 	for (const char c : name)
@@ -118,151 +113,36 @@ std::string sanitizeFileStem(const std::string& name)
 	}
 
 	if (stem.empty())
-		stem= "mesh";
+		stem= fallback;
 	if (isReservedWindowsName(stem))
 		stem+= "_";
 
 	return stem;
 }
 
-std::string toLowerAscii(std::string text)
+std::string ShotExport::makeShotFolderName(int32_t shotIndex, const std::string& sceneName)
 {
-	std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-	return text;
+	char number[16];
+	std::snprintf(number, sizeof(number), "%02d", shotIndex + 1);
+	return std::string("shot_") + number + "_" + sanitizeFileStem(sceneName, "scene");
 }
 
-// One stem per mesh, unique without regard to case since the file system may ignore it
-std::vector<std::string> makeUniqueMeshStems(const std::vector<ShotExportMesh>& meshes)
-{
-	std::vector<std::string> stems;
-	std::set<std::string> taken;
-	for (const ShotExportMesh& mesh : meshes)
-	{
-		const std::string base= sanitizeFileStem(mesh.name);
-		std::string stem= base;
-		for (int suffix= 2; taken.count(toLowerAscii(stem)) > 0; ++suffix)
-		{
-			stem= base + "_" + std::to_string(suffix);
-		}
-
-		taken.insert(toLowerAscii(stem));
-		stems.push_back(stem);
-	}
-
-	return stems;
-}
-
-class ExportProgress
-{
-public:
-	ExportProgress(std::atomic<float>& progress, uint64_t totalCopyBytes)
-		: m_progress(progress)
-		, m_totalCopyBytes(totalCopyBytes)
-	{
-	}
-
-	void addCopiedBytes(uint64_t bytes)
-	{
-		m_copiedBytes+= bytes;
-		const double fraction= m_totalCopyBytes > 0 ? (double)m_copiedBytes / (double)m_totalCopyBytes : 1.0;
-		m_progress.store(k_copyProgressShare * (float)std::min(fraction, 1.0));
-	}
-
-	void setAfterCopy(float fraction)
-	{
-		m_progress.store(k_copyProgressShare + (1.f - k_copyProgressShare) * std::min(fraction, 1.f));
-	}
-
-private:
-	std::atomic<float>& m_progress;
-	uint64_t m_totalCopyBytes= 0;
-	uint64_t m_copiedBytes= 0;
-};
-
-enum class eStepResult : int
-{
-	ok,
-	failed,
-	cancelled
-};
-
-eStepResult copyMovieMember(const std::filesystem::path& capturePath, const CaptureArchiveMember& member,
-							const std::filesystem::path& destination, const std::atomic<bool>& bCancel,
-							ExportProgress& progress, std::string& outError)
-{
-	std::ifstream source(capturePath, std::ios::binary);
-	if (!source.is_open())
-	{
-		outError= "Could not open " + capturePath.string();
-		return eStepResult::failed;
-	}
-
-	source.seekg((std::streamoff)member.dataOffset, std::ios::beg);
-	if (!source)
-	{
-		outError= "Could not seek to the movie in " + capturePath.string();
-		return eStepResult::failed;
-	}
-
-	std::ofstream target(destination, std::ios::binary | std::ios::trunc);
-	if (!target.is_open())
-	{
-		outError= "Could not create " + destination.string();
-		return eStepResult::failed;
-	}
-
-	std::vector<char> buffer((size_t)std::min<uint64_t>(k_copyChunkBytes, std::max<uint64_t>(member.size, 1)));
-	uint64_t remaining= member.size;
-	while (remaining > 0)
-	{
-		if (bCancel.load())
-			return eStepResult::cancelled;
-
-		const size_t chunkBytes= (size_t)std::min<uint64_t>(remaining, buffer.size());
-		source.read(buffer.data(), (std::streamsize)chunkBytes);
-		if ((size_t)source.gcount() != chunkBytes)
-		{
-			outError= "The movie in " + capturePath.string() + " ends before its recorded size";
-			return eStepResult::failed;
-		}
-
-		target.write(buffer.data(), (std::streamsize)chunkBytes);
-		if (!target)
-		{
-			outError= "Could not write " + destination.string();
-			return eStepResult::failed;
-		}
-
-		remaining-= chunkBytes;
-		progress.addCopiedBytes(chunkBytes);
-	}
-
-	target.close();
-	if (!target)
-	{
-		outError= "Could not write " + destination.string();
-		return eStepResult::failed;
-	}
-
-	return eStepResult::ok;
-}
-
-bool writeCameraTrack(const PoseTrack& track, const glm::mat4& takeToWorld, const std::filesystem::path& path,
-					  std::string& outError)
+bool ShotExport::writeCameraTrack(const PoseTrack& stageTrack, const glm::mat4& stageToWorld,
+								  const std::filesystem::path& path, std::string& outError)
 {
 	// The track's frames are already in time order
-	PoseTrackWriter writer(track.getSessionId(), track.getImageWidth(), track.getImageHeight());
-	for (size_t index= 0; index < track.getFrameCount(); ++index)
+	PoseTrackWriter writer(stageTrack.getSessionId(), stageTrack.getImageWidth(), stageTrack.getImageHeight());
+	for (size_t index= 0; index < stageTrack.getFrameCount(); ++index)
 	{
-		const PoseTrackFrame& frame= track.getFrame(index);
-		writer.append(frame.timeUs, frame.captureTimestampUs, takeToWorld * frame.cameraToWorld, frame.fx, frame.fy,
+		const PoseTrackFrame& frame= stageTrack.getFrame(index);
+		writer.append(frame.timeUs, frame.captureTimestampUs, stageToWorld * frame.cameraToWorld, frame.fx, frame.fy,
 					  frame.cx, frame.cy);
 	}
 
-	return writeJsonFile(path, writer.toConfig(), outError);
+	return writeJsonFileAtomically(path, writer.toConfig(), outError);
 }
 
-bool writeLighting(const ShotExportLighting& lighting, const std::filesystem::path& path, std::string& outError)
+bool ShotExport::writeLighting(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError)
 {
 	const glm::mat3 stageToWorldRotation= extractRotation(lighting.stageToWorld);
 
@@ -276,8 +156,8 @@ bool writeLighting(const ShotExportLighting& lighting, const std::filesystem::pa
 	}
 
 	configuru::Config pt= configuru::Config::object();
-	pt["format"]= ShotExporter::k_lightingFormatName;
-	pt["version"]= static_cast<int64_t>(ShotExporter::k_lightingVersion);
+	pt["format"]= k_lightingFormatName;
+	pt["version"]= static_cast<int64_t>(k_lightingVersion);
 	pt["space"]= "stage";
 	pt["sh_coefficients"]= coefficients;
 	pt["directionality"]= static_cast<double>(lighting.directionality);
@@ -285,28 +165,29 @@ bool writeLighting(const ShotExportLighting& lighting, const std::filesystem::pa
 	pt["key_light_direction_world"]= vectorToConfig(stageToWorldRotation * lighting.keyLightDirection);
 	pt["stage_to_world"]= matrixToRowMajorConfig(lighting.stageToWorld);
 
-	return writeJsonFile(path, pt, outError);
+	return writeJsonFileAtomically(path, pt, outError);
 }
 
-bool writeEnvironmentMap(const ShotExportLighting& lighting, const std::filesystem::path& path, std::string& outError)
+bool ShotExport::writeEnvironmentMap(const ShotLighting& lighting, const std::filesystem::path& path,
+									 std::string& outError)
 {
 	// The environment is evaluated in its own stage space, so each pixel's world
 	// direction is carried back into the stage rather than the coefficients forward
 	const glm::mat3 worldToStageRotation= glm::transpose(extractRotation(lighting.stageToWorld));
 
-	cv::Mat image(ShotExporter::k_environmentHeight, ShotExporter::k_environmentWidth, CV_32FC3);
+	cv::Mat image(k_environmentHeight, k_environmentWidth, CV_32FC3);
 	for (int row= 0; row < image.rows; ++row)
 	{
 		for (int column= 0; column < image.cols; ++column)
 		{
-			const glm::vec3 worldDirection= ShotExporter::environmentPixelDirection(column, row);
+			const glm::vec3 worldDirection= environmentPixelDirection(column, row);
 			const glm::vec3 radiance= lighting.environment.evalRadianceClamped(worldToStageRotation * worldDirection);
 			// OpenCV's channel order is BGR
 			image.at<cv::Vec3f>(row, column)= cv::Vec3f(radiance.z, radiance.y, radiance.x);
 		}
 	}
 
-	// Encoded to memory so a project path outside the ANSI code page still works
+	// Encoded to memory so a folder path outside the ANSI code page still works
 	std::vector<uint8_t> bytes;
 	if (!cv::imencode(".hdr", image, bytes))
 	{
@@ -314,19 +195,70 @@ bool writeEnvironmentMap(const ShotExportLighting& lighting, const std::filesyst
 		return false;
 	}
 
-	return writeFileBytes(path, bytes.data(), bytes.size(), outError);
+	return writeFileAtomically(path, bytes.data(), bytes.size(), outError);
 }
 
-configuru::Config makeShotConfig(const ShotExportRequest& request, const Capture& capture,
-								 const std::string& plateFileName, const std::vector<std::string>& meshStems,
-								 bool bHasAvatars, const ShotAudioExport& audioExport)
+bool ShotExport::writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
+								 std::string& outShotRelativeFile, std::string& outError)
 {
-	const PoseTrack& track= capture.getPoseTrack(eCaptureMemberRole::movie_pose);
-	const int64_t durationUs= track.getFrameCount() > 0 ? track.getFrame(track.getFrameCount() - 1).timeUs : 0;
+	const std::filesystem::path meshesFolder= sharedFolder / k_meshesFolderName;
+	std::error_code ec;
+	std::filesystem::create_directories(meshesFolder, ec);
+	if (ec)
+	{
+		outError= "Could not create " + meshesFolder.string() + ": " + ec.message();
+		return false;
+	}
 
+	// Hashed from the file, so the name is the hash of exactly the bytes on disk
+	const std::filesystem::path tempPath= makeTemporarySibling(meshesFolder / "mesh.glb");
+	if (!writeFileBytes(tempPath, glbBytes.data(), glbBytes.size(), outError))
+	{
+		std::filesystem::remove(tempPath, ec);
+		return false;
+	}
+
+	const std::string sha256= HashUtils::sha256File(tempPath);
+	if (sha256.empty())
+	{
+		outError= "Could not hash " + tempPath.string();
+		std::filesystem::remove(tempPath, ec);
+		return false;
+	}
+
+	const std::string fileName= sha256 + ".glb";
+	const std::filesystem::path meshPath= meshesFolder / fileName;
+	if (std::filesystem::exists(meshPath, ec))
+	{
+		// Named by its hash, so the file already there holds the same bytes
+		std::filesystem::remove(tempPath, ec);
+	}
+	else
+	{
+		std::filesystem::rename(tempPath, meshPath, ec);
+		if (ec)
+		{
+			const std::string renameError= ec.message();
+			std::filesystem::remove(tempPath, ec);
+
+			// Another shot's worker may have placed the same hash first, and a reader may hold it open
+			std::error_code existsError;
+			if (!std::filesystem::exists(meshPath, existsError))
+			{
+				outError= "Could not move " + tempPath.string() + " into place: " + renameError;
+				return false;
+			}
+		}
+	}
+
+	outShotRelativeFile= "../" + k_sharedFolderName + "/" + k_meshesFolderName + "/" + fileName;
+	return true;
+}
+
+configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
+{
 	configuru::Config source= configuru::Config::object();
-	source["capture"]= capture.getPath().filename().string();
-	source["session_id"]= track.getSessionId();
+	source["session_id"]= manifest.recordingId;
 
 	configuru::Config space= configuru::Config::object();
 	space["up"]= "+Y";
@@ -334,320 +266,178 @@ configuru::Config makeShotConfig(const ShotExportRequest& request, const Capture
 	space["handedness"]= "right";
 	space["units"]= "meters";
 
-	configuru::Config meshes= configuru::Config::array();
-	for (size_t index= 0; index < request.meshes.size(); ++index)
-	{
-		const ShotExportMesh& mesh= request.meshes[index];
+	configuru::Config scene= configuru::Config::object();
+	scene["name"]= manifest.sceneName;
+	scene["id"]= static_cast<int64_t>(manifest.sceneId);
 
+	configuru::Config meshes= configuru::Config::array();
+	for (const ShotManifestMesh& mesh : manifest.meshes)
+	{
 		configuru::Config meshConfig= configuru::Config::object();
 		meshConfig["name"]= mesh.name;
-		meshConfig["file"]= ShotExporter::k_meshesFolderName + "/" + meshStems[index] + ".glb";
+		meshConfig["file"]= mesh.file;
 		meshConfig["transform"]= matrixToRowMajorConfig(mesh.worldTransform);
 		meshConfig["client_holdout"]= mesh.bClientHoldout;
 		meshes.push_back(meshConfig);
 	}
 
 	configuru::Config pt= configuru::Config::object();
-	pt["format"]= ShotExporter::k_formatName;
-	pt["version"]= static_cast<int64_t>(ShotExporter::k_version);
-	pt["producer"]= request.producer;
-	pt["created_utc"]= CaptureManifest::makeUtcTimestampNow();
+	pt["format"]= k_formatName;
+	pt["version"]= static_cast<int64_t>(k_version);
+	pt["producer"]= manifest.producer;
+	pt["created_utc"]= manifest.createdUtc;
+	pt["recording"]= manifest.recordingId;
+	pt["shot_index"]= static_cast<int64_t>(manifest.shotIndex);
+	pt["scene"]= scene;
 	pt["source"]= source;
 	pt["space"]= space;
-	pt["image_width"]= static_cast<int64_t>(track.getImageWidth());
-	pt["image_height"]= static_cast<int64_t>(track.getImageHeight());
-	pt["frame_count"]= static_cast<int64_t>(track.getFrameCount());
-	pt["frame_rate"]= track.getFrameRate();
-	pt["duration_us"]= static_cast<int64_t>(durationUs);
-	pt["plate"]= plateFileName;
-	pt["camera"]= ShotExporter::k_cameraFileName;
+	pt["image_width"]= static_cast<int64_t>(manifest.imageWidth);
+	pt["image_height"]= static_cast<int64_t>(manifest.imageHeight);
+	pt["frame_count"]= static_cast<int64_t>(manifest.frameCount);
+	pt["frame_rate"]= manifest.frameRate;
+	pt["duration_us"]= static_cast<int64_t>(manifest.durationUs);
+	pt["plate"]= manifest.plateFileName;
+	pt["camera"]= k_cameraFileName;
 	pt["meshes"]= meshes;
 
-	if (request.lighting.bHasLighting)
+	if (manifest.bHasLighting)
 	{
 		configuru::Config environment= configuru::Config::object();
-		environment["file"]= ShotExporter::k_environmentFileName;
+		environment["file"]= k_environmentFileName;
 		environment["projection"]= "equirectangular";
-		environment["width"]= static_cast<int64_t>(ShotExporter::k_environmentWidth);
-		environment["height"]= static_cast<int64_t>(ShotExporter::k_environmentHeight);
+		environment["width"]= static_cast<int64_t>(k_environmentWidth);
+		environment["height"]= static_cast<int64_t>(k_environmentHeight);
 		environment["center"]= "-Z";
 		environment["right"]= "+X";
 		environment["top"]= "+Y";
 
-		pt["lighting"]= ShotExporter::k_lightingFileName;
+		pt["lighting"]= k_lightingFileName;
 		pt["environment"]= environment;
 	}
 
-	if (bHasAvatars)
+	if (manifest.bHasAvatars)
 	{
-		pt["avatars"]= ShotAvatarExport::k_tableFileName;
+		pt["avatars"]= k_avatarTableFileName;
 	}
 
-	if (audioExport.hasStems())
+	if (!manifest.audioStems.empty())
 	{
-		pt["audio"]= audioExport.toConfig();
+		pt["audio"]= makeAudioConfig(manifest.audioStems);
 	}
 
 	return pt;
 }
 
-eShotExportState writeShot(const ShotExportRequest& request, const std::filesystem::path& workingDir,
-						   const std::atomic<bool>& bCancel, std::atomic<float>& outProgress, std::string& outError)
+configuru::Config ShotExport::makeRecordingConfig(const std::string& recordingId, const std::string& producer,
+												  const std::string& createdUtc,
+												  const std::vector<RecordingManifestShot>& shots)
 {
-	Capture capture;
-	if (!capture.open(request.capturePath, outError))
-		return eShotExportState::failed;
-
-	const CaptureArchiveMember* movieMember= capture.findMember(eCaptureMemberRole::movie);
-	const PoseTrack& track= capture.getPoseTrack(eCaptureMemberRole::movie_pose);
-	if (capture.getKind() != eCaptureKind::trackcamera || movieMember == nullptr || !track.isLoaded())
+	configuru::Config shotList= configuru::Config::array();
+	for (const RecordingManifestShot& shot : shots)
 	{
-		outError= request.capturePath.filename().string() + " is not a track camera capture with a movie and its track";
-		return eShotExportState::failed;
+		configuru::Config scene= configuru::Config::object();
+		scene["name"]= shot.sceneName;
+		scene["id"]= static_cast<int64_t>(shot.sceneId);
+
+		configuru::Config shotConfig= configuru::Config::object();
+		shotConfig["folder"]= shot.folder;
+		shotConfig["shot_index"]= static_cast<int64_t>(shot.shotIndex);
+		shotConfig["scene"]= scene;
+		shotConfig["frame_count"]= static_cast<int64_t>(shot.frameCount);
+		shotConfig["frame_rate"]= shot.frameRate;
+		shotConfig["duration_us"]= static_cast<int64_t>(shot.durationUs);
+		shotList.push_back(shotConfig);
 	}
 
-	ShotAvatarExport avatarExport;
-	avatarExport.gather(request.capturePath, track);
+	configuru::Config pt= configuru::Config::object();
+	pt["format"]= k_recordingFormatName;
+	pt["version"]= static_cast<int64_t>(k_recordingVersion);
+	pt["producer"]= producer;
+	pt["created_utc"]= createdUtc;
+	pt["recording_id"]= recordingId;
+	pt["shots"]= shotList;
+	return pt;
+}
 
-	ShotAudioExport audioExport;
-	audioExport.gather(request.capturePath);
-
-	uint64_t totalCopyBytes= movieMember->size + avatarExport.getModelBytes() + audioExport.getStemBytes();
-	for (const ShotExportMesh& mesh : request.meshes)
-		totalCopyBytes+= mesh.glbBytes.size();
-	ExportProgress progress(outProgress, totalCopyBytes);
-
-	const std::string plateFileName= "plate" + std::filesystem::path(movieMember->name).extension().string();
-	switch (copyMovieMember(request.capturePath, *movieMember, workingDir / plateFileName, bCancel, progress, outError))
+configuru::Config ShotExport::makeAudioConfig(const std::vector<ShotAudioStem>& stems)
+{
+	configuru::Config stemList= configuru::Config::array();
+	for (const ShotAudioStem& stem : stems)
 	{
-	case eStepResult::failed:
-		return eShotExportState::failed;
-	case eStepResult::cancelled:
-		return eShotExportState::cancelled;
-	default:
-		break;
-	}
-
-	const std::vector<std::string> meshStems= makeUniqueMeshStems(request.meshes);
-	if (!request.meshes.empty())
-	{
-		std::error_code ec;
-		std::filesystem::create_directories(workingDir / ShotExporter::k_meshesFolderName, ec);
-		if (ec)
+		configuru::Config anchors= configuru::Config::array();
+		for (const AudioStemAnchor& anchor : makeShotAnchors(stem.anchors))
 		{
-			outError= "Could not create the meshes folder: " + ec.message();
-			return eShotExportState::failed;
+			configuru::Config pair= configuru::Config::array();
+			pair.push_back(static_cast<int64_t>(anchor.frameIndex));
+			pair.push_back(static_cast<int64_t>(anchor.timeUs));
+			anchors.push_back(pair);
+		}
+
+		configuru::Config stemConfig= configuru::Config::object();
+		stemConfig["label"]= stem.label;
+		stemConfig["kind"]= std::string(audioStemKindToString(stem.kind));
+		stemConfig["file"]= k_audioFolderName + "/" + stem.label + ".wav";
+		stemConfig["sample_rate"]= static_cast<int64_t>(stem.sampleRate);
+		stemConfig["channel_count"]= static_cast<int64_t>(stem.channelCount);
+		stemConfig["sample_format"]= std::string(audioSampleKindToString(stem.sampleKind));
+		stemConfig["frame_count"]= static_cast<int64_t>(stem.frameCount);
+		stemConfig["anchors"]= anchors;
+		stemList.push_back(stemConfig);
+	}
+
+	configuru::Config pt= configuru::Config::object();
+	pt["stems"]= stemList;
+	return pt;
+}
+
+std::vector<AudioStemAnchor> ShotExport::makeShotAnchors(const std::vector<AudioStemAnchor>& plateAnchors)
+{
+	std::vector<AudioStemAnchor> anchors;
+	anchors.push_back(AudioStemAnchor());
+
+	for (const AudioStemAnchor& anchor : plateAnchors)
+	{
+		const AudioStemAnchor& last= anchors.back();
+		if (anchor.frameIndex > last.frameIndex && anchor.timeUs > last.timeUs)
+		{
+			anchors.push_back(anchor);
 		}
 	}
-	for (size_t index= 0; index < request.meshes.size(); ++index)
-	{
-		if (bCancel.load())
-			return eShotExportState::cancelled;
 
-		const ShotExportMesh& mesh= request.meshes[index];
-		const std::filesystem::path meshPath=
-			workingDir / ShotExporter::k_meshesFolderName / (meshStems[index] + ".glb");
-		if (!writeFileBytes(meshPath, mesh.glbBytes.data(), mesh.glbBytes.size(), outError))
-			return eShotExportState::failed;
-
-		progress.addCopiedBytes(mesh.glbBytes.size());
-	}
-
-	if (avatarExport.hasAvatars())
-	{
-		const eShotExportState avatarResult= avatarExport.write(
-			request.takeToWorld, workingDir, bCancel, [&progress](uint64_t bytes) { progress.addCopiedBytes(bytes); },
-			outError);
-		if (avatarResult != eShotExportState::succeeded)
-			return avatarResult;
-	}
-
-	if (audioExport.hasStems())
-	{
-		const eShotExportState audioResult= audioExport.write(
-			workingDir, bCancel, [&progress](uint64_t bytes) { progress.addCopiedBytes(bytes); }, outError);
-		if (audioResult != eShotExportState::succeeded)
-			return audioResult;
-	}
-
-	if (bCancel.load())
-		return eShotExportState::cancelled;
-	if (!writeCameraTrack(track, request.takeToWorld, workingDir / ShotExporter::k_cameraFileName, outError))
-		return eShotExportState::failed;
-	progress.setAfterCopy(0.4f);
-
-	if (request.lighting.bHasLighting)
-	{
-		if (bCancel.load())
-			return eShotExportState::cancelled;
-		if (!writeLighting(request.lighting, workingDir / ShotExporter::k_lightingFileName, outError))
-			return eShotExportState::failed;
-		if (!writeEnvironmentMap(request.lighting, workingDir / ShotExporter::k_environmentFileName, outError))
-			return eShotExportState::failed;
-	}
-	progress.setAfterCopy(0.8f);
-
-	// Written last, so a folder holding shot.json holds everything it names
-	if (bCancel.load())
-		return eShotExportState::cancelled;
-	if (!writeJsonFile(
-			workingDir / ShotExporter::k_shotFileName,
-			makeShotConfig(request, capture, plateFileName, meshStems, avatarExport.hasAvatars(), audioExport),
-			outError))
-		return eShotExportState::failed;
-
-	return eShotExportState::succeeded;
-}
-} // namespace
-
-// -- ShotExporter -----
-ShotExporter::~ShotExporter()
-{
-	m_bCancelRequested.store(true);
-	if (m_worker.joinable())
-		m_worker.join();
+	return anchors;
 }
 
-bool ShotExporter::start(ShotExportRequest request)
+bool ShotExport::writeFileAtomically(const std::filesystem::path& path, const void* data, size_t size,
+									 std::string& outError)
 {
-	if (m_state.load() == eShotExportState::running)
+	const std::filesystem::path tempPath= makeTemporarySibling(path);
+	std::error_code ec;
+	if (!writeFileBytes(tempPath, data, size, outError))
+	{
+		std::filesystem::remove(tempPath, ec);
 		return false;
-
-	if (m_worker.joinable())
-		m_worker.join();
-
-	m_request= std::move(request);
-	m_outputDirectory= m_request.outputDirectory;
-	m_progress.store(0.f);
-	m_bCancelRequested.store(false);
-	{
-		std::lock_guard<std::mutex> lock(m_errorMutex);
-		m_error.clear();
 	}
-	m_state.store(eShotExportState::running);
-	m_worker= std::thread(&ShotExporter::workerMain, this);
+
+	// The rename replaces a file already there
+	std::filesystem::rename(tempPath, path, ec);
+	if (ec)
+	{
+		outError= "Could not move " + tempPath.string() + " into place: " + ec.message();
+		std::filesystem::remove(tempPath, ec);
+		return false;
+	}
 
 	return true;
 }
 
-void ShotExporter::cancel() { m_bCancelRequested.store(true); }
-
-bool ShotExporter::isFinished() const
+bool ShotExport::writeJsonFileAtomically(const std::filesystem::path& path, const configuru::Config& config,
+										 std::string& outError)
 {
-	const eShotExportState state= m_state.load();
-	return state == eShotExportState::succeeded || state == eShotExportState::failed
-		   || state == eShotExportState::cancelled;
+	const std::string text= configuru::dump_string(config, configuru::JSON);
+	return writeFileAtomically(path, text.data(), text.size(), outError);
 }
 
-std::string ShotExporter::getError() const
-{
-	std::lock_guard<std::mutex> lock(m_errorMutex);
-	return m_error;
-}
-
-void ShotExporter::workerMain()
-{
-	std::string error;
-	const eShotExportState result= run(m_request, m_bCancelRequested, m_progress, error);
-
-	switch (result)
-	{
-	case eShotExportState::succeeded:
-		MIKAN_MT_LOG_INFO("ShotExporter") << "Exported the shot to " << m_outputDirectory.string();
-		break;
-	case eShotExportState::cancelled:
-		MIKAN_MT_LOG_INFO("ShotExporter") << "Cancelled the shot export to " << m_outputDirectory.string();
-		break;
-	default:
-		MIKAN_MT_LOG_ERROR("ShotExporter")
-			<< "The shot export to " << m_outputDirectory.string() << " failed: " << error;
-		break;
-	}
-
-	{
-		std::lock_guard<std::mutex> lock(m_errorMutex);
-		m_error= error;
-	}
-	m_state.store(result);
-}
-
-eShotExportState ShotExporter::run(const ShotExportRequest& request, const std::atomic<bool>& bCancel,
-								   std::atomic<float>& outProgress, std::string& outError)
-{
-	outProgress.store(0.f);
-	outError.clear();
-
-	if (request.outputDirectory.empty() || !request.outputDirectory.has_filename())
-	{
-		outError= "No output folder was given";
-		return eShotExportState::failed;
-	}
-
-	std::error_code ec;
-	if (std::filesystem::exists(request.outputDirectory, ec))
-	{
-		outError= request.outputDirectory.string() + " already exists";
-		return eShotExportState::failed;
-	}
-
-	const std::filesystem::path workingDir= makeWorkingDirectory(request.outputDirectory);
-	std::filesystem::remove_all(workingDir, ec);
-	std::filesystem::create_directories(workingDir, ec);
-	if (ec)
-	{
-		outError= "Could not create " + workingDir.string() + ": " + ec.message();
-		return eShotExportState::failed;
-	}
-
-	eShotExportState result= writeShot(request, workingDir, bCancel, outProgress, outError);
-	if (result == eShotExportState::succeeded && bCancel.load())
-		result= eShotExportState::cancelled;
-
-	if (result == eShotExportState::succeeded)
-	{
-		std::filesystem::rename(workingDir, request.outputDirectory, ec);
-		if (ec)
-		{
-			outError= "Could not move " + workingDir.string() + " into place: " + ec.message();
-			result= eShotExportState::failed;
-		}
-	}
-
-	if (result != eShotExportState::succeeded)
-	{
-		std::filesystem::remove_all(workingDir, ec);
-		return result;
-	}
-
-	outProgress.store(1.f);
-	return result;
-}
-
-std::filesystem::path ShotExporter::makeOutputDirectory(const std::filesystem::path& projectDir,
-														const std::filesystem::path& capturePath,
-														const std::string& timestamp)
-{
-	const std::filesystem::path exportsDir= projectDir / k_exportsFolderName;
-	const std::string baseName= capturePath.stem().string() + "_" + timestamp;
-
-	std::error_code ec;
-	std::filesystem::path candidate= exportsDir / baseName;
-	for (int suffix= 2;
-		 std::filesystem::exists(candidate, ec) || std::filesystem::exists(makeWorkingDirectory(candidate), ec);
-		 ++suffix)
-	{
-		candidate= exportsDir / (baseName + "_" + std::to_string(suffix));
-	}
-
-	return candidate;
-}
-
-std::filesystem::path ShotExporter::makeWorkingDirectory(const std::filesystem::path& outputDirectory)
-{
-	return outputDirectory.parent_path() / (k_workingDirPrefix + outputDirectory.filename().string());
-}
-
-glm::vec3 ShotExporter::environmentPixelDirection(int column, int row)
+glm::vec3 ShotExport::environmentPixelDirection(int column, int row)
 {
 	const float u= ((float)column + 0.5f) / (float)k_environmentWidth;
 	const float v= ((float)row + 0.5f) / (float)k_environmentHeight;
@@ -655,58 +445,4 @@ glm::vec3 ShotExporter::environmentPixelDirection(int column, int row)
 	const float theta= v * k_pi;
 
 	return glm::vec3(std::sin(theta) * std::sin(phi), std::cos(theta), -std::sin(theta) * std::cos(phi));
-}
-
-eShotExportState ShotExporter::copyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
-										const std::atomic<bool>& bCancel,
-										const std::function<void(uint64_t)>& onBytesCopied, std::string& outError)
-{
-	std::ifstream input(source, std::ios::binary);
-	if (!input.is_open())
-	{
-		outError= "Could not open " + source.string();
-		return eShotExportState::failed;
-	}
-
-	std::ofstream output(destination, std::ios::binary | std::ios::trunc);
-	if (!output.is_open())
-	{
-		outError= "Could not create " + destination.string();
-		return eShotExportState::failed;
-	}
-
-	std::vector<char> buffer((size_t)k_copyChunkBytes);
-	while (input)
-	{
-		if (bCancel.load())
-			return eShotExportState::cancelled;
-
-		input.read(buffer.data(), (std::streamsize)buffer.size());
-		const std::streamsize readBytes= input.gcount();
-		if (readBytes <= 0)
-			break;
-
-		output.write(buffer.data(), readBytes);
-		if (!output)
-		{
-			outError= "Could not write " + destination.string();
-			return eShotExportState::failed;
-		}
-		onBytesCopied((uint64_t)readBytes);
-	}
-
-	if (input.bad())
-	{
-		outError= "Could not read " + source.string();
-		return eShotExportState::failed;
-	}
-
-	output.close();
-	if (!output)
-	{
-		outError= "Could not write " + destination.string();
-		return eShotExportState::failed;
-	}
-
-	return eShotExportState::succeeded;
 }

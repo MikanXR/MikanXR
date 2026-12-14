@@ -1,0 +1,434 @@
+#include "TakeShotWriter.h"
+#include "Logger.h"
+#include "MikanProfiler.h"
+#include "ShotAvatarExport.h"
+
+#include <configuru.hpp>
+
+#include <cmath>
+#include <system_error>
+#include <utility>
+
+namespace
+{
+// Parsed here rather than through PoseTrack::loadFromFile, which resolves project paths
+bool loadStageTrack(const std::filesystem::path& path, PoseTrack& outTrack, std::string& outError)
+{
+	try
+	{
+		const configuru::Config pt= configuru::parse_file(path.string(), configuru::JSON);
+		if (outTrack.loadFromJSON(pt))
+			return true;
+	}
+	catch (std::exception& e)
+	{
+		outError= "Could not parse " + path.string() + ": " + e.what();
+		return false;
+	}
+
+	outError= "Could not load the pose track " + path.string();
+	return false;
+}
+} // namespace
+
+TakeShotWriter::TakeShotWriter(const TakeRecordingContext& recording, int32_t shotIndex, TakeShotSetup&& setup)
+	: m_recording(recording)
+	, m_shotIndex(shotIndex)
+	, m_setup(std::move(setup))
+{
+	m_shotFolder= m_recording.recordingFolder / ShotExport::makeShotFolderName(m_shotIndex, m_setup.sceneName);
+}
+
+TakeShotWriter::~TakeShotWriter() { finishNow(); }
+
+bool TakeShotWriter::begin(std::string& outError)
+{
+	std::error_code ec;
+	std::filesystem::create_directories(getAudioWorkingFolder(), ec);
+	if (ec)
+	{
+		outError= "Could not create " + m_shotFolder.string() + ": " + ec.message();
+		removeShotFolder();
+		return false;
+	}
+
+	TakeEncoderJob job;
+	job.stemPath= m_shotFolder / k_workingFolderName / k_movieStem;
+	job.sessionId= m_recording.recordingId;
+	job.fps= m_setup.fps;
+	job.bWritePoseTrack= true;
+	job.fx= m_setup.fx;
+	job.fy= m_setup.fy;
+	job.cx= m_setup.cx;
+	job.cy= m_setup.cy;
+	job.bWriteFrameMap= true;
+	// The compositor's rate is nominal, and the camera's frames arrive at their own
+	job.bStampMeasuredRate= true;
+	if (!m_encoder.start(job))
+	{
+		outError= "Could not start the encoder for " + m_shotFolder.string();
+		removeShotFolder();
+		return false;
+	}
+
+	m_state= eTakeShotState::recording;
+	return true;
+}
+
+bool TakeShotWriter::pushFrame(TakeFramePacket&& packet)
+{
+	if (m_state != eTakeShotState::recording)
+		return false;
+
+	const int64_t arrivalTimeUs= packet.captureTimestampUs;
+	if (!m_encoder.pushFrame(std::move(packet)))
+		return false;
+
+	if (m_framesPushed == 0)
+	{
+		m_firstPushedArrivalUs= arrivalTimeUs;
+	}
+	m_lastPushedArrivalUs= arrivalTimeUs;
+	++m_framesPushed;
+	return true;
+}
+
+// Every frame taken is written, so the stems end one frame period after the last. With a measured rate that is
+// on the fitted arrival line the plate records follow, which starts at plate zero, so a stem lasts as long as the
+// movie at the measured rate.
+bool TakeShotWriter::getAudioEndTime(int64_t& outSteadyUs)
+{
+	if (m_framesPushed == 0)
+		return false;
+
+	const TakeArrivalFit arrivalFit= m_encoder.getArrivalFit();
+	if (arrivalFit.getMeasuredRate() > 0.0)
+	{
+		outSteadyUs= arrivalFit.getLineTimeUs(m_encoder.getLastTakenArrivalIndex() + 1);
+	}
+	else
+	{
+		const double fps= m_setup.fps > 0.0 ? m_setup.fps : 30.0;
+		outSteadyUs= m_lastPushedArrivalUs + static_cast<int64_t>(std::llround(1000000.0 / fps));
+	}
+	return true;
+}
+
+void TakeShotWriter::requestFinish()
+{
+	if (m_state != eTakeShotState::recording)
+		return;
+
+	m_encoder.requestFinish();
+	m_state= eTakeShotState::encoding;
+}
+
+bool TakeShotWriter::isEncoderDone() const { return m_state == eTakeShotState::encoding && m_encoder.isDone(); }
+
+void TakeShotWriter::startWriting(TakeAudioStemsResult&& audioResult)
+{
+	if (m_state != eTakeShotState::encoding)
+		return;
+
+	m_framesWritten= m_encoder.getFramesWritten();
+	m_framesDropped= m_encoder.getFramesDropped();
+	m_encoderResult= m_encoder.takeResult();
+	m_audioResult= std::move(audioResult);
+
+	if (!m_encoderResult.bOk)
+	{
+		// The encoder leaves no media behind, and a shot with nothing in it leaves no folder
+		m_bEncoderFailed= m_encoderResult.error != eTakeEncoderError::noFrames;
+		m_encoderError= m_encoderResult.error;
+		removeShotFolder();
+		m_state= m_bEncoderFailed ? eTakeShotState::failed : eTakeShotState::empty;
+		if (m_bEncoderFailed)
+		{
+			m_error= "The encoder failed";
+		}
+		return;
+	}
+
+	m_state= eTakeShotState::writing;
+	startJob(eJob::writeMembers);
+}
+
+bool TakeShotWriter::update()
+{
+	if (!m_thread.joinable() || !m_bJobDone)
+		return false;
+
+	m_thread.join();
+	return completeJob();
+}
+
+bool TakeShotWriter::completeJob()
+{
+	bool bLeftWriting= false;
+	if (m_runningJob == eJob::writeMembers)
+	{
+		m_state= m_bJobSucceeded ? eTakeShotState::finished : eTakeShotState::failed;
+		bLeftWriting= true;
+
+		// The worker is done with them
+		m_encoderResult= TakeEncoderResult();
+		m_audioResult= TakeAudioStemsResult();
+		m_setup.meshes.clear();
+	}
+
+	if (m_state == eTakeShotState::finished && m_bAvatarRefreshPending)
+	{
+		startJob(eJob::refreshAvatars);
+	}
+
+	return bLeftWriting;
+}
+
+void TakeShotWriter::finishNow()
+{
+	if (m_state == eTakeShotState::recording)
+	{
+		requestFinish();
+	}
+
+	if (m_state == eTakeShotState::encoding)
+	{
+		// The encoder joins its own thread as it hands back the result
+		startWriting(std::move(m_audioResult));
+	}
+
+	// Completing a write can start the avatar join of a track that landed meanwhile
+	while (m_thread.joinable())
+	{
+		m_thread.join();
+		completeJob();
+	}
+}
+
+void TakeShotWriter::requestAvatarRefresh()
+{
+	m_bAvatarRefreshPending= true;
+	if (m_state == eTakeShotState::finished && !m_thread.joinable())
+	{
+		startJob(eJob::refreshAvatars);
+	}
+}
+
+bool TakeShotWriter::isSettled() const
+{
+	return m_state == eTakeShotState::finished || m_state == eTakeShotState::empty || m_state == eTakeShotState::failed;
+}
+
+std::filesystem::path TakeShotWriter::getAudioWorkingFolder() const
+{
+	return m_shotFolder / k_workingFolderName / ShotExport::k_audioFolderName;
+}
+
+int64_t TakeShotWriter::getFramesWritten() const
+{
+	return m_state == eTakeShotState::recording || m_state == eTakeShotState::encoding ? m_encoder.getFramesWritten()
+																					   : m_framesWritten;
+}
+
+int64_t TakeShotWriter::getFramesDropped() const
+{
+	return m_state == eTakeShotState::recording || m_state == eTakeShotState::encoding ? m_encoder.getFramesDropped()
+																					   : m_framesDropped;
+}
+
+RecordingManifestShot TakeShotWriter::getManifestEntry() const
+{
+	RecordingManifestShot entry;
+	entry.folder= m_shotFolder.filename().string();
+	entry.shotIndex= m_shotIndex;
+	entry.sceneName= m_setup.sceneName;
+	entry.sceneId= m_setup.sceneId;
+	entry.frameCount= m_manifest.frameCount;
+	entry.frameRate= m_manifest.frameRate;
+	entry.durationUs= m_manifest.durationUs;
+	return entry;
+}
+
+void TakeShotWriter::startJob(eJob job)
+{
+	m_runningJob= job;
+	m_bJobDone= false;
+	m_bJobSucceeded= false;
+	m_thread= std::thread(
+		[this, job]()
+		{
+			MIKAN_PROFILE_THREAD("Recorder shot writer");
+
+			bool bSucceeded= false;
+			if (job == eJob::writeMembers)
+			{
+				bSucceeded= writeMembers();
+			}
+			else
+			{
+				m_bAvatarRefreshPending= false;
+				bSucceeded= writeAvatars() && writeManifest();
+			}
+
+			m_bJobSucceeded= bSucceeded;
+			m_bJobDone= true;
+		});
+}
+
+bool TakeShotWriter::writeMembers()
+{
+	const std::filesystem::path workingFolder= m_shotFolder / k_workingFolderName;
+	std::error_code ec;
+
+	// The plate
+	m_manifest.plateFileName= k_plateStem + m_encoderResult.mediaPath.extension().string();
+	std::filesystem::rename(m_encoderResult.mediaPath, m_shotFolder / m_manifest.plateFileName, ec);
+	if (ec)
+	{
+		m_error= "Could not move the plate into " + m_shotFolder.string() + ": " + ec.message();
+		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
+		return false;
+	}
+
+	// The camera track, carried from the stage into the world
+	const std::filesystem::path stageTrackPath= workingFolder / (k_movieStem + ".pose.json");
+	if (!loadStageTrack(stageTrackPath, m_stageTrack, m_error)
+		|| !ShotExport::writeCameraTrack(m_stageTrack, m_setup.stageToWorld,
+										 m_shotFolder / ShotExport::k_cameraFileName, m_error))
+	{
+		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
+		return false;
+	}
+
+	// The frame map, kept for the avatar joins of uploads to come
+	const std::filesystem::path frameMapPath= m_shotFolder / ShotExport::k_framesFileName;
+	std::filesystem::rename(workingFolder / (k_movieStem + ".frames.json"), frameMapPath, ec);
+	if (ec || !ShotAvatarExport::loadFrameMap(frameMapPath, m_frameMap))
+	{
+		m_error= "Could not place the frame map in " + m_shotFolder.string();
+		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
+		return false;
+	}
+
+	// The scene's meshes, each written once into the recording's shared folder
+	m_manifest.meshes.clear();
+	for (const ShotMesh& mesh : m_setup.meshes)
+	{
+		ShotManifestMesh manifestMesh;
+		manifestMesh.name= mesh.name;
+		manifestMesh.worldTransform= mesh.worldTransform;
+		manifestMesh.bClientHoldout= mesh.bClientHoldout;
+		if (!mesh.glbBytes
+			|| !ShotExport::writeSharedMesh(*mesh.glbBytes, m_recording.getSharedFolder(), manifestMesh.file, m_error))
+		{
+			MIKAN_MT_LOG_ERROR("TakeShotWriter") << "Could not write the mesh " << mesh.name << ": " << m_error;
+			return false;
+		}
+		m_manifest.meshes.push_back(manifestMesh);
+	}
+
+	// The scene's lighting
+	m_manifest.bHasLighting= m_setup.lighting.bHasLighting;
+	if (m_manifest.bHasLighting
+		&& (!ShotExport::writeLighting(m_setup.lighting, m_shotFolder / ShotExport::k_lightingFileName, m_error)
+			|| !ShotExport::writeEnvironmentMap(m_setup.lighting, m_shotFolder / ShotExport::k_environmentFileName,
+												m_error)))
+	{
+		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
+		return false;
+	}
+
+	// The stems convert to plate time through the fitted arrivals, so one frame's arrival jitter does not bend the
+	// stretch of audio around it. The first is plate zero, which the line passes through.
+	std::vector<AudioPlateRecord> plateRecords;
+	plateRecords.reserve(m_encoderResult.writtenFrames.size());
+	for (const TakeWrittenFrame& writtenFrame : m_encoderResult.writtenFrames)
+	{
+		plateRecords.push_back({writtenFrame.fittedTimestampUs, writtenFrame.timeUs});
+	}
+	if (!m_audioResult.stems.empty()
+		&& (m_encoderResult.writtenFrames.empty()
+			|| m_encoderResult.writtenFrames.front().captureTimestampUs != m_firstPushedArrivalUs
+			|| m_encoderResult.framesWritten != m_framesPushed))
+	{
+		MIKAN_MT_LOG_ERROR("TakeShotWriter")
+			<< "The movie's frames are not the frames the recorder handed the encoder, so the audio stems of "
+			<< m_shotFolder.filename().string() << " are out of step with it";
+	}
+	m_manifest.audioStems= TakeAudioStems::placeInShot(m_audioResult, plateRecords, m_shotFolder);
+
+	// What shot.json says of the shot
+	m_manifest.producer= m_recording.producer;
+	m_manifest.createdUtc= m_recording.createdUtc;
+	m_manifest.recordingId= m_recording.recordingId;
+	m_manifest.shotIndex= m_shotIndex;
+	m_manifest.sceneName= m_setup.sceneName;
+	m_manifest.sceneId= m_setup.sceneId;
+	m_manifest.imageWidth= m_stageTrack.getImageWidth();
+	m_manifest.imageHeight= m_stageTrack.getImageHeight();
+	m_manifest.frameCount= static_cast<int64_t>(m_stageTrack.getFrameCount());
+	m_manifest.frameRate= m_stageTrack.getFrameRate();
+	m_manifest.durationUs=
+		m_stageTrack.getFrameCount() > 0 ? m_stageTrack.getFrame(m_stageTrack.getFrameCount() - 1).timeUs : 0;
+
+	std::filesystem::remove_all(workingFolder, ec);
+
+	// Any track uploaded while the shot was finishing is joined now, and one that lands later asks again
+	m_bAvatarRefreshPending= false;
+	if (!writeAvatars())
+		return false;
+
+	return writeManifest();
+}
+
+bool TakeShotWriter::writeAvatars()
+{
+	const std::vector<std::filesystem::path> trackPaths= ShotAvatarExport::findShotTracks(m_shotFolder);
+	if (trackPaths.empty())
+	{
+		m_manifest.bHasAvatars= false;
+		return true;
+	}
+
+	ShotAvatarExport avatarExport;
+	avatarExport.gather(trackPaths, m_frameMap, m_stageTrack);
+	if (!avatarExport.hasAvatars())
+	{
+		m_manifest.bHasAvatars= false;
+		return true;
+	}
+
+	std::string error;
+	if (!avatarExport.write(m_setup.stageToWorld, m_shotFolder, m_recording.getSharedFolder(), error))
+	{
+		m_error= error;
+		MIKAN_MT_LOG_ERROR("TakeShotWriter")
+			<< "Could not write the avatars of " << m_shotFolder.string() << ": " << error;
+		return false;
+	}
+
+	m_manifest.bHasAvatars= true;
+	return true;
+}
+
+bool TakeShotWriter::writeManifest()
+{
+	if (!ShotExport::writeJsonFileAtomically(m_shotFolder / ShotExport::k_shotFileName,
+											 ShotExport::makeShotConfig(m_manifest), m_error))
+	{
+		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
+		return false;
+	}
+
+	MIKAN_MT_LOG_INFO("TakeShotWriter") << "Wrote " << m_shotFolder.string() << ": " << m_manifest.frameCount
+										<< " frames at " << m_manifest.frameRate << " fps, " << m_manifest.meshes.size()
+										<< " meshes, " << m_manifest.audioStems.size() << " audio stems"
+										<< (m_manifest.bHasAvatars ? ", avatars" : "");
+	return true;
+}
+
+void TakeShotWriter::removeShotFolder()
+{
+	std::error_code ec;
+	std::filesystem::remove_all(m_shotFolder, ec);
+}

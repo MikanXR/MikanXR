@@ -11,6 +11,7 @@
 #include <cstring>
 #include <exception>
 #include <fstream>
+#include <limits>
 #include <system_error>
 #include <utility>
 
@@ -19,10 +20,8 @@ namespace
 constexpr char k_magic[8]= {'M', 'K', 'A', 'V', 'T', 'R', 'K', '\0'};
 constexpr size_t k_versionOffset= 8;
 constexpr size_t k_trailerOffsetOffset= 16;
-// avatar_index, frame_index
+// avatar_index, client_frame_index
 constexpr size_t k_recordHeaderBytes= sizeof(int32_t) + sizeof(int64_t);
-const char* k_trackSidecarInfix= ".avatars.";
-const char* k_trackSidecarExtension= ".bin";
 
 // The file is little endian, as is every platform the editor builds for
 template <typename t_value>
@@ -63,50 +62,6 @@ std::string AvatarTrack::sanitizeClientName(const std::string& clientName)
 	}
 
 	return result;
-}
-
-std::filesystem::path AvatarTrack::trackSidecarPathForCapture(const std::filesystem::path& capturePath,
-															  const std::string& clientName)
-{
-	return capturePath.parent_path()
-		   / (capturePath.stem().string() + k_trackSidecarInfix + sanitizeClientName(clientName)
-			  + k_trackSidecarExtension);
-}
-
-std::filesystem::path AvatarTrack::modelSidecarPathForCapture(const std::filesystem::path& capturePath,
-															  const std::string& modelSha256)
-{
-	return capturePath.parent_path() / (capturePath.stem().string() + ".avatar." + modelSha256 + ".vrm");
-}
-
-std::vector<std::filesystem::path> AvatarTrack::findTrackSidecarsForCapture(const std::filesystem::path& capturePath)
-{
-	std::vector<std::filesystem::path> sidecarPaths;
-
-	const std::string prefix= capturePath.stem().string() + k_trackSidecarInfix;
-	const std::string suffix= k_trackSidecarExtension;
-
-	std::error_code ec;
-	std::filesystem::directory_iterator dirIt(capturePath.parent_path(), ec);
-	if (ec)
-		return sidecarPaths;
-
-	for (const std::filesystem::directory_entry& entry : dirIt)
-	{
-		if (!entry.is_regular_file(ec))
-			continue;
-
-		// At least one character of client name between the two
-		const std::string fileName= entry.path().filename().string();
-		if (fileName.size() > prefix.size() + suffix.size() && fileName.compare(0, prefix.size(), prefix) == 0
-			&& fileName.compare(fileName.size() - suffix.size(), suffix.size(), suffix) == 0)
-		{
-			sidecarPaths.push_back(entry.path());
-		}
-	}
-
-	std::sort(sidecarPaths.begin(), sidecarPaths.end());
-	return sidecarPaths;
 }
 
 // -- AvatarTrack -----
@@ -157,13 +112,14 @@ bool AvatarTrack::loadFromBytes(std::vector<uint8_t> bytes)
 	}
 
 	const uint32_t version= readValue<uint32_t>(m_bytes, k_versionOffset);
-	if (version != k_version)
+	if (version < k_oldestVersion || version > k_version)
 	{
 		MIKAN_MT_LOG_ERROR("AvatarTrack::loadFromBytes")
-			<< "Avatar track version " << version << " is not " << k_version;
+			<< "Avatar track version " << version << " is not " << k_oldestVersion << " to " << k_version;
 		clear();
 		return false;
 	}
+	m_version= version;
 
 	// A buffer the client never closed still holds 0 here
 	const uint64_t trailerOffset= readValue<uint64_t>(m_bytes, k_trailerOffsetOffset);
@@ -204,6 +160,8 @@ void AvatarTrack::clear()
 {
 	m_bytes.clear();
 	m_recordingId.clear();
+	m_shotIndex= 0;
+	m_version= 0;
 	m_clientId.clear();
 	m_avatars.clear();
 	m_records.clear();
@@ -229,11 +187,23 @@ bool AvatarTrack::parseTrailer(size_t trailerOffset)
 			return false;
 		}
 		if (!trailer.contains("version") || !trailer["version"].is_number_integer()
-			|| trailer["version"].get<int64_t>() != static_cast<int64_t>(k_version))
+			|| trailer["version"].get<int64_t>() != static_cast<int64_t>(m_version))
 		{
 			MIKAN_MT_LOG_ERROR("AvatarTrack::parseTrailer")
-				<< "Avatar track trailer version is missing or not " << k_version;
+				<< "Avatar track trailer version is missing or not the preamble's " << m_version;
 			return false;
+		}
+		int32_t shotIndex= 0;
+		if (m_version >= 2)
+		{
+			if (!trailer.contains("shot_index") || !trailer["shot_index"].is_number_integer()
+				|| trailer["shot_index"].get<int64_t>() < 0
+				|| trailer["shot_index"].get<int64_t>() > std::numeric_limits<int32_t>::max())
+			{
+				MIKAN_MT_LOG_ERROR("AvatarTrack::parseTrailer") << "Avatar track trailer shot_index is missing";
+				return false;
+			}
+			shotIndex= trailer["shot_index"].get<int32_t>();
 		}
 		if (!trailer.contains("recording_id") || !trailer["recording_id"].is_string() || !trailer.contains("client_id")
 			|| !trailer["client_id"].is_string())
@@ -299,6 +269,7 @@ bool AvatarTrack::parseTrailer(size_t trailerOffset)
 		}
 
 		m_recordingId= trailer["recording_id"].get<std::string>();
+		m_shotIndex= shotIndex;
 		m_clientId= trailer["client_id"].get<std::string>();
 		m_trailerRecordCount= trailer["record_count"].get<uint64_t>();
 		m_avatars= std::move(avatars);
@@ -380,7 +351,7 @@ bool AvatarTrack::parseRecords(size_t trailerOffset)
 
 				AvatarTrackRecord record;
 				record.avatarIndex= avatarIndex;
-				record.frameIndex= readValue<int64_t>(m_bytes, bodyOffset + sizeof(int32_t));
+				record.clientFrameIndex= readValue<int64_t>(m_bytes, bodyOffset + sizeof(int32_t));
 				record.rootTransform= glm::transpose(glm::make_mat4(rootRowMajor));
 				record.jointPoses= jointPoses;
 				record.morphWeights= jointPoses + jointFloats;

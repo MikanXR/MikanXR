@@ -225,6 +225,7 @@ namespace MikanXR
 	{
 		public int camera_id = -1;
 		public long frame_index;
+		public long client_frame_index = -1L;
 
 		public PublishCameraRenderTargetTextures()
 		{
@@ -238,6 +239,7 @@ namespace MikanXR
 			base.WriteFields(json);
 			json.Add("camera_id", MikanJson.WriteInt(this.camera_id));
 			json.Add("frame_index", MikanJson.WriteLong(this.frame_index));
+			json.Add("client_frame_index", MikanJson.WriteLong(this.client_frame_index));
 		}
 
 		public override void ReadFields(JObject json)
@@ -245,6 +247,7 @@ namespace MikanXR
 			base.ReadFields(json);
 			this.camera_id = MikanJson.ReadInt(MikanJson.Field(json, "camera_id"));
 			this.frame_index = MikanJson.ReadLong(MikanJson.Field(json, "frame_index"));
+			this.client_frame_index = MikanJson.ReadLong(MikanJson.Field(json, "client_frame_index"));
 		}
 
 		public override bool TryGetField(string fieldName, out object value)
@@ -253,6 +256,7 @@ namespace MikanXR
 			{
 				case "camera_id": value = this.camera_id; return true;
 				case "frame_index": value = this.frame_index; return true;
+				case "client_frame_index": value = this.client_frame_index; return true;
 			}
 			return base.TryGetField(fieldName, out value);
 		}
@@ -263,6 +267,7 @@ namespace MikanXR
 			{
 				case "camera_id": return MikanJson.TryAssign(value, ref this.camera_id);
 				case "frame_index": return MikanJson.TryAssign(value, ref this.frame_index);
+				case "client_frame_index": return MikanJson.TryAssign(value, ref this.client_frame_index);
 			}
 			return base.TrySetField(fieldName, value);
 		}

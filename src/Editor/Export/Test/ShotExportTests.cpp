@@ -1,18 +1,16 @@
 #include "ShotExportTests.h"
 #include "unit_test.h"
 
-#include "AudioIndex.h"
 #include "AvatarTrack.h"
-#include "CaptureManifest.h"
-#include "CapturePacker.h"
 #include "FrameMap.h"
+#include "HashUtils.h"
 #include "MikanCoreCAPI.h"
 #include "PoseTrack.h"
-#include "ShotAudioExport.h"
+#include "RecordingRequestHandler.h"
 #include "ShotAvatarExport.h"
 #include "ShotExport.h"
-#include "ShotExportGather.h"
 #include "SphericalHarmonics.h"
+#include "TakeShotWriter.h"
 
 #include "opencv2/core.hpp"
 #include "opencv2/imgcodecs.hpp"
@@ -23,7 +21,7 @@
 
 #include <configuru.hpp>
 
-#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -31,36 +29,39 @@
 #include <iterator>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ShotExportTestsInternal
 {
 const int k_imageWidth= 640;
 const int k_imageHeight= 480;
-const char* k_sessionId= "7b1d3d4f-3333-4c4c-9d9d-0123456789ab";
-const char* k_timestamp= "20261212_120000";
+const char* k_recordingId= "7b1d3d4f-3333-4c4c-9d9d-0123456789ab";
 const size_t k_frameCount= 4;
 const int64_t k_framePeriodUs= 33333;
 // The time slot of each pose track record in file order, which the loader sorts
 const size_t k_fileOrder[k_frameCount]= {2, 0, 3, 1};
 const char* k_avatarClientId= "Shot Export Test Client";
-const char* k_avatarRecordingId= "5e1f2a3b-bbbb-4ccc-8ddd-0123456789ab";
+const int32_t k_avatarShotIndex= 2;
 const std::string k_shaA= "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const std::string k_shaB= "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 const std::vector<uint8_t> k_modelABytes= {'g', 'l', 'T', 'F', 2, 0, 0, 0, 42};
 
-// A throwaway project folder holding the captures, removed on destruction
+// A throwaway recording folder, removed on destruction
 struct FixtureDir
 {
 	std::filesystem::path root;
-	std::filesystem::path projectDir;
+	std::filesystem::path recordingFolder;
+	std::filesystem::path shotFolder;
 
 	FixtureDir()
 	{
 		root= std::filesystem::temp_directory_path() / "mikan_shot_export_tests";
 		std::filesystem::remove_all(root);
-		projectDir= root / "project";
-		std::filesystem::create_directories(projectDir / "captures");
+		recordingFolder= root / "take_20261212_120000";
+		shotFolder= recordingFolder / "shot_03_Stage";
+		std::filesystem::create_directories(shotFolder);
+		std::filesystem::create_directories(sharedFolder());
 	}
 
 	~FixtureDir()
@@ -69,24 +70,12 @@ struct FixtureDir
 		std::filesystem::remove_all(root, ignored);
 	}
 
-	std::filesystem::path exportsDir() const { return projectDir / ShotExporter::k_exportsFolderName; }
+	std::filesystem::path sharedFolder() const { return recordingFolder / ShotExport::k_sharedFolderName; }
 };
-
-std::vector<uint8_t> makeMovieBytes()
-{
-	// More than one copy chunk, so the copy crosses a chunk boundary
-	std::vector<uint8_t> bytes(5 * 1024 * 1024 + 123);
-	uint32_t state= 12345u;
-	for (uint8_t& byte : bytes)
-	{
-		state= state * 1664525u + 1013904223u;
-		byte= (uint8_t)(state >> 24);
-	}
-	return bytes;
-}
 
 void writeBytes(const std::filesystem::path& path, const std::vector<uint8_t>& bytes)
 {
+	std::filesystem::create_directories(path.parent_path());
 	std::ofstream file(path, std::ios::binary);
 	file.write(reinterpret_cast<const char*>(bytes.data()), (std::streamsize)bytes.size());
 }
@@ -106,67 +95,26 @@ glm::mat4 makeFramePose(size_t frameIndex)
 
 double makeFrameFocal(size_t frameIndex) { return 500.0 + 3.0 * (double)frameIndex; }
 
-// Packs a capture of the given kind into the project's captures folder. A
-// trackcamera's track is written out of time order, which the loader sorts.
-bool packCapture(const FixtureDir& fixture, eCaptureKind kind, const std::vector<uint8_t>& movieBytes,
-				 std::filesystem::path& outCapturePath)
+glm::mat4 makeStageToWorld()
 {
-	const std::filesystem::path workingDir=
-		fixture.root / (std::string(".take_") + CaptureKindUtils::kindToString(kind));
-	std::filesystem::create_directories(workingDir);
-	writeBytes(workingDir / "movie.mp4", movieBytes);
+	glm::mat4 stageToWorld= glm::translate(glm::mat4(1.f), glm::vec3(1.5f, -0.25f, 2.f));
+	return glm::rotate(stageToWorld, glm::radians(35.f), glm::normalize(glm::vec3(0.3f, 1.f, -0.2f)));
+}
 
-	if (kind == eCaptureKind::trackcamera)
+// A stage space track written out of time order, which the loader sorts
+PoseTrack makeStageTrack()
+{
+	PoseTrackWriter writer(k_recordingId, k_imageWidth, k_imageHeight);
+	for (const size_t frameIndex : k_fileOrder)
 	{
-		PoseTrackWriter movieTrack(k_sessionId, k_imageWidth, k_imageHeight);
-		for (const size_t frameIndex : k_fileOrder)
-		{
-			movieTrack.append((int64_t)frameIndex * k_framePeriodUs, 1000000 + (int64_t)frameIndex * k_framePeriodUs,
-							  makeFramePose(frameIndex), makeFrameFocal(frameIndex), makeFrameFocal(frameIndex) + 1.0,
-							  0.5 * k_imageWidth, 0.5 * k_imageHeight + 2.0);
-		}
-		if (!movieTrack.writeToFile(workingDir / "movie.pose.json"))
-			return false;
+		writer.append((int64_t)frameIndex * k_framePeriodUs, 1000000 + (int64_t)frameIndex * k_framePeriodUs,
+					  makeFramePose(frameIndex), makeFrameFocal(frameIndex), makeFrameFocal(frameIndex) + 1.0,
+					  0.5 * k_imageWidth, 0.5 * k_imageHeight + 2.0);
 	}
 
-	CapturePackRequest request;
-	request.kind= kind;
-	request.workingDir= workingDir;
-	request.outputPath=
-		fixture.projectDir / "captures" / (std::string("take") + CaptureKindUtils::kindToExtension(kind));
-	request.sessionId= k_sessionId;
-	request.poseSpace= eCapturePoseSpace::arkit_world;
-	request.producer= CaptureManifest::makeEditorProducer();
-
-	std::string error;
-	if (!CapturePacker::pack(request, error))
-		return false;
-
-	outCapturePath= request.outputPath;
-	return true;
-}
-
-glm::mat4 makeTakeToWorld()
-{
-	glm::mat4 takeToWorld= glm::translate(glm::mat4(1.f), glm::vec3(1.5f, -0.25f, 2.f));
-	return glm::rotate(takeToWorld, glm::radians(35.f), glm::normalize(glm::vec3(0.3f, 1.f, -0.2f)));
-}
-
-ShotExportRequest makeRequest(const FixtureDir& fixture, const std::filesystem::path& capturePath)
-{
-	ShotExportRequest request;
-	request.capturePath= capturePath;
-	request.takeToWorld= makeTakeToWorld();
-	request.outputDirectory= ShotExporter::makeOutputDirectory(fixture.projectDir, capturePath, k_timestamp);
-	request.producer= CaptureManifest::makeEditorProducer();
-	return request;
-}
-
-eShotExportState runExport(const ShotExportRequest& request, std::string& outError, bool bCancelled= false)
-{
-	std::atomic<bool> bCancel= bCancelled;
-	std::atomic<float> progress= 0.f;
-	return ShotExporter::run(request, bCancel, progress, outError);
+	PoseTrack track;
+	track.loadFromJSON(writer.toConfig());
+	return track;
 }
 
 bool parseJsonFile(const std::filesystem::path& path, configuru::Config& outConfig)
@@ -248,16 +196,37 @@ SHLightingEnvironment makeDirectionalEnvironment(const glm::vec3& stageDirection
 	return environment;
 }
 
-// The compositor frame index the take holds in a time slot
+ShotManifest makeManifest()
+{
+	ShotManifest manifest;
+	manifest.producer= "MikanXR test";
+	manifest.createdUtc= "2026-12-12T12:00:00Z";
+	manifest.recordingId= k_recordingId;
+	manifest.shotIndex= 2;
+	manifest.sceneName= "Stage";
+	manifest.sceneId= 42;
+	manifest.imageWidth= k_imageWidth;
+	manifest.imageHeight= k_imageHeight;
+	manifest.frameCount= (int64_t)k_frameCount;
+	manifest.frameRate= 1.0e6 / (double)k_framePeriodUs;
+	manifest.durationUs= 3 * k_framePeriodUs;
+	manifest.plateFileName= "plate.mp4";
+	return manifest;
+}
+
+// The compositor frame index the shot holds in a time slot
 int64_t makeCompositorFrameIndex(size_t timeSlot) { return 500 + 10 * (int64_t)timeSlot; }
 
-// A frame map of recordCount records beside the capture, each record's frame index from its time slot
-bool writeFrameMap(const std::filesystem::path& capturePath, size_t recordCount)
+// A frame map of recordCount records, each record's frame index from its time slot in file order
+FrameMap makeFrameMap(size_t recordCount)
 {
-	FrameMapWriter writer(k_sessionId);
+	FrameMapWriter writer(k_recordingId);
 	for (size_t recordIndex= 0; recordIndex < recordCount; ++recordIndex)
 		writer.append(makeCompositorFrameIndex(k_fileOrder[recordIndex % k_frameCount]));
-	return writer.writeToFile(FrameMap::sidecarPathForCapture(capturePath));
+
+	FrameMap frameMap;
+	frameMap.loadFromJSON(writer.toConfig());
+	return frameMap;
 }
 
 glm::mat4 makeAvatarRoot(int variant)
@@ -306,13 +275,13 @@ bool writeAvatarPose(MikanContext context, int32_t avatarId, size_t timeSlotOrUn
 
 const size_t k_unmappedSlot= 99;
 
-// One client's avatar track beside the capture, written through the client SDK:
+// One client's avatar track for shot k_avatarShotIndex, written through the client SDK and placed in the shot
+// folder where its upload lands:
 //	Alice (two joints, one morph target, model A) at slots 1, 3, unmapped, 0, then 3 again
 //	Bob (one joint, model B) at slot 2
 //	a second Alice (one joint, model A) at slot 2
 //	Dan (one joint, model B) only at an unmapped frame
-// Model A's file is beside the capture and model B's is not.
-bool writeAvatarSidecars(const std::filesystem::path& capturePath)
+bool writeShotAvatarTrack(const std::filesystem::path& shotFolder)
 {
 	MikanContext context= nullptr;
 	if (Mikan_Initialize(k_avatarClientId, MikanLogLevel_Error, nullptr, &context) != MikanCoreResult_Success
@@ -353,7 +322,7 @@ bool writeAvatarSidecars(const std::filesystem::path& capturePath)
 	dan.avatar_id= 12;
 	dan.name= "Dan";
 
-	bool bSuccess= Mikan_OpenAvatarDataBuffer(context, k_avatarRecordingId) == MikanCoreResult_Success;
+	bool bSuccess= Mikan_OpenAvatarDataBuffer(context, k_recordingId, k_avatarShotIndex) == MikanCoreResult_Success;
 	bSuccess&= Mikan_RegisterAvatar(context, &alice) == MikanCoreResult_Success;
 	bSuccess&= Mikan_RegisterAvatar(context, &bob) == MikanCoreResult_Success;
 	bSuccess&= Mikan_RegisterAvatar(context, &secondAlice) == MikanCoreResult_Success;
@@ -369,22 +338,28 @@ bool writeAvatarSidecars(const std::filesystem::path& capturePath)
 	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
 	Mikan_Shutdown(context);
 
-	// The SDK names its buffer from the client name and the recording id, each sanitized
+	// The SDK names its buffer from the client name, the recording id and the shot index
 	const std::filesystem::path bufferPath=
 		std::filesystem::temp_directory_path()
 		/ ("mikan_avatars_" + AvatarTrack::sanitizeClientName(k_avatarClientId) + "_"
-		   + AvatarTrack::sanitizeClientName(k_avatarRecordingId) + ".mkavtrk");
+		   + AvatarTrack::sanitizeClientName(k_recordingId) + "_" + std::to_string(k_avatarShotIndex) + ".mkavtrk");
 	std::error_code ec;
 	if (bSuccess)
 	{
-		std::filesystem::copy_file(bufferPath, AvatarTrack::trackSidecarPathForCapture(capturePath, k_avatarClientId),
-								   std::filesystem::copy_options::overwrite_existing, ec);
+		const std::filesystem::path trackPath= RecordingRequestHandler::makeAvatarTrackPath(
+			shotFolder, k_recordingId, k_avatarShotIndex, k_avatarClientId);
+		std::filesystem::create_directories(trackPath.parent_path(), ec);
+		std::filesystem::copy_file(bufferPath, trackPath, std::filesystem::copy_options::overwrite_existing, ec);
 		bSuccess&= !ec;
 	}
 	std::filesystem::remove(bufferPath, ec);
-
-	writeBytes(AvatarTrack::modelSidecarPathForCapture(capturePath, k_shaA), k_modelABytes);
 	return bSuccess;
+}
+
+// Model A as its upload lands in the recording's shared folder
+void writeSharedModelA(const std::filesystem::path& sharedFolder)
+{
+	writeBytes(RecordingRequestHandler::makeAvatarModelPath(sharedFolder, k_shaA), k_modelABytes);
 }
 
 // One avatars.bin record as written: the time, the root row-major, then jointFloats and morphFloats floats
@@ -427,69 +402,161 @@ ShotAvatarRecord readShotAvatarRecord(const std::vector<uint8_t>& bytes, size_t 
 		std::memcpy(record.morphs.data(), bytes.data() + offset, sizeof(float) * morphFloats);
 	return record;
 }
-} // namespace ShotExportTestsInternal
 
-bool run_shot_export_tests()
+// Polls a shot writer until its worker has nothing left to do
+bool waitForShotWriter(TakeShotWriter& writer)
 {
-	UNIT_TEST_MODULE_BEGIN("shot_export")
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_output_directory_naming);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_camera_track_and_plate);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest_and_meshes);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lighting_and_environment_map);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_refused_and_cancelled_exports_leave_nothing);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_need_a_matching_frame_map);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_stencil_from_another_session_is_refused);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_audio_stems);
-	UNIT_TEST_MODULE_END()
+	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(30);
+	while (std::chrono::steady_clock::now() < deadline)
+	{
+		if (writer.getState() == eTakeShotState::encoding && writer.isEncoderDone())
+		{
+			writer.startWriting(TakeAudioStemsResult());
+		}
+		writer.update();
+		if (writer.isSettled() && !writer.isWorkerRunning())
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	return false;
 }
 
-bool shot_export_test_output_directory_naming()
+// One pose of a one-joint avatar, written under an index, whose joints start at jointBase so the record it lands
+// on says which pose it was
+struct IndexedPose
+{
+	int64_t index= 0;
+	float jointBase= 0.f;
+};
+
+// A track of the test client holding one avatar, Solo, with the poses in the order given, placed where its upload
+// lands in the shot folder
+bool writeIndexedPoseTrack(const std::filesystem::path& shotFolder, const std::vector<IndexedPose>& poses)
+{
+	MikanContext context= nullptr;
+	if (Mikan_Initialize(k_avatarClientId, MikanLogLevel_Error, nullptr, &context) != MikanCoreResult_Success
+		|| context == nullptr)
+		return false;
+
+	const int32_t parents[1]= {-1};
+	const std::vector<float> rest= makeFloats(0.25f, 7);
+	MikanAvatarDescriptor solo= {};
+	solo.avatar_id= 1;
+	solo.name= "Solo";
+	solo.model_sha256= k_shaB.c_str();
+	solo.joint_count= 1;
+	solo.joint_names= "root";
+	solo.joint_parents= parents;
+	solo.rest_pose= rest.data();
+
+	const RowMajorMatrix root= toRowMajor(makeAvatarRoot(0));
+	bool bSuccess= Mikan_OpenAvatarDataBuffer(context, k_recordingId, k_avatarShotIndex) == MikanCoreResult_Success;
+	bSuccess&= Mikan_RegisterAvatar(context, &solo) == MikanCoreResult_Success;
+	for (const IndexedPose& pose : poses)
+	{
+		const std::vector<float> joints= makeFloats(pose.jointBase, 7);
+		bSuccess&= Mikan_WriteAvatarPose(context, 1, pose.index, root.values, joints.data(), 7, nullptr, 0)
+				   == MikanCoreResult_Success;
+	}
+	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
+	Mikan_Shutdown(context);
+
+	const std::filesystem::path bufferPath=
+		std::filesystem::temp_directory_path()
+		/ ("mikan_avatars_" + AvatarTrack::sanitizeClientName(k_avatarClientId) + "_"
+		   + AvatarTrack::sanitizeClientName(k_recordingId) + "_" + std::to_string(k_avatarShotIndex) + ".mkavtrk");
+	std::error_code ec;
+	if (bSuccess)
+	{
+		const std::filesystem::path trackPath= RecordingRequestHandler::makeAvatarTrackPath(
+			shotFolder, k_recordingId, k_avatarShotIndex, k_avatarClientId);
+		std::filesystem::create_directories(trackPath.parent_path(), ec);
+		std::filesystem::copy_file(bufferPath, trackPath, std::filesystem::copy_options::overwrite_existing, ec);
+		bSuccess&= !ec;
+	}
+	std::filesystem::remove(bufferPath, ec);
+	return bSuccess;
+}
+
+// A version 2 frame map whose records, in file order, name the client frame clientFrameBySlot gives their time slot
+// for clientId
+FrameMap makeClientFrameMap(const std::string& clientId, const std::vector<int64_t>& clientFrameBySlot)
+{
+	FrameMapWriter writer(k_recordingId);
+	for (size_t recordIndex= 0; recordIndex < k_frameCount; ++recordIndex)
+	{
+		const size_t timeSlot= k_fileOrder[recordIndex];
+		writer.append(makeCompositorFrameIndex(timeSlot), {{clientId, clientFrameBySlot[timeSlot]}});
+	}
+
+	FrameMap frameMap;
+	frameMap.loadFromJSON(writer.toConfig());
+	return frameMap;
+}
+
+// Joins Solo's poses through the frame map and reads back, per joined record in time order, its time slot and the
+// joint base of the pose it took
+bool joinIndexedPoses(const std::vector<IndexedPose>& poses, const FrameMap& frameMap,
+					  std::vector<std::pair<size_t, float>>& outSlotPoses)
+{
+	outSlotPoses.clear();
+
+	FixtureDir fixture;
+	if (!writeIndexedPoseTrack(fixture.shotFolder, poses))
+		return false;
+
+	ShotAvatarExport avatarExport;
+	avatarExport.gather(ShotAvatarExport::findShotTracks(fixture.shotFolder), frameMap, makeStageTrack());
+	if (!avatarExport.hasAvatars())
+		return true;
+
+	std::string error;
+	if (!avatarExport.write(makeStageToWorld(), fixture.shotFolder, fixture.sharedFolder(), error))
+		return false;
+
+	const std::vector<uint8_t> records= readBytes(fixture.shotFolder / ShotExport::k_avatarRecordsFileName);
+	const size_t recordBytes= shotAvatarRecordBytes(7, 0);
+	if (records.size() % recordBytes != 0)
+		return false;
+
+	for (size_t offset= 0; offset < records.size(); offset+= recordBytes)
+	{
+		const ShotAvatarRecord record= readShotAvatarRecord(records, offset, 7, 0);
+		outSlotPoses.emplace_back((size_t)(record.timeUs / k_framePeriodUs), record.joints[0]);
+	}
+	return true;
+}
+} // namespace ShotExportTestsInternal
+
+bool shot_export_test_folder_names()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("the shot folder is named after the capture and the time, and never reuses a folder")
-	FixtureDir fixture;
-	const std::filesystem::path capturePath= fixture.projectDir / "captures" / "take_1.trackcamera";
-
-	const std::filesystem::path first= ShotExporter::makeOutputDirectory(fixture.projectDir, capturePath, k_timestamp);
-	success&= UNIT_TEST_CHECK(first == fixture.exportsDir() / (std::string("take_1_") + k_timestamp));
-	success&= UNIT_TEST_CHECK(ShotExporter::makeWorkingDirectory(first)
-							  == fixture.exportsDir() / (std::string(".export_take_1_") + k_timestamp));
-
-	// A folder of that name, finished or in progress, moves the next one aside
-	std::filesystem::create_directories(first);
-	const std::filesystem::path second= ShotExporter::makeOutputDirectory(fixture.projectDir, capturePath, k_timestamp);
-	success&= UNIT_TEST_CHECK(second == fixture.exportsDir() / (std::string("take_1_") + k_timestamp + "_2"));
-
-	std::filesystem::create_directories(ShotExporter::makeWorkingDirectory(second));
-	const std::filesystem::path third= ShotExporter::makeOutputDirectory(fixture.projectDir, capturePath, k_timestamp);
-	success&= UNIT_TEST_CHECK(third == fixture.exportsDir() / (std::string("take_1_") + k_timestamp + "_3"));
+	UNIT_TEST_BEGIN("a shot folder is its two digit shot number and its scene's name made file safe")
+	success&= UNIT_TEST_CHECK(ShotExport::makeShotFolderName(0, "Living Room") == "shot_01_Living_Room");
+	success&= UNIT_TEST_CHECK(ShotExport::makeShotFolderName(11, "") == "shot_12_scene");
+	success&= UNIT_TEST_CHECK(ShotExport::makeShotFolderName(99, "caf\xC3\xA9") == "shot_100_caf__");
+	success&= UNIT_TEST_CHECK(ShotExport::sanitizeFileStem("CON", "x") == "CON_");
 	UNIT_TEST_COMPLETE()
 }
 
-bool shot_export_test_camera_track_and_plate()
+bool shot_export_test_camera_track()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("the camera track carries every frame into the world and the plate is the movie byte for byte")
+	UNIT_TEST_BEGIN("the camera track carries every stage pose into the world through the stage, in time order")
 	FixtureDir fixture;
-	const std::vector<uint8_t> movieBytes= makeMovieBytes();
-	std::filesystem::path capturePath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, movieBytes, capturePath));
-	if (!success)
-	{
-		UNIT_TEST_COMPLETE()
-	}
+	const PoseTrack stageTrack= makeStageTrack();
+	success&= UNIT_TEST_CHECK(stageTrack.getFrameCount() == k_frameCount);
 
-	const ShotExportRequest request= makeRequest(fixture, capturePath);
+	const glm::mat4 stageToWorld= makeStageToWorld();
+	const std::filesystem::path cameraPath= fixture.shotFolder / ShotExport::k_cameraFileName;
 	std::string error;
-	success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
+	success&= UNIT_TEST_CHECK(ShotExport::writeCameraTrack(stageTrack, stageToWorld, cameraPath, error));
 	success&= UNIT_TEST_CHECK(error.empty());
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(ShotExporter::makeWorkingDirectory(request.outputDirectory)));
 
 	configuru::Config cameraConfig;
-	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_cameraFileName, cameraConfig));
+	success&= UNIT_TEST_CHECK(parseJsonFile(cameraPath, cameraConfig));
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
@@ -497,21 +564,19 @@ bool shot_export_test_camera_track_and_plate()
 
 	PoseTrack cameraTrack;
 	success&= UNIT_TEST_CHECK(cameraTrack.loadFromJSON(cameraConfig));
-	success&= UNIT_TEST_CHECK(cameraTrack.getSessionId() == k_sessionId);
+	success&= UNIT_TEST_CHECK(cameraTrack.getSessionId() == k_recordingId);
 	success&= UNIT_TEST_CHECK(cameraTrack.getImageWidth() == k_imageWidth);
 	success&= UNIT_TEST_CHECK(cameraTrack.getImageHeight() == k_imageHeight);
-	success&= UNIT_TEST_CHECK(!cameraTrack.hasDepthTrack());
 	success&= UNIT_TEST_CHECK(cameraTrack.getFrameCount() == k_frameCount);
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
 
-	const glm::mat4 takeToWorld= makeTakeToWorld();
 	for (size_t frameIndex= 0; frameIndex < k_frameCount; ++frameIndex)
 	{
 		const PoseTrackFrame& frame= cameraTrack.getFrame(frameIndex);
-		// Written in time order, whatever order the capture's track was in
+		// Written in time order, whatever order the stage track was in
 		success&= UNIT_TEST_CHECK(frame.fileIndex == frameIndex);
 		success&= UNIT_TEST_CHECK(frame.timeUs == (int64_t)frameIndex * k_framePeriodUs);
 		success&= UNIT_TEST_CHECK(frame.captureTimestampUs == 1000000 + (int64_t)frameIndex * k_framePeriodUs);
@@ -519,58 +584,38 @@ bool shot_export_test_camera_track_and_plate()
 		success&= UNIT_TEST_CHECK(frame.fy == makeFrameFocal(frameIndex) + 1.0);
 		success&= UNIT_TEST_CHECK(frame.cx == 0.5 * k_imageWidth);
 		success&= UNIT_TEST_CHECK(frame.cy == 0.5 * k_imageHeight + 2.0);
-		success&=
-			UNIT_TEST_CHECK(maxElementDifference(frame.cameraToWorld, takeToWorld * makeFramePose(frameIndex)) < 1e-5f);
+		success&= UNIT_TEST_CHECK(maxElementDifference(frame.cameraToWorld, stageToWorld * makeFramePose(frameIndex))
+								  < 1e-5f);
 	}
-
-	success&= UNIT_TEST_CHECK(readBytes(request.outputDirectory / "plate.mp4") == movieBytes);
 	UNIT_TEST_COMPLETE()
 }
 
-bool shot_export_test_shot_manifest_and_meshes()
+bool shot_export_test_shot_manifest()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("shot.json describes the folder, a mesh round-trips, and no lighting means no lighting keys")
-	FixtureDir fixture;
-	std::filesystem::path capturePath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
-	if (!success)
-	{
-		UNIT_TEST_COMPLETE()
-	}
-
-	ShotExportRequest request= makeRequest(fixture, capturePath);
-	ShotExportMesh tableMesh;
+	UNIT_TEST_BEGIN("shot.json carries every version 1 key, the recording, the shot index and the scene, and "
+					"recording.json lists the shots")
+	ShotManifest manifest= makeManifest();
+	ShotManifestMesh tableMesh;
 	tableMesh.name= "Table/Top";
-	tableMesh.glbBytes= {'g', 'l', 'T', 'F', 1, 2, 3, 4};
+	tableMesh.file= "../shared/meshes/" + k_shaA + ".glb";
 	tableMesh.worldTransform= glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(0.5f, 0.f, -1.f)),
 										  glm::radians(20.f), glm::vec3(0.f, 1.f, 0.f));
 	tableMesh.bClientHoldout= false;
-	request.meshes.push_back(tableMesh);
+	manifest.meshes.push_back(tableMesh);
 
-	// Sanitizes to the same stem without regard to case, so it is made unique
-	ShotExportMesh roomMesh;
-	roomMesh.name= "table_top";
-	roomMesh.glbBytes= {9, 8, 7};
-	request.meshes.push_back(roomMesh);
-
-	std::string error;
-	success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
-
-	configuru::Config shot;
-	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shot));
-	if (!success)
-	{
-		UNIT_TEST_COMPLETE()
-	}
-
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
 	success&= UNIT_TEST_CHECK(shot["format"].as_string() == "mikan-shot");
-	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 1);
-	success&= UNIT_TEST_CHECK(shot["producer"].as_string() == CaptureManifest::makeEditorProducer());
-	success&= UNIT_TEST_CHECK(!shot["created_utc"].as_string().empty());
-	success&= UNIT_TEST_CHECK(shot["source"]["capture"].as_string() == "take.trackcamera");
-	success&= UNIT_TEST_CHECK(shot["source"]["session_id"].as_string() == k_sessionId);
+	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
+	success&= UNIT_TEST_CHECK(shot["producer"].as_string() == "MikanXR test");
+	success&= UNIT_TEST_CHECK(shot["created_utc"].as_string() == "2026-12-12T12:00:00Z");
+	success&= UNIT_TEST_CHECK(shot["recording"].as_string() == k_recordingId);
+	success&= UNIT_TEST_CHECK(shot["shot_index"].as_integer<int>() == 2);
+	success&= UNIT_TEST_CHECK(shot["scene"]["name"].as_string() == "Stage");
+	success&= UNIT_TEST_CHECK(shot["scene"]["id"].as_integer<int>() == 42);
+	success&= UNIT_TEST_CHECK(shot["source"]["session_id"].as_string() == k_recordingId);
+	success&= UNIT_TEST_CHECK(!shot["source"].has_key("capture"));
 	success&= UNIT_TEST_CHECK(shot["space"]["up"].as_string() == "+Y");
 	success&= UNIT_TEST_CHECK(shot["space"]["forward"].as_string() == "-Z");
 	success&= UNIT_TEST_CHECK(shot["space"]["handedness"].as_string() == "right");
@@ -584,32 +629,124 @@ bool shot_export_test_shot_manifest_and_meshes()
 	success&= UNIT_TEST_CHECK(shot["camera"].as_string() == "camera.json");
 	success&= UNIT_TEST_CHECK(!shot.has_key("lighting"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("environment"));
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotExporter::k_lightingFileName));
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotExporter::k_environmentFileName));
-	// A take with no avatar sidecars
 	success&= UNIT_TEST_CHECK(!shot.has_key("avatars"));
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_tableFileName));
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_recordsFileName));
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_modelsFolderName));
+	success&= UNIT_TEST_CHECK(!shot.has_key("audio"));
 
 	const auto& meshes= shot["meshes"].as_array();
-	success&= UNIT_TEST_CHECK(meshes.size() == 2);
-	if (!success)
+	success&= UNIT_TEST_CHECK(meshes.size() == 1);
+	if (meshes.size() == 1)
 	{
-		UNIT_TEST_COMPLETE()
+		success&= UNIT_TEST_CHECK(meshes[0]["name"].as_string() == "Table/Top");
+		success&= UNIT_TEST_CHECK(meshes[0]["file"].as_string() == tableMesh.file);
+		success&= UNIT_TEST_CHECK(meshes[0]["client_holdout"].as_bool() == false);
+		success&= UNIT_TEST_CHECK(
+			maxElementDifference(rowMajorConfigToMatrix(meshes[0]["transform"]), tableMesh.worldTransform) < 1e-6f);
 	}
 
-	success&= UNIT_TEST_CHECK(meshes[0]["name"].as_string() == "Table/Top");
-	success&= UNIT_TEST_CHECK(meshes[0]["file"].as_string() == "meshes/Table_Top.glb");
-	success&= UNIT_TEST_CHECK(meshes[0]["client_holdout"].as_bool() == false);
-	success&= UNIT_TEST_CHECK(
-		maxElementDifference(rowMajorConfigToMatrix(meshes[0]["transform"]), tableMesh.worldTransform) < 1e-6f);
-	success&= UNIT_TEST_CHECK(readBytes(request.outputDirectory / meshes[0]["file"].as_string()) == tableMesh.glbBytes);
+	manifest.bHasLighting= true;
+	manifest.bHasAvatars= true;
+	const configuru::Config fullShot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(fullShot["lighting"].as_string() == "lighting.json");
+	success&= UNIT_TEST_CHECK(fullShot["environment"]["file"].as_string() == "environment.hdr");
+	success&= UNIT_TEST_CHECK(fullShot["environment"]["projection"].as_string() == "equirectangular");
+	success&= UNIT_TEST_CHECK(fullShot["environment"]["width"].as_integer<int>() == 128);
+	success&= UNIT_TEST_CHECK(fullShot["environment"]["height"].as_integer<int>() == 64);
+	success&= UNIT_TEST_CHECK(fullShot["environment"]["center"].as_string() == "-Z");
+	success&= UNIT_TEST_CHECK(fullShot["environment"]["right"].as_string() == "+X");
+	success&= UNIT_TEST_CHECK(fullShot["environment"]["top"].as_string() == "+Y");
+	success&= UNIT_TEST_CHECK(fullShot["avatars"].as_string() == "avatars.json");
 
-	success&= UNIT_TEST_CHECK(meshes[1]["name"].as_string() == "table_top");
-	success&= UNIT_TEST_CHECK(meshes[1]["file"].as_string() == "meshes/table_top_2.glb");
-	success&= UNIT_TEST_CHECK(meshes[1]["client_holdout"].as_bool() == true);
-	success&= UNIT_TEST_CHECK(readBytes(request.outputDirectory / meshes[1]["file"].as_string()) == roomMesh.glbBytes);
+	RecordingManifestShot first;
+	first.folder= "shot_01_Stage";
+	first.shotIndex= 0;
+	first.sceneName= "Stage";
+	first.sceneId= 42;
+	first.frameCount= 120;
+	first.frameRate= 29.97;
+	first.durationUs= 3970000;
+	RecordingManifestShot second= first;
+	second.folder= "shot_02_Garden";
+	second.shotIndex= 1;
+	second.sceneName= "Garden";
+	second.sceneId= 43;
+	const configuru::Config recording=
+		ShotExport::makeRecordingConfig(k_recordingId, "MikanXR test", "2026-12-12T12:00:00Z", {first, second});
+	success&= UNIT_TEST_CHECK(recording["format"].as_string() == "mikan-recording");
+	success&= UNIT_TEST_CHECK(recording["version"].as_integer<int>() == 1);
+	success&= UNIT_TEST_CHECK(recording["producer"].as_string() == "MikanXR test");
+	success&= UNIT_TEST_CHECK(recording["created_utc"].as_string() == "2026-12-12T12:00:00Z");
+	success&= UNIT_TEST_CHECK(recording["recording_id"].as_string() == k_recordingId);
+	success&= UNIT_TEST_CHECK(recording["shots"].array_size() == 2);
+	if (recording["shots"].array_size() == 2)
+	{
+		const configuru::Config& entry= recording["shots"][1];
+		success&= UNIT_TEST_CHECK(entry["folder"].as_string() == "shot_02_Garden");
+		success&= UNIT_TEST_CHECK(entry["shot_index"].as_integer<int>() == 1);
+		success&= UNIT_TEST_CHECK(entry["scene"]["name"].as_string() == "Garden");
+		success&= UNIT_TEST_CHECK(entry["scene"]["id"].as_integer<int>() == 43);
+		success&= UNIT_TEST_CHECK(entry["frame_count"].as_integer<int>() == 120);
+		success&= UNIT_TEST_CHECK(std::fabs(entry["frame_rate"].as_double() - 29.97) < 1e-9);
+		success&= UNIT_TEST_CHECK(entry["duration_us"].as_integer<int64_t>() == 3970000);
+	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_shared_meshes()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a mesh is written once into the shared folder under the hash of its bytes, whichever shot asks, "
+					"and when two ask at once")
+	FixtureDir fixture;
+	const std::vector<uint8_t> tableBytes= {'g', 'l', 'T', 'F', 1, 2, 3, 4};
+	const std::vector<uint8_t> roomBytes= {9, 8, 7};
+
+	// Two shots of the same scene name the same file
+	std::string firstFile, secondFile, roomFile, error;
+	success&= UNIT_TEST_CHECK(ShotExport::writeSharedMesh(tableBytes, fixture.sharedFolder(), firstFile, error));
+	success&= UNIT_TEST_CHECK(ShotExport::writeSharedMesh(tableBytes, fixture.sharedFolder(), secondFile, error));
+	success&= UNIT_TEST_CHECK(ShotExport::writeSharedMesh(roomBytes, fixture.sharedFolder(), roomFile, error));
+	success&= UNIT_TEST_CHECK(firstFile == secondFile);
+	success&= UNIT_TEST_CHECK(firstFile != roomFile);
+	success&= UNIT_TEST_CHECK(firstFile.rfind("../shared/meshes/", 0) == 0);
+
+	const std::filesystem::path meshesFolder= fixture.sharedFolder() / ShotExport::k_meshesFolderName;
+	success&= UNIT_TEST_CHECK(countEntries(meshesFolder) == 2);
+
+	// The file name is the hash of the bytes in it, and the path resolves from a shot folder
+	const std::filesystem::path tablePath= (fixture.shotFolder / firstFile).lexically_normal();
+	success&= UNIT_TEST_CHECK(readBytes(tablePath) == tableBytes);
+	success&= UNIT_TEST_CHECK(tablePath.stem().string() == HashUtils::sha256File(tablePath));
+	success&= UNIT_TEST_CHECK(tablePath.extension() == ".glb");
+	success&= UNIT_TEST_CHECK(readBytes((fixture.shotFolder / roomFile).lexically_normal()) == roomBytes);
+
+	// Two shot workers placing one new hash at once both succeed, and one file holds it
+	const std::vector<uint8_t> chairBytes= {'c', 'h', 'a', 'i', 'r'};
+	const int k_racers= 4;
+	bool racerSucceeded[k_racers]= {};
+	std::string racerFiles[k_racers];
+	{
+		std::vector<std::thread> racers;
+		for (int racer= 0; racer < k_racers; ++racer)
+		{
+			racers.emplace_back(
+				[&, racer]()
+				{
+					std::string racerError;
+					racerSucceeded[racer]=
+						ShotExport::writeSharedMesh(chairBytes, fixture.sharedFolder(), racerFiles[racer], racerError);
+				});
+		}
+		for (std::thread& racer : racers)
+			racer.join();
+	}
+	for (int racer= 0; racer < k_racers; ++racer)
+	{
+		success&= UNIT_TEST_CHECK(racerSucceeded[racer]);
+		success&= UNIT_TEST_CHECK(racerFiles[racer] == racerFiles[0]);
+	}
+	success&= UNIT_TEST_CHECK(countEntries(meshesFolder) == 3);
+	success&= UNIT_TEST_CHECK(readBytes((fixture.shotFolder / racerFiles[0]).lexically_normal()) == chairBytes);
 	UNIT_TEST_COMPLETE()
 }
 
@@ -619,14 +756,8 @@ bool shot_export_test_lighting_and_environment_map()
 
 	UNIT_TEST_BEGIN("the environment map's brightest pixel looks along the light carried from stage to world")
 	FixtureDir fixture;
-	std::filesystem::path capturePath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
-	if (!success)
-	{
-		UNIT_TEST_COMPLETE()
-	}
 
-	// A stage turned and tilted in the world, and scaled, which the export ignores
+	// A stage turned and tilted in the world, and scaled, which the writers ignore
 	const glm::vec3 stageLight= glm::normalize(glm::vec3(0.3f, 0.5f, -0.8f));
 	glm::mat4 stageToWorld= glm::translate(glm::mat4(1.f), glm::vec3(2.f, 0.f, -3.f));
 	stageToWorld= glm::rotate(stageToWorld, glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f));
@@ -635,33 +766,25 @@ bool shot_export_test_lighting_and_environment_map()
 	const glm::vec3 worldLight= glm::normalize(glm::vec3(stageToWorld * glm::vec4(stageLight, 0.f)));
 	const glm::vec3 keyLight= glm::normalize(glm::vec3(0.f, 1.f, 1.f));
 
-	ShotExportRequest request= makeRequest(fixture, capturePath);
-	request.lighting.bHasLighting= true;
-	request.lighting.environment= makeDirectionalEnvironment(stageLight);
-	request.lighting.directionality= 0.6f;
-	request.lighting.keyLightDirection= keyLight;
-	request.lighting.stageToWorld= stageToWorld;
+	ShotLighting shotLighting;
+	shotLighting.bHasLighting= true;
+	shotLighting.environment= makeDirectionalEnvironment(stageLight);
+	shotLighting.directionality= 0.6f;
+	shotLighting.keyLightDirection= keyLight;
+	shotLighting.stageToWorld= stageToWorld;
 
+	const std::filesystem::path lightingPath= fixture.shotFolder / ShotExport::k_lightingFileName;
+	const std::filesystem::path environmentPath= fixture.shotFolder / ShotExport::k_environmentFileName;
 	std::string error;
-	success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
+	success&= UNIT_TEST_CHECK(ShotExport::writeLighting(shotLighting, lightingPath, error));
+	success&= UNIT_TEST_CHECK(ShotExport::writeEnvironmentMap(shotLighting, environmentPath, error));
 
-	configuru::Config shot;
-	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shot));
 	configuru::Config lighting;
-	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_lightingFileName, lighting));
+	success&= UNIT_TEST_CHECK(parseJsonFile(lightingPath, lighting));
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
-
-	success&= UNIT_TEST_CHECK(shot["lighting"].as_string() == "lighting.json");
-	success&= UNIT_TEST_CHECK(shot["environment"]["file"].as_string() == "environment.hdr");
-	success&= UNIT_TEST_CHECK(shot["environment"]["projection"].as_string() == "equirectangular");
-	success&= UNIT_TEST_CHECK(shot["environment"]["width"].as_integer<int>() == 128);
-	success&= UNIT_TEST_CHECK(shot["environment"]["height"].as_integer<int>() == 64);
-	success&= UNIT_TEST_CHECK(shot["environment"]["center"].as_string() == "-Z");
-	success&= UNIT_TEST_CHECK(shot["environment"]["right"].as_string() == "+X");
-	success&= UNIT_TEST_CHECK(shot["environment"]["top"].as_string() == "+Y");
 
 	success&= UNIT_TEST_CHECK(lighting["format"].as_string() == "mikan-shot-lighting");
 	success&= UNIT_TEST_CHECK(lighting["version"].as_integer<int>() == 1);
@@ -678,7 +801,7 @@ bool shot_export_test_lighting_and_environment_map()
 	{
 		for (int channel= 0; channel < 3; ++channel)
 		{
-			const float expected= request.lighting.environment.coefficients[coefficientIndex][channel];
+			const float expected= shotLighting.environment.coefficients[coefficientIndex][channel];
 			success&=
 				UNIT_TEST_CHECK(std::fabs(coefficients[coefficientIndex * 3 + channel].as_float() - expected) < 1e-6f);
 		}
@@ -690,7 +813,7 @@ bool shot_export_test_lighting_and_environment_map()
 	success&=
 		UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(lighting["stage_to_world"]), stageToWorld) < 1e-6f);
 
-	const std::vector<uint8_t> hdrBytes= readBytes(request.outputDirectory / ShotExporter::k_environmentFileName);
+	const std::vector<uint8_t> hdrBytes= readBytes(environmentPath);
 	const cv::Mat environment= cv::imdecode(hdrBytes, cv::IMREAD_UNCHANGED);
 	success&= UNIT_TEST_CHECK(environment.cols == 128 && environment.rows == 64);
 	success&= UNIT_TEST_CHECK(environment.type() == CV_32FC3);
@@ -718,7 +841,7 @@ bool shot_export_test_lighting_and_environment_map()
 
 	// The radiance falls off slowly around its peak and the file stores an 8 bit
 	// mantissa, so neighbours of the true peak can tie: a few pixels' slack
-	const glm::vec3 brightestDirection= ShotExporter::environmentPixelDirection(brightestColumn, brightestRow);
+	const glm::vec3 brightestDirection= ShotExport::environmentPixelDirection(brightestColumn, brightestRow);
 	success&= UNIT_TEST_CHECK(glm::dot(brightestDirection, worldLight) > std::cos(glm::radians(8.f)));
 
 	// BGR on disk: the light is reddest, so the third channel is the largest
@@ -727,53 +850,50 @@ bool shot_export_test_lighting_and_environment_map()
 	UNIT_TEST_COMPLETE()
 }
 
-bool shot_export_test_refused_and_cancelled_exports_leave_nothing()
+bool shot_export_test_audio_config()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("a capture that is not a track camera, a file that is no capture, and a cancel leave no folder")
-	FixtureDir fixture;
-	std::filesystem::path stillCameraPath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::stillcamera, makeMovieBytes(), stillCameraPath));
-	std::filesystem::path trackCameraPath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), trackCameraPath));
+	UNIT_TEST_BEGIN("a stem is listed with its format and its anchors, starting at plate zero and only moving forward")
+	ShotAudioStem stem;
+	stem.label= "mic";
+	stem.kind= eAudioStemKind::Input;
+	stem.sampleRate= 96000;
+	stem.channelCount= 2;
+	stem.sampleKind= eAudioSampleKind::Float32;
+	stem.frameCount= 5760000;
+	// Frame 0 a microsecond off plate zero, and an anchor that goes back in time, which the shot drops
+	stem.anchors= {{0, 1}, {96000, 1000021}, {192000, 900000}, {288000, 3000050}};
+
+	ShotManifest manifest= makeManifest();
+	manifest.audioStems.push_back(stem);
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(shot.has_key("audio") && shot["audio"]["stems"].array_size() == 1);
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
 
-	std::string error;
-	ShotExportRequest stillRequest= makeRequest(fixture, stillCameraPath);
-	success&= UNIT_TEST_CHECK(runExport(stillRequest, error) == eShotExportState::failed);
-	success&= UNIT_TEST_CHECK(!error.empty());
-	success&= UNIT_TEST_CHECK(countEntries(fixture.exportsDir()) == 0);
+	const configuru::Config& stemConfig= shot["audio"]["stems"][0];
+	success&= UNIT_TEST_CHECK(stemConfig["label"].as_string() == "mic");
+	success&= UNIT_TEST_CHECK(stemConfig["kind"].as_string() == "input");
+	success&= UNIT_TEST_CHECK(stemConfig["file"].as_string() == "audio/mic.wav");
+	success&= UNIT_TEST_CHECK(stemConfig["sample_rate"].as_integer<int64_t>() == 96000);
+	success&= UNIT_TEST_CHECK(stemConfig["channel_count"].as_integer<int64_t>() == 2);
+	success&= UNIT_TEST_CHECK(stemConfig["sample_format"].as_string() == "f32");
+	success&= UNIT_TEST_CHECK(stemConfig["frame_count"].as_integer<int64_t>() == 5760000);
 
-	const std::filesystem::path rawMoviePath= fixture.projectDir / "captures" / "raw.mp4";
-	writeBytes(rawMoviePath, {1, 2, 3, 4});
-	error.clear();
-	success&= UNIT_TEST_CHECK(runExport(makeRequest(fixture, rawMoviePath), error) == eShotExportState::failed);
-	success&= UNIT_TEST_CHECK(!error.empty());
-	success&= UNIT_TEST_CHECK(countEntries(fixture.exportsDir()) == 0);
-
-	error.clear();
-	const ShotExportRequest trackRequest= makeRequest(fixture, trackCameraPath);
-	success&= UNIT_TEST_CHECK(runExport(trackRequest, error, true) == eShotExportState::cancelled);
-	success&= UNIT_TEST_CHECK(countEntries(fixture.exportsDir()) == 0);
-
-	// The worker thread cleans up after a cancel the same way
+	const int64_t expectedAnchors[3][2]= {{0, 0}, {96000, 1000021}, {288000, 3000050}};
+	const configuru::Config& anchors= stemConfig["anchors"];
+	success&= UNIT_TEST_CHECK(anchors.is_array() && anchors.array_size() == 3);
+	if (success)
 	{
-		ShotExporter exporter;
-		ShotExportRequest request= trackRequest;
-		success&= UNIT_TEST_CHECK(exporter.start(request));
-		exporter.cancel();
-		while (!exporter.isFinished())
+		for (size_t anchorIndex= 0; anchorIndex < 3; ++anchorIndex)
 		{
-			std::this_thread::yield();
+			const configuru::Config& anchor= anchors[anchorIndex];
+			success&= UNIT_TEST_CHECK(anchor[0].as_integer<int64_t>() == expectedAnchors[anchorIndex][0]);
+			success&= UNIT_TEST_CHECK(anchor[1].as_integer<int64_t>() == expectedAnchors[anchorIndex][1]);
 		}
-		const eShotExportState state= exporter.getState();
-		success&= UNIT_TEST_CHECK(state == eShotExportState::cancelled || state == eShotExportState::succeeded);
-		if (state == eShotExportState::cancelled)
-			success&= UNIT_TEST_CHECK(countEntries(fixture.exportsDir()) == 0);
 	}
 	UNIT_TEST_COMPLETE()
 }
@@ -782,36 +902,41 @@ bool shot_export_test_avatars()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("a recorded take's avatars join the pose track by frame index and go into the world")
+	UNIT_TEST_BEGIN("a shot's avatar tracks join its camera records through its frame map and go into the world")
 	FixtureDir fixture;
-	std::filesystem::path capturePath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
-	success&= UNIT_TEST_CHECK(success && writeFrameMap(capturePath, k_frameCount));
-	success&= UNIT_TEST_CHECK(success && writeAvatarSidecars(capturePath));
+	success&= UNIT_TEST_CHECK(writeShotAvatarTrack(fixture.shotFolder));
+	writeSharedModelA(fixture.sharedFolder());
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
 
-	const ShotExportRequest request= makeRequest(fixture, capturePath);
+	const std::vector<std::filesystem::path> trackPaths= ShotAvatarExport::findShotTracks(fixture.shotFolder);
+	success&= UNIT_TEST_CHECK(trackPaths.size() == 1);
+	// The track's name carries the shot it was recorded in
+	success&=
+		UNIT_TEST_CHECK(trackPaths.size() == 1
+						&& trackPaths[0].filename().string().find("_" + std::to_string(k_avatarShotIndex) + ".mkavtrk")
+							   != std::string::npos);
+
+	ShotAvatarExport avatarExport;
+	avatarExport.gather(trackPaths, makeFrameMap(k_frameCount), makeStageTrack());
+	success&= UNIT_TEST_CHECK(avatarExport.hasAvatars());
+	const glm::mat4 stageToWorld= makeStageToWorld();
 	std::string error;
-	success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
+	success&= UNIT_TEST_CHECK(avatarExport.write(stageToWorld, fixture.shotFolder, fixture.sharedFolder(), error));
 
-	configuru::Config shot;
-	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shot));
 	configuru::Config table;
-	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotAvatarExport::k_tableFileName, table));
+	success&= UNIT_TEST_CHECK(parseJsonFile(fixture.shotFolder / ShotExport::k_avatarTableFileName, table));
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
 
-	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 1);
-	success&= UNIT_TEST_CHECK(shot["avatars"].as_string() == "avatars.json");
 	success&= UNIT_TEST_CHECK(table["format"].as_string() == "mikan-shot-avatars");
 	success&= UNIT_TEST_CHECK(table["version"].as_integer<int>() == 1);
 
-	// Dan has no record on a frame the take holds, so he is left out
+	// Dan has no record on a frame the shot holds, so he is left out
 	const auto& avatars= table["avatars"].as_array();
 	success&= UNIT_TEST_CHECK(avatars.size() == 3);
 	if (!success)
@@ -824,11 +949,13 @@ bool shot_export_test_avatars()
 	const configuru::Config& secondAlice= avatars[2];
 	const size_t aliceRecordBytes= shotAvatarRecordBytes(14, 1);
 	const size_t oneJointRecordBytes= shotAvatarRecordBytes(7, 0);
+	const std::string sharedModelA= "../shared/avatars/" + k_shaA + ".vrm";
 
 	success&= UNIT_TEST_CHECK(alice["name"].as_string() == "Alice");
 	success&= UNIT_TEST_CHECK(alice["client_id"].as_string() == k_avatarClientId);
 	success&= UNIT_TEST_CHECK(alice["model_sha256"].as_string() == k_shaA);
-	success&= UNIT_TEST_CHECK(alice["model"].as_string() == "avatars/" + k_shaA + ".vrm");
+	success&= UNIT_TEST_CHECK(alice["model"].as_string() == sharedModelA);
+	success&= UNIT_TEST_CHECK(readBytes((fixture.shotFolder / sharedModelA).lexically_normal()) == k_modelABytes);
 	success&= UNIT_TEST_CHECK(alice["joint_names"].as_array().size() == 2);
 	success&= UNIT_TEST_CHECK(alice["joint_names"][1].as_string() == "spine");
 	success&= UNIT_TEST_CHECK(alice["joint_parents"].as_array().size() == 2);
@@ -850,17 +977,12 @@ bool shot_export_test_avatars()
 	success&= UNIT_TEST_CHECK(bob["record_offset"].as_integer<int64_t>() == (int64_t)(3 * aliceRecordBytes));
 
 	success&= UNIT_TEST_CHECK(secondAlice["name"].as_string() == "Alice_2");
-	success&= UNIT_TEST_CHECK(secondAlice["model"].as_string() == "avatars/" + k_shaA + ".vrm");
+	success&= UNIT_TEST_CHECK(secondAlice["model"].as_string() == sharedModelA);
 	success&= UNIT_TEST_CHECK(secondAlice["record_count"].as_integer<int>() == 1);
 	success&= UNIT_TEST_CHECK(secondAlice["record_offset"].as_integer<int64_t>()
 							  == (int64_t)(3 * aliceRecordBytes + oneJointRecordBytes));
 
-	// Model A copied once, model B absent
-	const std::filesystem::path modelsDir= request.outputDirectory / ShotAvatarExport::k_modelsFolderName;
-	success&= UNIT_TEST_CHECK(countEntries(modelsDir) == 1);
-	success&= UNIT_TEST_CHECK(readBytes(modelsDir / (k_shaA + ".vrm")) == k_modelABytes);
-
-	const std::vector<uint8_t> records= readBytes(request.outputDirectory / ShotAvatarExport::k_recordsFileName);
+	const std::vector<uint8_t> records= readBytes(fixture.shotFolder / ShotExport::k_avatarRecordsFileName);
 	success&= UNIT_TEST_CHECK(records.size() == 3 * aliceRecordBytes + 2 * oneJointRecordBytes);
 	if (!success)
 	{
@@ -869,7 +991,6 @@ bool shot_export_test_avatars()
 
 	// Alice in time order: slot 0, slot 1, then slot 3 from the later of the two records on it. The record
 	// on an unmapped frame is gone.
-	const glm::mat4 takeToWorld= makeTakeToWorld();
 	const size_t aliceSlots[3]= {0, 1, 3};
 	const int aliceRoots[3]= {0, 1, 4};
 	const float aliceJointBases[3]= {0.f, 10.f, 40.f};
@@ -879,21 +1000,21 @@ bool shot_export_test_avatars()
 		const ShotAvatarRecord record= readShotAvatarRecord(records, index * aliceRecordBytes, 14, 1);
 		success&= UNIT_TEST_CHECK(record.timeUs == (int64_t)aliceSlots[index] * k_framePeriodUs);
 		success&= UNIT_TEST_CHECK(
-			maxElementDifference(record.rootToWorld, takeToWorld * makeAvatarRoot(aliceRoots[index])) < 1e-5f);
+			maxElementDifference(record.rootToWorld, stageToWorld * makeAvatarRoot(aliceRoots[index])) < 1e-5f);
 		success&= UNIT_TEST_CHECK(record.joints == makeFloats(aliceJointBases[index], 14));
 		success&= UNIT_TEST_CHECK(record.morphs.size() == 1 && record.morphs[0] == aliceMorphs[index]);
 	}
 
 	const ShotAvatarRecord bobRecord= readShotAvatarRecord(records, 3 * aliceRecordBytes, 7, 0);
 	success&= UNIT_TEST_CHECK(bobRecord.timeUs == 2 * k_framePeriodUs);
-	success&= UNIT_TEST_CHECK(maxElementDifference(bobRecord.rootToWorld, takeToWorld * makeAvatarRoot(2)) < 1e-5f);
+	success&= UNIT_TEST_CHECK(maxElementDifference(bobRecord.rootToWorld, stageToWorld * makeAvatarRoot(2)) < 1e-5f);
 	success&= UNIT_TEST_CHECK(bobRecord.joints == makeFloats(20.f, 7));
 
 	const ShotAvatarRecord secondAliceRecord=
 		readShotAvatarRecord(records, 3 * aliceRecordBytes + oneJointRecordBytes, 7, 0);
 	success&= UNIT_TEST_CHECK(secondAliceRecord.timeUs == 2 * k_framePeriodUs);
 	success&=
-		UNIT_TEST_CHECK(maxElementDifference(secondAliceRecord.rootToWorld, takeToWorld * makeAvatarRoot(5)) < 1e-5f);
+		UNIT_TEST_CHECK(maxElementDifference(secondAliceRecord.rootToWorld, stageToWorld * makeAvatarRoot(5)) < 1e-5f);
 	success&= UNIT_TEST_CHECK(secondAliceRecord.joints == makeFloats(50.f, 7));
 	UNIT_TEST_COMPLETE()
 }
@@ -902,173 +1023,223 @@ bool shot_export_test_avatars_need_a_matching_frame_map()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("avatars with no frame map, or one that does not match the pose track, are left out")
+	UNIT_TEST_BEGIN("avatars whose frame map does not match the camera track are left out")
 	FixtureDir fixture;
-	std::filesystem::path capturePath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
-	success&= UNIT_TEST_CHECK(success && writeAvatarSidecars(capturePath));
+	success&= UNIT_TEST_CHECK(writeShotAvatarTrack(fixture.shotFolder));
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
 
-	for (int attempt= 0; attempt < 2; ++attempt)
-	{
-		// First no frame map, then one a record short
-		if (attempt == 1)
-			success&= UNIT_TEST_CHECK(writeFrameMap(capturePath, k_frameCount - 1));
+	ShotAvatarExport avatarExport;
+	avatarExport.gather(ShotAvatarExport::findShotTracks(fixture.shotFolder), makeFrameMap(k_frameCount - 1),
+						makeStageTrack());
+	success&= UNIT_TEST_CHECK(!avatarExport.hasAvatars());
 
-		const ShotExportRequest request= makeRequest(fixture, capturePath);
-		std::string error;
-		success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
-
-		configuru::Config shot;
-		success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shot));
-		if (!success)
-		{
-			UNIT_TEST_COMPLETE()
-		}
-
-		success&= UNIT_TEST_CHECK(!shot.has_key("avatars"));
-		success&=
-			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_tableFileName));
-		success&=
-			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_recordsFileName));
-		success&=
-			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAvatarExport::k_modelsFolderName));
-	}
+	// A shot with no tracks has none either
+	ShotAvatarExport emptyExport;
+	emptyExport.gather(ShotAvatarExport::findShotTracks(fixture.recordingFolder), makeFrameMap(k_frameCount),
+					   makeStageTrack());
+	success&= UNIT_TEST_CHECK(!emptyExport.hasAvatars());
 	UNIT_TEST_COMPLETE()
 }
 
-bool shot_export_test_stencil_from_another_session_is_refused()
-{
-	UNIT_TEST_BEGIN("a stencil aligned to another session of the exported source refuses the export")
-	const MikanVideoSourceID exportedSourceId= 3;
-	const MikanVideoSourceID otherSourceId= 4;
-	const std::string exportedSessionId= "session_a";
-
-	// Aligned to another session of the exported source
-	success&= UNIT_TEST_CHECK(
-		isStencilAlignedToAnotherSession(exportedSourceId, "session_b", exportedSourceId, exportedSessionId));
-
-	// Aligned to the session being exported
-	success&= UNIT_TEST_CHECK(
-		!isStencilAlignedToAnotherSession(exportedSourceId, exportedSessionId, exportedSourceId, exportedSessionId));
-
-	// Aligned to no source, as a hand-placed or depth proxy stencil is
-	success&=
-		UNIT_TEST_CHECK(!isStencilAlignedToAnotherSession(INVALID_MIKAN_ID, "", exportedSourceId, exportedSessionId));
-
-	// Aligned to another source
-	success&= UNIT_TEST_CHECK(
-		!isStencilAlignedToAnotherSession(otherSourceId, "session_b", exportedSourceId, exportedSessionId));
-
-	// Aligned to the exported source with no session recorded
-	success&=
-		UNIT_TEST_CHECK(!isStencilAlignedToAnotherSession(exportedSourceId, "", exportedSourceId, exportedSessionId));
-	UNIT_TEST_COMPLETE()
-}
-
-bool shot_export_test_audio_stems()
+bool shot_export_test_avatars_join_free_running_client()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("the take's audio stems are copied under audio/ and described in shot.json, a missing one left out")
-	FixtureDir fixture;
-	std::filesystem::path capturePath;
-	success&= UNIT_TEST_CHECK(packCapture(fixture, eCaptureKind::trackcamera, makeMovieBytes(), capturePath));
-	if (!success)
-	{
-		UNIT_TEST_COMPLETE()
-	}
+	UNIT_TEST_BEGIN(
+		"a client free running at twice the plate rate joins each plate record to the client frame it served")
 
-	// No audio index, no audio member
-	{
-		const ShotExportRequest request= makeRequest(fixture, capturePath);
-		std::string error;
-		success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
-		configuru::Config shotConfig;
-		success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shotConfig));
-		success&= UNIT_TEST_CHECK(!shotConfig.has_key("audio"));
-		success&=
-			UNIT_TEST_CHECK(!std::filesystem::exists(request.outputDirectory / ShotAudioExport::k_audioFolderName));
-	}
+	// The client publishes every frame 0..7 under its own index, and the plate took every second one
+	std::vector<IndexedPose> poses;
+	for (int64_t clientFrame= 0; clientFrame < 8; ++clientFrame)
+		poses.push_back({clientFrame, 100.f + (float)clientFrame});
 
-	// More than one copy chunk, so the copy crosses a chunk boundary
-	const std::vector<uint8_t> stemBytes= makeMovieBytes();
-	writeBytes(AudioIndex::stemPathForCapture(capturePath, "mic"), stemBytes);
-
-	AudioIndex index;
-	index.setSessionId(k_sessionId);
-
-	AudioStemRecord micStem;
-	micStem.label= "mic";
-	micStem.kind= eAudioStemKind::Input;
-	micStem.deviceName= "Test Microphone";
-	micStem.file= AudioIndex::stemPathForCapture(capturePath, "mic").filename().string();
-	micStem.sampleRate= 96000;
-	micStem.channelCount= 2;
-	micStem.sampleKind= eAudioSampleKind::Float32;
-	micStem.frameCount= 5760000;
-	// Frame 0 a microsecond off plate zero, and an anchor that goes back in time, which the shot drops
-	micStem.anchors= {{0, 1}, {96000, 1000021}, {192000, 900000}, {288000, 3000050}};
-	index.addStem(micStem);
-
-	AudioStemRecord deskStem= micStem;
-	deskStem.label= "desk";
-	deskStem.kind= eAudioStemKind::Loopback;
-	deskStem.file= AudioIndex::stemPathForCapture(capturePath, "desk").filename().string();
-	index.addStem(deskStem);
-	success&= UNIT_TEST_CHECK(index.writeToFile(AudioIndex::sidecarPathForCapture(capturePath)));
-
-	const ShotExportRequest request= makeRequest(fixture, capturePath);
-	std::string error;
-	success&= UNIT_TEST_CHECK(runExport(request, error) == eShotExportState::succeeded);
-	success&= UNIT_TEST_CHECK(error.empty());
-
-	configuru::Config shotConfig;
-	success&= UNIT_TEST_CHECK(parseJsonFile(request.outputDirectory / ShotExporter::k_shotFileName, shotConfig));
-	success&= UNIT_TEST_CHECK(shotConfig.has_key("audio") && shotConfig["audio"].has_key("stems"));
-	if (!success)
-	{
-		UNIT_TEST_COMPLETE()
-	}
-
-	// The loopback stem's file is missing, so only the input stem is in the shot
-	const configuru::Config& stems= shotConfig["audio"]["stems"];
-	success&= UNIT_TEST_CHECK(stems.is_array() && stems.array_size() == 1);
-	if (!success)
-	{
-		UNIT_TEST_COMPLETE()
-	}
-
-	const configuru::Config& stem= stems[0];
-	success&= UNIT_TEST_CHECK(stem["label"].as_string() == "mic");
-	success&= UNIT_TEST_CHECK(stem["kind"].as_string() == "input");
-	success&= UNIT_TEST_CHECK(stem["file"].as_string() == "audio/mic.wav");
-	success&= UNIT_TEST_CHECK(stem["sample_rate"].as_integer<int64_t>() == 96000);
-	success&= UNIT_TEST_CHECK(stem["channel_count"].as_integer<int64_t>() == 2);
-	success&= UNIT_TEST_CHECK(stem["sample_format"].as_string() == "f32");
-	success&= UNIT_TEST_CHECK(stem["frame_count"].as_integer<int64_t>() == 5760000);
-
-	const int64_t expectedAnchors[3][2]= {{0, 0}, {96000, 1000021}, {288000, 3000050}};
-	const configuru::Config& anchors= stem["anchors"];
-	success&= UNIT_TEST_CHECK(anchors.is_array() && anchors.array_size() == 3);
-	if (success)
-	{
-		for (size_t anchorIndex= 0; anchorIndex < 3; ++anchorIndex)
-		{
-			const configuru::Config& anchor= anchors[anchorIndex];
-			success&= UNIT_TEST_CHECK(anchor.is_array() && anchor.array_size() == 2);
-			if (!success)
-				break;
-			success&= UNIT_TEST_CHECK(anchor[0].as_integer<int64_t>() == expectedAnchors[anchorIndex][0]);
-			success&= UNIT_TEST_CHECK(anchor[1].as_integer<int64_t>() == expectedAnchors[anchorIndex][1]);
-		}
-	}
-
-	const std::filesystem::path audioDir= request.outputDirectory / ShotAudioExport::k_audioFolderName;
-	success&= UNIT_TEST_CHECK(readBytes(audioDir / "mic.wav") == stemBytes);
-	success&= UNIT_TEST_CHECK(countEntries(audioDir) == 1);
+	std::vector<std::pair<size_t, float>> slotPoses;
+	const FrameMap frameMap= makeClientFrameMap(k_avatarClientId, {1, 3, 5, 7});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	const std::vector<std::pair<size_t, float>> expected= {{0, 101.f}, {1, 103.f}, {2, 105.f}, {3, 107.f}};
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
 	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars_join_slow_client()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a client slower than the plate gives one pose to every plate record that served its frame")
+
+	// Frame 10 is written twice, and the later pose wins both records that served it
+	const std::vector<IndexedPose> poses= {{10, 10.f}, {10, 110.f}, {11, 11.f}};
+
+	std::vector<std::pair<size_t, float>> slotPoses;
+	const FrameMap frameMap= makeClientFrameMap(k_avatarClientId, {10, 10, 11, 11});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	const std::vector<std::pair<size_t, float>> expected= {{0, 110.f}, {1, 110.f}, {2, 11.f}, {3, 11.f}};
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars_skip_uncomposited_client_frames()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a pose whose client frame was never composited is left out, as is a record with no picture")
+
+	std::vector<IndexedPose> poses;
+	for (int64_t clientFrame= 20; clientFrame <= 24; ++clientFrame)
+		poses.push_back({clientFrame, (float)clientFrame});
+
+	// Slot 2 had no picture from the client, and frames 21 and 23 never reached a plate record
+	std::vector<std::pair<size_t, float>> slotPoses;
+	const FrameMap frameMap= makeClientFrameMap(k_avatarClientId, {20, 22, -1, 24});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	const std::vector<std::pair<size_t, float>> expected= {{0, 20.f}, {1, 22.f}, {3, 24.f}};
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatars_join_falls_back_to_frame_indices()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a frame map with no array for the track's client joins by frame index, version 1 included")
+
+	// The client published under the editor's frame indices, as an older client does
+	std::vector<IndexedPose> poses;
+	for (size_t timeSlot= 0; timeSlot < k_frameCount; ++timeSlot)
+		poses.push_back({makeCompositorFrameIndex(timeSlot), 200.f + (float)timeSlot});
+	const std::vector<std::pair<size_t, float>> expected= {{0, 200.f}, {1, 201.f}, {2, 202.f}, {3, 203.f}};
+
+	// A version 1 map
+	configuru::Config versionOne= configuru::Config::object();
+	versionOne["format"]= FrameMap::k_formatName;
+	versionOne["version"]= static_cast<int64_t>(1);
+	versionOne["session_id"]= k_recordingId;
+	configuru::Config frameIndices= configuru::Config::array();
+	for (const size_t timeSlot : k_fileOrder)
+		frameIndices.push_back(makeCompositorFrameIndex(timeSlot));
+	versionOne["frame_indices"]= frameIndices;
+	FrameMap versionOneMap;
+	success&= UNIT_TEST_CHECK(versionOneMap.loadFromJSON(versionOne));
+
+	std::vector<std::pair<size_t, float>> slotPoses;
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, versionOneMap, slotPoses));
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+
+	// A version 2 map that holds another client's array only
+	const FrameMap frameMap= makeClientFrameMap("Another Client", {0, 1, 2, 3});
+	success&= UNIT_TEST_CHECK(joinIndexedPoses(poses, frameMap, slotPoses));
+	success&= UNIT_TEST_CHECK(slotPoses == expected);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_late_avatar_upload()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a track uploaded after the shot is written rewrites shot.json with its avatars, and a model "
+					"named only once its shared file is there")
+	FixtureDir fixture;
+	TakeRecordingContext recording;
+	recording.recordingId= k_recordingId;
+	recording.recordingFolder= fixture.recordingFolder;
+	recording.producer= "MikanXR test";
+	recording.createdUtc= "2026-12-12T12:00:00Z";
+
+	TakeShotSetup setup;
+	setup.compositorId= 1;
+	setup.sceneId= 42;
+	setup.sceneName= "Stage";
+	setup.cameraId= 3;
+	setup.width= 64;
+	setup.height= 48;
+	setup.fx= 50.0;
+	setup.fy= 50.0;
+	setup.cx= 32.0;
+	setup.cy= 24.0;
+	setup.fps= 1.0e6 / (double)k_framePeriodUs;
+	setup.stageToWorld= makeStageToWorld();
+
+	TakeShotWriter writer(recording, k_avatarShotIndex, std::move(setup));
+	std::string error;
+	success&= UNIT_TEST_CHECK(writer.begin(error));
+	success&= UNIT_TEST_CHECK(writer.getShotFolder() == fixture.recordingFolder / "shot_03_Stage");
+	success&= UNIT_TEST_CHECK(std::filesystem::is_directory(writer.getShotFolder()));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// One frame per time slot, in time order
+	for (size_t slot= 0; slot < k_frameCount; ++slot)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(48, 64, CV_8UC3, cv::Scalar(10.0 * (double)slot, 20.0, 30.0));
+		packet.captureTimestampUs= 1000000 + (int64_t)slot * k_framePeriodUs;
+		packet.bHasPose= true;
+		packet.cameraToStage= makeFramePose(slot);
+		packet.sourceFrameIndex= makeCompositorFrameIndex(slot);
+		success&= UNIT_TEST_CHECK(writer.pushFrame(std::move(packet)));
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	writer.requestFinish();
+	success&= UNIT_TEST_CHECK(waitForShotWriter(writer));
+	success&= UNIT_TEST_CHECK(writer.getState() == eTakeShotState::finished);
+
+	const std::filesystem::path shotPath= writer.getShotFolder() / ShotExport::k_shotFileName;
+	configuru::Config shot;
+	success&= UNIT_TEST_CHECK(parseJsonFile(shotPath, shot));
+	success&= UNIT_TEST_CHECK(shot.is_object() && !shot.has_key("avatars"));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(writer.getShotFolder() / ShotExport::k_framesFileName));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(writer.getShotFolder() / TakeShotWriter::k_workingFolderName));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// The track lands, and its upload asks the shot to join it
+	success&= UNIT_TEST_CHECK(writeShotAvatarTrack(writer.getShotFolder()));
+	writer.requestAvatarRefresh();
+	success&= UNIT_TEST_CHECK(waitForShotWriter(writer));
+	success&= UNIT_TEST_CHECK(parseJsonFile(shotPath, shot));
+	success&= UNIT_TEST_CHECK(shot["avatars"].as_string() == "avatars.json");
+
+	configuru::Config table;
+	success&= UNIT_TEST_CHECK(parseJsonFile(writer.getShotFolder() / ShotExport::k_avatarTableFileName, table));
+	success&= UNIT_TEST_CHECK(table["avatars"].array_size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(!table["avatars"][0].has_key("model"));
+
+	// Model A lands in the shared folder, and its upload asks again
+	writeSharedModelA(fixture.sharedFolder());
+	writer.requestAvatarRefresh();
+	success&= UNIT_TEST_CHECK(waitForShotWriter(writer));
+	success&= UNIT_TEST_CHECK(parseJsonFile(writer.getShotFolder() / ShotExport::k_avatarTableFileName, table));
+	success&= UNIT_TEST_CHECK(table["avatars"][0]["model"].as_string() == "../shared/avatars/" + k_shaA + ".vrm");
+	success&= UNIT_TEST_CHECK(!table["avatars"][1].has_key("model"));
+	UNIT_TEST_COMPLETE()
+}
+
+bool run_shot_export_tests()
+{
+	UNIT_TEST_MODULE_BEGIN("shot_export")
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_folder_names);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_camera_track);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shared_meshes);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lighting_and_environment_map);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_audio_config);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_need_a_matching_frame_map);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_join_free_running_client);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_join_slow_client);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_skip_uncomposited_client_frames);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_join_falls_back_to_frame_indices);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_late_avatar_upload);
+	UNIT_TEST_MODULE_END()
 }

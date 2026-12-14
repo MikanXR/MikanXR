@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-// Ties a frame of a stem to a time: the steady clock while recording, plate time in an audio index
+// Ties a frame of a stem to a time: the steady clock while recording, plate time in a shot's manifest
 struct AudioStemAnchor
 {
 	int64_t frameIndex= 0;

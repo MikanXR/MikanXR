@@ -535,7 +535,7 @@ void SharedTextureReadAccessor::dispose()
 	m_descriptor= {};
 }
 
-bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameIndex)
+bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameIndex, const int64_t newClientFrameIndex)
 {
 	bool bSuccess= false;
 
@@ -565,6 +565,7 @@ bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameI
 		// The buffers follow the publish. The frame is read when the last one arrives.
 		m_bHasPendingFrame= true;
 		m_pendingFrameIndex= newFrameIndex;
+		m_pendingClientFrameIndex= newClientFrameIndex;
 		m_pendingFrameTime= std::chrono::steady_clock::now();
 		return false;
 	}
@@ -579,7 +580,7 @@ bool SharedTextureReadAccessor::readRenderTargetTextures(const int64_t newFrameI
 	return bSuccess;
 }
 
-bool SharedTextureReadAccessor::readPendingRenderTargetTextures(int64_t& outFrameIndex)
+bool SharedTextureReadAccessor::readPendingRenderTargetTextures(int64_t& outFrameIndex, int64_t& outClientFrameIndex)
 {
 	ReceiverTextureReader* receiverTextureReader= m_readerImpl->receiverTextureReader;
 	if (receiverTextureReader == nullptr)
@@ -604,8 +605,11 @@ bool SharedTextureReadAccessor::readPendingRenderTargetTextures(int64_t& outFram
 			return false;
 		}
 
+		// The publish that would carry a client frame index was let go, so the frame's own
+		// index stands in for it
 		m_lastFrameRenderedIndex= arrivedFrameIndex;
 		outFrameIndex= arrivedFrameIndex;
+		outClientFrameIndex= arrivedFrameIndex;
 		return true;
 	}
 
@@ -617,6 +621,7 @@ bool SharedTextureReadAccessor::readPendingRenderTargetTextures(int64_t& outFram
 		m_bHasPendingFrame= false;
 		m_lastFrameRenderedIndex= m_pendingFrameIndex;
 		outFrameIndex= m_pendingFrameIndex;
+		outClientFrameIndex= m_pendingClientFrameIndex;
 		return receiverTextureReader->readRenderTargetTexture(m_pendingFrameIndex);
 	}
 

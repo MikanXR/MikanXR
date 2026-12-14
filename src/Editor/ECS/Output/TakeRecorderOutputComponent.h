@@ -4,17 +4,22 @@
 #include "ObjectSystemFwd.h"
 #include "OutputComponent.h"
 #include "TakeAudioStems.h"
-#include "TakeWriter.h"
+#include "TakeShotWriter.h"
 
 #include "glm/ext/matrix_float4x4.hpp"
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iosfwd>
 #include <memory>
 #include <string>
 #include <vector>
 
+namespace cv
+{
+class Mat;
+}
 class OutputFrameReadback;
 
 enum class eTakeRecorderState : int
@@ -23,34 +28,22 @@ enum class eTakeRecorderState : int
 	// Waiting for the next composited frame to begin the recording from
 	armed,
 	recording,
-	// The encoder is draining its queue and closing the movie
+	// The stop was requested and the shots are still being written
 	finishing,
-	packing,
 };
 
 enum class eTakeRecorderError : int
 {
 	none,
 	noProject,
+	outputFolderFailed,
 	noCamera,
 	uncalibrated,
 	stereo,
 	noPose,
 	writerOpenFailed,
 	writeFailed,
-	packFailed,
 	noFrames,
-};
-
-// What a recording is known by from the moment it begins
-struct TakeRecordingInfo
-{
-	std::string recordingId;
-	MikanOutputID outputId= INVALID_MIKAN_ID;
-	MikanCameraID cameraId= INVALID_MIKAN_ID;
-	float frameRate= 0.f;
-	// The captures/<take>.trackcamera the recording is packed into
-	std::filesystem::path capturePath;
 };
 
 class TakeRecorderOutputDefinition : public OutputDefinition
@@ -71,29 +64,36 @@ public:
 	// False when the text is not a JSON array, which leaves the list as it was
 	bool audioSourcesFromJsonString(const std::string& jsonText);
 
+	// The folder recordings are written into: relative to the project when it sits under it, absolute otherwise,
+	// and empty for the project's recordings folder
+	static const std::string k_outputFolderPropertyId;
+	const std::string& getOutputFolder() const { return m_outputFolder; }
+	// Stores the folder relative to the project when it sits under it
+	void setOutputFolder(const std::string& folder);
+
 private:
 	std::vector<TakeAudioSource> m_audioSources;
+	std::string m_outputFolder;
 };
 
-// Records the take under the composite rather than the composite itself: for
-// every composited frame, the undistorted video frame it was made over and the
-// camera's stage space aperture pose, into a trackcamera capture in the
-// project's captures folder with the frame map sidecar beside it. The pose space
-// is stage, so the capture plays back with no alignment step.
+// Records the take under the composite rather than the composite itself: for every composited frame, the
+// undistorted video frame it was made over and the camera's stage space aperture pose. A recording is a folder,
+// take_YYYYMMDD_HHMMSS in the output folder, holding recording.json, a shared folder, and one folder per shot. A
+// shot is the run of frames through one compositor, so switching scenes while recording ends one shot and begins
+// the next. Each shot folder is the shot export the MikanXR_Blender add-on imports: the plate, the camera track in
+// the world, the scene's meshes and lighting as they were when the shot began, the audio stems, and the avatars
+// clients upload for it.
 //
-// A recording is armed by startRecording() and begins on the next frame that arrived
-// no earlier than every audio stem's first sample, or once k_audioStartTimeoutUs has
-// passed. Each
-// frame's video texture is read back through a pixel buffer object, so its
-// pixels arrive one frame later and are paired with the metadata kept from that
-// frame. The last frame's pixels are lost at stop. The encoder and the packer run
-// on threads of their own, which update() polls.
+// A recording is armed by startRecording() and begins on the next frame that arrived no earlier than every audio
+// stem's first sample, or once k_audioStartTimeoutUs has passed. Each frame's video texture is read back through a
+// pixel buffer object, so its pixels arrive one frame later and are paired with the metadata kept from that frame.
+// A shot's last frame is read back as the shot ends. Each shot's encoder and member writer run on threads of their
+// own, which update() polls, and the recording is over once every shot is written.
 //
-// Each audio source records a WAV stem from the moment the recorder is armed. The
-// first frame the encoder takes is the movie's frame 0, since only a full queue
-// drops one, so its arrival time is plate zero. The last frame it takes plus one
-// frame period is the stems' end. The stems finish on a thread of their own shortly
-// after the stop, and move beside the capture with their audio index once it is packed.
+// Each audio source records from the moment the recorder is armed until the recording is over, and each shot is
+// one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a full queue
+// drops one, so its arrival time is the shot's plate zero. The last frame it takes plus one frame period is the
+// segment's end.
 class TakeRecorderOutputComponent : public OutputComponent
 {
 public:
@@ -111,20 +111,38 @@ public:
 	virtual void update(float deltaSeconds) override;
 	virtual void dispose() override;
 
-	// Arms the recorder. Only from idle and only while enabled.
+	// Arms the recorder. Only from idle, only while enabled, and only when the output folder exists or can be
+	// created.
 	bool startRecording();
 	// Disarms an armed recorder, or finishes the recording in progress
 	bool stopRecording();
 
-	// The audio sources are fixed while a take is armed or recording
-	bool canEditAudioSources() const;
+	// The audio sources and the output folder are fixed while a take is armed or recording
+	bool canEditRecordingSettings() const;
 	// False and nothing changed while the sources are fixed
 	bool setAudioSources(const std::vector<TakeAudioSource>& sources);
+	// False and nothing changed while the folder is fixed
+	bool setOutputFolder(const std::string& folder);
+	// The folder the output folder names, empty with no project to resolve it against
+	std::filesystem::path resolveOutputFolder() const;
+	inline static const std::string k_defaultOutputFolderName= "recordings";
+	// How long an armed recorder waits for a frame that arrived after every open stem's first sample before it
+	// begins the recording anyway
+	static constexpr int64_t k_audioStartTimeoutUs= 500000;
+
+	// -- Test seams ----
 	// Lets a test record stems from streams of its own in place of the sound devices
 	void setAudioStreamOpener(TakeAudioStems::StreamOpener opener);
-	// How long an armed recorder waits for a frame that arrived after every open stem's
-	// first sample before it begins the recording anyway
-	static constexpr int64_t k_audioStartTimeoutUs= 500000;
+	// Reads what a shot records through from its frame in place of the compositor's scene and camera. False with
+	// the error refuses the shot.
+	using ShotSetupResolver=
+		std::function<bool(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)>;
+	void setShotSetupResolver(ShotSetupResolver resolver) { m_shotSetupResolver= std::move(resolver); }
+	// Reads a frame's pixels at once in place of the GPU readback, which hands them back a frame later
+	using FramePixelReader= std::function<bool(const OutputFrame& frame, cv::Mat& outBgr)>;
+	void setFramePixelReader(FramePixelReader reader) { m_framePixelReader= std::move(reader); }
+	// The system that hears the recording's events, for a component no object system owns
+	void setOwnerSystemOverride(TakeRecorderOutputSystemPtr ownerSystem) { m_ownerSystemOverride= ownerSystem; }
 
 	// -- Output interface ----
 	virtual void writeFrame(const OutputFrame& frame) override;
@@ -132,15 +150,18 @@ public:
 
 	eTakeRecorderState getState() const { return m_state; }
 	eTakeRecorderError getLastError() const { return m_lastError; }
-	int64_t getFramesWritten() const { return m_encoder.getFramesWritten(); }
-	int64_t getFramesDropped() const { return m_encoder.getFramesDropped(); }
-	// Project-relative stored path of the last take packed, empty until one has been
-	const std::string& getLastStoredPath() const { return m_lastStoredPath; }
+	// Across the shots of the recording in progress, or of the last one
+	int64_t getFramesWritten() const;
+	int64_t getFramesDropped() const;
+	// The number of shots the recording in progress has begun
+	int32_t getShotCount() const { return m_nextShotIndex; }
+	// The folder of the last recording, project relative when it sits in the project, empty until one has begun
+	const std::string& getLastRecordingPath() const { return m_lastRecordingPath; }
 	// The recording in progress, empty when none is
-	const std::string& getRecordingId() const { return m_recording.recordingId; }
-	// "off", "idle", "armed", "recording N frames (D dropped)", "finishing",
-	// "packing", or the last error when idle after a failure. Armed and recording
-	// add the stems held and each source that failed or lost its device.
+	const std::string& getRecordingId() const { return m_recordingId; }
+	// "off", "idle", "armed", "recording N frames (D dropped)" with ", shot K" past the first shot, "finishing",
+	// or the last error when idle after a failure. Armed and recording add the stems held and each source that
+	// failed or lost its device.
 	std::string getStatusText() const;
 	static const char* getErrorText(eTakeRecorderError error);
 
@@ -149,6 +170,7 @@ public:
 
 	// -- IPropertyInterface ----
 	static const std::string k_takeRecorderStatusPropertyId;
+	static const std::string k_lastRecordingPathPropertyId;
 	static void getPropertyDescriptors(std::vector<PropertyDescriptorConstPtr>& outDescriptors);
 	virtual bool getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const override;
 	virtual bool setPropertyValue(const std::string& propertyName, const MikanVariant& inValue) override;
@@ -171,48 +193,76 @@ private:
 		int64_t arrivalTimeUs= 0;
 		bool bHasPose= false;
 		glm::mat4 cameraToStage= glm::mat4(1.f);
+		ClientFrameStampList clientFrames;
 	};
 
-	bool beginRecording(const OutputFrame& frame);
+	// The recording in progress, kept until its last shot is written
+	struct ActiveRecording
+	{
+		TakeRecordingContext context;
+		std::vector<RecordingManifestShot> finishedShots;
+	};
+
+	bool beginRecording();
+	bool beginShot(TakeShotSetup&& setup);
+	bool resolveShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError) const;
 	void recordFrame(const OutputFrame& frame);
-	void requestFinish();
-	void completeEncoding(const TakeEncoderResult& encoderResult, bool bPackNow);
-	void completePacking(const TakePackResult& packResult);
-	CapturePackRequest makePackRequest() const;
-	// Names the take and creates its hidden working directory, once per take
-	bool prepareWorkingDirectory();
-	void openAudioStems();
-	// Whether an armed recorder may begin with this frame: it arrived no earlier than
-	// the first sample of every open stem, or the wait has timed out, which is logged
+	void pushShotFrame(const cv::Mat& bgr, const PendingFrame& pending);
+	// Hands the current shot its last frame's pixels, which the readback still holds
+	void drainReadback();
+	// Ends the current shot at its last frame taken
+	void endShot();
+	// Ends the current shot and, once its shots are written, the recording
+	void requestStop();
+	// Hands each shot whose encoder is done its audio and starts its writer, and settles the written shots
+	void updateShots();
+	void onShotSettled(TakeShotWriter& shot);
+	void writeRecordingManifest();
+	// Ends the recording once a stop is requested and every shot is written
+	void tryCompleteRecording();
+	void completeRecording();
+	// Whether an armed recorder may begin with this frame: it arrived no earlier than the first sample of every
+	// open stem, or the wait has timed out, which is logged
 	bool isAudioReadyToBegin(const OutputFrame& frame);
-	// Drops the take in progress: its stems, its working directory and its state
-	void discardTake();
-	void returnToIdle();
-	void removeWorkingDirectory();
+	void discardArming();
 	void appendAudioStatus(std::ostringstream& stream) const;
+	void onAvatarTrackUploaded(const struct TakeRecordingShotInfo& shot, const std::string& clientId,
+							   const std::filesystem::path& trackPath);
+	void onAvatarModelUploaded(const std::string& recordingId, const std::string& modelSha256,
+							   const std::filesystem::path& modelPath);
 	ProjectManagerPtr findProjectManager() const;
 	TakeRecorderOutputSystemPtr findOwnerSystem() const;
+	void bindToOwnerSystem();
+	void unbindFromOwnerSystem();
 
 	static eTakeRecorderError toRecorderError(eTakeEncoderError error);
 
 	eTakeRecorderState m_state= eTakeRecorderState::idle;
 	eTakeRecorderError m_lastError= eTakeRecorderError::none;
-	std::string m_lastStoredPath;
+	std::string m_lastRecordingPath;
 
-	TakeRecordingInfo m_recording;
-	std::string m_takeName;
-	std::filesystem::path m_workingDir;
+	// Resolved at the arming
+	std::filesystem::path m_outputFolder;
+	std::string m_recordingId;
+	std::unique_ptr<ActiveRecording> m_recording;
+	int32_t m_nextShotIndex= 0;
+	// Every shot of this session, kept after it is written so later avatar uploads find it. The last is the shot
+	// being recorded while the recorder is recording.
+	std::vector<TakeShotWriterPtr> m_shots;
+	TakeShotWriterPtr m_currentShot;
+	// The shots of the recording in progress, in order
+	std::vector<TakeShotWriterPtr> m_recordingShots;
+
 	std::unique_ptr<OutputFrameReadback> m_readback;
 	PendingFrame m_pendingFrame;
 	// Steady clock time of the arming, which the wait for the stems' first audio runs from
 	int64_t m_armedTimeUs= 0;
-	// The frames the encoder took, and the arrival time of the last
-	int64_t m_framesPushed= 0;
-	int64_t m_lastPushedTimestampUs= 0;
-	// The movie's frames, which carry the stems' anchors to plate time
-	std::vector<AudioPlateRecord> m_plateRecords;
 
-	TakeEncoder m_encoder;
-	TakePacker m_packer;
 	TakeAudioStems m_audioStems;
+
+	ShotSetupResolver m_shotSetupResolver;
+	FramePixelReader m_framePixelReader;
+	TakeRecorderOutputSystemWeakPtr m_ownerSystemOverride;
+	// The system whose uploads this component listens to
+	TakeRecorderOutputSystemWeakPtr m_boundSystem;
 };

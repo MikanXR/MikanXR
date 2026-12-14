@@ -1,10 +1,9 @@
 ## MikanAudio Static Library
 ## ==========================
 ## Audio stem recording: the WAV/RF64 stem writer, the rule that aligns timestamped
-## capture buffers to plate time, the audio index sidecar, the stem recorder, and
-## the platform capture backend behind AudioCapture.h. No Editor/ECS dependencies - only the logger from MikanCoreApp.
-## The index is read and written through configuru, whose implementation unit the
-## executable that links this library compiles once (CONFIGURU_IMPLEMENTATION).
+## capture buffers to plate time, the stem kinds and labels, the stem recorder and its
+## segments, and the platform capture backend behind AudioCapture.h. No Editor/ECS
+## dependencies - only the logger from MikanCoreApp.
 
 MESSAGE(STATUS "Generating MikanAudio Static Library")
 
@@ -35,7 +34,6 @@ add_library(MikanAudio STATIC ${MIKAN_AUDIO_HEADER} ${MIKAN_AUDIO_PRIVATE_SRC})
 
 target_include_directories(MikanAudio
 	PUBLIC  ${CMAKE_CURRENT_LIST_DIR}/Public
-			${CONFIGURU_INCLUDE_DIR}
 	PRIVATE ${CMAKE_CURRENT_LIST_DIR}/Private
 			${MIKAN_LIBRARIES_DIR}/MikanCoreApp/Public
 			${LOCKFREEQUEUE_INCLUDE_DIR}

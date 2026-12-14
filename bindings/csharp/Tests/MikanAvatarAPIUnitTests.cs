@@ -86,9 +86,9 @@ namespace MikanXR
 				var writer = new RecordingWriter();
 				var api = MakeApi(transport, writer);
 
-				success &= Send(api, new OpenAvatarDataBuffer() { recording_id = "take_7" }) == MikanAPIResult.Success;
-				success &= writer.OpenedRecordingId == "take_7";
-				Debug.Assert(success, "open did not reach the writer");
+				success &= Send(api, new OpenAvatarDataBuffer() { recording_id = "take_7", shot_index = 2 }) == MikanAPIResult.Success;
+				success &= writer.OpenedRecordingId == "take_7" && writer.OpenedShotIndex == 2;
+				Debug.Assert(success, "open did not reach the writer with its shot");
 
 				success &= Send(api, MakeChainRegistration()) == MikanAPIResult.Success;
 				success &= writer.RegisteredAvatarId == 1 &&
@@ -105,7 +105,7 @@ namespace MikanXR
 					writer.RegisteredMorphTargetNames == "blink\nsmile";
 				Debug.Assert(success, "register did not reach the writer as joined names and arrays");
 
-				var pose = new WriteAvatarPose() { avatar_id = 1, frame_index = 42 };
+				var pose = new WriteAvatarPose() { avatar_id = 1, client_frame_index = 42 };
 				FillDistinctMatrix(pose.root_transform);
 				pose.joint_poses.AddRange(new float[14]);
 				pose.joint_poses[3] = 1.0f;
@@ -129,12 +129,12 @@ namespace MikanXR
 				Debug.Assert(success, "root transform not handed over in row major order");
 
 				success &= writer.LastAvatarId == 1 &&
-					writer.LastFrameIndex == 42 &&
+					writer.LastClientFrameIndex == 42 &&
 					writer.LastJointFloatCount == 14 &&
 					writer.LastJointPoses[3] == 1.0f &&
 					writer.LastMorphCount == 2 &&
 					writer.LastMorphWeights[1] == 0.75f;
-				Debug.Assert(success, "pose not handed over with its counts");
+				Debug.Assert(success, "pose not handed over with its client frame index and counts");
 
 				success &= Send(api, new UnregisterAvatar() { avatar_id = 1 }) == MikanAPIResult.Success;
 				success &= writer.UnregisteredAvatarId == 1;
@@ -217,7 +217,7 @@ namespace MikanXR
 				float[] jointPoses = writer.LastJointPoses;
 				float[] morphWeights = writer.LastMorphWeights;
 
-				pose.frame_index = 1;
+				pose.client_frame_index = 1;
 				Send(api, pose);
 				success &= ReferenceEquals(rootTransform, writer.LastRootTransform) &&
 					ReferenceEquals(jointPoses, writer.LastJointPoses) &&
@@ -286,10 +286,11 @@ namespace MikanXR
 				var api = MakeApi(transport, writer);
 				ConnectWithHttpPort(api, transport, 8090);
 
-				MikanResponseFuture bufferFuture = api.SendRequest(new UploadAvatarDataBuffer());
+				MikanResponseFuture bufferFuture = api.SendRequest(new UploadAvatarDataBuffer() { recording_id = "take_7" });
 				success &= bufferFuture.IsValid() && !bufferFuture.IsCompleted();
-				success &= writer.LastHttpBaseUrl == "http://127.0.0.1:8090";
-				Debug.Assert(success, "the buffer upload did not start with the HTTP base url");
+				success &= writer.LastHttpBaseUrl == "http://127.0.0.1:8090" &&
+					writer.LastBufferRecordingId == "take_7";
+				Debug.Assert(success, "the buffer upload did not start with the HTTP base url and its recording");
 
 				var model = new UploadAvatarModel()
 				{
@@ -485,6 +486,7 @@ namespace MikanXR
 			public MikanAPIResult UploadResult = MikanAPIResult.Success;
 
 			public string OpenedRecordingId;
+			public int OpenedShotIndex = -1;
 			public int CloseCount;
 			public int RegisterCount;
 			public int RegisteredAvatarId;
@@ -498,7 +500,7 @@ namespace MikanXR
 			public string RegisteredMorphTargetNames;
 			public int UnregisteredAvatarId;
 			public int LastAvatarId;
-			public long LastFrameIndex;
+			public long LastClientFrameIndex;
 			public float[] LastRootTransform;
 			public float[] LastJointPoses;
 			public int LastJointFloatCount;
@@ -506,15 +508,17 @@ namespace MikanXR
 			public int LastMorphCount;
 			public int UploadCount;
 			public string LastHttpBaseUrl;
+			public string LastBufferRecordingId;
 			public string LastModelRecordingId;
 			public string LastModelSha256;
 			public IntPtr LastModelData;
 			public long LastModelDataSize;
 			public readonly List<MikanAvatarUploadCompleted> Completions = new List<MikanAvatarUploadCompleted>();
 
-			public MikanAPIResult OpenAvatarDataBuffer(string recordingId)
+			public MikanAPIResult OpenAvatarDataBuffer(string recordingId, int shotIndex)
 			{
 				OpenedRecordingId = recordingId;
+				OpenedShotIndex = shotIndex;
 				return MikanAPIResult.Success;
 			}
 
@@ -548,11 +552,11 @@ namespace MikanXR
 			}
 
 			public MikanAPIResult WriteAvatarPose(
-				int avatarId, long frameIndex, float[] rootTransformRowMajor, float[] jointPoses,
+				int avatarId, long clientFrameIndex, float[] rootTransformRowMajor, float[] jointPoses,
 				int jointFloatCount, float[] morphWeights, int morphCount)
 			{
 				LastAvatarId = avatarId;
-				LastFrameIndex = frameIndex;
+				LastClientFrameIndex = clientFrameIndex;
 				LastRootTransform = rootTransformRowMajor;
 				LastJointPoses = jointPoses;
 				LastJointFloatCount = jointFloatCount;
@@ -561,10 +565,12 @@ namespace MikanXR
 				return MikanAPIResult.Success;
 			}
 
-			public MikanAPIResult UploadAvatarDataBuffer(string httpBaseUrl, MikanAvatarUploadCompleted onCompleted)
+			public MikanAPIResult UploadAvatarDataBuffer(
+				string httpBaseUrl, string recordingId, MikanAvatarUploadCompleted onCompleted)
 			{
 				UploadCount++;
 				LastHttpBaseUrl = httpBaseUrl;
+				LastBufferRecordingId = recordingId;
 				if (UploadResult == MikanAPIResult.Success)
 				{
 					Completions.Add(onCompleted);

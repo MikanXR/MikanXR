@@ -19,6 +19,7 @@ namespace MikanXR
 	public class OpenAvatarDataBuffer : MikanRequest
 	{
 		public string recording_id = "";
+		public int shot_index;
 
 		public OpenAvatarDataBuffer()
 		{
@@ -31,12 +32,14 @@ namespace MikanXR
 		{
 			base.WriteFields(json);
 			json.Add("recording_id", MikanJson.WriteString(this.recording_id));
+			json.Add("shot_index", MikanJson.WriteInt(this.shot_index));
 		}
 
 		public override void ReadFields(JObject json)
 		{
 			base.ReadFields(json);
 			this.recording_id = MikanJson.ReadString(MikanJson.Field(json, "recording_id"));
+			this.shot_index = MikanJson.ReadInt(MikanJson.Field(json, "shot_index"));
 		}
 
 		public override bool TryGetField(string fieldName, out object value)
@@ -44,6 +47,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "recording_id": value = this.recording_id; return true;
+				case "shot_index": value = this.shot_index; return true;
 			}
 			return base.TryGetField(fieldName, out value);
 		}
@@ -53,6 +57,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "recording_id": return MikanJson.TryAssign(value, ref this.recording_id);
+				case "shot_index": return MikanJson.TryAssign(value, ref this.shot_index);
 			}
 			return base.TrySetField(fieldName, value);
 		}
@@ -174,6 +179,7 @@ namespace MikanXR
 
 	public class UploadAvatarDataBuffer : MikanRequest
 	{
+		public string recording_id = "";
 
 		public UploadAvatarDataBuffer()
 		{
@@ -181,6 +187,36 @@ namespace MikanXR
 		}
 
 		public override string ResponseTypeName => nameof(MikanResponse);
+
+		public override void WriteFields(JObject json)
+		{
+			base.WriteFields(json);
+			json.Add("recording_id", MikanJson.WriteString(this.recording_id));
+		}
+
+		public override void ReadFields(JObject json)
+		{
+			base.ReadFields(json);
+			this.recording_id = MikanJson.ReadString(MikanJson.Field(json, "recording_id"));
+		}
+
+		public override bool TryGetField(string fieldName, out object value)
+		{
+			switch (fieldName)
+			{
+				case "recording_id": value = this.recording_id; return true;
+			}
+			return base.TryGetField(fieldName, out value);
+		}
+
+		public override bool TrySetField(string fieldName, object value)
+		{
+			switch (fieldName)
+			{
+				case "recording_id": return MikanJson.TryAssign(value, ref this.recording_id);
+			}
+			return base.TrySetField(fieldName, value);
+		}
 	};
 
 	public class UploadAvatarModel : MikanRequest
@@ -248,7 +284,7 @@ namespace MikanXR
 	public class WriteAvatarPose : MikanRequest
 	{
 		public int avatar_id;
-		public long frame_index;
+		public long client_frame_index = -1L;
 		public MikanMatrix4f root_transform = new MikanMatrix4f();
 		public List<float> joint_poses = new List<float>();
 		public List<float> morph_weights = new List<float>();
@@ -264,7 +300,7 @@ namespace MikanXR
 		{
 			base.WriteFields(json);
 			json.Add("avatar_id", MikanJson.WriteInt(this.avatar_id));
-			json.Add("frame_index", MikanJson.WriteLong(this.frame_index));
+			json.Add("client_frame_index", MikanJson.WriteLong(this.client_frame_index));
 			json.Add("root_transform", MikanJson.WriteObject(this.root_transform));
 			json.Add("joint_poses", MikanJson.WriteList(this.joint_poses, e0 => MikanJson.WriteFloat(e0)));
 			json.Add("morph_weights", MikanJson.WriteList(this.morph_weights, e0 => MikanJson.WriteFloat(e0)));
@@ -274,7 +310,7 @@ namespace MikanXR
 		{
 			base.ReadFields(json);
 			this.avatar_id = MikanJson.ReadInt(MikanJson.Field(json, "avatar_id"));
-			this.frame_index = MikanJson.ReadLong(MikanJson.Field(json, "frame_index"));
+			this.client_frame_index = MikanJson.ReadLong(MikanJson.Field(json, "client_frame_index"));
 			this.root_transform = MikanJson.ReadObject(MikanJson.Field(json, "root_transform"), this.root_transform ?? new MikanMatrix4f());
 			this.joint_poses = MikanJson.ReadList(MikanJson.Field(json, "joint_poses"), this.joint_poses, e0 => MikanJson.ReadFloat(e0));
 			this.morph_weights = MikanJson.ReadList(MikanJson.Field(json, "morph_weights"), this.morph_weights, e0 => MikanJson.ReadFloat(e0));
@@ -285,7 +321,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "avatar_id": value = this.avatar_id; return true;
-				case "frame_index": value = this.frame_index; return true;
+				case "client_frame_index": value = this.client_frame_index; return true;
 				case "root_transform": value = this.root_transform; return true;
 				case "joint_poses": value = this.joint_poses; return true;
 				case "morph_weights": value = this.morph_weights; return true;
@@ -298,7 +334,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "avatar_id": return MikanJson.TryAssign(value, ref this.avatar_id);
-				case "frame_index": return MikanJson.TryAssign(value, ref this.frame_index);
+				case "client_frame_index": return MikanJson.TryAssign(value, ref this.client_frame_index);
 				case "root_transform": return MikanJson.TryAssign(value, ref this.root_transform);
 				case "joint_poses": return MikanJson.TryAssign(value, ref this.joint_poses);
 				case "morph_weights": return MikanJson.TryAssign(value, ref this.morph_weights);

@@ -1,24 +1,27 @@
 #include "TakeRecorderOutputComponent.h"
 #include "CameraComponent.h"
 #include "CaptureManifest.h"
-#include "CapturePacker.h"
 #include "CompositorComponent.h"
 #include "CompositorObjectSystem.h"
-#include "FrameMap.h"
 #include "FunctionInterface.h"
-#include "IEditorWindow.h"
 #include "IMkTexture.h"
+#include "LightEnvironmentComponent.h"
 #include "Logger.h"
+#include "MathTypeConversion.h"
 #include "MikanObject.h"
 #include "MikanObjectSystem.h"
 #include "MikanOutputTypes.h"
+#include "MikanRenderModelResource.h"
 #include "MikanVariantTypes.h"
 #include "MikanVideoSourceTypes.h"
+#include "ModelStencilComponent.h"
+#include "ModelStencilSystem.h"
 #include "OutputFrameReadback.h"
 #include "PathUtils.h"
-#include "ProjectAssetCatalog.h"
 #include "ProjectManager.h"
 #include "PropertyInterface.h"
+#include "SceneComponent.h"
+#include "StageComponent.h"
 #include "TakeNaming.h"
 #include "TakeRecorderOutputSystem.h"
 #include "VideoSourceComponent.h"
@@ -28,8 +31,8 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <random>
 #include <sstream>
 #include <system_error>
@@ -37,9 +40,6 @@
 
 namespace
 {
-const char* k_capturesFolderId= "captures";
-// Hidden, so the asset catalog never lists a capture in progress
-const char* k_workingDirPrefix= ".capture_";
 constexpr float k_defaultFps= 30.f;
 
 std::string makeRecordingId()
@@ -103,6 +103,60 @@ std::vector<TakeAudioSource> readAudioSourcesFromJSON(const configuru::Config& r
 	}
 	return sources;
 }
+
+// The enabled model stencils the scene owns, each with the bytes the geometry route serves for its model
+void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMeshes)
+{
+	ModelStencilSystemPtr stencilSystem= scene.getObjectSystemOfType<ModelStencilSystem>();
+	if (!stencilSystem)
+		return;
+
+	for (const auto& stencilPair : stencilSystem->getComponentMap())
+	{
+		ModelStencilComponentPtr stencil= stencilPair.second.lock();
+		if (!stencil)
+			continue;
+
+		ModelStencilDefinitionPtr definition= stencil->getModelStencilDefinition();
+		if (definition->getIsDisabled() || findOwnerSceneId(stencil->getOwnerObject()) != scene.getSceneId())
+			continue;
+
+		MikanRenderModelResourcePtr modelResource= stencil->getRenderModelResource();
+		if (!modelResource)
+			continue;
+
+		std::shared_ptr<const std::vector<uint8_t>> glbBytes= modelResource->getOrBuildGlbPayload();
+		if (!glbBytes)
+		{
+			MIKAN_LOG_WARNING("TakeRecorderOutputComponent") << "Left the stencil " << definition->getComponentName()
+															 << " out of the shot: its model has no geometry";
+			continue;
+		}
+
+		ShotMesh mesh;
+		mesh.name= definition->getComponentName();
+		mesh.glbBytes= glbBytes;
+		mesh.worldTransform= stencil->getWorldTransform();
+		mesh.bClientHoldout= definition->getClientHoldout();
+		outMeshes.push_back(std::move(mesh));
+	}
+}
+
+void gatherSceneLighting(const SceneComponent& scene, ShotLighting& outLighting)
+{
+	LightEnvironmentComponentPtr probe= scene.getLightEnvironment();
+	LightEnvironmentDefinitionPtr definition= probe ? probe->getLightEnvironmentDefinition() : nullptr;
+	if (!definition || !definition->hasCapturedLighting())
+		return;
+
+	StageComponentConstPtr ownerStage= probe->getOwnerStageComponent();
+
+	outLighting.bHasLighting= true;
+	outLighting.environment= probe->getScaledLightingEnvironment();
+	outLighting.directionality= definition->getDirectionality();
+	outLighting.keyLightDirection= MikanVector3f_to_glm_vec3(definition->getKeyLightDirection());
+	outLighting.stageToWorld= ownerStage ? ownerStage->getWorldTransform() : glm::mat4(1.f);
+}
 } // namespace
 
 // -- TakeRecorderOutputDefinition -----
@@ -117,12 +171,14 @@ TakeRecorderOutputDefinition::TakeRecorderOutputDefinition(MikanOutputID outputI
 }
 
 const std::string TakeRecorderOutputDefinition::k_audioSourcesPropertyId= "audio_sources";
+const std::string TakeRecorderOutputDefinition::k_outputFolderPropertyId= "output_folder";
 
 configuru::Config TakeRecorderOutputDefinition::writeToJSON()
 {
 	configuru::Config pt= OutputDefinition::writeToJSON();
 
 	pt[k_audioSourcesPropertyId]= writeAudioSourcesToJSON(m_audioSources);
+	pt[k_outputFolderPropertyId]= m_outputFolder;
 
 	return pt;
 }
@@ -136,6 +192,8 @@ void TakeRecorderOutputDefinition::readFromJSON(const configuru::Config& pt)
 	{
 		m_audioSources= normalizeTakeAudioSources(readAudioSourcesFromJSON(pt[k_audioSourcesPropertyId]));
 	}
+
+	m_outputFolder= pt.get_or<std::string>(k_outputFolderPropertyId, std::string());
 }
 
 void TakeRecorderOutputDefinition::setAudioSources(const std::vector<TakeAudioSource>& sources)
@@ -174,59 +232,71 @@ bool TakeRecorderOutputDefinition::audioSourcesFromJsonString(const std::string&
 	}
 }
 
+void TakeRecorderOutputDefinition::setOutputFolder(const std::string& folder)
+{
+	const std::string stored= folder.empty() ? std::string() : PathUtils::makeStoredProjectPath(folder);
+	if (m_outputFolder != stored)
+	{
+		m_outputFolder= stored;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_outputFolderPropertyId));
+	}
+}
+
 // -- TakeRecorderOutputComponent -----
 const std::string TakeRecorderOutputComponent::k_takeRecorderStatusPropertyId= "take_recorder_status";
+const std::string TakeRecorderOutputComponent::k_lastRecordingPathPropertyId= "last_recording_path";
 const std::string TakeRecorderOutputComponent::k_startRecordingFunctionId= "start_recording";
 const std::string TakeRecorderOutputComponent::k_stopRecordingFunctionId= "stop_recording";
 
 TakeRecorderOutputComponent::TakeRecorderOutputComponent(MikanObjectWeakPtr owner)
 	: OutputComponent(owner)
 {
-	// The encoder and the packer finish on threads of their own, polled per frame
+	// The encoders and the shot writers finish on threads of their own, polled per frame
 	m_bWantsUpdate= true;
 }
 
-TakeRecorderOutputComponent::~TakeRecorderOutputComponent() {}
+// A component that was never disposed still leaves the system's delegates
+TakeRecorderOutputComponent::~TakeRecorderOutputComponent() { unbindFromOwnerSystem(); }
 
 void TakeRecorderOutputComponent::update(float deltaSeconds)
 {
 	OutputComponent::update(deltaSeconds);
 
-	m_audioStems.update(getSteadyClockUs());
-
-	if (m_state == eTakeRecorderState::finishing && m_encoder.isDone())
-	{
-		completeEncoding(m_encoder.takeResult(), false);
-	}
-	else if (m_state == eTakeRecorderState::packing && m_packer.isDone()
-			 && (m_audioStems.isIdle() || m_audioStems.isFinishDone()))
-	{
-		completePacking(m_packer.takeResult());
-	}
+	updateShots();
 }
 
-// Finishes synchronously, since a disposed component gets no further update to
-// poll from, and a finished take is kept with its stems rather than discarded
+// Finishes synchronously, since a disposed component gets no further update to poll from, and the shots taken so
+// far are written rather than discarded
 void TakeRecorderOutputComponent::dispose()
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
-		discardTake();
+		discardArming();
 	}
 	else if (m_state == eTakeRecorderState::recording)
 	{
-		requestFinish();
+		requestStop();
 	}
 
-	if (m_state == eTakeRecorderState::finishing)
+	for (const TakeShotWriterPtr& shot : m_shots)
 	{
-		completeEncoding(m_encoder.takeResult(), true);
+		const bool bWasSettled= shot->isSettled();
+		if (shot->getState() == eTakeShotState::encoding)
+		{
+			shot->startWriting(m_audioStems.takeSegmentResult(shot->audioSegmentKey));
+		}
+		shot->finishNow();
+		if (!bWasSettled)
+		{
+			onShotSettled(*shot);
+		}
 	}
-	else if (m_state == eTakeRecorderState::packing)
-	{
-		completePacking(m_packer.takeResult());
-	}
+	tryCompleteRecording();
+	m_audioStems.cancel();
+	m_shots.clear();
+	m_recordingShots.clear();
 
+	unbindFromOwnerSystem();
 	m_readback.reset();
 
 	OutputComponent::dispose();
@@ -238,7 +308,31 @@ bool TakeRecorderOutputComponent::startRecording()
 		return false;
 
 	m_lastError= eTakeRecorderError::none;
-	openAudioStems();
+	m_outputFolder= resolveOutputFolder();
+	if (m_outputFolder.empty())
+	{
+		m_lastError= eTakeRecorderError::noProject;
+		return false;
+	}
+
+	std::error_code ec;
+	std::filesystem::create_directories(m_outputFolder, ec);
+	if (ec || !std::filesystem::is_directory(m_outputFolder, ec))
+	{
+		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::startRecording")
+			<< "Could not create the output folder " << m_outputFolder.string() << ": " << ec.message();
+		m_lastError= eTakeRecorderError::outputFolderFailed;
+		return false;
+	}
+
+	// The stems start with the arming, and the recording waits for their first audio, so the samples before the
+	// first frame are held when it arrives
+	const std::vector<TakeAudioSource>& sources= getTakeRecorderOutputDefinition()->getAudioSources();
+	if (!sources.empty())
+	{
+		m_audioStems.open(sources);
+	}
+
 	m_armedTimeUs= getSteadyClockUs();
 	m_state= eTakeRecorderState::armed;
 	return true;
@@ -248,31 +342,54 @@ bool TakeRecorderOutputComponent::stopRecording()
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
-		discardTake();
+		discardArming();
 		return true;
 	}
 
 	if (m_state == eTakeRecorderState::recording)
 	{
-		requestFinish();
+		requestStop();
 		return true;
 	}
 
 	return false;
 }
 
-bool TakeRecorderOutputComponent::canEditAudioSources() const
+bool TakeRecorderOutputComponent::canEditRecordingSettings() const
 {
 	return m_state != eTakeRecorderState::armed && m_state != eTakeRecorderState::recording;
 }
 
 bool TakeRecorderOutputComponent::setAudioSources(const std::vector<TakeAudioSource>& sources)
 {
-	if (!canEditAudioSources())
+	if (!canEditRecordingSettings())
 		return false;
 
 	getTakeRecorderOutputDefinition()->setAudioSources(sources);
 	return true;
+}
+
+bool TakeRecorderOutputComponent::setOutputFolder(const std::string& folder)
+{
+	if (!canEditRecordingSettings())
+		return false;
+
+	getTakeRecorderOutputDefinition()->setOutputFolder(folder);
+	return true;
+}
+
+std::filesystem::path TakeRecorderOutputComponent::resolveOutputFolder() const
+{
+	const std::filesystem::path folder= std::filesystem::path(getTakeRecorderOutputDefinition()->getOutputFolder());
+	if (folder.is_absolute())
+		return folder.lexically_normal();
+
+	const std::filesystem::path projectDir= PathUtils::getProjectDirectory();
+	if (projectDir.empty())
+		return std::filesystem::path();
+
+	return (projectDir / (folder.empty() ? std::filesystem::path(k_defaultOutputFolderName) : folder))
+		.lexically_normal();
 }
 
 void TakeRecorderOutputComponent::setAudioStreamOpener(TakeAudioStems::StreamOpener opener)
@@ -285,28 +402,70 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
-		// A frame that arrived before the stems hear their devices is not recorded, as
-		// one composited before the arming is not
+		// A frame that arrived before the stems hear their devices is not recorded, as one composited before the
+		// arming is not
 		if (!isAudioReadyToBegin(frame))
 			return;
 
-		if (!beginRecording(frame))
+		// A recording whose first shot cannot begin is refused before it leaves anything
+		TakeShotSetup setup;
+		eTakeRecorderError error= eTakeRecorderError::none;
+		if (!resolveShotSetup(frame, setup, error))
 		{
-			discardTake();
+			m_lastError= error;
+			discardArming();
+			return;
+		}
+
+		if (!beginRecording())
+		{
+			discardArming();
+			return;
+		}
+
+		if (!beginShot(std::move(setup)))
+		{
+			requestStop();
 			return;
 		}
 	}
-
-	if (m_state == eTakeRecorderState::recording)
+	else if (m_state == eTakeRecorderState::recording)
 	{
-		recordFrame(frame);
+		// A frame through another compositor ends the shot and begins the next
+		TakeShotWriter* currentShot= m_currentShot.get();
+		if (currentShot == nullptr || frame.compositorId != currentShot->getCompositorId())
+		{
+			drainReadback();
+			endShot();
+
+			TakeShotSetup setup;
+			eTakeRecorderError error= eTakeRecorderError::none;
+			if (!resolveShotSetup(frame, setup, error))
+			{
+				m_lastError= error;
+				requestStop();
+				return;
+			}
+
+			if (!beginShot(std::move(setup)))
+			{
+				requestStop();
+				return;
+			}
+		}
 	}
+	else
+	{
+		return;
+	}
+
+	recordFrame(frame);
 }
 
-// A device delivers its first sample some tens of milliseconds after it starts, and a
-// frame's arrival time is when it was queued, before the compositor held it for the
-// clients' renders. A take that began with the first frame after the arming would open
-// every stem with the silence between that frame's arrival and the device's first sample.
+// A device delivers its first sample some tens of milliseconds after it starts, and a frame's arrival time is when
+// it was queued, before the compositor held it for the clients' renders. A take that began with the first frame
+// after the arming would open every stem with the silence between that frame's arrival and the device's first
+// sample.
 bool TakeRecorderOutputComponent::isAudioReadyToBegin(const OutputFrame& frame)
 {
 	int64_t latestFirstSampleUs= 0;
@@ -340,25 +499,116 @@ void TakeRecorderOutputComponent::closeOutput()
 {
 	if (m_state == eTakeRecorderState::armed)
 	{
-		discardTake();
+		discardArming();
 	}
 	else if (m_state == eTakeRecorderState::recording)
 	{
-		requestFinish();
+		requestStop();
 	}
 
 	m_readback.reset();
 	m_pendingFrame= PendingFrame();
 }
 
-bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
+bool TakeRecorderOutputComponent::beginRecording()
 {
-	const std::filesystem::path capturesDir= ProjectAssetCatalog::getFolderDirectory(k_capturesFolderId);
-	if (capturesDir.empty())
+	// Two recordings begun in the same second get folders of their own
+	const std::string takeName= TakeNaming::makeTakeNameNow();
+	std::filesystem::path recordingFolder= m_outputFolder / takeName;
+	std::error_code ec;
+	for (int suffix= 2; std::filesystem::exists(recordingFolder, ec); ++suffix)
 	{
-		m_lastError= eTakeRecorderError::noProject;
+		recordingFolder= m_outputFolder / (takeName + "_" + std::to_string(suffix));
+	}
+
+	m_recording= std::make_unique<ActiveRecording>();
+	m_recording->context.recordingId= makeRecordingId();
+	m_recording->context.recordingFolder= recordingFolder;
+	m_recording->context.producer= CaptureManifest::makeEditorProducer();
+	m_recording->context.createdUtc= CaptureManifest::makeUtcTimestampNow();
+
+	const std::filesystem::path sharedFolder= m_recording->context.getSharedFolder();
+	std::filesystem::create_directories(sharedFolder, ec);
+	if (ec)
+	{
+		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::beginRecording")
+			<< "Could not create " << sharedFolder.string() << ": " << ec.message();
+		std::filesystem::remove_all(recordingFolder, ec);
+		m_recording.reset();
+		m_lastError= eTakeRecorderError::outputFolderFailed;
 		return false;
 	}
+
+	m_recordingId= m_recording->context.recordingId;
+	m_nextShotIndex= 0;
+	m_recordingShots.clear();
+	m_lastRecordingPath= PathUtils::makeStoredProjectPath(recordingFolder);
+	m_state= eTakeRecorderState::recording;
+
+	bindToOwnerSystem();
+	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
+	{
+		ownerSystem->notifyRecordingStarted(m_recordingId, sharedFolder);
+	}
+
+	return true;
+}
+
+bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup)
+{
+	std::unique_ptr<OutputFrameReadback> readback;
+	if (!m_framePixelReader)
+	{
+		// The compositor's video texture holds image row 0 at v=1, so the flipped quad lands image row 0 in the
+		// framebuffer's bottom row, which reads back first
+		readback= std::make_unique<OutputFrameReadback>(getGraphicsContext(), "Take Recorder Frame Buffer",
+														"Take Recorder Readback Scope", true);
+		if (!readback->ensureFrameBuffer(setup.width, setup.height))
+		{
+			m_lastError= eTakeRecorderError::writerOpenFailed;
+			return false;
+		}
+	}
+
+	const MikanSceneID sceneId= setup.sceneId;
+	const MikanCameraID cameraId= setup.cameraId;
+	const float frameRate= static_cast<float>(setup.fps);
+	TakeShotWriterPtr shot= std::make_shared<TakeShotWriter>(m_recording->context, m_nextShotIndex, std::move(setup));
+	std::string beginError;
+	if (!shot->begin(beginError))
+	{
+		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::beginShot") << beginError;
+		m_lastError= eTakeRecorderError::writerOpenFailed;
+		return false;
+	}
+
+	m_readback= std::move(readback);
+	m_pendingFrame= PendingFrame();
+	m_currentShot= shot;
+	m_shots.push_back(shot);
+	m_recordingShots.push_back(shot);
+	++m_nextShotIndex;
+
+	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
+	{
+		TakeRecordingShotInfo shotInfo;
+		shotInfo.recordingId= m_recordingId;
+		shotInfo.shotIndex= shot->getShotIndex();
+		shotInfo.sceneId= sceneId;
+		shotInfo.cameraId= cameraId;
+		shotInfo.frameRate= frameRate;
+		shotInfo.shotFolder= shot->getShotFolder();
+		ownerSystem->notifyShotStarted(shotInfo);
+	}
+
+	return true;
+}
+
+bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup,
+												   eTakeRecorderError& outError) const
+{
+	if (m_shotSetupResolver)
+		return m_shotSetupResolver(frame, outSetup, outError);
 
 	ProjectManagerPtr projectManager= findProjectManager();
 	CompositorObjectSystemPtr compositorSystem=
@@ -368,7 +618,7 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 	CameraComponentPtr camera= compositor ? compositor->getCameraComponent() : nullptr;
 	if (!camera)
 	{
-		m_lastError= eTakeRecorderError::noCamera;
+		outError= eTakeRecorderError::noCamera;
 		return false;
 	}
 
@@ -376,12 +626,12 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 	MikanVideoSourceIntrinsics intrinsics;
 	if (!videoSource || !videoSource->areCameraIntrinsicsValid() || !videoSource->getCameraIntrinsics(intrinsics))
 	{
-		m_lastError= eTakeRecorderError::uncalibrated;
+		outError= eTakeRecorderError::uncalibrated;
 		return false;
 	}
 	if (intrinsics.intrinsics_type != MikanIntrinsicsType::MONO_CAMERA_INTRINSICS)
 	{
-		m_lastError= eTakeRecorderError::stereo;
+		outError= eTakeRecorderError::stereo;
 		return false;
 	}
 
@@ -389,75 +639,47 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 	const int height= frame.videoTexture ? static_cast<int>(frame.videoTexture->getTextureHeight()) : 0;
 	if (width <= 0 || height <= 0)
 	{
-		m_lastError= eTakeRecorderError::noFrames;
+		outError= eTakeRecorderError::noFrames;
 		return false;
 	}
 	if (!frame.bHasAperturePose)
 	{
-		m_lastError= eTakeRecorderError::noPose;
+		outError= eTakeRecorderError::noPose;
 		return false;
 	}
 
-	// The compositor's video texture holds image row 0 at v=1, so the flipped quad
-	// lands image row 0 in the framebuffer's bottom row, which reads back first
-	m_readback= std::make_unique<OutputFrameReadback>(getGraphicsContext(), "Take Recorder Frame Buffer",
-													  "Take Recorder Readback Scope", true);
-	if (!m_readback->ensureFrameBuffer(width, height))
-	{
-		m_readback.reset();
-		m_lastError= eTakeRecorderError::writerOpenFailed;
-		return false;
-	}
+	outSetup= TakeShotSetup();
+	outSetup.compositorId= frame.compositorId;
+	outSetup.cameraId= camera->getCameraId();
+	outSetup.width= width;
+	outSetup.height= height;
+	outSetup.fps= frame.frameRate > 1.f ? frame.frameRate : k_defaultFps;
 
-	TakeEncoderJob job;
-	job.fps= frame.frameRate > 1.f ? frame.frameRate : k_defaultFps;
-	job.sessionId= makeRecordingId();
-	job.bWritePoseTrack= true;
-	job.bWriteFrameMap= true;
-	// The compositor's rate is nominal, and the camera's frames arrive at their own
-	job.bStampMeasuredRate= true;
-
-	// The frames are undistorted, so the track carries the undistorted matrix
-	// (column-major: fx x0, fy y1, cx z0, cy z1), scaled to the frames' own size
+	// The frames are undistorted, so the track carries the undistorted matrix (column-major: fx x0, fy y1, cx z0,
+	// cy z1), scaled to the frames' own size
 	const MikanMonoIntrinsics& monoIntrinsics= intrinsics.getMonoIntrinsics();
 	const MikanMatrix3d& matrix= monoIntrinsics.undistorted_camera_matrix;
 	const double scaleX= monoIntrinsics.pixel_width > 0.0 ? width / monoIntrinsics.pixel_width : 1.0;
 	const double scaleY= monoIntrinsics.pixel_height > 0.0 ? height / monoIntrinsics.pixel_height : 1.0;
-	job.fx= matrix.x0 * scaleX;
-	job.fy= matrix.y1 * scaleY;
-	job.cx= matrix.z0 * scaleX;
-	job.cy= matrix.z1 * scaleY;
+	outSetup.fx= matrix.x0 * scaleX;
+	outSetup.fy= matrix.y1 * scaleY;
+	outSetup.cx= matrix.z0 * scaleX;
+	outSetup.cy= matrix.z1 * scaleY;
 
-	if (!prepareWorkingDirectory())
+	// The poses are stage space, carried into the world through the stage as it stands at the shot's start
+	outSetup.stageToWorld= camera->getStageToWorldTransform();
+
+	SceneComponentPtr scene= compositor->getOwnerSceneComponent();
+	if (scene)
 	{
-		m_readback.reset();
-		m_lastError= eTakeRecorderError::writerOpenFailed;
-		return false;
+		outSetup.sceneId= scene->getSceneId();
+		outSetup.sceneName= scene->getDefinition()->getComponentName();
+		gatherSceneMeshes(*scene, outSetup.meshes);
+		gatherSceneLighting(*scene, outSetup.lighting);
 	}
-	job.stemPath= m_workingDir / CapturePacker::k_movieStem;
-
-	if (!m_encoder.start(job))
+	else
 	{
-		m_readback.reset();
-		m_lastError= eTakeRecorderError::writerOpenFailed;
-		return false;
-	}
-
-	m_recording= TakeRecordingInfo();
-	m_recording.recordingId= job.sessionId;
-	m_recording.outputId= getComponentId();
-	m_recording.cameraId= camera->getCameraId();
-	m_recording.frameRate= static_cast<float>(job.fps);
-	m_recording.capturePath= capturesDir / (m_takeName + CaptureKindUtils::kindToExtension(eCaptureKind::trackcamera));
-	m_pendingFrame= PendingFrame();
-	m_framesPushed= 0;
-	m_lastPushedTimestampUs= 0;
-	m_plateRecords.clear();
-	m_state= eTakeRecorderState::recording;
-
-	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
-	{
-		ownerSystem->notifyRecordingStarted(m_recording);
+		outSetup.sceneId= compositor->getCompositorDefinition()->getOwnerSceneId();
 	}
 
 	return true;
@@ -465,250 +687,292 @@ bool TakeRecorderOutputComponent::beginRecording(const OutputFrame& frame)
 
 void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 {
+	if (!m_currentShot)
+		return;
+
+	PendingFrame thisFrame;
+	thisFrame.bValid= true;
+	thisFrame.frameIndex= frame.frameIndex;
+	thisFrame.arrivalTimeUs= frame.arrivalTimeUs;
+	thisFrame.bHasPose= frame.bHasAperturePose;
+	thisFrame.cameraToStage= frame.aperturePose_StageSpace;
+	thisFrame.clientFrames= frame.clientFrames;
+
+	if (m_framePixelReader)
+	{
+		cv::Mat bgr;
+		if (m_framePixelReader(frame, bgr))
+		{
+			pushShotFrame(bgr, thisFrame);
+		}
+		return;
+	}
+
 	if (!frame.videoTexture || !m_readback || !m_readback->isValid())
 		return;
 
-	// A size change mid-recording is scaled into the movie's fixed size
+	// A size change mid-shot is scaled into the movie's fixed size
 	if (!m_readback->blitTexture(frame.videoTexture))
 		return;
 
-	// The pixels handed back are the previous frame's, so they pair with the
-	// metadata kept from that frame
+	// The pixels handed back are the previous frame's, so they pair with the metadata kept from that frame
 	if (m_readback->copyPreviousPixels() && m_pendingFrame.bValid)
 	{
 		const cv::Mat rgba(m_readback->getHeight(), m_readback->getWidth(), CV_8UC4,
 						   const_cast<uint8_t*>(m_readback->getPixels()));
-
-		TakeFramePacket packet;
-		cv::cvtColor(rgba, packet.bgr, cv::COLOR_RGBA2BGR);
-		packet.captureTimestampUs= m_pendingFrame.arrivalTimeUs;
-		packet.bHasPose= m_pendingFrame.bHasPose;
-		packet.cameraToStage= m_pendingFrame.cameraToStage;
-		packet.sourceFrameIndex= m_pendingFrame.frameIndex;
-		// A full queue drops the frame and counts it. The queue is empty for the first
-		// frame, so the first frame taken is the movie's frame 0 and plate zero.
-		if (m_encoder.pushFrame(std::move(packet)))
-		{
-			if (m_framesPushed == 0)
-			{
-				m_audioStems.setPlateZero(m_pendingFrame.arrivalTimeUs);
-				MIKAN_LOG_INFO("TakeRecorderOutputComponent::recordFrame")
-					<< "The take's first frame arrived " << (m_pendingFrame.arrivalTimeUs - m_armedTimeUs) / 1000
-					<< " ms after the arming";
-			}
-			m_lastPushedTimestampUs= m_pendingFrame.arrivalTimeUs;
-			++m_framesPushed;
-		}
+		cv::Mat bgr;
+		cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
+		pushShotFrame(bgr, m_pendingFrame);
 	}
 
-	m_pendingFrame.bValid= true;
-	m_pendingFrame.frameIndex= frame.frameIndex;
-	m_pendingFrame.arrivalTimeUs= frame.arrivalTimeUs;
-	m_pendingFrame.bHasPose= frame.bHasAperturePose;
-	m_pendingFrame.cameraToStage= frame.aperturePose_StageSpace;
+	m_pendingFrame= std::move(thisFrame);
 }
 
-void TakeRecorderOutputComponent::requestFinish()
+void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, const PendingFrame& pending)
 {
-	// Every frame taken is written, so the stems end one frame period after the last.
-	// With a measured rate that is on the fitted arrival line the plate records follow,
-	// which starts at plate zero, so a stem lasts as long as the movie at the measured
-	// rate. With no frame taken the encoding fails, which cancels them.
-	if (m_framesPushed > 0 && m_recording.frameRate > 0.f)
+	TakeShotWriter* shot= m_currentShot.get();
+	if (shot == nullptr)
+		return;
+
+	TakeFramePacket packet;
+	packet.bgr= bgr;
+	packet.captureTimestampUs= pending.arrivalTimeUs;
+	packet.bHasPose= pending.bHasPose;
+	packet.cameraToStage= pending.cameraToStage;
+	packet.sourceFrameIndex= pending.frameIndex;
+	packet.clientFrames= pending.clientFrames;
+	// A full queue drops the frame and counts it. The queue is empty for the first frame, so the first frame taken
+	// is the movie's frame 0 and the shot's plate zero.
+	if (!shot->pushFrame(std::move(packet)) || shot->getFramesPushed() != 1)
+		return;
+
+	shot->audioSegmentKey= m_audioStems.beginSegment(shot->getAudioWorkingFolder(), pending.arrivalTimeUs);
+	if (shot->getShotIndex() == 0)
 	{
-		const TakeArrivalFit arrivalFit= m_encoder.getArrivalFit();
-		if (arrivalFit.getMeasuredRate() > 0.0)
-		{
-			m_audioStems.requestFinish(arrivalFit.getLineTimeUs(m_encoder.getLastTakenArrivalIndex() + 1));
-		}
-		else
-		{
-			const int64_t framePeriodUs= static_cast<int64_t>(std::llround(1000000.0 / (double)m_recording.frameRate));
-			m_audioStems.requestFinish(m_lastPushedTimestampUs + framePeriodUs);
-		}
+		MIKAN_LOG_INFO("TakeRecorderOutputComponent::pushShotFrame")
+			<< "The take's first frame arrived " << (pending.arrivalTimeUs - m_armedTimeUs) / 1000
+			<< " ms after the arming";
 	}
-	m_encoder.requestFinish();
+}
+
+// The readback still holds the last frame blitted, and copying again without a blit hands it back
+void TakeRecorderOutputComponent::drainReadback()
+{
+	if (m_readback && m_pendingFrame.bValid && m_readback->copyPreviousPixels())
+	{
+		const cv::Mat rgba(m_readback->getHeight(), m_readback->getWidth(), CV_8UC4,
+						   const_cast<uint8_t*>(m_readback->getPixels()));
+		cv::Mat bgr;
+		cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
+		pushShotFrame(bgr, m_pendingFrame);
+	}
+
 	m_pendingFrame= PendingFrame();
 	m_readback.reset();
-	m_state= eTakeRecorderState::finishing;
+}
+
+void TakeRecorderOutputComponent::endShot()
+{
+	TakeShotWriterPtr shot= std::move(m_currentShot);
+	m_currentShot.reset();
+	if (!shot)
+		return;
+
+	int64_t audioEndUs= 0;
+	if (shot->audioSegmentKey != TakeAudioStems::k_invalidSegmentKey && shot->getAudioEndTime(audioEndUs))
+	{
+		m_audioStems.requestSegmentEnd(shot->audioSegmentKey, audioEndUs);
+	}
+	shot->requestFinish();
 
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
 	{
-		ownerSystem->notifyRecordingStopped(m_recording);
+		ownerSystem->notifyShotStopped(m_recordingId, shot->getShotIndex());
 	}
 }
 
-void TakeRecorderOutputComponent::completeEncoding(const TakeEncoderResult& encoderResult, bool bPackNow)
+void TakeRecorderOutputComponent::requestStop()
 {
-	if (!encoderResult.bOk)
+	drainReadback();
+	endShot();
+
+	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
 	{
-		m_lastError= toRecorderError(encoderResult.error);
-		discardTake();
-		return;
+		ownerSystem->notifyRecordingStopped(m_recordingId);
 	}
 
-	// The take's rate is the movie's from here on
-	m_recording.frameRate= static_cast<float>(encoderResult.frameRate);
-	// The stems convert to plate time through the fitted arrivals, so one frame's
-	// arrival jitter does not bend the stretch of audio around it. The first is plate
-	// zero, which the line passes through.
-	m_plateRecords.clear();
-	m_plateRecords.reserve(encoderResult.writtenFrames.size());
-	for (const TakeWrittenFrame& writtenFrame : encoderResult.writtenFrames)
-	{
-		m_plateRecords.push_back({writtenFrame.fittedTimestampUs, writtenFrame.timeUs});
-	}
-	if (m_audioStems.hasPlateZero()
-		&& (encoderResult.writtenFrames.empty()
-			|| encoderResult.writtenFrames.front().captureTimestampUs != m_audioStems.getPlateZero()
-			|| encoderResult.framesWritten != m_framesPushed))
-	{
-		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::completeEncoding")
-			<< "The movie's frames are not the frames the recorder handed the encoder, so its audio stems are "
-			   "out of step with it";
-	}
-
-	const CapturePackRequest request= makePackRequest();
-	if (bPackNow)
-	{
-		TakePackResult packResult;
-		packResult.bOk= CapturePacker::pack(request, packResult.error);
-		packResult.capturePath= request.outputPath;
-		completePacking(packResult);
-		return;
-	}
-
-	if (!m_packer.start(request))
-	{
-		m_lastError= eTakeRecorderError::packFailed;
-		discardTake();
-		return;
-	}
-
-	m_state= eTakeRecorderState::packing;
+	m_state= eTakeRecorderState::finishing;
+	tryCompleteRecording();
 }
 
-void TakeRecorderOutputComponent::completePacking(const TakePackResult& packResult)
+void TakeRecorderOutputComponent::updateShots()
 {
-	if (packResult.bOk)
+	for (const TakeShotWriterPtr& shot : m_shots)
 	{
-		// The frame map is a sidecar beside the capture, since a capture's members are fixed
-		std::filesystem::path frameMapPath= m_workingDir / CapturePacker::k_movieStem;
-		frameMapPath+= ".frames.json";
-		std::error_code ec;
-		if (std::filesystem::exists(frameMapPath, ec))
+		if (shot->isEncoderDone()
+			&& (shot->audioSegmentKey == TakeAudioStems::k_invalidSegmentKey
+				|| m_audioStems.isSegmentDone(shot->audioSegmentKey)))
 		{
-			const std::filesystem::path sidecarPath= FrameMap::sidecarPathForCapture(packResult.capturePath);
-			std::filesystem::remove(sidecarPath, ec);
-			std::filesystem::rename(frameMapPath, sidecarPath, ec);
-			if (ec)
+			shot->startWriting(m_audioStems.takeSegmentResult(shot->audioSegmentKey));
+			shot->audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;
+			if (shot->isSettled())
 			{
-				MIKAN_LOG_ERROR("TakeRecorderOutputComponent::completePacking")
-					<< "Could not move the frame map to " << sidecarPath.string() << ": " << ec.message();
+				onShotSettled(*shot);
 			}
 		}
 
-		// The stems and their index are sidecars too
-		if (!m_audioStems.isIdle())
+		if (shot->update())
 		{
-			TakeAudioStems::placeBesideCapture(m_audioStems.takeFinishResult(), m_plateRecords, packResult.capturePath,
-											   m_recording.recordingId);
-		}
-
-		m_lastStoredPath= PathUtils::makeStoredProjectPath(packResult.capturePath);
-
-		IEditorWindow* ownerWindow= getOwnerEditorWindow();
-		if (ProjectAssetCatalog* catalog= ownerWindow ? ownerWindow->getAssetCatalog() : nullptr)
-		{
-			catalog->refresh();
+			onShotSettled(*shot);
 		}
 	}
-	else
-	{
-		m_lastError= eTakeRecorderError::packFailed;
-	}
 
-	discardTake();
+	// A shot that left nothing has nothing an upload could reach
+	m_shots.erase(
+		std::remove_if(
+			m_shots.begin(), m_shots.end(), [](const TakeShotWriterPtr& shot)
+			{ return shot->getState() == eTakeShotState::empty || shot->getState() == eTakeShotState::failed; }),
+		m_shots.end());
+
+	tryCompleteRecording();
 }
 
-CapturePackRequest TakeRecorderOutputComponent::makePackRequest() const
+void TakeRecorderOutputComponent::onShotSettled(TakeShotWriter& shot)
 {
-	CapturePackRequest request;
-	request.kind= eCaptureKind::trackcamera;
-	request.workingDir= m_workingDir;
-	request.outputPath= m_recording.capturePath;
-	request.sessionId= m_recording.recordingId;
-	request.poseSpace= eCapturePoseSpace::stage;
-	request.producer= CaptureManifest::makeEditorProducer();
-	return request;
-}
-
-bool TakeRecorderOutputComponent::prepareWorkingDirectory()
-{
-	if (!m_workingDir.empty())
-		return true;
-
-	const std::filesystem::path capturesDir= ProjectAssetCatalog::getFolderDirectory(k_capturesFolderId);
-	if (capturesDir.empty())
-		return false;
-
-	m_takeName= TakeNaming::makeTakeNameNow();
-	m_workingDir= capturesDir / (k_workingDirPrefix + m_takeName);
-	std::error_code ec;
-	std::filesystem::remove_all(m_workingDir, ec);
-	std::filesystem::create_directories(m_workingDir, ec);
-	if (ec)
-	{
-		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::prepareWorkingDirectory")
-			<< "Could not create " << m_workingDir.string() << ": " << ec.message();
-		m_workingDir.clear();
-		m_takeName.clear();
-		return false;
-	}
-
-	return true;
-}
-
-// The stems start with the arming, and the recording waits for their first audio, so
-// the samples before the first frame are held when it arrives. Without a captures
-// folder the first frame refuses the take.
-void TakeRecorderOutputComponent::openAudioStems()
-{
-	const std::vector<TakeAudioSource>& sources= getTakeRecorderOutputDefinition()->getAudioSources();
-	if (sources.empty() || !prepareWorkingDirectory())
+	if (!m_recording || shot.getRecording().recordingId != m_recording->context.recordingId)
 		return;
 
-	m_audioStems.open(sources, m_workingDir / CapturePacker::k_movieStem);
+	if (shot.getState() == eTakeShotState::finished)
+	{
+		m_recording->finishedShots.push_back(shot.getManifestEntry());
+		std::sort(m_recording->finishedShots.begin(), m_recording->finishedShots.end(),
+				  [](const RecordingManifestShot& a, const RecordingManifestShot& b)
+				  { return a.shotIndex < b.shotIndex; });
+		writeRecordingManifest();
+	}
+	else if (shot.getState() == eTakeShotState::failed)
+	{
+		m_lastError=
+			shot.getEncoderFailed() ? toRecorderError(shot.getEncoderError()) : eTakeRecorderError::writeFailed;
+	}
 }
 
-void TakeRecorderOutputComponent::discardTake()
+void TakeRecorderOutputComponent::writeRecordingManifest()
 {
-	m_audioStems.cancel();
-	removeWorkingDirectory();
-	returnToIdle();
+	const TakeRecordingContext& context= m_recording->context;
+	std::string error;
+	if (!ShotExport::writeJsonFileAtomically(context.recordingFolder / ShotExport::k_recordingFileName,
+											 ShotExport::makeRecordingConfig(context.recordingId, context.producer,
+																			 context.createdUtc,
+																			 m_recording->finishedShots),
+											 error))
+	{
+		MIKAN_LOG_ERROR("TakeRecorderOutputComponent::writeRecordingManifest") << error;
+		m_lastError= eTakeRecorderError::writeFailed;
+	}
 }
 
-void TakeRecorderOutputComponent::returnToIdle()
+void TakeRecorderOutputComponent::tryCompleteRecording()
+{
+	if (m_state != eTakeRecorderState::finishing)
+		return;
+
+	for (const TakeShotWriterPtr& shot : m_recordingShots)
+	{
+		if (!shot->isSettled())
+			return;
+	}
+
+	completeRecording();
+}
+
+void TakeRecorderOutputComponent::completeRecording()
+{
+	m_audioStems.close();
+
+	// A recording none of whose shots took a frame leaves nothing
+	if (m_recording && m_recording->finishedShots.empty())
+	{
+		bool bAnyShotKept= false;
+		for (const TakeShotWriterPtr& shot : m_recordingShots)
+		{
+			bAnyShotKept|= shot->getState() == eTakeShotState::failed;
+		}
+		if (!bAnyShotKept)
+		{
+			std::error_code ec;
+			std::filesystem::remove_all(m_recording->context.recordingFolder, ec);
+			m_lastRecordingPath.clear();
+			if (m_lastError == eTakeRecorderError::none)
+			{
+				m_lastError= eTakeRecorderError::noFrames;
+			}
+		}
+	}
+
+	m_recording.reset();
+	m_recordingId.clear();
+	m_currentShot.reset();
+	m_readback.reset();
+	m_pendingFrame= PendingFrame();
+	m_state= eTakeRecorderState::idle;
+}
+
+void TakeRecorderOutputComponent::discardArming()
 {
 	m_audioStems.cancel();
 	m_state= eTakeRecorderState::idle;
-	m_recording= TakeRecordingInfo();
-	m_takeName.clear();
-	m_pendingFrame= PendingFrame();
-	m_framesPushed= 0;
-	m_lastPushedTimestampUs= 0;
-	m_plateRecords.clear();
-	m_readback.reset();
 }
 
-void TakeRecorderOutputComponent::removeWorkingDirectory()
+void TakeRecorderOutputComponent::onAvatarTrackUploaded(const TakeRecordingShotInfo& shotInfo,
+														const std::string& clientId,
+														const std::filesystem::path& trackPath)
 {
-	if (m_workingDir.empty())
+	for (const TakeShotWriterPtr& shot : m_shots)
+	{
+		if (shot->getRecording().recordingId == shotInfo.recordingId && shot->getShotIndex() == shotInfo.shotIndex)
+		{
+			shot->requestAvatarRefresh();
+		}
+	}
+}
+
+// A model lands in the recording's shared folder, so every shot of the recording may now name it
+void TakeRecorderOutputComponent::onAvatarModelUploaded(const std::string& recordingId, const std::string& modelSha256,
+														const std::filesystem::path& modelPath)
+{
+	for (const TakeShotWriterPtr& shot : m_shots)
+	{
+		if (shot->getRecording().recordingId == recordingId)
+		{
+			shot->requestAvatarRefresh();
+		}
+	}
+}
+
+void TakeRecorderOutputComponent::bindToOwnerSystem()
+{
+	if (!m_boundSystem.expired())
 		return;
 
-	std::error_code ec;
-	std::filesystem::remove_all(m_workingDir, ec);
-	m_workingDir.clear();
+	TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem();
+	if (!ownerSystem)
+		return;
+
+	ownerSystem->OnAvatarTrackUploaded+= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarTrackUploaded);
+	ownerSystem->OnAvatarModelUploaded+= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarModelUploaded);
+	m_boundSystem= ownerSystem;
+}
+
+void TakeRecorderOutputComponent::unbindFromOwnerSystem()
+{
+	TakeRecorderOutputSystemPtr boundSystem= m_boundSystem.lock();
+	if (!boundSystem)
+		return;
+
+	boundSystem->OnAvatarTrackUploaded-= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarTrackUploaded);
+	boundSystem->OnAvatarModelUploaded-= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarModelUploaded);
+	m_boundSystem.reset();
 }
 
 ProjectManagerPtr TakeRecorderOutputComponent::findProjectManager() const
@@ -720,6 +984,9 @@ ProjectManagerPtr TakeRecorderOutputComponent::findProjectManager() const
 
 TakeRecorderOutputSystemPtr TakeRecorderOutputComponent::findOwnerSystem() const
 {
+	if (TakeRecorderOutputSystemPtr overrideSystem= m_ownerSystemOverride.lock())
+		return overrideSystem;
+
 	ProjectManagerPtr projectManager= findProjectManager();
 	return projectManager ? projectManager->getSystemOfType<TakeRecorderOutputSystem>() : nullptr;
 }
@@ -740,6 +1007,26 @@ eTakeRecorderError TakeRecorderOutputComponent::toRecorderError(eTakeEncoderErro
 	return eTakeRecorderError::writeFailed;
 }
 
+int64_t TakeRecorderOutputComponent::getFramesWritten() const
+{
+	int64_t framesWritten= 0;
+	for (const TakeShotWriterPtr& shot : m_recordingShots)
+	{
+		framesWritten+= shot->getFramesWritten();
+	}
+	return framesWritten;
+}
+
+int64_t TakeRecorderOutputComponent::getFramesDropped() const
+{
+	int64_t framesDropped= 0;
+	for (const TakeShotWriterPtr& shot : m_recordingShots)
+	{
+		framesDropped+= shot->getFramesDropped();
+	}
+	return framesDropped;
+}
+
 const char* TakeRecorderOutputComponent::getErrorText(eTakeRecorderError error)
 {
 	switch (error)
@@ -747,7 +1034,9 @@ const char* TakeRecorderOutputComponent::getErrorText(eTakeRecorderError error)
 	case eTakeRecorderError::none:
 		return "";
 	case eTakeRecorderError::noProject:
-		return "no project captures folder";
+		return "no project for the output folder";
+	case eTakeRecorderError::outputFolderFailed:
+		return "output folder could not be created";
 	case eTakeRecorderError::noCamera:
 		return "no camera";
 	case eTakeRecorderError::uncalibrated:
@@ -760,8 +1049,6 @@ const char* TakeRecorderOutputComponent::getErrorText(eTakeRecorderError error)
 		return "writer failed to open";
 	case eTakeRecorderError::writeFailed:
 		return "write failed";
-	case eTakeRecorderError::packFailed:
-		return "pack failed";
 	case eTakeRecorderError::noFrames:
 		return "no frames";
 	}
@@ -789,13 +1076,15 @@ std::string TakeRecorderOutputComponent::getStatusText() const
 	{
 		std::ostringstream ss;
 		ss << "recording " << getFramesWritten() << " frames (" << getFramesDropped() << " dropped)";
+		if (m_nextShotIndex > 1)
+		{
+			ss << ", shot " << m_nextShotIndex;
+		}
 		appendAudioStatus(ss);
 		return ss.str();
 	}
 	case eTakeRecorderState::finishing:
 		return "finishing";
-	case eTakeRecorderState::packing:
-		return "packing";
 	}
 	return "idle";
 }
@@ -835,10 +1124,19 @@ void TakeRecorderOutputComponent::getPropertyDescriptors(std::vector<PropertyDes
 		std::make_shared<PropertyDescriptor>(k_takeRecorderStatusPropertyId, MikanVariantType::STRING)
 			->setReadOnly()
 			->setClientAPIHidden());
-	// The panel draws a real list and a client has no use for the editor's sound devices,
-	// so this carries the JSON only for automation and persistence
+	outDescriptors.push_back(
+		std::make_shared<PropertyDescriptor>(k_lastRecordingPathPropertyId, MikanVariantType::STRING)
+			->setReadOnly()
+			->setClientAPIHidden());
+	// The panel draws a real list and a client has no use for the editor's sound devices, so this carries the JSON
+	// only for automation and persistence
 	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(
 								 TakeRecorderOutputDefinition::k_audioSourcesPropertyId, MikanVariantType::STRING)
+								 ->setUIHidden()
+								 ->setClientAPIHidden());
+	// The panel draws the folder with its picker, and the folder is the editor machine's own
+	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(
+								 TakeRecorderOutputDefinition::k_outputFolderPropertyId, MikanVariantType::STRING)
 								 ->setUIHidden()
 								 ->setClientAPIHidden());
 }
@@ -850,9 +1148,19 @@ bool TakeRecorderOutputComponent::getPropertyValue(const std::string& propertyNa
 		outValue= getStatusText().c_str();
 		return true;
 	}
+	else if (propertyName == k_lastRecordingPathPropertyId)
+	{
+		outValue= m_lastRecordingPath;
+		return true;
+	}
 	else if (propertyName == TakeRecorderOutputDefinition::k_audioSourcesPropertyId)
 	{
 		outValue= getTakeRecorderOutputDefinition()->audioSourcesToJsonString();
+		return true;
+	}
+	else if (propertyName == TakeRecorderOutputDefinition::k_outputFolderPropertyId)
+	{
+		outValue= getTakeRecorderOutputDefinition()->getOutputFolder();
 		return true;
 	}
 
@@ -863,7 +1171,7 @@ bool TakeRecorderOutputComponent::setPropertyValue(const std::string& propertyNa
 {
 	if (propertyName == TakeRecorderOutputDefinition::k_audioSourcesPropertyId)
 	{
-		if (!canEditAudioSources())
+		if (!canEditRecordingSettings())
 		{
 			MIKAN_LOG_WARNING("TakeRecorderOutputComponent::setPropertyValue")
 				<< "The audio sources cannot change while a take is armed or recording";
@@ -871,6 +1179,18 @@ bool TakeRecorderOutputComponent::setPropertyValue(const std::string& propertyNa
 		}
 
 		return getTakeRecorderOutputDefinition()->audioSourcesFromJsonString(inValue.getUtf8Value());
+	}
+	else if (propertyName == TakeRecorderOutputDefinition::k_outputFolderPropertyId)
+	{
+		if (!canEditRecordingSettings())
+		{
+			MIKAN_LOG_WARNING("TakeRecorderOutputComponent::setPropertyValue")
+				<< "The output folder cannot change while a take is armed or recording";
+			return false;
+		}
+
+		getTakeRecorderOutputDefinition()->setOutputFolder(inValue.getUtf8Value());
+		return true;
 	}
 
 	return OutputComponent::setPropertyValue(propertyName, inValue);
@@ -914,8 +1234,8 @@ void TakeRecorderOutputComponent::bindLuaFunctions(struct lua_State* L)
 					 [](TakeRecorderOutputComponent* c) -> int { return static_cast<int>(c->getFramesWritten()); })
 		.addProperty("framesDropped",
 					 [](TakeRecorderOutputComponent* c) -> int { return static_cast<int>(c->getFramesDropped()); })
-		.addProperty("lastStoredPath",
-					 [](TakeRecorderOutputComponent* c) -> std::string { return c->getLastStoredPath(); })
+		.addProperty("lastRecordingPath",
+					 [](TakeRecorderOutputComponent* c) -> std::string { return c->getLastRecordingPath(); })
 		.addProperty("recordingId", [](TakeRecorderOutputComponent* c) -> std::string { return c->getRecordingId(); })
 		.endClass();
 }

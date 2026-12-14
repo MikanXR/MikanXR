@@ -8,10 +8,11 @@ using MikanXR;
 
 namespace Mikan
 {
-	// -avatar: drives the avatar requests against a take the editor records. Two synthetic
-	// avatars register when a recording starts, each frame published for the recorded camera
-	// writes one pose per avatar under that frame's index, and the stop closes the buffer and
-	// uploads it with both models, one from memory and one from a file. Every pose is a pure
+	// -avatar: drives the avatar requests against a take the editor records. Each shot of the
+	// recording opens a buffer of its own, where two synthetic avatars register, each frame
+	// published for the shot's camera writes one pose per avatar under that frame's index, and
+	// the shot's stop closes the buffer. The recording's stop uploads every shot's buffer in one
+	// request and both models once, one from memory and one from a file. Every pose is a pure
 	// function of the frame index, so a reader of the take can recompute what was written. The
 	// data is the C++ test client's, so both clients write the same take.
 	public class TestAvatarExercise
@@ -114,19 +115,39 @@ namespace Mikan
 
 		public void HandleRecordingStarted(MikanAPI mikanAPI, MikanRecordingStartedEvent startedEvent)
 		{
-			// A start without a stop leaves the earlier buffer closed and not uploaded
+			// A start without a stop leaves the earlier recording's buffers closed and not uploaded
 			if (_isBufferOpen)
 			{
 				CloseBuffer(mikanAPI);
 			}
 
 			_recordingId = startedEvent.recording_id ?? "";
-			_recordingCameraId = startedEvent.camera_id;
+			_recordingCameraId = -1;
 
-			Console.WriteLine($"INFO: Recording {_recordingId} started (camera {_recordingCameraId}, {startedEvent.frame_rate} fps)");
+			Console.WriteLine($"INFO: Recording {_recordingId} started");
+		}
 
+		public void HandleShotStarted(MikanAPI mikanAPI, MikanRecordingShotStartedEvent shotEvent)
+		{
+			// A shot start without a stop leaves the earlier shot's buffer closed
+			if (_isBufferOpen)
+			{
+				CloseBuffer(mikanAPI);
+			}
+
+			string recordingId = shotEvent.recording_id ?? "";
+			if (recordingId != _recordingId)
+			{
+				Console.WriteLine($"WARNING: Shot of recording {recordingId} arrived during recording {_recordingId}");
+				_recordingId = recordingId;
+			}
+			_recordingCameraId = shotEvent.camera_id;
+
+			Console.WriteLine($"INFO: Shot {shotEvent.shot_index} of recording {_recordingId} started (scene {shotEvent.scene_id}, camera {_recordingCameraId}, {shotEvent.frame_rate} fps)");
+
+			// The client renders every camera, so every shot records its avatars
 			MikanAPIResult openResult = mikanAPI.SendRequest(
-				new OpenAvatarDataBuffer() { recording_id = _recordingId }).FetchResponse().resultCode;
+				new OpenAvatarDataBuffer() { recording_id = _recordingId, shot_index = shotEvent.shot_index }).FetchResponse().resultCode;
 			if (openResult != MikanAPIResult.Success)
 			{
 				Console.WriteLine($"ERROR: OpenAvatarDataBuffer failed ({openResult})");
@@ -135,6 +156,16 @@ namespace Mikan
 
 			_isBufferOpen = true;
 			RegisterAvatars(mikanAPI);
+		}
+
+		public void HandleShotStopped(MikanAPI mikanAPI, MikanRecordingShotStoppedEvent shotEvent)
+		{
+			Console.WriteLine($"INFO: Shot {shotEvent.shot_index} of recording {_recordingId} stopped");
+
+			if (_isBufferOpen)
+			{
+				CloseBuffer(mikanAPI);
+			}
 		}
 
 		private void RegisterAvatars(MikanAPI mikanAPI)
@@ -172,8 +203,8 @@ namespace Mikan
 			}
 		}
 
-		// Called beside the publish of each frame a camera renders
-		public void WritePoses(MikanAPI mikanAPI, int cameraId, long frameIndex)
+		// Called beside the publish of each frame a camera renders, with the publish's client frame index
+		public void WritePoses(MikanAPI mikanAPI, int cameraId, long clientFrameIndex)
 		{
 			if (!_isBufferOpen)
 			{
@@ -186,7 +217,7 @@ namespace Mikan
 				return;
 			}
 
-			double frame = frameIndex;
+			double frame = clientFrameIndex;
 			double swingAngle = SwingAmplitudeRadians * Math.Sin(2.0 * Math.PI * frame / SwingFrames);
 			float morphWeight = (float)(0.5 + 0.5 * Math.Sin(2.0 * Math.PI * frame / MorphFrames));
 
@@ -197,7 +228,7 @@ namespace Mikan
 				var poseRequest = new WriteAvatarPose()
 				{
 					avatar_id = avatar.AvatarId,
-					frame_index = frameIndex
+					client_frame_index = clientFrameIndex
 				};
 
 				// Identity rotation, translated along the circle on the stage floor. The
@@ -231,7 +262,7 @@ namespace Mikan
 				MikanAPIResult result = mikanAPI.SendRequest(poseRequest).FetchResponse().resultCode;
 				if (result != MikanAPIResult.Success)
 				{
-					Console.WriteLine($"ERROR: WriteAvatarPose {avatar.AvatarId} at frame {frameIndex} failed ({result})");
+					Console.WriteLine($"ERROR: WriteAvatarPose {avatar.AvatarId} at client frame {clientFrameIndex} failed ({result})");
 				}
 			}
 		}
@@ -240,17 +271,21 @@ namespace Mikan
 		{
 			Console.WriteLine($"INFO: Recording {stoppedEvent.recording_id} stopped");
 
-			if (!_isBufferOpen)
+			if (_isBufferOpen)
+			{
+				CloseBuffer(mikanAPI);
+			}
+
+			if (_recordingId.Length == 0)
 			{
 				return;
 			}
 
-			CloseBuffer(mikanAPI);
-
+			// One request uploads every shot's buffer
 			_pendingUploads.Add(new PendingUpload()
 			{
-				Label = "avatar data buffer",
-				Future = mikanAPI.SendRequest(new UploadAvatarDataBuffer())
+				Label = "avatar data buffers",
+				Future = mikanAPI.SendRequest(new UploadAvatarDataBuffer() { recording_id = _recordingId })
 			});
 
 			for (int avatarIndex = 0; avatarIndex < s_avatars.Length; ++avatarIndex)

@@ -2,6 +2,7 @@
 #include "FrameMap.h"
 #include "Logger.h"
 #include "PoseTrack.h"
+#include "ShotExport.h"
 
 #include <configuru.hpp>
 
@@ -16,7 +17,10 @@
 
 namespace
 {
-// The model sidecar is named by the hash, so only a well formed one may name a file in the shot
+// The camera track records an index joins, in record order
+using RecordsByIndex= std::unordered_map<int64_t, std::vector<size_t>>;
+
+// The model is named by the hash, so only a well formed one may name a file
 bool isModelSha256(const std::string& sha256)
 {
 	return sha256.size() == 64
@@ -24,7 +28,7 @@ bool isModelSha256(const std::string& sha256)
 						  [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
-bool readAvatarSidecarBytes(const std::filesystem::path& path, std::vector<uint8_t>& outBytes)
+bool readFileBytes(const std::filesystem::path& path, std::vector<uint8_t>& outBytes)
 {
 	std::ifstream file(path, std::ios::binary);
 	if (!file.is_open())
@@ -32,24 +36,6 @@ bool readAvatarSidecarBytes(const std::filesystem::path& path, std::vector<uint8
 
 	outBytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 	return !file.bad();
-}
-
-bool loadAvatarFrameMap(const std::filesystem::path& path, FrameMap& outFrameMap)
-{
-	std::vector<uint8_t> bytes;
-	std::error_code ec;
-	if (!std::filesystem::is_regular_file(path, ec) || !readAvatarSidecarBytes(path, bytes))
-		return false;
-
-	try
-	{
-		const std::string text(bytes.begin(), bytes.end());
-		return outFrameMap.loadFromJSON(configuru::parse_string(text.c_str(), configuru::JSON, "frame map"));
-	}
-	catch (std::exception&)
-	{
-		return false;
-	}
 }
 
 configuru::Config stringListToConfig(const std::vector<std::string>& values)
@@ -67,71 +53,118 @@ size_t avatarRecordBytes(const AvatarTrackAvatar& avatar)
 				 * (AvatarTrack::k_rootTransformFloats + AvatarTrack::k_floatsPerJoint * avatar.jointNames.size()
 					+ avatar.morphTargetNames.size());
 }
-
 } // namespace
 
-void ShotAvatarExport::gather(const std::filesystem::path& capturePath, const PoseTrack& track)
+std::vector<std::filesystem::path> ShotAvatarExport::findShotTracks(const std::filesystem::path& shotFolder)
+{
+	std::vector<std::filesystem::path> trackPaths;
+	const std::filesystem::path avatarsFolder= shotFolder / ShotExport::k_avatarsFolderName;
+	std::error_code ec;
+	if (!std::filesystem::is_directory(avatarsFolder, ec))
+		return trackPaths;
+
+	for (std::filesystem::directory_iterator it(avatarsFolder, ec), end; !ec && it != end; it.increment(ec))
+	{
+		// An upload still streaming is a hidden extensionless file, so it is never picked up
+		if (it->is_regular_file(ec) && it->path().extension() == k_trackExtension)
+		{
+			trackPaths.push_back(it->path());
+		}
+	}
+
+	std::sort(trackPaths.begin(), trackPaths.end());
+	return trackPaths;
+}
+
+bool ShotAvatarExport::loadFrameMap(const std::filesystem::path& path, FrameMap& outFrameMap)
+{
+	std::vector<uint8_t> bytes;
+	std::error_code ec;
+	if (!std::filesystem::is_regular_file(path, ec) || !readFileBytes(path, bytes))
+		return false;
+
+	try
+	{
+		const std::string text(bytes.begin(), bytes.end());
+		return outFrameMap.loadFromJSON(configuru::parse_string(text.c_str(), configuru::JSON, "frame map"));
+	}
+	catch (std::exception&)
+	{
+		return false;
+	}
+}
+
+void ShotAvatarExport::gather(const std::vector<std::filesystem::path>& trackPaths, const FrameMap& frameMap,
+							  const PoseTrack& cameraTrack)
 {
 	m_tracks.clear();
 	m_avatars.clear();
-	m_models.clear();
 
-	const std::vector<std::filesystem::path> sidecarPaths= AvatarTrack::findTrackSidecarsForCapture(capturePath);
-	if (sidecarPaths.empty())
+	if (trackPaths.empty())
 		return;
 
-	FrameMap frameMap;
-	if (!loadAvatarFrameMap(FrameMap::sidecarPathForCapture(capturePath), frameMap))
+	if (frameMap.getRecordCount() != cameraTrack.getFrameCount())
 	{
-		MIKAN_MT_LOG_WARNING("ShotExporter")
-			<< "Left the take's avatars out: it has no readable frame map to place them in time";
-		return;
-	}
-	if (frameMap.getRecordCount() != track.getFrameCount())
-	{
-		MIKAN_MT_LOG_WARNING("ShotExporter")
-			<< "Left the take's avatars out: its frame map holds " << frameMap.getRecordCount()
-			<< " records and its pose track " << track.getFrameCount();
+		MIKAN_MT_LOG_WARNING("ShotAvatarExport")
+			<< "Left the shot's avatars out: its frame map holds " << frameMap.getRecordCount()
+			<< " records and its camera track " << cameraTrack.getFrameCount();
 		return;
 	}
 
 	// The track's frames are sorted by time, so a frame's position in it is its place in time
-	std::vector<size_t> positionByRecord(track.getFrameCount(), 0);
-	for (size_t position= 0; position < track.getFrameCount(); ++position)
+	std::vector<size_t> positionByRecord(cameraTrack.getFrameCount(), 0);
+	for (size_t position= 0; position < cameraTrack.getFrameCount(); ++position)
 	{
-		const size_t recordIndex= track.getFrame(position).fileIndex;
+		const size_t recordIndex= cameraTrack.getFrame(position).fileIndex;
 		if (recordIndex < positionByRecord.size())
 			positionByRecord[recordIndex]= position;
 	}
 
-	// The first record holding a frame index wins, as in FrameMap::findRecord
-	std::unordered_map<int64_t, size_t> recordByFrameIndex;
+	// Without a client's own array, a pose joins the first record holding its index as a frame index, as in
+	// FrameMap::findRecord
+	RecordsByIndex recordsByFrameIndex;
 	for (size_t recordIndex= 0; recordIndex < frameMap.getRecordCount(); ++recordIndex)
-		recordByFrameIndex.emplace(frameMap.getFrameIndex(recordIndex), recordIndex);
+		recordsByFrameIndex.emplace(frameMap.getFrameIndex(recordIndex), std::vector<size_t>{recordIndex});
 
 	std::set<std::string> takenNames;
-	for (const std::filesystem::path& sidecarPath : sidecarPaths)
+	for (const std::filesystem::path& trackPath : trackPaths)
 	{
 		std::vector<uint8_t> bytes;
 		AvatarTrack avatarTrack;
-		if (!readAvatarSidecarBytes(sidecarPath, bytes) || !avatarTrack.loadFromBytes(std::move(bytes)))
+		if (!readFileBytes(trackPath, bytes) || !avatarTrack.loadFromBytes(std::move(bytes)))
 		{
-			MIKAN_MT_LOG_WARNING("ShotExporter")
-				<< "Left the avatar track " << sidecarPath.filename().string() << " out: it does not load";
+			MIKAN_MT_LOG_WARNING("ShotAvatarExport")
+				<< "Left the avatar track " << trackPath.filename().string() << " out: it does not load";
 			continue;
 		}
 
-		// Per table entry, the track's record per pose track position. A later record on the same
+		// With the client's own array, a pose joins every record that served its client frame, and a client frame
+		// no record served joins none
+		RecordsByIndex recordsByClientFrameIndex;
+		const RecordsByIndex* recordsByIndex= &recordsByFrameIndex;
+		if (const std::vector<int64_t>* clientFrameIndices= frameMap.findClientFrameIndices(avatarTrack.getClientId()))
+		{
+			for (size_t recordIndex= 0; recordIndex < clientFrameIndices->size(); ++recordIndex)
+			{
+				const int64_t clientFrameIndex= (*clientFrameIndices)[recordIndex];
+				if (clientFrameIndex >= 0)
+					recordsByClientFrameIndex[clientFrameIndex].push_back(recordIndex);
+			}
+			recordsByIndex= &recordsByClientFrameIndex;
+		}
+
+		// Per table entry, the track's record per camera track position. A later record on the same
 		// position replaces an earlier one.
 		std::vector<std::map<size_t, size_t>> joinedRecords(avatarTrack.getAvatars().size());
 		for (size_t recordIndex= 0; recordIndex < avatarTrack.getRecordCount(); ++recordIndex)
 		{
 			const AvatarTrackRecord& record= avatarTrack.getRecord(recordIndex);
-			const auto poseRecordIt= recordByFrameIndex.find(record.frameIndex);
-			if (poseRecordIt == recordByFrameIndex.end())
+			const auto poseRecordsIt= recordsByIndex->find(record.clientFrameIndex);
+			if (poseRecordsIt == recordsByIndex->end())
 				continue;
 
-			joinedRecords[record.avatarIndex][positionByRecord[poseRecordIt->second]]= recordIndex;
+			for (const size_t poseRecordIndex : poseRecordsIt->second)
+				joinedRecords[record.avatarIndex][positionByRecord[poseRecordIndex]]= recordIndex;
 		}
 
 		const size_t trackIndex= m_tracks.size();
@@ -152,33 +185,8 @@ void ShotAvatarExport::gather(const std::filesystem::path& capturePath, const Po
 
 			for (const auto& joined : joinedRecords[tableIndex])
 			{
-				avatar.timesUs.push_back(track.getFrame(joined.first).timeUs);
+				avatar.timesUs.push_back(cameraTrack.getFrame(joined.first).timeUs);
 				avatar.recordIndices.push_back(joined.second);
-			}
-
-			// A restricted avatar's model is never uploaded, so its sidecar may be absent
-			const bool bModelListed=
-				std::any_of(m_models.begin(), m_models.end(),
-							[&entry](const ShotAvatarModel& model) { return model.sha256 == entry.modelSha256; });
-			if (bModelListed)
-			{
-				avatar.bHasModel= true;
-			}
-			else if (isModelSha256(entry.modelSha256))
-			{
-				const std::filesystem::path modelPath=
-					AvatarTrack::modelSidecarPathForCapture(capturePath, entry.modelSha256);
-				std::error_code ec;
-				if (std::filesystem::is_regular_file(modelPath, ec))
-				{
-					ShotAvatarModel model;
-					model.sha256= entry.modelSha256;
-					model.sourcePath= modelPath;
-					const uintmax_t modelSize= std::filesystem::file_size(modelPath, ec);
-					model.size= ec ? 0 : (uint64_t)modelSize;
-					m_models.push_back(model);
-					avatar.bHasModel= true;
-				}
 			}
 
 			m_avatars.push_back(std::move(avatar));
@@ -188,51 +196,15 @@ void ShotAvatarExport::gather(const std::filesystem::path& capturePath, const Po
 	}
 }
 
-uint64_t ShotAvatarExport::getModelBytes() const
+bool ShotAvatarExport::write(const glm::mat4& stageToWorld, const std::filesystem::path& shotFolder,
+							 const std::filesystem::path& sharedFolder, std::string& outError) const
 {
-	uint64_t totalBytes= 0;
-	for (const ShotAvatarModel& model : m_models)
-		totalBytes+= model.size;
-	return totalBytes;
+	// The table is written last, so a table always names records that are there
+	return writeRecords(stageToWorld, shotFolder, outError) && writeTable(shotFolder, sharedFolder, outError);
 }
 
-eShotExportState ShotAvatarExport::write(const glm::mat4& takeToWorld, const std::filesystem::path& workingDir,
-										 const std::atomic<bool>& bCancel,
-										 const std::function<void(uint64_t)>& onModelBytesCopied,
-										 std::string& outError) const
-{
-	if (!m_models.empty())
-	{
-		std::error_code ec;
-		std::filesystem::create_directories(workingDir / k_modelsFolderName, ec);
-		if (ec)
-		{
-			outError= "Could not create the avatars folder: " + ec.message();
-			return eShotExportState::failed;
-		}
-	}
-
-	for (const ShotAvatarModel& model : m_models)
-	{
-		const eShotExportState result=
-			ShotExporter::copyFile(model.sourcePath, workingDir / k_modelsFolderName / (model.sha256 + ".vrm"), bCancel,
-								   onModelBytesCopied, outError);
-		if (result != eShotExportState::succeeded)
-			return result;
-	}
-
-	if (bCancel.load())
-		return eShotExportState::cancelled;
-	const eShotExportState result= writeRecords(takeToWorld, workingDir / k_recordsFileName, bCancel, outError);
-	if (result != eShotExportState::succeeded)
-		return result;
-
-	if (bCancel.load())
-		return eShotExportState::cancelled;
-	return writeTable(workingDir / k_tableFileName, outError) ? eShotExportState::succeeded : eShotExportState::failed;
-}
-
-bool ShotAvatarExport::writeTable(const std::filesystem::path& path, std::string& outError) const
+bool ShotAvatarExport::writeTable(const std::filesystem::path& shotFolder, const std::filesystem::path& sharedFolder,
+								  std::string& outError) const
 {
 	configuru::Config avatars= configuru::Config::array();
 	uint64_t recordOffset= 0;
@@ -253,8 +225,17 @@ bool ShotAvatarExport::writeTable(const std::filesystem::path& path, std::string
 		avatarConfig["name"]= avatar.name;
 		avatarConfig["client_id"]= avatarTrack.getClientId();
 		avatarConfig["model_sha256"]= entry.modelSha256;
-		if (avatar.bHasModel)
-			avatarConfig["model"]= k_modelsFolderName + "/" + entry.modelSha256 + ".vrm";
+		// A restricted avatar's model is never uploaded
+		if (isModelSha256(entry.modelSha256))
+		{
+			const std::string modelFileName= entry.modelSha256 + ".vrm";
+			std::error_code ec;
+			if (std::filesystem::is_regular_file(sharedFolder / ShotExport::k_avatarsFolderName / modelFileName, ec))
+			{
+				avatarConfig["model"]= "../" + ShotExport::k_sharedFolderName + "/" + ShotExport::k_avatarsFolderName
+									   + "/" + modelFileName;
+			}
+		}
 		avatarConfig["joint_names"]= stringListToConfig(entry.jointNames);
 		avatarConfig["joint_parents"]= jointParents;
 		avatarConfig["rest_pose"]= restPose;
@@ -271,42 +252,17 @@ bool ShotAvatarExport::writeTable(const std::filesystem::path& path, std::string
 	pt["version"]= static_cast<int64_t>(k_version);
 	pt["avatars"]= avatars;
 
-	const std::string text= configuru::dump_string(pt, configuru::JSON);
-	std::ofstream file(path, std::ios::binary | std::ios::trunc);
-	if (!file.is_open())
-	{
-		outError= "Could not create " + path.string();
-		return false;
-	}
-
-	file.write(text.data(), (std::streamsize)text.size());
-	file.close();
-	if (!file)
-	{
-		outError= "Could not write " + path.string();
-		return false;
-	}
-
-	return true;
+	return ShotExport::writeJsonFileAtomically(shotFolder / ShotExport::k_avatarTableFileName, pt, outError);
 }
 
-eShotExportState ShotAvatarExport::writeRecords(const glm::mat4& takeToWorld, const std::filesystem::path& path,
-												const std::atomic<bool>& bCancel, std::string& outError) const
+bool ShotAvatarExport::writeRecords(const glm::mat4& stageToWorld, const std::filesystem::path& shotFolder,
+									std::string& outError) const
 {
-	std::ofstream file(path, std::ios::binary | std::ios::trunc);
-	if (!file.is_open())
-	{
-		outError= "Could not create " + path.string();
-		return eShotExportState::failed;
-	}
-
 	// Little endian on disk, as on every platform the editor builds for
+	std::vector<uint8_t> fileBytes;
 	std::vector<uint8_t> recordBytes;
 	for (const ShotAvatar& avatar : m_avatars)
 	{
-		if (bCancel.load())
-			return eShotExportState::cancelled;
-
 		const AvatarTrack& avatarTrack= m_tracks[avatar.trackIndex];
 		const AvatarTrackAvatar& entry= avatarTrack.getAvatars()[avatar.tableIndex];
 		const size_t jointFloats= AvatarTrack::k_floatsPerJoint * entry.jointNames.size();
@@ -316,7 +272,7 @@ eShotExportState ShotAvatarExport::writeRecords(const glm::mat4& takeToWorld, co
 		for (size_t joinedIndex= 0; joinedIndex < avatar.recordIndices.size(); ++joinedIndex)
 		{
 			const AvatarTrackRecord& record= avatarTrack.getRecord(avatar.recordIndices[joinedIndex]);
-			const glm::mat4 rootToWorld= takeToWorld * record.rootTransform;
+			const glm::mat4 rootToWorld= stageToWorld * record.rootTransform;
 
 			uint8_t* cursor= recordBytes.data();
 			std::memcpy(cursor, &avatar.timesUs[joinedIndex], sizeof(int64_t));
@@ -343,22 +299,10 @@ eShotExportState ShotAvatarExport::writeRecords(const glm::mat4& takeToWorld, co
 				std::memcpy(cursor, record.morphWeights, sizeof(float) * morphFloats);
 			}
 
-			file.write(reinterpret_cast<const char*>(recordBytes.data()), (std::streamsize)recordBytes.size());
-		}
-
-		if (!file)
-		{
-			outError= "Could not write " + path.string();
-			return eShotExportState::failed;
+			fileBytes.insert(fileBytes.end(), recordBytes.begin(), recordBytes.end());
 		}
 	}
 
-	file.close();
-	if (!file)
-	{
-		outError= "Could not write " + path.string();
-		return eShotExportState::failed;
-	}
-
-	return eShotExportState::succeeded;
+	return ShotExport::writeFileAtomically(shotFolder / ShotExport::k_avatarRecordsFileName, fileBytes.data(),
+										   fileBytes.size(), outError);
 }

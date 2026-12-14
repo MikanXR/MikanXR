@@ -141,6 +141,18 @@ namespace Mikan
 					{
 						avatarExercise.HandleRecordingStopped(_mikanAPI, stoppedEvent);
 					}
+					else if (nextEvent is MikanRecordingShotStartedEvent shotStartedEvent && avatarExercise != null)
+					{
+						avatarExercise.HandleShotStarted(_mikanAPI, shotStartedEvent);
+					}
+					else if (nextEvent is MikanRecordingShotStoppedEvent shotStoppedEvent && avatarExercise != null)
+					{
+						avatarExercise.HandleShotStopped(_mikanAPI, shotStoppedEvent);
+					}
+					else if (nextEvent is MikanSceneChangedEvent sceneChangedEvent)
+					{
+						Console.WriteLine($"INFO: Scene changed to {sceneChangedEvent.scene_id} ({sceneChangedEvent.scene_name}, camera {sceneChangedEvent.camera_id})");
+					}
 					else
 					{
 						HandleMikanEvent(nextEvent);

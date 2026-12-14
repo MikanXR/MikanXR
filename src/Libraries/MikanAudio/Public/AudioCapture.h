@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AudioIndex.h"
+#include "AudioStemKind.h"
 #include "AudioStreamFormat.h"
 
 #include <cstdint>

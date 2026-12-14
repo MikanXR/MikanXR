@@ -293,8 +293,6 @@ PipelineStatus computePresentStatus(const PipelineNode& node)
 			return makeStatus(ePipelineState::running, makeKeyText("pipeline.valueRecordingFmt", facts.count));
 		case ePipelineTakeRecorderVariant::finishing:
 			return makeStatus(ePipelineState::configured, makeKeyText("pipeline.valueFinishing"));
-		case ePipelineTakeRecorderVariant::packing:
-			return makeStatus(ePipelineState::configured, makeKeyText("pipeline.valuePacking"));
 		case ePipelineTakeRecorderVariant::idle:
 			break;
 		}

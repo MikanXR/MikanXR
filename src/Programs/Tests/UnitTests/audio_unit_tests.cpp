@@ -1,21 +1,8 @@
 //-- includes -----
-// The suite's one configuru implementation unit, which the audio index reads and writes through
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable : 4996) // This function or variable may be unsafe
-#pragma warning(disable : 4244) // 'return': conversion from 'const int64_t' to 'float', possible loss of data
-#pragma warning(disable : 4715) // configuru::Config::operator[]': not all control paths return a value
-#endif
-#define CONFIGURU_IMPLEMENTATION 1
-#include "configuru.hpp"
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
-
 #include "AudioCapture.h"
-#include "AudioIndex.h"
 #include "AudioStemAligner.h"
 #include "AudioStemAnchor.h"
+#include "AudioStemKind.h"
 #include "AudioStemRecorder.h"
 #include "AudioStemWriter.h"
 #include "AudioStreamFormat.h"
@@ -275,6 +262,60 @@ bool waitForAudioTestFeed(const AudioTestFeedState& feedState)
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 	return true;
+}
+
+// The listener of a stream that delivers only when a test hands it buffers
+struct AudioTestGatedState
+{
+	std::atomic<IAudioCaptureListener*> listener= nullptr;
+};
+
+// A started device whose buffers arrive on the test's own thread, when the test says
+class AudioTestGatedStream : public IAudioCaptureStream
+{
+public:
+	AudioTestGatedStream(std::shared_ptr<AudioTestGatedState> state)
+		: m_state(std::move(state))
+	{
+		m_format= makeAudioTestFormat(k_audioTestRate, 1, eAudioSampleKind::Int16);
+	}
+
+	const AudioStreamFormat& getFormat() const override { return m_format; }
+	const std::string& getDeviceName() const override { return m_deviceName; }
+
+	bool start(IAudioCaptureListener* listener) override
+	{
+		m_state->listener= listener;
+		return true;
+	}
+
+	void stop() override { m_state->listener= nullptr; }
+	bool isDeviceLost() const override { return false; }
+
+private:
+	std::shared_ptr<AudioTestGatedState> m_state;
+	AudioStreamFormat m_format;
+	std::string m_deviceName= "Gated Test Microphone";
+};
+
+// Hands buffers firstBuffer up to endBuffer of the capture ramp to the gated stream's listener, buffer n
+// taken at captureStartUs + n buffer periods
+void deliverAudioTestBuffers(const AudioTestGatedState& state, int64_t captureStartUs, int firstBuffer, int endBuffer)
+{
+	IAudioCaptureListener* listener= state.listener;
+	if (listener == nullptr)
+		return;
+
+	for (int bufferIndex= firstBuffer; bufferIndex < endBuffer; ++bufferIndex)
+	{
+		const uint64_t firstSample= static_cast<uint64_t>(bufferIndex) * k_audioTestBufferFrames;
+		const std::vector<int16_t> samples= makeAudioTestRamp(firstSample, k_audioTestBufferFrames);
+		AudioCaptureBuffer buffer;
+		buffer.frames= samples.data();
+		buffer.frameCount= k_audioTestBufferFrames;
+		buffer.firstSampleTimeUs= captureStartUs + bufferIndex * k_audioTestBufferUs;
+		listener->onAudioBuffer(buffer);
+	}
 }
 
 // The samples of a mono s16 stem, empty when the file is not one
@@ -862,9 +903,20 @@ static bool audio_stem_aligner_test_early_buffer()
 }
 
 //-- recorder tests -----
+// True when every sample of a stem is the capture ramp from firstSample on
+bool isAudioTestRampFrom(const std::vector<int16_t>& samples, uint64_t firstSample)
+{
+	for (size_t sampleIndex= 0; sampleIndex < samples.size(); ++sampleIndex)
+	{
+		if (samples[sampleIndex] != audioTestRampValue(firstSample + sampleIndex))
+			return false;
+	}
+	return true;
+}
+
 static bool audio_stem_recorder_test_aligned()
 {
-	UNIT_TEST_BEGIN("a recorded stem starts at plate zero and runs to the end")
+	UNIT_TEST_BEGIN("a segment's stem starts at its plate zero and runs to its end")
 
 	const std::filesystem::path path= getAudioTestDirectory() / "recorder_aligned.wav";
 	std::shared_ptr<AudioTestFeedState> feedState= std::make_shared<AudioTestFeedState>();
@@ -873,16 +925,18 @@ static bool audio_stem_recorder_test_aligned()
 
 	AudioStemRecorder recorder;
 	std::string error;
-	success&= UNIT_TEST_CHECK(recorder.open(std::move(stream), path, error));
+	success&= UNIT_TEST_CHECK(recorder.open(std::move(stream), error));
 	success&= UNIT_TEST_CHECK(recorder.isOpen());
 	success&= UNIT_TEST_CHECK(recorder.getFormat().sampleRate == k_audioTestRate);
 	success&= UNIT_TEST_CHECK(recorder.getDeviceName() == "Test Microphone");
-	recorder.setPlateZero(k_audioTestPlateZeroUs);
-	// Only the first plate zero counts
-	recorder.setPlateZero(k_audioTestPlateZeroUs + 500000);
+	const int segmentId= recorder.beginSegment(path, k_audioTestPlateZeroUs, error);
+	success&= UNIT_TEST_CHECK(segmentId != AudioStemRecorder::k_invalidSegmentId);
 	success&= UNIT_TEST_CHECK(waitForAudioTestFeed(*feedState));
 
-	const AudioStemRecorderResult result= recorder.finish(k_audioTestPlateEndUs);
+	const AudioStemRecorderResult result= recorder.endSegment(segmentId, k_audioTestPlateEndUs);
+	// Capture goes on past a segment's end
+	success&= UNIT_TEST_CHECK(recorder.isOpen());
+	recorder.close();
 	success&= UNIT_TEST_CHECK(!recorder.isOpen());
 	success&= UNIT_TEST_CHECK(result.bSuccess);
 	success&= UNIT_TEST_CHECK(result.deviceName == "Test Microphone");
@@ -895,17 +949,7 @@ static bool audio_stem_recorder_test_aligned()
 
 	const std::vector<int16_t> samples= readAudioTestStemSamples(path);
 	success&= UNIT_TEST_CHECK(samples.size() == 48000);
-	if (samples.size() != 48000)
-	{
-		UNIT_TEST_COMPLETE()
-	}
-
-	bool bSamplesMatch= true;
-	for (size_t sampleIndex= 0; sampleIndex < samples.size(); ++sampleIndex)
-	{
-		bSamplesMatch&= samples[sampleIndex] == audioTestRampValue(k_audioTestPlateZeroSample + sampleIndex);
-	}
-	success&= UNIT_TEST_CHECK(bSamplesMatch);
+	success&= UNIT_TEST_CHECK(isAudioTestRampFrom(samples, k_audioTestPlateZeroSample));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -922,11 +966,11 @@ static bool audio_stem_recorder_test_dropped_stretch()
 
 	AudioStemRecorder recorder;
 	std::string error;
-	success&= UNIT_TEST_CHECK(recorder.open(std::move(stream), path, error));
-	recorder.setPlateZero(k_audioTestPlateZeroUs);
+	success&= UNIT_TEST_CHECK(recorder.open(std::move(stream), error));
+	const int segmentId= recorder.beginSegment(path, k_audioTestPlateZeroUs, error);
 	success&= UNIT_TEST_CHECK(waitForAudioTestFeed(*feedState));
 
-	const AudioStemRecorderResult result= recorder.finish(k_audioTestPlateEndUs);
+	const AudioStemRecorderResult result= recorder.endSegment(segmentId, k_audioTestPlateEndUs);
 	success&= UNIT_TEST_CHECK(result.bSuccess);
 	success&= UNIT_TEST_CHECK(result.frameCount == 48000);
 	success&= UNIT_TEST_CHECK(result.silenceFramesInserted == 4800);
@@ -949,22 +993,23 @@ static bool audio_stem_recorder_test_dropped_stretch()
 
 static bool audio_stem_recorder_test_device_lost()
 {
-	UNIT_TEST_BEGIN("a lost device is padded with silence to the end")
+	UNIT_TEST_BEGIN("a lost device pads the open segment with silence to its end, and a later segment is silence")
 
-	// The device goes away at 1.5 s, half way through plate time
+	// The device goes away at 1.5 s, half way through the first segment
 	const std::filesystem::path path= getAudioTestDirectory() / "recorder_lost.wav";
+	const std::filesystem::path laterPath= getAudioTestDirectory() / "recorder_lost_later.wav";
 	std::shared_ptr<AudioTestFeedState> feedState= std::make_shared<AudioTestFeedState>();
 	std::unique_ptr<AudioTestCaptureStream> stream=
 		std::make_unique<AudioTestCaptureStream>(makeAudioTestScript(k_audioTestCaptureStartUs, 70), true, feedState);
 
 	AudioStemRecorder recorder;
 	std::string error;
-	success&= UNIT_TEST_CHECK(recorder.open(std::move(stream), path, error));
-	recorder.setPlateZero(k_audioTestPlateZeroUs);
+	success&= UNIT_TEST_CHECK(recorder.open(std::move(stream), error));
+	const int segmentId= recorder.beginSegment(path, k_audioTestPlateZeroUs, error);
 	success&= UNIT_TEST_CHECK(waitForAudioTestFeed(*feedState));
 	success&= UNIT_TEST_CHECK(recorder.isDeviceLost());
 
-	const AudioStemRecorderResult result= recorder.finish(k_audioTestPlateEndUs);
+	const AudioStemRecorderResult result= recorder.endSegment(segmentId, k_audioTestPlateEndUs);
 	success&= UNIT_TEST_CHECK(result.bSuccess);
 	success&= UNIT_TEST_CHECK(result.bDeviceLost);
 	success&= UNIT_TEST_CHECK(result.frameCount == 48000);
@@ -976,64 +1021,147 @@ static bool audio_stem_recorder_test_device_lost()
 							  && samples[23999] == audioTestRampValue(k_audioTestPlateZeroSample + 23999)
 							  && samples[24000] == 0 && samples.back() == 0);
 
+	// Half a second from 2 s, after the device went away
+	const int laterSegmentId= recorder.beginSegment(laterPath, k_audioTestPlateEndUs, error);
+	const AudioStemRecorderResult laterResult= recorder.endSegment(laterSegmentId, k_audioTestPlateEndUs + 500000);
+	success&= UNIT_TEST_CHECK(laterResult.bSuccess);
+	success&= UNIT_TEST_CHECK(laterResult.bDeviceLost);
+	success&= UNIT_TEST_CHECK(laterResult.frameCount == 24000);
+	success&= UNIT_TEST_CHECK(laterResult.silenceFramesInserted == 24000);
+
 	UNIT_TEST_COMPLETE()
 }
 
 static bool audio_stem_recorder_test_no_file()
 {
-	UNIT_TEST_BEGIN("cancel and a plate zero never set leave no file")
+	UNIT_TEST_BEGIN("a segment not ended before close, and a closed recorder, leave no file")
 
-	const std::filesystem::path cancelPath= getAudioTestDirectory() / "recorder_cancelled.wav";
-	std::shared_ptr<AudioTestFeedState> cancelState= std::make_shared<AudioTestFeedState>();
-	AudioStemRecorder cancelRecorder;
+	const std::filesystem::path closedPath= getAudioTestDirectory() / "recorder_closed.wav";
+	std::shared_ptr<AudioTestFeedState> feedState= std::make_shared<AudioTestFeedState>();
+	AudioStemRecorder recorder;
 	std::string error;
-	success&= UNIT_TEST_CHECK(
-		cancelRecorder.open(std::make_unique<AudioTestCaptureStream>(
-								makeAudioTestScript(k_audioTestCaptureStartUs, 130), false, cancelState),
-							cancelPath, error));
-	cancelRecorder.setPlateZero(k_audioTestPlateZeroUs);
-	success&= UNIT_TEST_CHECK(waitForAudioTestFeed(*cancelState));
-	cancelRecorder.cancel();
-	success&= UNIT_TEST_CHECK(!cancelRecorder.isOpen());
+	success&= UNIT_TEST_CHECK(recorder.open(
+		std::make_unique<AudioTestCaptureStream>(makeAudioTestScript(k_audioTestCaptureStartUs, 130), false, feedState),
+		error));
+	const int segmentId= recorder.beginSegment(closedPath, k_audioTestPlateZeroUs, error);
+	success&= UNIT_TEST_CHECK(segmentId != AudioStemRecorder::k_invalidSegmentId);
+	success&= UNIT_TEST_CHECK(waitForAudioTestFeed(*feedState));
+	recorder.close();
+	success&= UNIT_TEST_CHECK(!recorder.isOpen());
 
 	std::error_code ec;
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(cancelPath, ec));
-
-	const std::filesystem::path unsetPath= getAudioTestDirectory() / "recorder_no_plate_zero.wav";
-	std::shared_ptr<AudioTestFeedState> unsetState= std::make_shared<AudioTestFeedState>();
-	AudioStemRecorder unsetRecorder;
-	success&=
-		UNIT_TEST_CHECK(unsetRecorder.open(std::make_unique<AudioTestCaptureStream>(
-											   makeAudioTestScript(k_audioTestCaptureStartUs, 130), false, unsetState),
-										   unsetPath, error));
-	success&= UNIT_TEST_CHECK(waitForAudioTestFeed(*unsetState));
-
-	const AudioStemRecorderResult result= unsetRecorder.finish(k_audioTestPlateEndUs);
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(closedPath, ec));
+	// The dropped segment's ending reports nothing written
+	const AudioStemRecorderResult result= recorder.endSegment(segmentId, k_audioTestPlateEndUs);
 	success&= UNIT_TEST_CHECK(!result.bSuccess);
 	success&= UNIT_TEST_CHECK(result.frameCount == 0);
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(unsetPath, ec));
+
+	// A closed recorder begins no segment
+	const std::filesystem::path laterPath= getAudioTestDirectory() / "recorder_after_close.wav";
+	success&= UNIT_TEST_CHECK(recorder.beginSegment(laterPath, k_audioTestPlateZeroUs, error)
+							  == AudioStemRecorder::k_invalidSegmentId);
+	success&= UNIT_TEST_CHECK(!error.empty());
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(laterPath, ec));
 
 	UNIT_TEST_COMPLETE()
 }
 
 static bool audio_stem_recorder_test_unopenable_path()
 {
-	UNIT_TEST_BEGIN("an unopenable stem path fails the open without starting the stream")
+	UNIT_TEST_BEGIN("an unopenable stem path fails the segment and leaves the recorder capturing")
 
 	const std::filesystem::path path= getAudioTestDirectory() / "no_such_folder" / "recorder.wav";
 	std::shared_ptr<AudioTestFeedState> feedState= std::make_shared<AudioTestFeedState>();
 
 	AudioStemRecorder recorder;
 	std::string error;
-	success&= UNIT_TEST_CHECK(!recorder.open(
+	success&= UNIT_TEST_CHECK(recorder.open(
 		std::make_unique<AudioTestCaptureStream>(makeAudioTestScript(k_audioTestCaptureStartUs, 10), false, feedState),
-		path, error));
+		error));
+	success&= UNIT_TEST_CHECK(recorder.beginSegment(path, k_audioTestPlateZeroUs, error)
+							  == AudioStemRecorder::k_invalidSegmentId);
 	success&= UNIT_TEST_CHECK(!error.empty());
-	success&= UNIT_TEST_CHECK(!recorder.isOpen());
-	success&= UNIT_TEST_CHECK(!feedState->bStarted);
+	success&= UNIT_TEST_CHECK(recorder.isOpen());
+	recorder.close();
 
 	std::error_code ec;
 	success&= UNIT_TEST_CHECK(!std::filesystem::exists(path, ec));
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_stem_recorder_test_back_to_back_segments()
+{
+	UNIT_TEST_BEGIN("two segments of one stream split it at the second's plate zero, with every sample in one of them")
+
+	const std::filesystem::path firstPath= getAudioTestDirectory() / "recorder_segment_1.wav";
+	const std::filesystem::path secondPath= getAudioTestDirectory() / "recorder_segment_2.wav";
+	auto gatedState= std::make_shared<AudioTestGatedState>();
+
+	AudioStemRecorder recorder;
+	std::string error;
+	success&= UNIT_TEST_CHECK(recorder.open(std::make_unique<AudioTestGatedStream>(gatedState), error));
+
+	// 0.8 s to 1.1 s, then the first segment from 1 s
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 0, 30);
+	const int firstId= recorder.beginSegment(firstPath, k_audioTestPlateZeroUs, error);
+	// To 2.1 s, then the second segment from 2 s, which begins before the first has ended
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 30, 130);
+	const int secondId= recorder.beginSegment(secondPath, k_audioTestPlateEndUs, error);
+	const AudioStemRecorderResult firstResult= recorder.endSegment(firstId, k_audioTestPlateEndUs);
+	// To 3.1 s, and the second ends at 3 s
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 130, 230);
+	const AudioStemRecorderResult secondResult= recorder.endSegment(secondId, k_audioTestPlateEndUs + 1000000);
+	recorder.close();
+
+	success&= UNIT_TEST_CHECK(firstResult.bSuccess && secondResult.bSuccess);
+	success&= UNIT_TEST_CHECK(firstResult.frameCount == 48000 && secondResult.frameCount == 48000);
+	success&= UNIT_TEST_CHECK(firstResult.silenceFramesInserted == 0 && secondResult.silenceFramesInserted == 0);
+	success&= UNIT_TEST_CHECK(hasAudioTestAnchor(firstResult.steadyAnchors, 0, k_audioTestPlateZeroUs));
+	success&= UNIT_TEST_CHECK(hasAudioTestAnchor(secondResult.steadyAnchors, 0, k_audioTestPlateEndUs));
+
+	const std::vector<int16_t> firstSamples= readAudioTestStemSamples(firstPath);
+	const std::vector<int16_t> secondSamples= readAudioTestStemSamples(secondPath);
+	success&= UNIT_TEST_CHECK(firstSamples.size() == 48000 && secondSamples.size() == 48000);
+	success&= UNIT_TEST_CHECK(isAudioTestRampFrom(firstSamples, k_audioTestPlateZeroSample));
+	success&= UNIT_TEST_CHECK(isAudioTestRampFrom(secondSamples, k_audioTestPlateZeroSample + 48000));
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_stem_recorder_test_segment_in_the_past()
+{
+	UNIT_TEST_BEGIN("a segment whose plate zero lies inside the pre-roll is whole, and a gap before it is in no stem")
+
+	const std::filesystem::path firstPath= getAudioTestDirectory() / "recorder_past_1.wav";
+	const std::filesystem::path secondPath= getAudioTestDirectory() / "recorder_past_2.wav";
+	auto gatedState= std::make_shared<AudioTestGatedState>();
+
+	AudioStemRecorder recorder;
+	std::string error;
+	success&= UNIT_TEST_CHECK(recorder.open(std::make_unique<AudioTestGatedStream>(gatedState), error));
+
+	// A first segment from 1 s to 1.5 s, then nothing until a second from 2 s
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 0, 30);
+	const int firstId= recorder.beginSegment(firstPath, k_audioTestPlateZeroUs, error);
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 30, 80);
+	const AudioStemRecorderResult firstResult= recorder.endSegment(firstId, k_audioTestPlateZeroUs + 500000);
+
+	// Everything to 3.1 s arrives before the second segment begins at 2 s, a second in the past
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 80, 230);
+	const int secondId= recorder.beginSegment(secondPath, k_audioTestPlateEndUs, error);
+	const AudioStemRecorderResult secondResult= recorder.endSegment(secondId, k_audioTestPlateEndUs + 1000000);
+	recorder.close();
+
+	success&= UNIT_TEST_CHECK(firstResult.bSuccess && firstResult.frameCount == 24000);
+	success&= UNIT_TEST_CHECK(secondResult.bSuccess && secondResult.frameCount == 48000);
+	success&= UNIT_TEST_CHECK(secondResult.silenceFramesInserted == 0);
+
+	const std::vector<int16_t> firstSamples= readAudioTestStemSamples(firstPath);
+	const std::vector<int16_t> secondSamples= readAudioTestStemSamples(secondPath);
+	success&= UNIT_TEST_CHECK(isAudioTestRampFrom(firstSamples, k_audioTestPlateZeroSample));
+	success&= UNIT_TEST_CHECK(secondSamples.size() == 48000);
+	success&= UNIT_TEST_CHECK(isAudioTestRampFrom(secondSamples, k_audioTestPlateZeroSample + 48000));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -1051,155 +1179,36 @@ static bool audio_capture_test_list_devices()
 	UNIT_TEST_COMPLETE()
 }
 
-//-- index tests -----
-static AudioIndex makeAudioTestIndex()
+//-- label tests -----
+static bool audio_stem_labels_test_kinds()
 {
-	AudioIndex index;
-	index.setSessionId("session-1234");
+	UNIT_TEST_BEGIN("stem kinds spell as input and loopback and parse back")
 
-	AudioStemRecord mic;
-	mic.label= "mic";
-	mic.kind= eAudioStemKind::Input;
-	mic.deviceName= "USB Microphone (2- Yeti)";
-	mic.file= "take_001.audio.mic.wav";
-	mic.sampleRate= 48000;
-	mic.channelCount= 1;
-	mic.sampleKind= eAudioSampleKind::Int16;
-	mic.frameCount= 96000;
-	mic.anchors= {{0, 0}, {48000, 1000021}, {72000, 1500000}};
-	index.addStem(mic);
-
-	AudioStemRecord loopback;
-	loopback.label= "system";
-	loopback.kind= eAudioStemKind::Loopback;
-	loopback.deviceName= "Speakers";
-	loopback.file= "take_001.audio.system.wav";
-	loopback.sampleRate= 44100;
-	loopback.channelCount= 2;
-	loopback.sampleKind= eAudioSampleKind::Float32;
-	loopback.frameCount= 0;
-	index.addStem(loopback);
-
-	return index;
-}
-
-static bool audio_index_test_round_trip()
-{
-	UNIT_TEST_BEGIN("an index written to a non-ASCII folder reads back whole")
-
-	const std::filesystem::path folder= getAudioTestDirectory() / PathUtils::utf8ToPath("caf\xC3\xA9 take");
-	const std::filesystem::path path= folder / "take_001.audio.json";
-	const AudioIndex written= makeAudioTestIndex();
-	success&= UNIT_TEST_CHECK(written.writeToFile(path));
-
-	AudioIndex read;
-	success&= UNIT_TEST_CHECK(read.loadFromFile(path));
-	success&= UNIT_TEST_CHECK(read.isLoaded());
-	success&= UNIT_TEST_CHECK(read.getSessionId() == "session-1234");
-	success&= UNIT_TEST_CHECK(read.getStems().size() == 2);
-	if (read.getStems().size() != 2)
-	{
-		UNIT_TEST_COMPLETE()
-	}
-
-	for (size_t stemIndex= 0; stemIndex < 2; ++stemIndex)
-	{
-		const AudioStemRecord& expected= written.getStems()[stemIndex];
-		const AudioStemRecord& actual= read.getStems()[stemIndex];
-		success&= UNIT_TEST_CHECK(actual.label == expected.label);
-		success&= UNIT_TEST_CHECK(actual.kind == expected.kind);
-		success&= UNIT_TEST_CHECK(actual.deviceName == expected.deviceName);
-		success&= UNIT_TEST_CHECK(actual.file == expected.file);
-		success&= UNIT_TEST_CHECK(actual.sampleRate == expected.sampleRate);
-		success&= UNIT_TEST_CHECK(actual.channelCount == expected.channelCount);
-		success&= UNIT_TEST_CHECK(actual.sampleKind == expected.sampleKind);
-		success&= UNIT_TEST_CHECK(actual.frameCount == expected.frameCount);
-		success&= UNIT_TEST_CHECK(actual.anchors.size() == expected.anchors.size());
-		for (size_t anchorIndex= 0; anchorIndex < actual.anchors.size() && anchorIndex < expected.anchors.size();
-			 ++anchorIndex)
-		{
-			success&=
-				UNIT_TEST_CHECK(actual.anchors[anchorIndex].frameIndex == expected.anchors[anchorIndex].frameIndex);
-			success&= UNIT_TEST_CHECK(actual.anchors[anchorIndex].timeUs == expected.anchors[anchorIndex].timeUs);
-		}
-	}
-
-	// The field spellings on disk
-	const configuru::Config pt= written.toConfig();
-	success&= UNIT_TEST_CHECK(pt["format"].as_string() == "mikan-audio-index");
-	success&= UNIT_TEST_CHECK(pt["stems"][0]["kind"].as_string() == "input");
-	success&= UNIT_TEST_CHECK(pt["stems"][0]["sampleFormat"].as_string() == "s16");
-	success&= UNIT_TEST_CHECK(pt["stems"][1]["kind"].as_string() == "loopback");
-	success&= UNIT_TEST_CHECK(pt["stems"][1]["sampleFormat"].as_string() == "f32");
-	success&= UNIT_TEST_CHECK(pt["stems"][0]["anchors"][1][1].as_integer<int64_t>() == 1000021);
+	success&= UNIT_TEST_CHECK(std::string(audioStemKindToString(eAudioStemKind::Input)) == "input");
+	success&= UNIT_TEST_CHECK(std::string(audioStemKindToString(eAudioStemKind::Loopback)) == "loopback");
+	success&= UNIT_TEST_CHECK(parseAudioStemKind("input") == eAudioStemKind::Input);
+	success&= UNIT_TEST_CHECK(parseAudioStemKind("loopback") == eAudioStemKind::Loopback);
+	success&= UNIT_TEST_CHECK(parseAudioStemKind("output") == eAudioStemKind::INVALID);
 
 	UNIT_TEST_COMPLETE()
 }
 
-static bool audio_index_test_refusals()
-{
-	UNIT_TEST_BEGIN("a wrong format string or version is refused")
-
-	configuru::Config wrongFormat= makeAudioTestIndex().toConfig();
-	wrongFormat["format"]= std::string("mikan-frame-map");
-	AudioIndex formatIndex;
-	success&= UNIT_TEST_CHECK(!formatIndex.loadFromJSON(wrongFormat));
-	success&= UNIT_TEST_CHECK(!formatIndex.isLoaded());
-	success&= UNIT_TEST_CHECK(formatIndex.getStems().empty());
-
-	configuru::Config wrongVersion= makeAudioTestIndex().toConfig();
-	wrongVersion["version"]= static_cast<int64_t>(2);
-	AudioIndex versionIndex;
-	success&= UNIT_TEST_CHECK(!versionIndex.loadFromJSON(wrongVersion));
-	success&= UNIT_TEST_CHECK(!versionIndex.isLoaded());
-
-	configuru::Config wrongKind= makeAudioTestIndex().toConfig();
-	wrongKind["stems"][0]["kind"]= std::string("output");
-	AudioIndex kindIndex;
-	success&= UNIT_TEST_CHECK(!kindIndex.loadFromJSON(wrongKind));
-
-	AudioIndex goodIndex;
-	success&= UNIT_TEST_CHECK(goodIndex.loadFromJSON(makeAudioTestIndex().toConfig()));
-
-	AudioIndex missingIndex;
-	success&= UNIT_TEST_CHECK(!missingIndex.loadFromFile(getAudioTestDirectory() / "missing.audio.json"));
-
-	UNIT_TEST_COMPLETE()
-}
-
-static bool audio_index_test_paths()
-{
-	UNIT_TEST_BEGIN("sidecar and stem paths sit beside the capture")
-
-	const std::filesystem::path folder= std::filesystem::path("captures") / "2026";
-	const std::filesystem::path capturePath= folder / "take_001.mkv";
-	success&= UNIT_TEST_CHECK(AudioIndex::sidecarPathForCapture(capturePath) == folder / "take_001.audio.json");
-	success&= UNIT_TEST_CHECK(AudioIndex::stemPathForCapture(capturePath, "mic") == folder / "take_001.audio.mic.wav");
-
-	// A capture stem that is not ASCII survives
-	const std::filesystem::path wideCapture= folder / PathUtils::utf8ToPath("caf\xC3\xA9.mkv");
-	success&= UNIT_TEST_CHECK(AudioIndex::stemPathForCapture(wideCapture, "system")
-							  == folder / PathUtils::utf8ToPath("caf\xC3\xA9.audio.system.wav"));
-
-	UNIT_TEST_COMPLETE()
-}
-
-static bool audio_index_test_labels()
+static bool audio_stem_labels_test_labels()
 {
 	UNIT_TEST_BEGIN("labels are sanitized and made unique")
 
-	success&= UNIT_TEST_CHECK(AudioIndex::sanitizeLabel("Mic (USB)") == "Mic__USB_");
-	success&= UNIT_TEST_CHECK(AudioIndex::sanitizeLabel("a-b_c9") == "a-b_c9");
-	success&= UNIT_TEST_CHECK(AudioIndex::sanitizeLabel("") == "audio");
-	success&= UNIT_TEST_CHECK(AudioIndex::sanitizeLabel("caf\xC3\xA9") == "caf_");
-	success&= UNIT_TEST_CHECK(AudioIndex::sanitizeLabel(std::string(40, 'a')) == std::string(32, 'a'));
+	success&= UNIT_TEST_CHECK(AudioStemLabels::sanitizeLabel("Mic (USB)") == "Mic__USB_");
+	success&= UNIT_TEST_CHECK(AudioStemLabels::sanitizeLabel("a-b_c9") == "a-b_c9");
+	success&= UNIT_TEST_CHECK(AudioStemLabels::sanitizeLabel("") == "audio");
+	success&= UNIT_TEST_CHECK(AudioStemLabels::sanitizeLabel("caf\xC3\xA9") == "caf_");
+	success&= UNIT_TEST_CHECK(AudioStemLabels::sanitizeLabel(std::string(40, 'a')) == std::string(32, 'a'));
 
-	const std::vector<std::string> unique= AudioIndex::makeUniqueLabels({"mic", "mic", "Mic", "loop", "mic_2"});
+	const std::vector<std::string> unique= AudioStemLabels::makeUniqueLabels({"mic", "mic", "Mic", "loop", "mic_2"});
 	const std::vector<std::string> expected= {"mic", "mic_2", "Mic_3", "loop", "mic_2_2"};
 	success&= UNIT_TEST_CHECK(unique == expected);
 
 	const std::string longLabel(32, 'x');
-	const std::vector<std::string> longUnique= AudioIndex::makeUniqueLabels({longLabel, longLabel});
+	const std::vector<std::string> longUnique= AudioStemLabels::makeUniqueLabels({longLabel, longLabel});
 	success&= UNIT_TEST_CHECK(longUnique.size() == 2 && longUnique[0] == longLabel
 							  && longUnique[1] == std::string(30, 'x') + "_2");
 
@@ -1291,8 +1300,8 @@ bool run_audio_stem_aligner_unit_tests()
 	UNIT_TEST_MODULE_END()
 }
 
-// The recorder, capture and index modules share the folder the writer module made, and the
-// index module, which runs last of them, removes it
+// The recorder, capture and label modules share the folder the writer module made, and the
+// label module, which runs last of them, removes it
 bool run_audio_stem_recorder_unit_tests()
 {
 	std::error_code ec;
@@ -1304,6 +1313,8 @@ bool run_audio_stem_recorder_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_device_lost);
 	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_no_file);
 	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_unopenable_path);
+	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_back_to_back_segments);
+	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_segment_in_the_past);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -1314,23 +1325,19 @@ bool run_audio_capture_unit_tests()
 	UNIT_TEST_MODULE_END()
 }
 
-static bool audio_index_run_tests()
+static bool audio_stem_labels_run_tests()
 {
-	UNIT_TEST_MODULE_BEGIN("audio_index")
-	UNIT_TEST_MODULE_CALL_TEST(audio_index_test_round_trip);
-	UNIT_TEST_MODULE_CALL_TEST(audio_index_test_refusals);
-	UNIT_TEST_MODULE_CALL_TEST(audio_index_test_paths);
-	UNIT_TEST_MODULE_CALL_TEST(audio_index_test_labels);
+	UNIT_TEST_MODULE_BEGIN("audio_stem_labels")
+	UNIT_TEST_MODULE_CALL_TEST(audio_stem_labels_test_kinds);
+	UNIT_TEST_MODULE_CALL_TEST(audio_stem_labels_test_labels);
 	UNIT_TEST_MODULE_END()
 }
 
-bool run_audio_index_unit_tests()
+bool run_audio_stem_labels_unit_tests()
 {
+	const bool bPassed= audio_stem_labels_run_tests();
+
 	std::error_code ec;
-	std::filesystem::create_directories(getAudioTestDirectory(), ec);
-
-	const bool bPassed= audio_index_run_tests();
-
 	std::filesystem::remove_all(getAudioTestDirectory(), ec);
 	return bPassed;
 }

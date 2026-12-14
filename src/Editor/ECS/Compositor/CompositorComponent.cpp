@@ -529,6 +529,15 @@ void CompositorComponent::evaluateCompositorNodeGraph(CompositorNodeGraphPtr nod
 				outputFrame.aperturePose_StageSpace= queuedFrame.aperturePose_StageSpace;
 			}
 
+			// Which picture each client's ring served the nodes, read before any publish can advance a ring
+			IEditorWindow* editorWindow= getOwnerEditorWindow();
+			ClientSourceManager* clientSourceManager= editorWindow ? editorWindow->getClientSourceManager() : nullptr;
+			if (clientSourceManager != nullptr)
+			{
+				clientSourceManager->appendServedClientFrames(getCameraId(), getPendingCompositedFrameIndex(),
+															  outputFrame.clientFrames);
+			}
+
 			OutputQueries::writeFrameToOutputs(getOwnerProjectManager(), outputFrame);
 		}
 	}

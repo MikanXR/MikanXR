@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+// What one segment wrote
 struct AudioStemRecorderResult
 {
 	// False when the stem file could not be written whole
@@ -19,30 +20,39 @@ struct AudioStemRecorderResult
 	// Frame index against the steady clock, in microseconds since its epoch
 	std::vector<AudioStemAnchor> steadyAnchors;
 	uint64_t silenceFramesInserted= 0;
-	// Buffers the writer could not take in time and replaced with silence
+	// Buffers the writer could not take in time and replaced with silence, while the segment was open
 	uint64_t buffersDropped= 0;
 	bool bDeviceLost= false;
 };
 
-// Records one audio source into a WAV stem aligned to a plate: a capture stream
-// feeds a bounded queue on its own thread, and a writer thread takes the queue
-// through the aligner into the file. Capture begins at open(), ahead of the
-// plate, and the samples before plate zero are cut.
+// Records one audio source into WAV stems aligned to plates: a capture stream feeds a
+// bounded queue on its own thread, and a writer thread takes the queue through each open
+// segment's aligner into that segment's file. Capture runs from open() to close(), and
+// each segment is one stem whose frame 0 is the sample at its plate zero.
+//
+// The writer thread keeps the last AudioStemAligner::k_defaultPreRollUs of samples, so a
+// segment may begin at a plate zero a little in the past. A segment ends once the stream
+// has delivered the samples up to its end, so it may end a little in the future. Segments
+// do not overlap in time, but the next one may begin before the last one has ended.
 class AudioStemRecorder
 {
 public:
+	static constexpr int k_invalidSegmentId= -1;
+	// How long past a segment's end an ending waits for samples that have not arrived,
+	// before it pads the rest with silence
+	static constexpr int64_t k_segmentEndWaitUs= 500000;
+
 	AudioStemRecorder();
 	~AudioStemRecorder();
 
 	AudioStemRecorder(const AudioStemRecorder&)= delete;
 	AudioStemRecorder& operator=(const AudioStemRecorder&)= delete;
 
-	// Opens the device and the file and starts capturing. False with the reason in
-	// outError when either cannot be opened.
-	bool open(const AudioCaptureRequest& request, const std::filesystem::path& stemPath, std::string& outError);
+	// Opens the device and starts capturing. False with the reason in outError when it
+	// cannot be opened.
+	bool open(const AudioCaptureRequest& request, std::string& outError);
 	// The same over a stream the caller made
-	bool open(std::unique_ptr<IAudioCaptureStream> stream, const std::filesystem::path& stemPath,
-			  std::string& outError);
+	bool open(std::unique_ptr<IAudioCaptureStream> stream, std::string& outError);
 
 	bool isOpen() const;
 	// Valid while open
@@ -55,15 +65,16 @@ public:
 	int64_t getFirstSampleTimeUs() const;
 	static constexpr int64_t k_noSampleTimeUs= INT64_MIN;
 
-	// The steady clock time of the plate's first frame. Only the first call counts.
-	void setPlateZero(int64_t timeUs);
-
-	// Stops capturing, cuts or pads the stem to endTimeUs and closes the file.
-	// Blocks until the writer thread has ended. A recorder whose plate zero was
-	// never set leaves no file.
-	AudioStemRecorderResult finish(int64_t endTimeUs);
-	// Stops capturing and removes the file
-	void cancel();
+	// Creates the stem file of a segment whose frame 0 is the sample at plateZeroUs on the
+	// steady clock. k_invalidSegmentId with the reason in outError when the recorder is not
+	// open or the file cannot be created.
+	int beginSegment(const std::filesystem::path& stemPath, int64_t plateZeroUs, std::string& outError);
+	// Cuts or pads the segment's stem to endTimeUs and closes its file. Blocks until the
+	// stream has delivered the samples up to endTimeUs, the device is lost, or
+	// k_segmentEndWaitUs past endTimeUs has passed on the steady clock.
+	AudioStemRecorderResult endSegment(int segmentId, int64_t endTimeUs);
+	// Stops capturing. A segment not yet ended is dropped and its file removed.
+	void close();
 
 private:
 	struct Impl;

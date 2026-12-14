@@ -726,8 +726,6 @@ ePipelineTakeRecorderVariant toPipelineVariant(eTakeRecorderState state)
 		return ePipelineTakeRecorderVariant::recording;
 	case eTakeRecorderState::finishing:
 		return ePipelineTakeRecorderVariant::finishing;
-	case eTakeRecorderState::packing:
-		return ePipelineTakeRecorderVariant::packing;
 	}
 	return ePipelineTakeRecorderVariant::idle;
 }

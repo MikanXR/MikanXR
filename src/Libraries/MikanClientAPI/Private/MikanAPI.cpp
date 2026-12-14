@@ -55,6 +55,7 @@
 #include "MikanRemoteControlTypes.rfks.h"
 #include "MikanRemoteControlRequests.rfks.h"
 
+#include "MikanSceneEvents.rfks.h"
 #include "MikanSceneTypes.rfks.h"
 
 #include "MikanScriptEvents.rfks.h"

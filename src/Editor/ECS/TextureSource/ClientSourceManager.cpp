@@ -161,6 +161,22 @@ IMkTexturePtr ClientSourceManager::getClientDepthSourceTexture(const std::string
 	return IMkTexturePtr();
 }
 
+void ClientSourceManager::appendServedClientFrames(MikanCameraID cameraId, int64_t frameIndex,
+												   ClientFrameStampList& outClientFrames) const
+{
+	for (const auto& [tableKey, clientSource] : m_clientSources.getMap())
+	{
+		if (clientSource->readAccessor == nullptr || clientSource->readAccessor->getCameraId() != cameraId
+			|| clientSource->textureQueue == nullptr)
+			continue;
+
+		ClientFrameStamp stamp;
+		stamp.clientId= clientSource->clientId;
+		clientSource->textureQueue->getServedClientFrameIndex(frameIndex, stamp.clientFrameIndex);
+		outClientFrames.push_back(std::move(stamp));
+	}
+}
+
 std::string ClientSourceManager::makeClientSourceTableKey(const char* clientId, MikanCameraID cameraId)
 {
 	return StringUtils::stringify(clientId, "_camera", std::to_string(cameraId));
@@ -346,15 +362,17 @@ void ClientSourceManager::onClientRenderTargetReleased(const char* clientId, Sha
 	removeClientSource(clientId, readAccessor);
 }
 
-void ClientSourceManager::onClientRenderTargetUpdated(const char* clientId, MikanCameraID cameraId, int64_t frameIndex)
+void ClientSourceManager::onClientRenderTargetUpdated(const char* clientId, MikanCameraID cameraId, int64_t frameIndex,
+													  int64_t clientFrameIndex)
 {
-	MIKAN_LOG_TRACE("ClientSourceManager::onClientRenderTargetUpdated") << "Recv frame " << frameIndex;
+	MIKAN_LOG_TRACE("ClientSourceManager::onClientRenderTargetUpdated")
+		<< "Recv frame " << frameIndex << " (client frame " << clientFrameIndex << ")";
 
 	ClientSource* clientSource= getClientSource(clientId, cameraId);
 	if (clientSource != nullptr && clientSource->textureQueue != nullptr)
 	{
-		// Stamp the frame index on the current slot and advance to the next
-		clientSource->textureQueue->advanceWriteIndex(frameIndex);
+		// Stamp both indices on the current slot and advance to the next
+		clientSource->textureQueue->advanceWriteIndex(frameIndex, clientFrameIndex);
 		clientSource->frameIndex= frameIndex;
 
 		const auto now= std::chrono::steady_clock::now();

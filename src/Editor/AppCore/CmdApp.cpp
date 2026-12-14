@@ -24,6 +24,7 @@
 #include "ShotExportTests.h"
 #include "ClientApiPropertySchemaTests.h"
 #include "ClientFrameTimingLogTests.h"
+#include "ClientTextureFrameQueueTests.h"
 #include "ComponentNamingTests.h"
 #include "CompositorGraphReferencesTests.h"
 #include "CompositorStreamRouteTests.h"
@@ -129,6 +130,7 @@ bool run_all_editor_unit_tests()
 	success&= run_shot_export_tests();
 	success&= run_client_api_property_schema_tests();
 	success&= run_client_frame_timing_log_tests();
+	success&= run_client_texture_frame_queue_tests();
 	success&= run_component_naming_tests();
 	success&= run_compositor_graph_references_tests();
 	success&= run_compositor_stream_route_tests();

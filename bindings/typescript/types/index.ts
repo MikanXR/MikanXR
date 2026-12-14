@@ -33,6 +33,7 @@ export * from './MikanRecordingEvents.js';
 export * from './MikanRemoteControlEvents.js';
 export * from './MikanRemoteControlRequest.js';
 export * from './MikanRemoteControlTypes.js';
+export * from './MikanSceneEvents.js';
 export * from './MikanSceneTypes.js';
 export * from './MikanScriptEvents.js';
 export * from './MikanScriptRequest.js';

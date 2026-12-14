@@ -6,6 +6,7 @@
 #include "TakeRecorderOutputComponent.h"
 
 #include "imgui.h"
+#include "tinyfiledialogs.h"
 
 #include <algorithm>
 #include <string>
@@ -23,7 +24,55 @@ void GuiPanel_TakeRecorderOutputComponent::onGui()
 {
 	GuiPanel_MikanComponent::onGui();
 
+	drawOutputFolder();
 	drawAudioSources();
+}
+
+void GuiPanel_TakeRecorderOutputComponent::drawOutputFolder()
+{
+	TakeRecorderOutputComponentPtr component= getTakeRecorderOutputComponent();
+	if (!component)
+		return;
+
+	ImGui::Separator();
+	ImGui::TextUnformatted(locText("componentPanel.outputFolder"));
+
+	const std::string& storedFolder= component->getTakeRecorderOutputDefinition()->getOutputFolder();
+	ImGui::TextWrapped("%s",
+					   storedFolder.empty() ? locText("componentPanel.outputFolderDefault") : storedFolder.c_str());
+
+	ImGui::BeginDisabled(!component->canEditRecordingSettings());
+	if (ImGui::Button(locLabel("componentPanel.outputFolderBrowse")))
+	{
+		addDeferredGuiEvent(
+			[this]()
+			{
+				TakeRecorderOutputComponentPtr takeRecorder= getTakeRecorderOutputComponent();
+				if (!takeRecorder)
+					return;
+
+				const std::string defaultPath= (takeRecorder->resolveOutputFolder() / "").string();
+				const char* picked=
+					tinyfd_selectFolderDialog(locText("componentPanel.outputFolderDialogTitle"), defaultPath.c_str());
+				if (picked != nullptr && picked[0] != '\0')
+				{
+					takeRecorder->setOutputFolder(picked);
+				}
+			});
+	}
+	ImGui::SameLine();
+	if (ImGui::Button(locLabel("componentPanel.outputFolderReset")))
+	{
+		addDeferredGuiEvent(
+			[this]()
+			{
+				if (TakeRecorderOutputComponentPtr takeRecorder= getTakeRecorderOutputComponent())
+				{
+					takeRecorder->setOutputFolder(std::string());
+				}
+			});
+	}
+	ImGui::EndDisabled();
 }
 
 void GuiPanel_TakeRecorderOutputComponent::drawAudioSources()
@@ -35,7 +84,7 @@ void GuiPanel_TakeRecorderOutputComponent::drawAudioSources()
 	ImGui::Separator();
 	ImGui::TextUnformatted(locText("componentPanel.audioSources"));
 
-	const bool bEditable= component->canEditAudioSources();
+	const bool bEditable= component->canEditRecordingSettings();
 	if (!bEditable)
 	{
 		ImGui::TextUnformatted(locText("componentPanel.audioSourcesLocked"));

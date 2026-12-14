@@ -97,31 +97,32 @@ Mikan_SendRequestJSON(MikanContext context, const char* utf8_request_json);
 MIKAN_CORE_CAPI(MikanCoreResult)
 Mikan_SetTextResponseCallback(MikanContext context, MikanTextResponseCallback callback, void* callback_userdata);
 
-/** \brief Opens the avatar data buffer for a recording.
- The buffer is a file in the system temp directory, named from the recording id and the client name, that
- poses are appended to while the recording runs. Needs no connection. Opening deletes a closed buffer that was
- never uploaded. Fails with MikanCoreResult_RequestFailed while a buffer is open, or while the file it would
- write is still being uploaded.
+/** \brief Opens the avatar data buffer for a shot of a recording.
+ The buffer is a file in the system temp directory, mikan_avatars_<client>_<recording id>_<shot index>.mkavtrk,
+ that poses are appended to while the shot runs. Needs no connection. Opening the shot of a closed buffer that
+ was never uploaded deletes that buffer. Fails with MikanCoreResult_RequestFailed while a buffer is open, or
+ while the file it would write is still being uploaded, and with MikanCoreResult_InvalidParam for a negative
+ shot index.
 
- The file is "mikan-avatar-track" version 1, little endian:
- - a 24 byte preamble: the magic "MKAVTRK" and a zero byte, uint32 version (1), uint32 reserved (0), and
+ The file is "mikan-avatar-track" version 2, little endian:
+ - a 24 byte preamble: the magic "MKAVTRK" and a zero byte, uint32 version (2), uint32 reserved (0), and
    uint64 trailer_offset, which stays 0 until the buffer is closed
  - from offset 24, one record per written pose: uint32 record_bytes (the bytes that follow this field),
-   int32 avatar_index, int64 frame_index, float[16] root transform (row major), float[7 * joint_count] joint
+   int32 avatar_index, int64 client_frame_index, float[16] root transform (row major), float[7 * joint_count] joint
    poses, float[morph_target_count] morph weights
  - at trailer_offset, to the end of the file, a UTF-8 JSON trailer: {"format":"mikan-avatar-track",
-   "version":1, "recording_id", "client_id", "record_count", "avatars":[{"id", "name", "model_sha256",
-   "joint_names", "joint_parents", "rest_pose", "morph_target_names"}]}
+   "version":2, "recording_id", "shot_index", "client_id", "record_count", "avatars":[{"id", "name",
+   "model_sha256", "joint_names", "joint_parents", "rest_pose", "morph_target_names"}]}
 
  A record's avatar_index is the index of its avatar in the trailer's "avatars" table, and an entry's "id" is
  the client's own avatar id. Every registration appends an entry, so an id registered again after an
  unregister has an entry for each registration, and each record names the layout it was written with.
  */
 MIKAN_CORE_CAPI(MikanCoreResult)
-Mikan_OpenAvatarDataBuffer(MikanContext context, const char* recording_id);
+Mikan_OpenAvatarDataBuffer(MikanContext context, const char* recording_id, int32_t shot_index);
 
 /** \brief Closes the open avatar data buffer, writing its trailer.
- The file stays on disk until it is uploaded or another buffer is opened. A buffer whose write or close
+ The file joins the closed buffers, which stay on disk until they are uploaded. A buffer whose write or close
  failed is discarded.
  */
 MIKAN_CORE_CAPI(MikanCoreResult)
@@ -140,6 +141,7 @@ MIKAN_CORE_CAPI(MikanCoreResult)
 Mikan_UnregisterAvatar(MikanContext context, int32_t avatar_id);
 
 /** \brief Appends one avatar's pose to the open buffer.
+ \param client_frame_index The client frame index of the publish whose render shows the pose
  \param root_transform16_row_major Model space to stage space, 16 floats in row major order
  \param joint_poses 7 floats per registered joint, laid out as the rest pose is
  \param joint_float_count Must be 7 times the registered joint count
@@ -149,20 +151,24 @@ Mikan_UnregisterAvatar(MikanContext context, int32_t avatar_id);
  MikanCoreResult_MalformedParameters when a count differs from the registration.
  */
 MIKAN_CORE_CAPI(MikanCoreResult)
-Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t frame_index,
+Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t client_frame_index,
 					  const float* root_transform16_row_major, const float* joint_poses, uint32_t joint_float_count,
 					  const float* morph_weights, uint32_t morph_count);
 
-/** \brief Uploads the closed avatar data buffer to its recording.
- POSTs the file to <http_base_url>/recordings/avatars?recording=<id>&client=<client name> from the client's
- upload worker, queued behind any upload already under way. A 2xx reply is success, which deletes the file.
- On MikanCoreResult_Success the callback is called once from the worker when the upload ends, and on any other
- result it is never called. Fails with MikanCoreResult_NoData when there is no closed buffer, and with
- MikanCoreResult_RequestFailed while the buffer is open or already being uploaded.
+/** \brief Uploads every closed avatar data buffer of a recording.
+ POSTs each shot's file in turn to
+ <http_base_url>/recordings/avatars?recording=<id>&shot=<shot index>&client=<client name> from the client's
+ upload worker, as one upload queued behind any upload already under way. A 2xx reply is success, which deletes
+ that file, and a failed file stays closed for a later call to retry. The upload's result is
+ MikanCoreResult_Success only when every file succeeded, and otherwise the first failure's. On
+ MikanCoreResult_Success the callback is called once from the worker when every file has ended, and on any
+ other result it is never called. Fails with MikanCoreResult_NoData when the recording has no closed buffer,
+ and with MikanCoreResult_RequestFailed while the open buffer is the recording's or one of its files is already
+ being uploaded.
  */
 MIKAN_CORE_CAPI(MikanCoreResult)
-Mikan_UploadAvatarDataBuffer(MikanContext context, const char* http_base_url, MikanUploadCallback callback,
-							 void* userdata);
+Mikan_UploadAvatarDataBuffer(MikanContext context, const char* http_base_url, const char* recording_id,
+							 MikanUploadCallback callback, void* userdata);
 
 /** \brief Uploads an avatar's model file to a recording.
  POSTs to <http_base_url>/recordings/models?recording=<recording_id>&sha256=<model_sha256>, the body read from

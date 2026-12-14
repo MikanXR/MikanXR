@@ -39,40 +39,40 @@ bool PoseTrack::loadFromJSON(const configuru::Config& pt)
 
 	if (!pt.is_object())
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track root is not an object";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track root is not an object";
 		return false;
 	}
 
 	if (!pt.has_key("format") || !pt["format"].is_string() || pt["format"].as_string() != k_formatName)
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track format is missing or not " << k_formatName;
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track format is missing or not " << k_formatName;
 		return false;
 	}
 
 	if (!pt.has_key("version") || !pt["version"].is_int())
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track version is missing";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track version is missing";
 		return false;
 	}
 
 	const int version= pt["version"].as_integer<int>();
 	if (version < k_minSupportedVersion || version > k_maxSupportedVersion)
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track version " << version << " is outside "
-												   << k_minSupportedVersion << ".." << k_maxSupportedVersion;
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track version " << version << " is outside "
+													  << k_minSupportedVersion << ".." << k_maxSupportedVersion;
 		return false;
 	}
 
 	if (!pt.has_key("session_id") || !pt["session_id"].is_string() || pt["session_id"].as_string().empty())
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track session_id is missing";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track session_id is missing";
 		return false;
 	}
 
 	if (!pt.has_key("image_width") || !pt["image_width"].is_int() || !pt.has_key("image_height")
 		|| !pt["image_height"].is_int())
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track image size is missing";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track image size is missing";
 		return false;
 	}
 
@@ -80,7 +80,7 @@ bool PoseTrack::loadFromJSON(const configuru::Config& pt)
 	const int imageHeight= pt["image_height"].as_integer<int>();
 	if (imageWidth <= 0 || imageHeight <= 0)
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON")
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON")
 			<< "Pose track image size is not positive: " << imageWidth << "x" << imageHeight;
 		return false;
 	}
@@ -96,7 +96,7 @@ bool PoseTrack::loadFromJSON(const configuru::Config& pt)
 	{
 		if (!bHasDepthWidth || !bHasDepthHeight || !pt["depth_width"].is_int() || !pt["depth_height"].is_int())
 		{
-			MIKAN_LOG_ERROR("PoseTrack::loadFromJSON")
+			MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON")
 				<< "Pose track depth size needs both depth_width and depth_height";
 			return false;
 		}
@@ -105,7 +105,7 @@ bool PoseTrack::loadFromJSON(const configuru::Config& pt)
 		depthHeight= pt["depth_height"].as_integer<int>();
 		if (depthWidth <= 0 || depthHeight <= 0)
 		{
-			MIKAN_LOG_ERROR("PoseTrack::loadFromJSON")
+			MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON")
 				<< "Pose track depth size is not positive: " << depthWidth << "x" << depthHeight;
 			return false;
 		}
@@ -115,7 +115,7 @@ bool PoseTrack::loadFromJSON(const configuru::Config& pt)
 		{
 			if (!pt["depth_unit_mm"].is_number() || pt["depth_unit_mm"].as_double() <= 0.0)
 			{
-				MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track depth_unit_mm is not a positive number";
+				MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track depth_unit_mm is not a positive number";
 				return false;
 			}
 			depthUnitMm= pt["depth_unit_mm"].as_double();
@@ -124,7 +124,7 @@ bool PoseTrack::loadFromJSON(const configuru::Config& pt)
 
 	if (!pt.has_key("frames") || !pt["frames"].is_array())
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track frames array is missing";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Pose track frames array is missing";
 		return false;
 	}
 
@@ -147,7 +147,7 @@ bool PoseTrack::loadFromJSON(const configuru::Config& pt)
 					   [](const PoseTrackFrame& a, const PoseTrackFrame& b) { return a.timeUs < b.timeUs; });
 	if (!bSorted)
 	{
-		MIKAN_LOG_WARNING("PoseTrack::loadFromJSON") << "Pose track frames were not in time order; sorting";
+		MIKAN_MT_LOG_WARNING("PoseTrack::loadFromJSON") << "Pose track frames were not in time order; sorting";
 		std::stable_sort(frames.begin(), frames.end(),
 						 [](const PoseTrackFrame& a, const PoseTrackFrame& b) { return a.timeUs < b.timeUs; });
 	}
@@ -167,20 +167,20 @@ bool PoseTrack::readFrame(const configuru::Config& frameConfig, size_t frameInde
 {
 	if (!frameConfig.is_object())
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " is not an object";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " is not an object";
 		return false;
 	}
 
 	if (!frameConfig.has_key("time_us") || !frameConfig["time_us"].is_int())
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " has no time_us";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " has no time_us";
 		return false;
 	}
 
 	if (!frameConfig.has_key("transform") || !frameConfig["transform"].is_array()
 		|| frameConfig["transform"].array_size() != 16)
 	{
-		MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " transform is not 16 numbers";
+		MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " transform is not 16 numbers";
 		return false;
 	}
 
@@ -188,7 +188,7 @@ bool PoseTrack::readFrame(const configuru::Config& frameConfig, size_t frameInde
 	{
 		if (!frameConfig.has_key(key) || !frameConfig[key].is_number())
 		{
-			MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " has no " << key;
+			MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " has no " << key;
 			return false;
 		}
 	}
@@ -199,7 +199,7 @@ bool PoseTrack::readFrame(const configuru::Config& frameConfig, size_t frameInde
 		const configuru::Config& element= frameConfig["transform"][index];
 		if (!element.is_number())
 		{
-			MIKAN_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " transform is not 16 numbers";
+			MIKAN_MT_LOG_ERROR("PoseTrack::loadFromJSON") << "Frame " << frameIndex << " transform is not 16 numbers";
 			return false;
 		}
 

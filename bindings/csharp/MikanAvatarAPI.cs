@@ -80,7 +80,7 @@ namespace MikanXR
 				return new MikanResponseFuture(MikanAPIResult.RequestFailed);
 			}
 
-			return new MikanResponseFuture(_writer.OpenAvatarDataBuffer(request.recording_id ?? ""));
+			return new MikanResponseFuture(_writer.OpenAvatarDataBuffer(request.recording_id ?? "", request.shot_index));
 		}
 
 		private MikanResponseFuture CloseAvatarDataBuffer()
@@ -176,7 +176,7 @@ namespace MikanXR
 
 			MikanAPIResult result= _writer.WriteAvatarPose(
 				request.avatar_id,
-				request.frame_index,
+				request.client_frame_index,
 				_rootTransformRowMajor,
 				_jointPoses,
 				jointFloatCount,
@@ -205,6 +205,7 @@ namespace MikanXR
 
 			MikanAPIResult result= _writer.UploadAvatarDataBuffer(
 				httpBaseUrl,
+				request.recording_id ?? "",
 				uploadResult => _requestManager.CompleteLocalRequest(requestId, uploadResult));
 			if (result != MikanAPIResult.Success)
 			{

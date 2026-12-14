@@ -23,9 +23,9 @@ namespace MikanXR
 
 		private IntPtr Context => _transport.Context;
 
-		public MikanAPIResult OpenAvatarDataBuffer(string recordingId)
+		public MikanAPIResult OpenAvatarDataBuffer(string recordingId, int shotIndex)
 		{
-			return (MikanAPIResult)MikanCoreNative.Mikan_OpenAvatarDataBuffer(Context, recordingId);
+			return (MikanAPIResult)MikanCoreNative.Mikan_OpenAvatarDataBuffer(Context, recordingId, shotIndex);
 		}
 
 		public MikanAPIResult CloseAvatarDataBuffer()
@@ -79,7 +79,7 @@ namespace MikanXR
 
 		public MikanAPIResult WriteAvatarPose(
 			int avatarId,
-			long frameIndex,
+			long clientFrameIndex,
 			float[] rootTransformRowMajor,
 			float[] jointPoses,
 			int jointFloatCount,
@@ -87,16 +87,19 @@ namespace MikanXR
 			int morphCount)
 		{
 			return (MikanAPIResult)MikanCoreNative.Mikan_WriteAvatarPose(
-				Context, avatarId, frameIndex, rootTransformRowMajor,
+				Context, avatarId, clientFrameIndex, rootTransformRowMajor,
 				jointPoses, (uint)jointFloatCount, morphWeights, (uint)morphCount);
 		}
 
-		public MikanAPIResult UploadAvatarDataBuffer(string httpBaseUrl, MikanAvatarUploadCompleted onCompleted)
+		public MikanAPIResult UploadAvatarDataBuffer(
+			string httpBaseUrl,
+			string recordingId,
+			MikanAvatarUploadCompleted onCompleted)
 		{
 			IntPtr userdata= GCHandle.ToIntPtr(GCHandle.Alloc(onCompleted));
 
 			var result= (MikanAPIResult)MikanCoreNative.Mikan_UploadAvatarDataBuffer(
-				Context, httpBaseUrl, s_uploadCallback, userdata);
+				Context, httpBaseUrl, recordingId, s_uploadCallback, userdata);
 			if (result != MikanAPIResult.Success)
 			{
 				// The callback is never called for an upload that did not start

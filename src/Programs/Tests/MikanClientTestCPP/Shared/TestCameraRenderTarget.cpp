@@ -144,14 +144,16 @@ bool TestCameraRenderTarget::processCameraNewFrameEvent(IMikanAPIPtr mikanAPI,
 
 			frameRendered.camera_id= m_cameraId;
 			frameRendered.frame_index= newFrameEvent.frame;
+			// The client renders on frame events alone, so the event's frame is its own index too
+			frameRendered.client_frame_index= newFrameEvent.frame;
 
 			mikanAPI->sendRequest(frameRendered);
 
-			// The avatars' poses for this frame go under the index it was published with
+			// The avatars' poses for this frame go under the client frame index it was published with
 			TestAvatarExercise* avatarExercise= ownerApp->getAvatarExercise();
 			if (avatarExercise != nullptr)
 			{
-				avatarExercise->writePoses(mikanAPI, m_cameraId, newFrameEvent.frame);
+				avatarExercise->writePoses(mikanAPI, m_cameraId, frameRendered.client_frame_index);
 			}
 		}
 	}

@@ -256,15 +256,17 @@ MikanCoreResult Mikan_Disconnect(MikanContext context, uint16_t code, const char
 }
 
 // The avatar data buffer is local file work, so none of its calls needs a connection
-MikanCoreResult Mikan_OpenAvatarDataBuffer(MikanContext context, const char* recording_id)
+MikanCoreResult Mikan_OpenAvatarDataBuffer(MikanContext context, const char* recording_id, int32_t shot_index)
 {
 	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
 	if (mikanClient == nullptr)
 		return MikanCoreResult_Uninitialized;
 	if (recording_id == nullptr)
 		return MikanCoreResult_NullParam;
+	if (shot_index < 0)
+		return MikanCoreResult_InvalidParam;
 
-	return mikanClient->openAvatarDataBuffer(recording_id);
+	return mikanClient->openAvatarDataBuffer(recording_id, shot_index);
 }
 
 MikanCoreResult Mikan_CloseAvatarDataBuffer(MikanContext context)
@@ -296,7 +298,7 @@ MikanCoreResult Mikan_UnregisterAvatar(MikanContext context, int32_t avatar_id)
 	return mikanClient->unregisterAvatar(avatar_id);
 }
 
-MikanCoreResult Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t frame_index,
+MikanCoreResult Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t client_frame_index,
 									  const float* root_transform16_row_major, const float* joint_poses,
 									  uint32_t joint_float_count, const float* morph_weights, uint32_t morph_count)
 {
@@ -304,20 +306,20 @@ MikanCoreResult Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, i
 	if (mikanClient == nullptr)
 		return MikanCoreResult_Uninitialized;
 
-	return mikanClient->writeAvatarPose(avatar_id, frame_index, root_transform16_row_major, joint_poses,
+	return mikanClient->writeAvatarPose(avatar_id, client_frame_index, root_transform16_row_major, joint_poses,
 										joint_float_count, morph_weights, morph_count);
 }
 
-MikanCoreResult Mikan_UploadAvatarDataBuffer(MikanContext context, const char* http_base_url,
+MikanCoreResult Mikan_UploadAvatarDataBuffer(MikanContext context, const char* http_base_url, const char* recording_id,
 											 MikanUploadCallback callback, void* userdata)
 {
 	auto* mikanClient= reinterpret_cast<MikanClient*>(context);
 	if (mikanClient == nullptr)
 		return MikanCoreResult_Uninitialized;
-	if (http_base_url == nullptr)
+	if (http_base_url == nullptr || recording_id == nullptr)
 		return MikanCoreResult_NullParam;
 
-	return mikanClient->uploadAvatarDataBuffer(http_base_url, callback, userdata);
+	return mikanClient->uploadAvatarDataBuffer(http_base_url, recording_id, callback, userdata);
 }
 
 MikanCoreResult Mikan_UploadAvatarModel(MikanContext context, const char* http_base_url, const char* recording_id,

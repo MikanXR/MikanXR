@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClientFrameStamp.h"
 #include "ComponentFwd.h"
 #include "MikanComponent.h"
 #include "MikanTypeFwd.h"
@@ -28,6 +29,9 @@ struct OutputFrame
 	int64_t arrivalTimeUs= 0;
 	bool bHasAperturePose= false;
 	glm::mat4 aperturePose_StageSpace= glm::mat4(1.f);
+	// Every client source rendering for the compositor's camera, with the client frame its ring
+	// served this composite, whether or not a node sampled it
+	ClientFrameStampList clientFrames;
 };
 
 // The persisted state every project output shares

@@ -2,20 +2,28 @@
 #include "unit_test.h"
 
 #include "AudioCapture.h"
-#include "AudioIndex.h"
 #include "AudioStemAnchor.h"
 #include "MikanVariantTypes.h"
 #include "PathUtils.h"
+#include "ShotExport.h"
 #include "TakeAudioStems.h"
 #include "TakeRecorderOutputComponent.h"
+#include "TakeRecorderOutputSystem.h"
+
+#include "opencv2/core.hpp"
+
+#include "glm/ext/matrix_transform.hpp"
 
 #include <configuru.hpp>
+#include <nlohmann/json.hpp>
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -29,10 +37,11 @@ constexpr uint32_t k_testRate= 48000;
 constexpr uint64_t k_testBufferFrames= 960;
 constexpr int64_t k_testBufferUs= 20000;
 constexpr int64_t k_testCaptureStartUs= 10000000;
-// Five buffers into the capture, so the samples before it are cut
-constexpr int64_t k_testPlateZeroUs= k_testCaptureStartUs + 5 * k_testBufferUs;
-// One second of plate
-constexpr int64_t k_testPlateEndUs= k_testPlateZeroUs + 1000000;
+// The frames of a scripted shot arrive at 25 fps
+constexpr int64_t k_testFramePeriodUs= 40000;
+constexpr int k_testShotFrames= 15;
+constexpr int k_testFrameWidth= 64;
+constexpr int k_testFrameHeight= 48;
 
 // A throwaway project folder, removed on destruction
 struct TakeRecorderFixtureDir
@@ -67,54 +76,8 @@ struct ScopedTakeRecorderProjectDirectory
 	~ScopedTakeRecorderProjectDirectory() { PathUtils::setProjectDirectory(savedProjectDir); }
 };
 
-// Hands every buffer of 1.3 s of 16-bit mono silence to the listener as it starts, which
-// the recorder's queue holds whole
-class TakeRecorderTestStream : public IAudioCaptureStream
-{
-public:
-	TakeRecorderTestStream()
-	{
-		m_format.sampleRate= k_testRate;
-		m_format.channelCount= 1;
-		m_format.sampleKind= eAudioSampleKind::Int16;
-	}
-
-	const AudioStreamFormat& getFormat() const override { return m_format; }
-	const std::string& getDeviceName() const override { return m_deviceName; }
-
-	bool start(IAudioCaptureListener* listener) override
-	{
-		const std::vector<int16_t> samples(k_testBufferFrames, 0);
-		for (int bufferIndex= 0; bufferIndex < 65; ++bufferIndex)
-		{
-			AudioCaptureBuffer buffer;
-			buffer.frames= samples.data();
-			buffer.frameCount= k_testBufferFrames;
-			buffer.firstSampleTimeUs= k_testCaptureStartUs + bufferIndex * k_testBufferUs;
-			listener->onAudioBuffer(buffer);
-		}
-		return true;
-	}
-
-	void stop() override {}
-	bool isDeviceLost() const override { return false; }
-
-private:
-	AudioStreamFormat m_format;
-	std::string m_deviceName= "Take Recorder Test Microphone";
-};
-
-// Opens the test stream for an input and fails a loopback, as a missing device would
-std::unique_ptr<IAudioCaptureStream> openTakeRecorderTestStream(const AudioCaptureRequest& request,
-																std::string& outError)
-{
-	if (request.kind != eAudioStemKind::Input)
-	{
-		outError= "no such device";
-		return nullptr;
-	}
-	return std::make_unique<TakeRecorderTestStream>();
-}
+// The value of a scripted stream's sample n, counted from k_testCaptureStartUs
+int16_t takeRecorderRampValue(uint64_t sampleIndex) { return static_cast<int16_t>((sampleIndex * 7) % 20000); }
 
 // The listener of a stream that delivers only when a test says so
 struct TakeRecorderGatedStreamState
@@ -175,6 +138,30 @@ void deliverGatedBuffer(const TakeRecorderGatedStreamState& state, int64_t first
 	listener->onAudioBuffer(buffer);
 }
 
+// Hands the listener the scripted ramp's buffers firstBuffer up to endBuffer, buffer b taken at
+// k_testCaptureStartUs + b buffer periods
+void deliverGatedRamp(const TakeRecorderGatedStreamState& state, int firstBuffer, int endBuffer)
+{
+	IAudioCaptureListener* listener= state.listener;
+	if (listener == nullptr)
+		return;
+
+	std::vector<int16_t> samples(k_testBufferFrames, 0);
+	for (int bufferIndex= firstBuffer; bufferIndex < endBuffer; ++bufferIndex)
+	{
+		for (uint64_t frame= 0; frame < k_testBufferFrames; ++frame)
+		{
+			samples[frame]= takeRecorderRampValue(bufferIndex * k_testBufferFrames + frame);
+		}
+
+		AudioCaptureBuffer buffer;
+		buffer.frames= samples.data();
+		buffer.frameCount= k_testBufferFrames;
+		buffer.firstSampleTimeUs= k_testCaptureStartUs + bufferIndex * k_testBufferUs;
+		listener->onAudioBuffer(buffer);
+	}
+}
+
 TakeAudioStems::StreamOpener makeGatedStreamOpener(std::shared_ptr<TakeRecorderGatedStreamState> state)
 {
 	return [state](const AudioCaptureRequest& request, std::string& outError) -> std::unique_ptr<IAudioCaptureStream>
@@ -201,25 +188,185 @@ TakeRecorderOutputComponentPtr makeUnownedTakeRecorderWithSources(const std::vec
 {
 	auto component= std::make_shared<TakeRecorderOutputComponent>(MikanObjectWeakPtr());
 	component->setDefinition(std::make_shared<TakeRecorderOutputDefinition>());
-	component->setAudioStreamOpener(&openTakeRecorderTestStream);
+	component->setAudioStreamOpener(makeGatedStreamOpener(std::make_shared<TakeRecorderGatedStreamState>()));
 	component->setAudioSources(sources);
 	return component;
 }
 
-size_t countFilesUnder(const std::filesystem::path& directory)
+// Each compositor is its own scene, "Scene <id>" with id 10 times the compositor's, seen through camera 7 on a stage
+// one meter along +X of the world
+bool resolveTestShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
 {
-	std::error_code ec;
-	if (!std::filesystem::is_directory(directory, ec))
-		return 0;
+	outSetup= TakeShotSetup();
+	outSetup.compositorId= frame.compositorId;
+	outSetup.sceneId= frame.compositorId * 10;
+	outSetup.sceneName= "Scene " + std::to_string(frame.compositorId);
+	outSetup.cameraId= 7;
+	outSetup.width= k_testFrameWidth;
+	outSetup.height= k_testFrameHeight;
+	outSetup.fx= 50.0;
+	outSetup.fy= 50.0;
+	outSetup.cx= 32.0;
+	outSetup.cy= 24.0;
+	outSetup.fps= 1000000.0 / k_testFramePeriodUs;
+	outSetup.stageToWorld= glm::translate(glm::mat4(1.f), glm::vec3(1.f, 0.f, 0.f));
+	return true;
+}
 
-	size_t count= 0;
-	for (auto it= std::filesystem::recursive_directory_iterator(directory, ec);
-		 it != std::filesystem::recursive_directory_iterator(); ++it)
+// Every frame through compositor 3 fails to read, so a shot through it takes nothing
+bool readTestFramePixels(const OutputFrame& frame, cv::Mat& outBgr)
+{
+	if (frame.compositorId == 3)
+		return false;
+
+	outBgr= cv::Mat(k_testFrameHeight, k_testFrameWidth, CV_8UC3, cv::Scalar(frame.frameIndex % 255, 64, 128));
+	return true;
+}
+
+// The recording events a system publishes, as "<method>" or "<method> <shot index>"
+struct TakeRecorderEventLog
+{
+	std::vector<std::string> events;
+
+	void onEvent(const std::string& eventJson)
 	{
-		if (it->is_regular_file(ec))
-			++count;
+		const nlohmann::json event= nlohmann::json::parse(eventJson);
+		std::string entry= event["method"].get<std::string>();
+		if (event["params"].contains("shot_index"))
+		{
+			entry+= " " + std::to_string(event["params"]["shot_index"].get<int>());
+		}
+		events.push_back(entry);
 	}
-	return count;
+};
+
+// A recorder that records scripted frames: its shots' setups come from resolveTestShotSetup, its pixels from
+// readTestFramePixels, and its events go to the system
+TakeRecorderOutputComponentPtr makeScriptedTakeRecorder(TakeRecorderOutputSystemPtr system,
+														std::shared_ptr<TakeRecorderGatedStreamState> streamState,
+														const std::vector<TakeAudioSource>& sources)
+{
+	auto component= std::make_shared<TakeRecorderOutputComponent>(MikanObjectWeakPtr());
+	component->setDefinition(std::make_shared<TakeRecorderOutputDefinition>());
+	component->setAudioStreamOpener(makeGatedStreamOpener(streamState));
+	component->setAudioSources(sources);
+	component->setShotSetupResolver(&resolveTestShotSetup);
+	component->setFramePixelReader(&readTestFramePixels);
+	component->setOwnerSystemOverride(system);
+	return component;
+}
+
+OutputFrame makeTestFrame(MikanCompositorID compositorId, int64_t frameIndex, int64_t arrivalTimeUs)
+{
+	OutputFrame frame;
+	frame.compositorId= compositorId;
+	frame.frameRate= 1000000.f / k_testFramePeriodUs;
+	frame.frameIndex= frameIndex;
+	frame.arrivalTimeUs= arrivalTimeUs;
+	frame.bHasAperturePose= true;
+	frame.aperturePose_StageSpace=
+		glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.f, static_cast<float>(frameIndex) * 0.01f));
+	// A client whose own index runs at twice the frame index, so a frame map shows which picture each frame took
+	frame.clientFrames.push_back({"tester", 2 * frameIndex});
+	return frame;
+}
+
+// Writes a shot's frames, k_testShotFrames from firstArrivalUs a frame period apart. Each frame waits for the
+// encoder to write the one before, so its queue never fills and drops one: the encoder opens its movie on the
+// first frame, which takes longer than the queue holds frames for.
+void writeTestShot(TakeRecorderOutputComponent& recorder, MikanCompositorID compositorId, int64_t firstFrameIndex,
+				   int64_t firstArrivalUs)
+{
+	for (int index= 0; index < k_testShotFrames; ++index)
+	{
+		const int64_t framesBefore= recorder.getFramesWritten();
+		recorder.writeFrame(
+			makeTestFrame(compositorId, firstFrameIndex + index, firstArrivalUs + index * k_testFramePeriodUs));
+
+		// A frame through the compositor whose pixels never read is not written
+		if (compositorId == 3)
+			continue;
+
+		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (recorder.getFramesWritten() == framesBefore && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	}
+}
+
+// Updates the recorder until its recording is over
+bool waitForTakeRecorderIdle(TakeRecorderOutputComponent& recorder)
+{
+	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(30);
+	while (std::chrono::steady_clock::now() < deadline)
+	{
+		recorder.update(0.f);
+		if (recorder.getState() == eTakeRecorderState::idle)
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	return false;
+}
+
+configuru::Config parseTakeRecorderJsonFile(const std::filesystem::path& path)
+{
+	try
+	{
+		return configuru::parse_file(path.string(), configuru::JSON);
+	}
+	catch (std::exception&)
+	{
+		return configuru::Config();
+	}
+}
+
+// The only folder in a directory, empty when it holds none or several
+std::filesystem::path findOnlyFolder(const std::filesystem::path& directory)
+{
+	std::filesystem::path found;
+	int count= 0;
+	std::error_code ec;
+	for (std::filesystem::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec))
+	{
+		if (it->is_directory(ec))
+		{
+			found= it->path();
+			++count;
+		}
+	}
+	return count == 1 ? found : std::filesystem::path();
+}
+
+// The samples of a mono s16 stem, empty when the file is not one
+std::vector<int16_t> readTakeRecorderStemSamples(const std::filesystem::path& path)
+{
+	std::ifstream file(path, std::ios::binary);
+	const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	// The writer's header holds a JUNK chunk it can turn into ds64, so the data chunk starts at byte 72
+	const size_t k_dataChunkOffset= 72;
+	const size_t k_samplesOffset= k_dataChunkOffset + 8;
+	if (bytes.size() < k_samplesOffset || std::memcmp(bytes.data() + k_dataChunkOffset, "data", 4) != 0)
+		return std::vector<int16_t>();
+
+	uint32_t dataBytes= 0;
+	std::memcpy(&dataBytes, bytes.data() + k_dataChunkOffset + 4, sizeof(dataBytes));
+	if (k_samplesOffset + dataBytes > bytes.size())
+		return std::vector<int16_t>();
+
+	std::vector<int16_t> samples(dataBytes / 2);
+	std::memcpy(samples.data(), bytes.data() + k_samplesOffset, samples.size() * 2);
+	return samples;
+}
+
+bool isTakeRecorderRampFrom(const std::vector<int16_t>& samples, uint64_t firstSample)
+{
+	for (size_t index= 0; index < samples.size(); ++index)
+	{
+		if (samples[index] != takeRecorderRampValue(firstSample + index))
+			return false;
+	}
+	return true;
 }
 } // namespace
 
@@ -292,18 +439,91 @@ bool take_recorder_test_audio_sources_round_trip()
 	UNIT_TEST_COMPLETE()
 }
 
+bool take_recorder_test_output_folder()
+{
+	UNIT_TEST_BEGIN("the output folder defaults to the project's recordings, stores a project folder relative and "
+					"another absolute, and round trips in the project")
+
+	TakeRecorderFixtureDir fixture;
+	const std::filesystem::path projectDir= fixture.root / "project";
+	std::filesystem::create_directories(projectDir);
+	ScopedTakeRecorderProjectDirectory scopedProject(projectDir);
+	TakeRecorderOutputComponentPtr recorder= makeUnownedTakeRecorderWithSources({});
+	TakeRecorderOutputDefinitionPtr definition= recorder->getTakeRecorderOutputDefinition();
+
+	success&= UNIT_TEST_CHECK(definition->getOutputFolder().empty());
+	success&= UNIT_TEST_CHECK(recorder->resolveOutputFolder() == (projectDir / "recordings").lexically_normal());
+
+	// A folder in the project is stored relative to it
+	success&= UNIT_TEST_CHECK(recorder->setOutputFolder((projectDir / "takes" / "day1").string()));
+	success&= UNIT_TEST_CHECK(definition->getOutputFolder() == "takes/day1");
+	success&= UNIT_TEST_CHECK(recorder->resolveOutputFolder() == (projectDir / "takes" / "day1").lexically_normal());
+
+	// One outside it is stored whole
+	const std::filesystem::path outsideFolder= fixture.root / "elsewhere";
+	success&= UNIT_TEST_CHECK(recorder->setOutputFolder(outsideFolder.string()));
+	success&= UNIT_TEST_CHECK(std::filesystem::path(definition->getOutputFolder()) == outsideFolder.lexically_normal());
+	success&= UNIT_TEST_CHECK(recorder->resolveOutputFolder() == outsideFolder.lexically_normal());
+
+	// The project file
+	TakeRecorderOutputDefinition fromProject;
+	fromProject.readFromJSON(definition->writeToJSON());
+	success&= UNIT_TEST_CHECK(fromProject.getOutputFolder() == definition->getOutputFolder());
+
+	// The property, as the generic property command reads and writes it
+	MikanVariant value;
+	value.setValue(std::string("takes/day2"));
+	success&=
+		UNIT_TEST_CHECK(recorder->setPropertyValue(TakeRecorderOutputDefinition::k_outputFolderPropertyId, value));
+	MikanVariant readBack;
+	success&=
+		UNIT_TEST_CHECK(recorder->getPropertyValue(TakeRecorderOutputDefinition::k_outputFolderPropertyId, readBack));
+	success&= UNIT_TEST_CHECK(std::string(readBack.getUtf8Value()) == "takes/day2");
+
+	// Arming creates the folder, which is then fixed until the take is over
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(std::filesystem::is_directory(projectDir / "takes" / "day2"));
+	success&= UNIT_TEST_CHECK(!recorder->setOutputFolder(std::string()));
+	value.setValue(std::string("takes/day3"));
+	success&=
+		UNIT_TEST_CHECK(!recorder->setPropertyValue(TakeRecorderOutputDefinition::k_outputFolderPropertyId, value));
+	success&= UNIT_TEST_CHECK(definition->getOutputFolder() == "takes/day2");
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(recorder->setOutputFolder(std::string()));
+	success&= UNIT_TEST_CHECK(definition->getOutputFolder().empty());
+
+	// A folder that cannot be created refuses the arming
+	std::ofstream(fixture.root / "a_file") << "x";
+	success&= UNIT_TEST_CHECK(recorder->setOutputFolder((fixture.root / "a_file" / "takes").string()));
+	success&= UNIT_TEST_CHECK(!recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::outputFolderFailed);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText()
+							  == TakeRecorderOutputComponent::getErrorText(eTakeRecorderError::outputFolderFailed));
+
+	// With no project the default folder names nowhere
+	{
+		ScopedTakeRecorderProjectDirectory noProject((std::filesystem::path()));
+		success&= UNIT_TEST_CHECK(recorder->setOutputFolder(std::string()));
+		success&= UNIT_TEST_CHECK(recorder->resolveOutputFolder().empty());
+		success&= UNIT_TEST_CHECK(!recorder->startRecording());
+		success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noProject);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool take_recorder_test_audio_sources_fixed_while_armed()
 {
 	UNIT_TEST_BEGIN("the audio sources cannot change while a take is armed")
 
-	// No project, so arming opens no stem
-	ScopedTakeRecorderProjectDirectory projectDir((std::filesystem::path()));
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
 	TakeRecorderOutputComponentPtr recorder=
 		makeUnownedTakeRecorderWithSources({makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
 
-	success&= UNIT_TEST_CHECK(recorder->canEditAudioSources());
+	success&= UNIT_TEST_CHECK(recorder->canEditRecordingSettings());
 	success&= UNIT_TEST_CHECK(recorder->startRecording());
-	success&= UNIT_TEST_CHECK(!recorder->canEditAudioSources());
+	success&= UNIT_TEST_CHECK(!recorder->canEditRecordingSettings());
 	success&= UNIT_TEST_CHECK(!recorder->setAudioSources({}));
 
 	MikanVariant value;
@@ -313,7 +533,7 @@ bool take_recorder_test_audio_sources_fixed_while_armed()
 	success&= UNIT_TEST_CHECK(recorder->getTakeRecorderOutputDefinition()->getAudioSources().size() == 1);
 
 	success&= UNIT_TEST_CHECK(recorder->stopRecording());
-	success&= UNIT_TEST_CHECK(recorder->canEditAudioSources());
+	success&= UNIT_TEST_CHECK(recorder->canEditRecordingSettings());
 	success&=
 		UNIT_TEST_CHECK(recorder->setPropertyValue(TakeRecorderOutputDefinition::k_audioSourcesPropertyId, value));
 	success&= UNIT_TEST_CHECK(recorder->getTakeRecorderOutputDefinition()->getAudioSources().empty());
@@ -321,9 +541,9 @@ bool take_recorder_test_audio_sources_fixed_while_armed()
 	UNIT_TEST_COMPLETE()
 }
 
-bool take_recorder_test_arming_opens_stems_and_disarming_removes_them()
+bool take_recorder_test_arming_opens_stems_and_disarming_leaves_nothing()
 {
-	UNIT_TEST_BEGIN("arming opens a stem per source, names a failed one, and disarming leaves no file")
+	UNIT_TEST_BEGIN("arming opens a stem per source, names a failed one, and disarming leaves no recording")
 
 	TakeRecorderFixtureDir fixture;
 	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
@@ -333,20 +553,17 @@ bool take_recorder_test_arming_opens_stems_and_disarming_removes_them()
 
 	success&= UNIT_TEST_CHECK(recorder->startRecording());
 	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem, desk failed");
-	// The open stem is being written in the hidden working directory
-	success&= UNIT_TEST_CHECK(countFilesUnder(fixture.root / "captures") == 1);
 
 	success&= UNIT_TEST_CHECK(recorder->stopRecording());
 	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
 	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "idle");
-	success&= UNIT_TEST_CHECK(countFilesUnder(fixture.root / "captures") == 0);
-	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "captures"));
+	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
 
 	// The output closing disarms the same way
 	success&= UNIT_TEST_CHECK(recorder->startRecording());
 	recorder->closeOutput();
 	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
-	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "captures"));
+	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -388,7 +605,7 @@ bool take_recorder_test_recording_waits_for_the_first_audio()
 	recorder->writeFrame(frame);
 	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
 	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noCamera);
-	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "captures"));
+	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -418,100 +635,221 @@ bool take_recorder_test_recording_begins_when_the_audio_wait_times_out()
 	recorder->writeFrame(OutputFrame());
 	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
 	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noCamera);
-	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "captures"));
+	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
 
 	UNIT_TEST_COMPLETE()
 }
 
-bool take_recorder_test_stems_finish_and_move_beside_the_capture()
+bool take_recorder_test_two_compositors_make_two_shots()
 {
-	UNIT_TEST_BEGIN("finished stems move beside the capture with an index in plate time, and a cancel leaves nothing")
+	UNIT_TEST_BEGIN("frames through two compositors make two shot folders, listed in recording.json in order, with "
+					"the recording's events in the order the clients hear them")
 
 	TakeRecorderFixtureDir fixture;
-	const std::filesystem::path workingDir= fixture.root / ".capture_take";
-	std::filesystem::create_directories(workingDir);
-	const std::filesystem::path capturePath= fixture.root / "take.trackcamera";
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderEventLog eventLog;
+	system->OnRecordingEventPublished+= MakeDelegate(&eventLog, &TakeRecorderEventLog::onEvent);
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
 
-	TakeAudioStems stems;
-	stems.setStreamOpener(&openTakeRecorderTestStream);
-	stems.open({makeTakeAudioSource("", eAudioStemKind::Input, "mic"),
-				makeTakeAudioSource("", eAudioStemKind::Loopback, "desk")},
-			   workingDir / "movie");
-	success&= UNIT_TEST_CHECK(stems.getOpenLabels() == std::vector<std::string>({"mic"}));
-	success&= UNIT_TEST_CHECK(stems.getFailedLabels() == std::vector<std::string>({"desk"}));
-	success&= UNIT_TEST_CHECK(std::filesystem::exists(workingDir / "movie.audio.mic.wav"));
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	const int64_t firstArrivalUs= getTestSteadyClockUs();
+	writeTestShot(*recorder, 1, 100, firstArrivalUs);
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::recording);
+	success&= UNIT_TEST_CHECK(recorder->getShotCount() == 1);
+	writeTestShot(*recorder, 2, 200, firstArrivalUs + k_testShotFrames * k_testFramePeriodUs);
+	success&= UNIT_TEST_CHECK(recorder->getShotCount() == 2);
+	const std::string recordingStatus= recorder->getStatusText();
+	success&= UNIT_TEST_CHECK(recordingStatus.rfind("recording ", 0) == 0
+							  && recordingStatus.find(", shot 2") != std::string::npos);
 
-	stems.setPlateZero(k_testPlateZeroUs);
-	stems.requestFinish(k_testPlateEndUs);
-	// Finishing waits out the margin past the end
-	stems.update(k_testPlateEndUs + TakeAudioStems::k_finishMarginUs - 1);
-	success&= UNIT_TEST_CHECK(!stems.isFinishDone());
+	const std::string recordingId= recorder->getRecordingId();
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "idle");
+	const int64_t framesTaken= 2 * k_testShotFrames - recorder->getFramesDropped();
+	success&= UNIT_TEST_CHECK(recorder->getFramesWritten() == framesTaken);
 
-	const TakeAudioStemsResult result= stems.takeFinishResult();
-	success&= UNIT_TEST_CHECK(stems.isIdle());
-	success&= UNIT_TEST_CHECK(result.stems.size() == 1);
-	if (result.stems.size() != 1)
+	const std::vector<std::string> expectedEvents= {
+		"MikanRecordingStartedEvent",       "MikanRecordingShotStartedEvent 0", "MikanRecordingShotStoppedEvent 0",
+		"MikanRecordingShotStartedEvent 1", "MikanRecordingShotStoppedEvent 1", "MikanRecordingStoppedEvent"};
+	success&= UNIT_TEST_CHECK(eventLog.events == expectedEvents);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	success&= UNIT_TEST_CHECK(recordingFolder.filename().string().rfind("take_", 0) == 0);
+	success&= UNIT_TEST_CHECK(recorder->getLastRecordingPath() == PathUtils::makeStoredProjectPath(recordingFolder));
+	MikanVariant lastPath;
+	success&= UNIT_TEST_CHECK(
+		recorder->getPropertyValue(TakeRecorderOutputComponent::k_lastRecordingPathPropertyId, lastPath));
+	success&= UNIT_TEST_CHECK(std::string(lastPath.getUtf8Value()) == recorder->getLastRecordingPath());
+	if (recordingFolder.empty())
 	{
 		UNIT_TEST_COMPLETE()
 	}
-	success&= UNIT_TEST_CHECK(result.stems[0].result.bSuccess);
-	success&= UNIT_TEST_CHECK(result.stems[0].result.frameCount == k_testRate);
 
-	// The movie's frames run at half the steady clock's rate, so plate time is half the steady time
-	const std::vector<AudioPlateRecord> plateRecords= {{k_testPlateZeroUs, 0}, {k_testPlateEndUs, 500000}};
-	success&= UNIT_TEST_CHECK(TakeAudioStems::placeBesideCapture(result, plateRecords, capturePath, "session-a") == 1);
-
-	const std::filesystem::path stemPath= AudioIndex::stemPathForCapture(capturePath, "mic");
-	success&= UNIT_TEST_CHECK(std::filesystem::exists(stemPath));
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(workingDir / "movie.audio.mic.wav"));
-
-	AudioIndex index;
-	success&= UNIT_TEST_CHECK(index.loadFromFile(AudioIndex::sidecarPathForCapture(capturePath)));
-	success&= UNIT_TEST_CHECK(index.getSessionId() == "session-a");
-	success&= UNIT_TEST_CHECK(index.getStems().size() == 1);
-	if (index.getStems().size() != 1)
+	const configuru::Config recording= parseTakeRecorderJsonFile(recordingFolder / "recording.json");
+	success&= UNIT_TEST_CHECK(recording.is_object() && recording["format"].as_string() == "mikan-recording");
+	success&= UNIT_TEST_CHECK(recording["version"].as_integer<int>() == 1);
+	success&= UNIT_TEST_CHECK(recording["recording_id"].as_string() == recordingId);
+	success&= UNIT_TEST_CHECK(recording["shots"].is_array() && recording["shots"].array_size() == 2);
+	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
 
-	const AudioStemRecord& record= index.getStems()[0];
-	success&= UNIT_TEST_CHECK(record.label == "mic");
-	success&= UNIT_TEST_CHECK(record.kind == eAudioStemKind::Input);
-	success&= UNIT_TEST_CHECK(record.file == stemPath.filename().string());
-	success&= UNIT_TEST_CHECK(record.deviceName == "Take Recorder Test Microphone");
-	success&= UNIT_TEST_CHECK(record.sampleRate == k_testRate && record.channelCount == 1);
-	success&= UNIT_TEST_CHECK(record.sampleKind == eAudioSampleKind::Int16);
-	success&= UNIT_TEST_CHECK(record.frameCount == k_testRate);
-	success&= UNIT_TEST_CHECK(!record.anchors.empty());
-	if (!record.anchors.empty())
+	int64_t framesInShots= 0;
+	const char* expectedFolders[2]= {"shot_01_Scene_1", "shot_02_Scene_2"};
+	for (int shotIndex= 0; shotIndex < 2; ++shotIndex)
 	{
-		success&= UNIT_TEST_CHECK(record.anchors[0].frameIndex == 0 && record.anchors[0].timeUs == 0);
+		const configuru::Config& entry= recording["shots"][shotIndex];
+		success&= UNIT_TEST_CHECK(entry["folder"].as_string() == expectedFolders[shotIndex]);
+		success&= UNIT_TEST_CHECK(entry["shot_index"].as_integer<int>() == shotIndex);
+		success&= UNIT_TEST_CHECK(entry["scene"]["name"].as_string() == "Scene " + std::to_string(shotIndex + 1));
+		success&= UNIT_TEST_CHECK(entry["scene"]["id"].as_integer<int>() == (shotIndex + 1) * 10);
+
+		const std::filesystem::path shotFolder= recordingFolder / expectedFolders[shotIndex];
+		const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+		success&= UNIT_TEST_CHECK(shot.is_object() && shot["format"].as_string() == "mikan-shot");
+		success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
+		success&= UNIT_TEST_CHECK(shot["recording"].as_string() == recordingId);
+		success&= UNIT_TEST_CHECK(shot["shot_index"].as_integer<int>() == shotIndex);
+		success&= UNIT_TEST_CHECK(shot["source"]["session_id"].as_string() == recordingId);
+		success&=
+			UNIT_TEST_CHECK(shot["frame_count"].as_integer<int64_t>() == entry["frame_count"].as_integer<int64_t>());
+		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / shot["plate"].as_string()));
+		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "camera.json"));
+		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "frames.json"));
+		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / ".working"));
+
+		// The frame map names the client frame each record's frame took
+		const configuru::Config frames= parseTakeRecorderJsonFile(shotFolder / "frames.json");
+		success&= UNIT_TEST_CHECK(frames.is_object() && frames["version"].as_integer<int>() == 2);
+		if (success)
+		{
+			const configuru::Config& frameIndices= frames["frame_indices"];
+			const configuru::Config& clientIndices= frames["client_frame_indices"]["tester"];
+			success&=
+				UNIT_TEST_CHECK(clientIndices.is_array() && clientIndices.array_size() == frameIndices.array_size());
+			for (size_t recordIndex= 0; success && recordIndex < frameIndices.array_size(); ++recordIndex)
+			{
+				success&= UNIT_TEST_CHECK(clientIndices[recordIndex].as_integer<int64_t>()
+										  == 2 * frameIndices[recordIndex].as_integer<int64_t>());
+			}
+		}
+		framesInShots+= shot["frame_count"].as_integer<int64_t>();
 	}
-	for (const AudioStemAnchor& anchor : record.anchors)
+	success&= UNIT_TEST_CHECK(framesInShots == framesTaken);
+	success&= UNIT_TEST_CHECK(std::filesystem::is_directory(recordingFolder / "shared"));
+
+	system->OnRecordingEventPublished-= MakeDelegate(&eventLog, &TakeRecorderEventLog::onEvent);
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_zero_frame_shot_leaves_nothing()
+{
+	UNIT_TEST_BEGIN("a shot that takes no frame leaves no folder and no entry, and a recording of only such a shot "
+					"leaves nothing")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+
+	// Compositor 3's frames never read, so its shot, the second, is empty
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	const int64_t firstArrivalUs= getTestSteadyClockUs();
+	writeTestShot(*recorder, 1, 100, firstArrivalUs);
+	writeTestShot(*recorder, 3, 200, firstArrivalUs + k_testShotFrames * k_testFramePeriodUs);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	success&= UNIT_TEST_CHECK(std::filesystem::is_directory(recordingFolder / "shot_01_Scene_1"));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(recordingFolder / "shot_02_Scene_3"));
+	const configuru::Config recording= parseTakeRecorderJsonFile(recordingFolder / "recording.json");
+	success&= UNIT_TEST_CHECK(recording.is_object() && recording["shots"].array_size() == 1);
+
+	// A recording of only an empty shot
+	std::filesystem::remove_all(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	writeTestShot(*recorder, 3, 300, getTestSteadyClockUs());
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noFrames);
+	success&= UNIT_TEST_CHECK(recorder->getLastRecordingPath().empty());
+	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_stems_per_shot()
+{
+	UNIT_TEST_BEGIN("each shot's stem starts at its plate zero and lasts as long as its plate, and the audio between "
+					"two shots is in one stem or the other with no gap")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streamState= std::make_shared<TakeRecorderGatedStreamState>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, streamState, {makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	// 1.5 s of the ramp, held before the first frame arrives
+	deliverGatedRamp(*streamState, 0, 75);
+
+	// The first shot's plate zero is 0.1 s into the ramp, and it ends one period after its last frame, at 0.7 s,
+	// where the second begins
+	const int64_t firstShotZeroUs= k_testCaptureStartUs + 100000;
+	const int64_t secondShotZeroUs= firstShotZeroUs + k_testShotFrames * k_testFramePeriodUs;
+	writeTestShot(*recorder, 1, 100, firstShotZeroUs);
+	writeTestShot(*recorder, 2, 200, secondShotZeroUs);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText().find(", 1 audio stem") != std::string::npos);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	success&= UNIT_TEST_CHECK(recorder->getFramesDropped() == 0);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (recordingFolder.empty() || recorder->getFramesDropped() != 0)
 	{
-		// Each anchor's steady time is its frame's, carried to plate time
-		const int64_t steadyOffsetUs= anchor.frameIndex * 1000000 / k_testRate;
-		success&= UNIT_TEST_CHECK(std::abs(anchor.timeUs - steadyOffsetUs / 2) <= 1);
+		UNIT_TEST_COMPLETE()
 	}
 
-	// A stem not written whole is left out, and with nothing left no index is written
-	TakeAudioStemsResult failedResult;
-	TakeAudioStemsResult::FinishedStem failedStem;
-	failedStem.source= makeTakeAudioSource("", eAudioStemKind::Input, "broken");
-	failedStem.workingPath= workingDir / "movie.audio.broken.wav";
-	failedResult.stems.push_back(failedStem);
-	const std::filesystem::path otherCapture= fixture.root / "other.trackcamera";
-	success&= UNIT_TEST_CHECK(TakeAudioStems::placeBesideCapture(failedResult, plateRecords, otherCapture, "b") == 0);
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(AudioIndex::sidecarPathForCapture(otherCapture)));
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(AudioIndex::stemPathForCapture(otherCapture, "broken")));
+	const uint64_t shotFrames= k_testShotFrames * k_testFramePeriodUs * k_testRate / 1000000;
+	const uint64_t firstZeroSample= (firstShotZeroUs - k_testCaptureStartUs) * k_testRate / 1000000;
+	const uint64_t secondZeroSample= (secondShotZeroUs - k_testCaptureStartUs) * k_testRate / 1000000;
+	const std::filesystem::path stemPaths[2]= {recordingFolder / "shot_01_Scene_1" / "audio" / "mic.wav",
+											   recordingFolder / "shot_02_Scene_2" / "audio" / "mic.wav"};
+	const uint64_t zeroSamples[2]= {firstZeroSample, secondZeroSample};
+	for (int shotIndex= 0; shotIndex < 2; ++shotIndex)
+	{
+		const std::vector<int16_t> samples= readTakeRecorderStemSamples(stemPaths[shotIndex]);
+		success&= UNIT_TEST_CHECK(samples.size() == shotFrames);
+		success&= UNIT_TEST_CHECK(isTakeRecorderRampFrom(samples, zeroSamples[shotIndex]));
 
-	// A cancel removes the stem it was writing
-	stems.open({makeTakeAudioSource("", eAudioStemKind::Input, "mic")}, workingDir / "movie");
-	success&= UNIT_TEST_CHECK(std::filesystem::exists(workingDir / "movie.audio.mic.wav"));
-	stems.setPlateZero(k_testPlateZeroUs);
-	stems.cancel();
-	success&= UNIT_TEST_CHECK(stems.isIdle());
-	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(workingDir));
+		const configuru::Config shot=
+			parseTakeRecorderJsonFile(stemPaths[shotIndex].parent_path().parent_path() / "shot.json");
+		success&= UNIT_TEST_CHECK(shot.is_object() && shot["audio"]["stems"].array_size() == 1);
+		if (shot.is_object() && shot["audio"]["stems"].array_size() == 1)
+		{
+			const configuru::Config& stem= shot["audio"]["stems"][0];
+			success&=
+				UNIT_TEST_CHECK(stem["label"].as_string() == "mic" && stem["file"].as_string() == "audio/mic.wav");
+			success&= UNIT_TEST_CHECK(stem["frame_count"].as_integer<uint64_t>() == shotFrames);
+			success&= UNIT_TEST_CHECK(stem["anchors"][0][0].as_integer<int64_t>() == 0
+									  && stem["anchors"][0][1].as_integer<int64_t>() == 0);
+		}
+	}
+	// The first stem ends where the second begins
+	success&= UNIT_TEST_CHECK(firstZeroSample + shotFrames == secondZeroSample);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -520,10 +858,13 @@ bool run_take_recorder_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("take_recorder")
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_audio_sources_round_trip);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_output_folder);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_audio_sources_fixed_while_armed);
-	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_arming_opens_stems_and_disarming_removes_them);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_arming_opens_stems_and_disarming_leaves_nothing);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_recording_waits_for_the_first_audio);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_recording_begins_when_the_audio_wait_times_out);
-	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_stems_finish_and_move_beside_the_capture);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_two_compositors_make_two_shots);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_zero_frame_shot_leaves_nothing);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_stems_per_shot);
 	UNIT_TEST_MODULE_END()
 }
