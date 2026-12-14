@@ -30,6 +30,8 @@
 #include "ProjectManager.h"
 #include "QuadShapeComponent.h"
 #include "QuadShapeSystem.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 #include "QuadStencilComponent.h"
 #include "QuadStencilSystem.h"
 #include "RGBPixelGridComponent.h"
@@ -711,6 +713,8 @@ void gatherCompositor(ProjectManagerPtr projectManager, ClientSourceManager* cli
 		boxSystem->visitComponents([&](BoxShapeComponentPtr shape) { addShape(shape.get()); });
 	if (ModelShapeSystemPtr modelSystem= projectManager->getSystemOfType<ModelShapeSystem>())
 		modelSystem->visitComponents([&](ModelShapeComponentPtr shape) { addShape(shape.get()); });
+	if (SurfaceShapeSystemPtr surfaceSystem= projectManager->getSystemOfType<SurfaceShapeSystem>())
+		surfaceSystem->visitComponents([&](SurfaceShapeComponentPtr shape) { addShape(shape.get()); });
 	countKindBoxMembers(snapshot, shapesIndex);
 }
 

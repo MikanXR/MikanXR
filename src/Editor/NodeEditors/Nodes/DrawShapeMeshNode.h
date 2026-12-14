@@ -3,6 +3,7 @@
 #include "ComponentFwd.h"
 #include "LocText.h"
 #include "Node.h"
+#include "MkMaterial.h"
 #include "MkRendererFwd.h"
 
 #include <array>
@@ -45,11 +46,17 @@ public:
 	virtual void saveToConfig(NodeConfigPtr nodeConfig) const override;
 
 	virtual bool evaluateNode(NodeEvaluator& evaluator) override;
+	virtual bool shouldEvaluateInputPin(const NodePinPtr& inputPin) const override;
 	virtual FlowPinPtr getOutputFlowPin() const override;
 	virtual bool hasAnyFlowPins() const override { return true; }
 
 	// The material property wired into the material pin, null when none is
 	GraphMaterialPropertyPtr getMaterialProperty() const;
+
+	// Binds the uniforms a shape draw fills itself: the model-view-projection, and the alpha cutoff of a shape
+	// that has one. Any other uniform, and the cutoff of a shape without one, is left unbound, so the material's
+	// default stays.
+	static BindUniformCallback makeShapeDrawUniformCallback(const glm::mat4& mvpMatrix, ShapeComponentConstPtr shape);
 
 	virtual void editorRenderPropertySheet(const NodeEditorState& editorState) override;
 	// Opens the source graph of the material wired into the material pin
@@ -77,10 +84,10 @@ protected:
 
 	// Draws the shape's meshes with the material. A mesh whose vertex layout the
 	// material's program cannot read is skipped and reported once per evaluation,
-	// which fails the evaluation.
+	// which fails the evaluation. The shape supplies the alpha cutoff a cutout material tests against.
 	bool drawShapeRenderables(NodeEvaluator& evaluator, const std::vector<IMkSceneRenderableConstPtr>& renderables,
-							  const glm::mat4& vpMatrix);
-	void drawMesh(IMkMeshConstPtr mesh, const glm::mat4& mvpMatrix);
+							  const glm::mat4& vpMatrix, ShapeComponentConstPtr shape);
+	void drawMesh(IMkMeshConstPtr mesh, const glm::mat4& mvpMatrix, ShapeComponentConstPtr shape);
 
 protected:
 	PropertyPinPtr m_materialPin;

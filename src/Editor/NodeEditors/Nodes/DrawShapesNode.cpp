@@ -19,14 +19,8 @@
 #include "MkGuiStyleManager.h"
 #include "StringUtils.h"
 
-#include "BoxShapeComponent.h"
-#include "BoxShapeSystem.h"
-#include "ModelShapeComponent.h"
-#include "ModelShapeSystem.h"
-#include "QuadShapeComponent.h"
-#include "QuadShapeSystem.h"
 #include "ShapeComponent.h"
-#include "StaticMeshComponent.h"
+#include "ShapeUtils.h"
 
 #include "Graphs/CompositorNodeGraph.h"
 #include "Graphs/NodeEvaluator.h"
@@ -51,6 +45,7 @@ configuru::Config DrawShapesNodeConfig::writeToJSON()
 
 	pt["blend_mode"]= k_compositorBlendModeStrings[(int)blendMode];
 	pt["depth_test"]= bDepthTest;
+	pt["depth_write"]= bDepthWrite;
 
 	return pt;
 }
@@ -64,6 +59,7 @@ void DrawShapesNodeConfig::readFromJSON(const configuru::Config& pt)
 	blendMode= resolveCompositorBlendMode(blendModeString, eCompositorBlendMode::blendNormal);
 
 	bDepthTest= pt.get_or<bool>("depth_test", false);
+	bDepthWrite= pt.get_or<bool>("depth_write", true);
 }
 
 // -- DrawShapesNode -----
@@ -75,6 +71,7 @@ bool DrawShapesNode::loadFromConfig(NodeConfigConstPtr nodeConfig)
 
 		m_blendMode= config->blendMode;
 		m_bDepthTest= config->bDepthTest;
+		m_bDepthWrite= config->bDepthWrite;
 
 		return true;
 	}
@@ -88,6 +85,7 @@ void DrawShapesNode::saveToConfig(NodeConfigPtr nodeConfig) const
 
 	config->blendMode= m_blendMode;
 	config->bDepthTest= m_bDepthTest;
+	config->bDepthWrite= m_bDepthWrite;
 
 	Node::saveToConfig(nodeConfig);
 }
@@ -201,13 +199,16 @@ bool DrawShapesNode::evaluateNode(NodeEvaluator& evaluator)
 		break;
 	}
 
-	// Depth test
+	// Depth test, and whether a shape that passes it writes its depth. GL writes depth only while the
+	// test is on, so the write switch has no effect with the test off.
 	if (m_bDepthTest)
 		mkState->enableFlag(eMkStateFlagType::depthTest);
 	else
 		mkState->disableFlag(eMkStateFlagType::depthTest);
+	mkStateSetDepthMask(mkState, m_bDepthWrite);
 
 	// Draw each shape
+	std::vector<IMkSceneRenderableConstPtr> renderables;
 	for (auto& shapeProp : shapeProperties)
 	{
 		ShapeComponentPtr shape= shapeProp->getShapeComponent();
@@ -223,26 +224,10 @@ bool DrawShapesNode::evaluateNode(NodeEvaluator& evaluator)
 
 		IMkTexturePtr colorTexture= shape->getColorTexture();
 
-		if (auto quadShape= std::dynamic_pointer_cast<QuadShapeComponent>(shape))
+		ShapeUtils::gatherShapeRenderables(shape, renderables);
+		for (const IMkSceneRenderableConstPtr& renderable : renderables)
 		{
-			IMkSceneRenderableConstPtr renderable= quadShape->getGlSceneRenderableConst();
-			if (renderable)
-				drawShapeRenderable(renderable, vpMatrix, colorTexture);
-		}
-		else if (auto boxShape= std::dynamic_pointer_cast<BoxShapeComponent>(shape))
-		{
-			IMkSceneRenderableConstPtr renderable= boxShape->getGlSceneRenderableConst();
-			if (renderable)
-				drawShapeRenderable(renderable, vpMatrix, colorTexture);
-		}
-		else if (auto modelShape= std::dynamic_pointer_cast<ModelShapeComponent>(shape))
-		{
-			for (auto& meshComp : modelShape->getTriangulatedMeshes())
-			{
-				IMkSceneRenderableConstPtr renderable= meshComp->getGlSceneRenderableConst();
-				if (renderable)
-					drawShapeRenderable(renderable, vpMatrix, colorTexture);
-			}
+			drawShapeRenderable(renderable, vpMatrix, colorTexture);
 		}
 	}
 
@@ -322,6 +307,10 @@ void DrawShapesNode::editorRenderPropertySheet(const NodeEditorState& editorStat
 
 		// Depth Test
 		MkGui::drawCheckBoxProperty(propertyStyle, "drawShapesNodeDepthTest", locText("nodes.depthTest"), m_bDepthTest);
+
+		// Depth Write
+		MkGui::drawCheckBoxProperty(propertyStyle, "drawShapesNodeDepthWrite", locText("nodes.depthWrite"),
+									m_bDepthWrite);
 	}
 }
 

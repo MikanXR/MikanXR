@@ -67,7 +67,7 @@ The editor/server application itself. All editor code compiles once into the `Mi
 - `Export`: the recording's shot member writers and the avatar join, and its `Test/`, see [shot-export.md](./shot-export.md)
 - `Reconstruction`: the occlusion mesh fusion (TSDF volume, marching cubes, depth member reader, builder) and its `Test/`, see [occlusion-mesh.md](./occlusion-mesh.md)
 - `Calibration`: camera/mixed-reality calibration algorithms (OpenCV-based), see [calibration.md](./calibration.md). The calibration pattern finders compile in from MikanCommon; also the ONNX-backed frame estimators behind [scene-lighting.md](./scene-lighting.md) and [depth-proxy-mesh.md](./depth-proxy-mesh.md)
-- `ECS`: entity/component scene representation (see [objects.md](./objects.md))
+- `ECS`: entity/component scene representation (see [objects.md](./objects.md)), with `ECS/Shape/Test` for the surface shape's profile mesh and component test modules
 - `Delegates`, `Events`: callback/event plumbing
 - `Interprocess`: client message server and its websocket transport, http message server, shared-texture reader
 - `Server`: `MikanServer` and per-domain RPC request handlers (see [wire-protocol.md](./wire-protocol.md))
@@ -118,6 +118,7 @@ File video sources are not a plugin: they decode in-process through OpenCV's ffm
 - `ClientCodeGen`: the `MikanClientCodeGen` executable; walks Refureku reflection metadata and emits C#/TypeScript bindings, and the JSON model the API reference is rendered from
 - `Tests/UnitTests`: `unit_test_suite_cpp` C++ unit test executable
 - `Tests/SharedTextureTest`: `MikanSharedTextureTest`, a headless sender and receiver on the shared texture library for checking the PipeWire transport on Linux and the Syphon transport on macOS
+- `Tests/SpoutTestSender`: `MikanSpoutTestSender`, a Spout sender of a fixed premultiplied test card for checking Spout texture sources and surfaces (Windows only)
 - `Tests/MikanClientTestCPP`: C++ client API test app (`DirectX/`, `OpenGL/`, `Vulkan/`, and `Metal/` render backends, the Vulkan one with its HLSL under `Vulkan/Shaders/` and the Metal one built on macOS alone)
 - `Tests/MikanClientTestCSharp`: C# client test app, an SDK-style project built by `dotnet` (`Shared/`, the `DirectX/` backend built on Windows only, and the `OpenGL/` backend)
 - `Tests/ClientSdkConsumer`: standalone project that builds against the installed client SDK, outside the main build

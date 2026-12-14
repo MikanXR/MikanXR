@@ -7,9 +7,11 @@
 #include "MovieDecoder.h"
 #include "PathUtils.h"
 #include "ShotExport.h"
+#include "SurfaceShapeComponent.h"
 #include "TakeAudioStems.h"
 #include "TakeRecorderOutputComponent.h"
 #include "TakeRecorderOutputSystem.h"
+#include "TextureSourceComponent.h"
 
 #include "opencv2/core.hpp"
 
@@ -1237,6 +1239,255 @@ bool take_recorder_test_light_keys_per_shot()
 	UNIT_TEST_COMPLETE()
 }
 
+namespace
+{
+// As resolveTestShotSetup, with a surface drawing SRC_Character, which has a picture, and one drawing SRC_Absent,
+// whose sender is gone, both kept with their alpha
+bool resolveTestShotSetupWithSurfaces(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
+{
+	resolveTestShotSetup(frame, outSetup, outError);
+
+	const char* sourceNames[2]= {"SRC_Character", "SRC_Absent"};
+	for (const char* sourceName : sourceNames)
+	{
+		TakeShotTextureSource textureSource;
+		textureSource.name= sourceName;
+		textureSource.width= k_testSourceWidth;
+		textureSource.height= k_testSourceHeight;
+		textureSource.bColorAlpha= true;
+		outSetup.textureSources.push_back(textureSource);
+
+		ShotShape shape;
+		shape.name= std::string("SHP_") + sourceName;
+		shape.kind= eShotShapeKind::surface;
+		shape.bCastsShadow= true;
+		shape.alphaCutoff= 0.5f;
+		shape.materialName= "surfaceCutout";
+		shape.samplerName= "rgbaTexture";
+		shape.textureName= sourceName;
+		outSetup.shapes.push_back(shape);
+	}
+	return true;
+}
+
+// SRC_Character shows a premultiplied grey at half alpha on every frame, and SRC_Absent never has a picture
+bool readTestSurfacePixels(size_t sourceIndex, const std::string& sourceName, const OutputFrame& frame,
+						   cv::Mat& outRgba)
+{
+	if (sourceName != "SRC_Character")
+		return false;
+
+	outRgba= cv::Mat(k_testSourceHeight, k_testSourceWidth, CV_8UC4, cv::Scalar(64, 64, 64, 128));
+	return true;
+}
+
+// The mean of a movie's first frame over its left and its right half
+bool readTestMovieHalfMeans(const std::filesystem::path& path, int& outWidth, double& outLeftMean, double& outRightMean)
+{
+	MovieDecoder decoder;
+	cv::Mat frame;
+	int64_t ptsUs= 0;
+	if (!decoder.open(path) || !decoder.readNext(frame, ptsUs) || frame.cols < 2)
+		return false;
+
+	outWidth= frame.cols;
+	const int half= frame.cols / 2;
+	const cv::Scalar left= cv::mean(frame(cv::Rect(0, 0, half, frame.rows)));
+	const cv::Scalar right= cv::mean(frame(cv::Rect(half, 0, half, frame.rows)));
+	outLeftMean= (left[0] + left[1] + left[2]) / 3.0;
+	outRightMean= (right[0] + right[1] + right[2]) / 3.0;
+	return true;
+}
+} // namespace
+
+bool take_recorder_test_texture_movie_size_rule()
+{
+	UNIT_TEST_BEGIN("a texture movie takes the source's picture size, else its own size, else the surface's last known "
+					"size, rounded down to even, and none of them leaves it out")
+	int width= 0;
+	int height= 0;
+	success&= UNIT_TEST_CHECK(
+		TakeRecorderOutputComponent::pickTextureMovieSize({{640, 360}, {1280, 720}, {320, 180}}, width, height));
+	success&= UNIT_TEST_CHECK(width == 640 && height == 360);
+	success&= UNIT_TEST_CHECK(
+		TakeRecorderOutputComponent::pickTextureMovieSize({{0, 0}, {1280, 720}, {320, 180}}, width, height));
+	success&= UNIT_TEST_CHECK(width == 1280 && height == 720);
+	// A Spout sender gone at the shot's start: no picture and no size of its own
+	success&=
+		UNIT_TEST_CHECK(TakeRecorderOutputComponent::pickTextureMovieSize({{0, 0}, {0, 0}, {641, 361}}, width, height));
+	success&= UNIT_TEST_CHECK(width == 640 && height == 360);
+	success&=
+		UNIT_TEST_CHECK(!TakeRecorderOutputComponent::pickTextureMovieSize({{0, 0}, {0, 0}, {0, 0}}, width, height));
+	// A dimension that rounds to nothing is unknown
+	success&= UNIT_TEST_CHECK(
+		TakeRecorderOutputComponent::pickTextureMovieSize({{1, 360}, {0, 0}, {320, 180}}, width, height));
+	success&= UNIT_TEST_CHECK(width == 320 && height == 180);
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
+// A texture source with no picture and the size it is set up for, 0 by 0 for none
+class SizedTestTextureSource : public TextureSourceComponent
+{
+public:
+	SizedTestTextureSource(int width, int height)
+		: TextureSourceComponent(MikanObjectWeakPtr())
+		, m_width(width)
+		, m_height(height)
+	{
+	}
+
+	virtual bool getNominalColorSize(int& outWidth, int& outHeight) const override
+	{
+		outWidth= m_width;
+		outHeight= m_height;
+		return m_width > 0 && m_height > 0;
+	}
+
+private:
+	int m_width;
+	int m_height;
+};
+
+TextureSourceComponentPtr makeSizedTestTextureSource(const std::string& name, int width, int height)
+{
+	auto source= std::make_shared<SizedTestTextureSource>(width, height);
+	auto definition= std::make_shared<TextureSourceDefinition>();
+	definition->setComponentName(name);
+	source->setDefinition(definition);
+	return source;
+}
+
+// A surface whose picture was last seen at the size given and is gone now
+std::shared_ptr<SurfaceShapeComponent> makeWaitingTestSurface(uint32_t width, uint32_t height)
+{
+	auto surface= std::make_shared<SurfaceShapeComponent>(MikanObjectWeakPtr());
+	surface->setDefinition(std::make_shared<SurfaceShapeDefinition>());
+	surface->applyPictureState(eSurfaceShapeStatus::visible, width, height);
+	surface->applyPictureState(eSurfaceShapeStatus::senderAbsent, 0, 0);
+	return surface;
+}
+} // namespace
+
+bool take_recorder_test_texture_source_layout_rule()
+{
+	UNIT_TEST_BEGIN("a source a surface draws is recorded with its alpha whichever shape adds it first, and a source "
+					"with no size of its own takes the surface's last picture size")
+	std::shared_ptr<SurfaceShapeComponent> surface= makeWaitingTestSurface(640, 360);
+
+	// A quad alone cannot size a source with no picture and no size of its own
+	{
+		std::vector<TakeShotTextureSource> sources;
+		std::vector<TextureSourceComponentWeakPtr> components;
+		TextureSourceComponentPtr shared= makeSizedTestTextureSource("SRC_Shared", 0, 0);
+		success&= UNIT_TEST_CHECK(
+			TakeRecorderOutputComponent::addShotTextureSource(shared, nullptr, sources, components) == -1);
+		success&= UNIT_TEST_CHECK(sources.empty());
+
+		// The surface drawing it sizes it, and a quad drawing it after shares the movie
+		success&= UNIT_TEST_CHECK(
+			TakeRecorderOutputComponent::addShotTextureSource(shared, surface.get(), sources, components) == 0);
+		success&= UNIT_TEST_CHECK(
+			TakeRecorderOutputComponent::addShotTextureSource(shared, nullptr, sources, components) == 0);
+		success&= UNIT_TEST_CHECK(sources.size() == 1 && sources[0].bColorAlpha);
+		success&= UNIT_TEST_CHECK(sources[0].width == 640 && sources[0].height == 360);
+		success&= UNIT_TEST_CHECK(sources[0].getMovieWidth() == 1280);
+	}
+
+	// A quad first, then a surface: the movie keeps the quad's index and gains the alpha
+	{
+		std::vector<TakeShotTextureSource> sources;
+		std::vector<TextureSourceComponentWeakPtr> components;
+		TextureSourceComponentPtr shared= makeSizedTestTextureSource("SRC_Sized", 320, 180);
+		TextureSourceComponentPtr quadOnly= makeSizedTestTextureSource("SRC_QuadOnly", 160, 90);
+		success&= UNIT_TEST_CHECK(
+			TakeRecorderOutputComponent::addShotTextureSource(quadOnly, nullptr, sources, components) == 0);
+		success&= UNIT_TEST_CHECK(
+			TakeRecorderOutputComponent::addShotTextureSource(shared, nullptr, sources, components) == 1);
+		success&= UNIT_TEST_CHECK(sources.size() == 2 && !sources[1].bColorAlpha);
+		success&= UNIT_TEST_CHECK(
+			TakeRecorderOutputComponent::addShotTextureSource(shared, surface.get(), sources, components) == 1);
+		success&= UNIT_TEST_CHECK(sources.size() == 2 && sources[1].bColorAlpha && !sources[0].bColorAlpha);
+		// Its own size comes before the surface's last picture size
+		success&= UNIT_TEST_CHECK(sources[1].width == 320 && sources[1].height == 180);
+		success&= UNIT_TEST_CHECK(sources[0].getMovieWidth() == 160 && sources[1].getMovieWidth() == 640);
+	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_color_alpha_movies()
+{
+	UNIT_TEST_BEGIN("a source a surface draws records a movie twice as wide with its straight color and its alpha, "
+					"and one whose sender is gone records black with alpha 0, each with the plate's frame count")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+	recorder->setShotSetupResolver(&resolveTestShotSetupWithSurfaces);
+	recorder->setSourcePixelReader(&readTestSurfacePixels);
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	writeTestShot(*recorder, 1, 100, getTestSteadyClockUs());
+	success&= UNIT_TEST_CHECK(recorder->stopRecording() && waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot["textures"].is_array() && shot["shapes"].is_array());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const int64_t plateFrames= shot["frame_count"].as_integer<int64_t>();
+	success&= UNIT_TEST_CHECK(shot["textures"].array_size() == 2);
+	for (const configuru::Config& texture : shot["textures"].as_array())
+	{
+		success&= UNIT_TEST_CHECK(texture["layout"].as_string() == "color_alpha");
+		success&= UNIT_TEST_CHECK(texture["width"].as_integer<int>() == k_testSourceWidth);
+		success&= UNIT_TEST_CHECK(texture["height"].as_integer<int>() == k_testSourceHeight);
+		success&= UNIT_TEST_CHECK(texture["frame_count"].as_integer<int64_t>() == plateFrames);
+
+		double meanValue= 0.0;
+		const std::filesystem::path moviePath= shotFolder / texture["file"].as_string();
+		success&= UNIT_TEST_CHECK(countTestMovieFrames(moviePath, meanValue) == plateFrames);
+
+		int movieWidth= 0;
+		double leftMean= 0.0;
+		double rightMean= 0.0;
+		success&= UNIT_TEST_CHECK(readTestMovieHalfMeans(moviePath, movieWidth, leftMean, rightMean));
+		success&= UNIT_TEST_CHECK(movieWidth == 2 * k_testSourceWidth);
+		if (texture["name"].as_string() == "SRC_Character")
+		{
+			// Grey 128 straight, alpha 128
+			success&= UNIT_TEST_CHECK(std::abs(leftMean - 128.0) < 12.0);
+			success&= UNIT_TEST_CHECK(std::abs(rightMean - 128.0) < 12.0);
+		}
+		else
+		{
+			success&= UNIT_TEST_CHECK(leftMean < 8.0 && rightMean < 8.0);
+		}
+	}
+
+	for (const configuru::Config& shape : shot["shapes"].as_array())
+	{
+		success&= UNIT_TEST_CHECK(shape["kind"].as_string() == "surface");
+		// No mesh was handed in, so the entry names none
+		success&= UNIT_TEST_CHECK(!shape.has_key("mesh"));
+		success&= UNIT_TEST_CHECK(shape["casts_shadow"].as_bool() && shape["double_sided"].as_bool());
+		success&= UNIT_TEST_CHECK(shape["texture"].as_string() == shape["name"].as_string().substr(4));
+	}
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_take_recorder_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("take_recorder")
@@ -1253,5 +1504,8 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_without_pictures_is_black);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_that_fails_costs_only_its_binding);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_light_keys_per_shot);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_size_rule);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_source_layout_rule);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_color_alpha_movies);
 	UNIT_TEST_MODULE_END()
 }

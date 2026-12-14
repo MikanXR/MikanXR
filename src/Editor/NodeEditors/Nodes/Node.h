@@ -111,6 +111,9 @@ public:
 	void disconnectAllPins();
 
 	virtual bool evaluateNode(NodeEvaluator& evaluator);
+	// Whether evaluating the inputs evaluates what feeds this input pin. A pin whose value the node takes from
+	// elsewhere skips its source, which then reports nothing for a value nobody reads.
+	virtual bool shouldEvaluateInputPin(const NodePinPtr& inputPin) const { return true; }
 	virtual bool hasAnyFlowPins() const { return false; }
 	virtual bool hasAnyConnectedPins() const;
 	virtual FlowPinPtr getOutputFlowPin() const;

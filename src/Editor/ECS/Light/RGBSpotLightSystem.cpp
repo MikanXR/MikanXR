@@ -1,4 +1,5 @@
 #include "RGBSpotLightSystem.h"
+#include "MikanCoreTypes.h"
 #include "MikanObject.h"
 #include "SelectionComponent.h"
 #include "Transform.h"
@@ -46,6 +47,31 @@ RGBSpotLightComponentPtr RGBSpotLightSystem::createLight(MikanStageID stageId, c
 }
 
 bool RGBSpotLightSystem::removeLight(MikanLightID lightId) { return removeObjectByPrimaryComponentId(lightId); }
+
+void RGBSpotLightSystem::getEnabledStageLights(MikanStageID stageId,
+											   std::vector<RGBSpotLightComponentPtr>& outLights) const
+{
+	outLights.clear();
+	if (stageId == INVALID_MIKAN_ID)
+		return;
+
+	for (const auto& lightPair : getComponentMap())
+	{
+		RGBSpotLightComponentPtr light= lightPair.second.lock();
+		if (!light)
+			continue;
+
+		if (isEnabledStageLight(*light->getRGBSpotLightDefinition(), stageId))
+		{
+			outLights.push_back(light);
+		}
+	}
+}
+
+bool RGBSpotLightSystem::isEnabledStageLight(const RGBSpotLightDefinition& definition, MikanStageID stageId)
+{
+	return stageId != INVALID_MIKAN_ID && !definition.getIsDisabled() && definition.getOwnerStageId() == stageId;
+}
 
 void RGBSpotLightSystem::renderConeVolumes(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const
 {

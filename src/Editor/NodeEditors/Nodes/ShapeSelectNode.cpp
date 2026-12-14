@@ -14,6 +14,8 @@
 #include "QuadShapeSystem.h"
 #include "BoxShapeSystem.h"
 #include "ModelShapeSystem.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 
 #include "Graphs/NodeEvaluator.h"
 
@@ -32,6 +34,7 @@ configuru::Config ShapeSelectNodeConfig::writeToJSON()
 	pt["enable_quad_shapes"]= bEnableQuadShapes;
 	pt["enable_box_shapes"]= bEnableBoxShapes;
 	pt["enable_model_shapes"]= bEnableModelShapes;
+	pt["enable_surface_shapes"]= bEnableSurfaceShapes;
 
 	return pt;
 }
@@ -43,6 +46,7 @@ void ShapeSelectNodeConfig::readFromJSON(const configuru::Config& pt)
 	bEnableQuadShapes= pt.get_or<bool>("enable_quad_shapes", true);
 	bEnableBoxShapes= pt.get_or<bool>("enable_box_shapes", true);
 	bEnableModelShapes= pt.get_or<bool>("enable_model_shapes", true);
+	bEnableSurfaceShapes= pt.get_or<bool>("enable_surface_shapes", true);
 }
 
 // -- ShapeSelectNode -----
@@ -55,6 +59,7 @@ bool ShapeSelectNode::loadFromConfig(NodeConfigConstPtr nodeConfig)
 		m_bEnableQuadShapes= config->bEnableQuadShapes;
 		m_bEnableBoxShapes= config->bEnableBoxShapes;
 		m_bEnableModelShapes= config->bEnableModelShapes;
+		m_bEnableSurfaceShapes= config->bEnableSurfaceShapes;
 
 		return true;
 	}
@@ -69,6 +74,7 @@ void ShapeSelectNode::saveToConfig(NodeConfigPtr nodeConfig) const
 	config->bEnableQuadShapes= m_bEnableQuadShapes;
 	config->bEnableBoxShapes= m_bEnableBoxShapes;
 	config->bEnableModelShapes= m_bEnableModelShapes;
+	config->bEnableSurfaceShapes= m_bEnableSurfaceShapes;
 
 	Node::saveToConfig(nodeConfig);
 }
@@ -131,6 +137,22 @@ bool ShapeSelectNode::evaluateNode(NodeEvaluator& evaluator)
 		}
 	}
 
+	if (m_bEnableSurfaceShapes)
+	{
+		std::vector<SurfaceShapeComponentPtr> surfaceList;
+		getObjectSystemOfType<SurfaceShapeSystem>()->getSurfaceShapeComponentList(surfaceList);
+
+		for (SurfaceShapeComponentPtr shape : surfaceList)
+		{
+			if (!compositorComponent->ownsSceneObject(shape->getOwnerObject()))
+				continue;
+
+			auto prop= std::make_shared<GraphShapeProperty>();
+			prop->setShapeComponent(shape);
+			gathered.push_back(prop);
+		}
+	}
+
 	auto outputPin= getFirstPinOfType<ArrayPin>(eNodePinDirection::OUTPUT);
 	if (outputPin)
 	{
@@ -168,6 +190,8 @@ void ShapeSelectNode::editorRenderPropertySheet(const NodeEditorState& editorSta
 									m_bEnableBoxShapes);
 		MkGui::drawCheckBoxProperty(propertyStyle, "ShapeSelectNodeEnableModel", locText("nodes.enableModels"),
 									m_bEnableModelShapes);
+		MkGui::drawCheckBoxProperty(propertyStyle, "ShapeSelectNodeEnableSurface", locText("nodes.enableSurfaces"),
+									m_bEnableSurfaceShapes);
 	}
 }
 

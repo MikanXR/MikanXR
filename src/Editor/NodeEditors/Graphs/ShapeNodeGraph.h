@@ -14,8 +14,10 @@ struct ShapeDrawTextureBinding
 {
 	// The material uniform the pin feeds, which is the pin's name
 	std::string uniformName;
-	// The texture source whose node feeds the pin, null when anything else feeds it
+	// The texture source whose node feeds the pin, null when anything else feeds it or the node has none picked
 	TextureSourceComponentPtr textureSource;
+	// Whether a texture source node feeds the pin, so a null source means none is picked
+	bool bFedByTextureSourceNode= false;
 };
 
 // What one DrawShapeMeshNode of a shape graph draws with
@@ -33,6 +35,8 @@ public:
 	ShapeNodeGraph();
 
 	static const std::string k_renderShapeEventName;
+	// The reason findSingleTextureSourceBinding gives for a texture source node with no source picked
+	static const std::string k_noTextureSourcePickedReason;
 
 	inline static const std::string k_graphClassName= "ShapeNodeGraph";
 	virtual std::string getClassName() const override { return k_graphClassName; }
@@ -48,7 +52,8 @@ public:
 	// walking the graph rather than evaluating it
 	void gatherDrawBindings(std::vector<ShapeDrawBinding>& outBindings) const;
 	// The one binding a graph of exactly one draw node with exactly one connected texture
-	// pin, fed by a texture source, draws with. False with the reason otherwise.
+	// pin, fed by a texture source, draws with. False with the reason otherwise, which tells a texture source node
+	// with no source picked apart from a pin fed by anything else.
 	static bool findSingleTextureSourceBinding(const std::vector<ShapeDrawBinding>& bindings,
 											   ShapeDrawBinding& outBinding, std::string& outReason);
 

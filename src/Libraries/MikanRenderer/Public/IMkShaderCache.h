@@ -39,6 +39,11 @@
 // a client's depth, then a disc gather of its color out to the dilated reach
 #define INTERNAL_MATERIAL_PT_DEPTH_OF_FIELD_COC "Internal_PT_DepthOfFieldCoC"
 #define INTERNAL_MATERIAL_PT_DEPTH_OF_FIELD_GATHER "Internal_PT_DepthOfFieldGather"
+// The compositor's shape shadow pass: a caster's depth from a light, opaque or cut out under its alpha cutoff, then a
+// full screen lookup of the working buffer's depth in one light's map
+#define INTERNAL_MATERIAL_P_SHADOW_CASTER_DEPTH "Internal_P_ShadowCasterDepth"
+#define INTERNAL_MATERIAL_PT_SHADOW_CASTER_CUTOUT "Internal_PT_ShadowCasterCutout"
+#define INTERNAL_MATERIAL_PT_SHADOW_LOOKUP "Internal_PT_ShadowLookup"
 #define INTERNAL_MATERIAL_PT_PM5544_TEST_CARD "Internal_PT_PM5544TestCard"
 #define INTERNAL_MATERIAL_PT_TEXTURED "Internal_PT_Textured"
 #define INTERNAL_MATERIAL_P_CONE_VOLUME "Internal_P_ConeVolume"

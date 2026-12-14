@@ -16,6 +16,7 @@ enum class eShapeType : int
 	quad,
 	box,
 	model,
+	surface,
 
 	COUNT
 };

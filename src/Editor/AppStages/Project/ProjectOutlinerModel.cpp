@@ -44,6 +44,8 @@
 #include "ProjectManager.h"
 #include "QuadShapeComponent.h"
 #include "QuadShapeSystem.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 #include "QuadStencilSystem.h"
 #include "RGBPixelGridComponent.h"
 #include "RGBPixelGridSystem.h"
@@ -136,6 +138,8 @@ static const char* pickNodeIcon(eOutlinerNodeKind kind, const std::string& compo
 		return ICON_FK_CUBE;
 	if (componentClassName == ModelShapeComponent::k_componentClassName)
 		return ICON_FK_CUBES;
+	if (componentClassName == SurfaceShapeComponent::k_componentClassName)
+		return ICON_FK_USER;
 
 	// Project scripts
 	if (componentClassName == ScriptComponent::k_componentClassName)
@@ -428,6 +432,8 @@ void ProjectOutlinerModel::rebuild(ProjectManagerPtr projectManager)
 		sys->visitComponents([&](BoxShapeComponentPtr comp) { addOrphanActor(comp); });
 	if (auto sys= projectManager->getSystemOfType<ModelShapeSystem>())
 		sys->visitComponents([&](ModelShapeComponentPtr comp) { addOrphanActor(comp); });
+	if (auto sys= projectManager->getSystemOfType<SurfaceShapeSystem>())
+		sys->visitComponents([&](SurfaceShapeComponentPtr comp) { addOrphanActor(comp); });
 }
 
 void ProjectOutlinerModel::buildStageSubtree(ProjectManagerPtr projectManager, StageComponentPtr stageComponent,

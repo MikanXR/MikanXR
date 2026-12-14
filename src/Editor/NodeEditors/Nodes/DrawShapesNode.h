@@ -23,6 +23,8 @@ public:
 
 	eCompositorBlendMode blendMode= eCompositorBlendMode::blendNormal;
 	bool bDepthTest= false;
+	// On is the GL default the node drew with before the switch existed
+	bool bDepthWrite= true;
 };
 
 class DrawShapesNode : public Node
@@ -66,6 +68,7 @@ protected:
 
 	eCompositorBlendMode m_blendMode= eCompositorBlendMode::blendNormal;
 	bool m_bDepthTest= false;
+	bool m_bDepthWrite= true;
 
 	friend class DrawShapesNodeFactory;
 };

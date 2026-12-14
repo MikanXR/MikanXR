@@ -8,6 +8,7 @@
 #include "BoxShapeComponent.h"
 #include "ModelShapeComponent.h"
 #include "QuadShapeComponent.h"
+#include "SurfaceShapeComponent.h"
 #include "ShapeComponent.h"
 #include "Windows/ShapeNodeEditorWindow.h"
 
@@ -36,9 +37,9 @@ void ShapeGraphAssetReference::editorOpen()
 	const std::string storedPath= PathUtils::makeStoredProjectPath(getInternalAssetPath());
 	if (ProjectManagerPtr projectManager= app->getMainWindow()->getProjectManager())
 	{
-		const std::string shapeClassNames[]= {QuadShapeComponent::k_componentClassName,
-											  BoxShapeComponent::k_componentClassName,
-											  ModelShapeComponent::k_componentClassName};
+		const std::string shapeClassNames[]= {
+			QuadShapeComponent::k_componentClassName, BoxShapeComponent::k_componentClassName,
+			ModelShapeComponent::k_componentClassName, SurfaceShapeComponent::k_componentClassName};
 		for (const MikanObjectSystemPtr& system : projectManager->getSystems())
 		{
 			for (const std::string& className : shapeClassNames)

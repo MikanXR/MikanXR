@@ -109,6 +109,9 @@ bool ProjectGuiPanelContext::init()
 	m_quadShapePanel= m_ownerAppStage->addGuiPanel<GuiPanel_QuadShapeComponent>();
 	m_quadShapePanel->init();
 
+	m_surfaceShapePanel= m_ownerAppStage->addGuiPanel<GuiPanel_SurfaceShapeComponent>();
+	m_surfaceShapePanel->init();
+
 	m_quadStencilPanel= m_ownerAppStage->addGuiPanel<GuiPanel_QuadStencilComponent>();
 	m_quadStencilPanel->init();
 

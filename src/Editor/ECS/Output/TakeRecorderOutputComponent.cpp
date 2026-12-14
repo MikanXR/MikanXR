@@ -26,6 +26,8 @@
 #include "RGBSpotLightSystem.h"
 #include "SceneComponent.h"
 #include "StageComponent.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 #include "TakeNaming.h"
 #include "TakeRecorderOutputSystem.h"
 #include "TextureSourceComponent.h"
@@ -150,128 +152,179 @@ void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMe
 	}
 }
 
-// The size a texture source's movie records at: its current picture's, or the size it is set up for while it has no
-// picture yet, each dimension rounded down to even for the encoder. False when neither is known.
-bool resolveTextureSourceMovieSize(const TextureSourceComponent& textureSource, int& outWidth, int& outHeight)
-{
-	int width= 0;
-	int height= 0;
-	IMkTexturePtr texture=
-		textureSource.getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA);
-	if (texture && texture->getTextureWidth() > 0 && texture->getTextureHeight() > 0)
-	{
-		width= static_cast<int>(texture->getTextureWidth());
-		height= static_cast<int>(texture->getTextureHeight());
-	}
-	else if (!textureSource.getNominalColorSize(width, height))
-	{
-		return false;
-	}
-
-	outWidth= width & ~1;
-	outHeight= height & ~1;
-	return outWidth > 0 && outHeight > 0;
-}
-
-// The scene's quad shapes the compositor's graph pulls, each with what it draws when its saved graph is one draw node
-// sampling one texture source, and the texture sources those shapes draw, in the order they are first drawn
+// The scene's quad and surface shapes the compositor's graph pulls, quads first, and the texture sources those shapes
+// draw, the surfaces' first. A quad draws what its saved graph binds when that is one draw node sampling one texture
+// source. A surface draws what the surface's own rule finds over its saved graph, and carries its mesh as it stands.
 void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledShapeIds,
 					   std::vector<ShotShape>& outShapes, std::vector<TakeShotTextureSource>& outTextureSources,
 					   std::vector<TextureSourceComponentWeakPtr>& outTextureSourceComponents)
 {
-	QuadShapeSystemPtr shapeSystem= scene.getObjectSystemOfType<QuadShapeSystem>();
-	if (!shapeSystem)
-		return;
-
 	// Per shape this adds to outShapes, the index of the texture source it draws, or -1
 	const size_t firstShapeIndex= outShapes.size();
 	std::vector<int> shapeSourceIndices;
-	for (const auto& shapePair : shapeSystem->getComponentMap())
+	auto isPulled= [&scene, &pulledShapeIds](const ShapeComponent& shape)
 	{
-		QuadShapeComponentPtr quad= shapePair.second.lock();
-		if (!quad || pulledShapeIds.count(quad->getComponentId()) == 0
-			|| findOwnerSceneId(quad->getOwnerObject()) != scene.getSceneId())
-			continue;
+		return pulledShapeIds.count(shape.getComponentId()) > 0
+			   && findOwnerSceneId(shape.getOwnerObject()) == scene.getSceneId();
+	};
+	auto warnWithoutTexture= [](const std::string& shapeName, const std::string& reason)
+	{
+		MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+			<< "The shape " << shapeName << " is in the shot without its texture: " << reason;
+	};
 
-		QuadShapeDefinitionPtr definition= quad->getQuadShapeDefinition();
-		if (definition->getQuadWidth() <= 0.f || definition->getQuadHeight() <= 0.f)
+	// Surfaces register their texture sources first, so a source a quad draws too has a surface's size rules and alpha
+	// whichever order the shapes are listed in
+	std::vector<ShotShape> surfaceShapes;
+	std::vector<int> surfaceSourceIndices;
+	if (SurfaceShapeSystemPtr surfaceSystem= scene.getObjectSystemOfType<SurfaceShapeSystem>())
+	{
+		for (const auto& shapePair : surfaceSystem->getComponentMap())
 		{
-			MIKAN_LOG_WARNING("TakeRecorderOutputComponent") << "Left the shape " << definition->getComponentName()
-															 << " out of the shot: its width or height is not positive";
-			continue;
-		}
+			SurfaceShapeComponentPtr surface= shapePair.second.lock();
+			if (!surface || !isPulled(*surface))
+				continue;
 
-		int sourceIndex= -1;
-		ShotShape shape;
-		shape.name= definition->getComponentName();
-		shape.width= definition->getQuadWidth();
-		shape.height= definition->getQuadHeight();
-		shape.bDoubleSided= definition->getIsDoubleSided();
-		// The renderable scales by the size, which the manifest carries apart
-		shape.worldTransform= quad->getWorldTransform();
+			SurfaceShapeDefinitionPtr definition= surface->getSurfaceShapeDefinition();
+			ShotShape shape;
+			shape.name= definition->getComponentName();
+			shape.kind= eShotShapeKind::surface;
+			// The surface draws without culling
+			shape.bDoubleSided= true;
+			shape.bCastsShadow= definition->getCastsShadow();
+			shape.alphaCutoff= definition->getAlphaCutoff();
+			// The size is in the mesh's vertices
+			shape.worldTransform= surface->getWorldTransform();
 
-		ShapeDrawBinding binding;
-		std::string reason;
-		ShapeNodeGraphPtr shapeGraph= quad->getSavedShapeNodeGraph();
-		if (!shapeGraph)
-		{
-			reason= "it has no shape graph";
-		}
-		else
-		{
-			std::vector<ShapeDrawBinding> bindings;
-			shapeGraph->gatherDrawBindings(bindings);
-			ShapeNodeGraph::findSingleTextureSourceBinding(bindings, binding, reason);
-		}
-
-		TextureSourceComponentPtr textureSource= reason.empty() ? binding.textures.front().textureSource : nullptr;
-		if (textureSource)
-		{
-			const std::string sourceName= textureSource->getDefinition()->getComponentName();
-			auto known= std::find_if(outTextureSourceComponents.begin(), outTextureSourceComponents.end(),
-									 [&textureSource](const TextureSourceComponentWeakPtr& component)
-									 { return component.lock() == textureSource; });
-			if (known != outTextureSourceComponents.end())
+			// The mesh as it is drawn now, or while its picture is away the one its last picture size builds
+			SurfaceProfileMeshData meshData;
+			if (surface->getExportMeshData(meshData))
 			{
-				sourceIndex= static_cast<int>(known - outTextureSourceComponents.begin());
-			}
-			else
-			{
-				TakeShotTextureSource movieSource;
-				movieSource.name= sourceName;
-				if (resolveTextureSourceMovieSize(*textureSource, movieSource.width, movieSource.height))
+				auto glbBytes= std::make_shared<std::vector<uint8_t>>();
+				if (ShotExport::makeSurfaceMeshGlb(shape.name, meshData.positions, meshData.normals, meshData.uvs,
+												   meshData.indices, *glbBytes))
 				{
-					sourceIndex= static_cast<int>(outTextureSourceComponents.size());
-					outTextureSources.push_back(movieSource);
-					outTextureSourceComponents.push_back(textureSource);
+					shape.glbBytes= glbBytes;
 				}
 				else
 				{
 					MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
-						<< "Left the texture source " << sourceName
-						<< " out of the shot: it has no picture and no size of its own";
+						<< "The surface " << shape.name << " is in the shot without its mesh: it could not be encoded";
 				}
-			}
-
-			if (sourceIndex >= 0)
-			{
-				shape.materialName= binding.materialName;
-				shape.samplerName= binding.textures.front().uniformName;
 			}
 			else
 			{
-				reason= "its texture source " + sourceName + " has no known size";
+				MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+					<< "The surface " << shape.name << " is in the shot without its mesh: it has never shown a picture";
 			}
-		}
 
-		if (!reason.empty())
-		{
-			MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
-				<< "The shape " << shape.name << " is in the shot without its texture: " << reason;
+			int sourceIndex= -1;
+			std::string reason;
+			SurfaceTextureBinding binding;
+			eSurfaceShapeStatus status= eSurfaceShapeStatus::noShapeGraph;
+			if (surface->findTextureBinding(surface->getSavedShapeNodeGraph(), binding, status))
+			{
+				sourceIndex= TakeRecorderOutputComponent::addShotTextureSource(
+					binding.textureSource, surface.get(), outTextureSources, outTextureSourceComponents);
+				if (sourceIndex >= 0)
+				{
+					shape.materialName= binding.materialName;
+					shape.samplerName= binding.samplerName;
+				}
+				else
+				{
+					reason= "its texture source " + binding.textureSource->getDefinition()->getComponentName()
+							+ " has no known size";
+				}
+			}
+			else if (status == eSurfaceShapeStatus::noShapeGraph)
+			{
+				reason= "it has no shape graph";
+			}
+			else if (status == eSurfaceShapeStatus::noTextureSourcePicked)
+			{
+				reason= "it has no texture source picked";
+			}
+			else
+			{
+				reason= "its graph does not draw one texture source";
+			}
+
+			if (!reason.empty())
+				warnWithoutTexture(shape.name, reason);
+			surfaceShapes.push_back(shape);
+			surfaceSourceIndices.push_back(sourceIndex);
 		}
-		outShapes.push_back(shape);
-		shapeSourceIndices.push_back(sourceIndex);
 	}
+
+	if (QuadShapeSystemPtr quadSystem= scene.getObjectSystemOfType<QuadShapeSystem>())
+	{
+		for (const auto& shapePair : quadSystem->getComponentMap())
+		{
+			QuadShapeComponentPtr quad= shapePair.second.lock();
+			if (!quad || !isPulled(*quad))
+				continue;
+
+			QuadShapeDefinitionPtr definition= quad->getQuadShapeDefinition();
+			if (definition->getQuadWidth() <= 0.f || definition->getQuadHeight() <= 0.f)
+			{
+				MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+					<< "Left the shape " << definition->getComponentName()
+					<< " out of the shot: its width or height is not positive";
+				continue;
+			}
+
+			int sourceIndex= -1;
+			ShotShape shape;
+			shape.name= definition->getComponentName();
+			shape.kind= eShotShapeKind::quad;
+			shape.width= definition->getQuadWidth();
+			shape.height= definition->getQuadHeight();
+			shape.bDoubleSided= definition->getIsDoubleSided();
+			shape.bCastsShadow= definition->getCastsShadow();
+			// The renderable scales by the size, which the manifest carries apart
+			shape.worldTransform= quad->getWorldTransform();
+
+			ShapeDrawBinding binding;
+			std::string reason;
+			ShapeNodeGraphPtr shapeGraph= quad->getSavedShapeNodeGraph();
+			if (!shapeGraph)
+			{
+				reason= "it has no shape graph";
+			}
+			else
+			{
+				std::vector<ShapeDrawBinding> bindings;
+				shapeGraph->gatherDrawBindings(bindings);
+				ShapeNodeGraph::findSingleTextureSourceBinding(bindings, binding, reason);
+			}
+
+			if (reason.empty())
+			{
+				TextureSourceComponentPtr textureSource= binding.textures.front().textureSource;
+				sourceIndex= TakeRecorderOutputComponent::addShotTextureSource(
+					textureSource, nullptr, outTextureSources, outTextureSourceComponents);
+				if (sourceIndex >= 0)
+				{
+					shape.materialName= binding.materialName;
+					shape.samplerName= binding.textures.front().uniformName;
+				}
+				else
+				{
+					reason= "its texture source " + textureSource->getDefinition()->getComponentName()
+							+ " has no known size";
+				}
+			}
+
+			if (!reason.empty())
+				warnWithoutTexture(shape.name, reason);
+			outShapes.push_back(shape);
+			shapeSourceIndices.push_back(sourceIndex);
+		}
+	}
+
+	outShapes.insert(outShapes.end(), surfaceShapes.begin(), surfaceShapes.end());
+	shapeSourceIndices.insert(shapeSourceIndices.end(), surfaceSourceIndices.begin(), surfaceSourceIndices.end());
 
 	// Texture source names are not unique, so each movie's manifest name is made unique and each shape names its own
 	std::vector<std::string> sourceNames;
@@ -297,20 +350,16 @@ void gatherStageSpotLights(const SceneComponent& scene, std::vector<ShotLight>& 
 						   std::vector<RGBSpotLightComponentWeakPtr>& outLightComponents)
 {
 	RGBSpotLightSystemPtr lightSystem= scene.getObjectSystemOfType<RGBSpotLightSystem>();
-	const MikanStageID stageId= scene.getParentStageId();
-	if (!lightSystem || stageId == INVALID_MIKAN_ID)
+	if (!lightSystem)
 		return;
 
-	const size_t firstLightIndex= outLights.size();
-	for (const auto& lightPair : lightSystem->getComponentMap())
-	{
-		RGBSpotLightComponentPtr light= lightPair.second.lock();
-		if (!light)
-			continue;
+	std::vector<RGBSpotLightComponentPtr> stageLights;
+	lightSystem->getEnabledStageLights(scene.getParentStageId(), stageLights);
 
+	const size_t firstLightIndex= outLights.size();
+	for (const RGBSpotLightComponentPtr& light : stageLights)
+	{
 		RGBSpotLightDefinitionPtr definition= light->getRGBSpotLightDefinition();
-		if (definition->getIsDisabled() || definition->getOwnerStageId() != stageId)
-			continue;
 
 		ShotLight shotLight;
 		shotLight.name= definition->getComponentName();
@@ -778,9 +827,9 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSet
 			ShotSourceReadback sourceReadback;
 			sourceReadback.source=
 				index < textureSources.size() ? textureSources[index] : TextureSourceComponentWeakPtr();
-			sourceReadback.readback=
-				std::make_unique<OutputFrameReadback>(getGraphicsContext(), "Take Recorder Source Frame Buffer",
-													  "Take Recorder Source Readback Scope", false);
+			sourceReadback.readback= std::make_unique<OutputFrameReadback>(
+				getGraphicsContext(), "Take Recorder Source Frame Buffer", "Take Recorder Source Readback Scope", false,
+				textureSource.bColorAlpha);
 			if (!sourceReadback.readback->ensureFrameBuffer(textureSource.width, textureSource.height))
 			{
 				// Its movie is black rather than the shot refused
@@ -981,25 +1030,32 @@ std::vector<cv::Mat> TakeRecorderOutputComponent::readSourcePixelsNow(const Outp
 	for (size_t index= 0; index < textureSources.size(); ++index)
 	{
 		const TakeShotTextureSource& textureSource= textureSources[index];
-		const cv::Size movieSize(textureSource.width, textureSource.height);
+		const cv::Size pictureSize(textureSource.width, textureSource.height);
+		const int pictureType= textureSource.bColorAlpha ? CV_8UC4 : CV_8UC3;
+		cv::Mat picture;
 		cv::Mat bgr;
-		if (movieSize.width <= 0 || movieSize.height <= 0)
+		if (pictureSize.width <= 0 || pictureSize.height <= 0)
 		{
 			// The encoder leaves out a movie with no size, so it takes no picture
 		}
-		else if (m_sourcePixelReader && m_sourcePixelReader(index, textureSource.name, frame, bgr) && !bgr.empty()
-				 && bgr.type() == CV_8UC3)
-		{
-			if (bgr.size() != movieSize)
-			{
-				cv::Mat scaled;
-				cv::resize(bgr, scaled, movieSize);
-				bgr= scaled;
-			}
-		}
 		else
 		{
-			bgr= cv::Mat::zeros(movieSize, CV_8UC3);
+			if (!m_sourcePixelReader || !m_sourcePixelReader(index, textureSource.name, frame, picture)
+				|| picture.empty() || picture.type() != pictureType)
+			{
+				picture= cv::Mat::zeros(pictureSize, pictureType);
+			}
+			else if (picture.size() != pictureSize)
+			{
+				cv::Mat scaled;
+				cv::resize(picture, scaled, pictureSize);
+				picture= scaled;
+			}
+
+			if (textureSource.bColorAlpha)
+				ShotExport::packColorAlphaPicture(picture, bgr);
+			else
+				bgr= picture;
 		}
 		pictures.push_back(bgr);
 	}
@@ -1026,7 +1082,7 @@ std::vector<uint8_t> TakeRecorderOutputComponent::sampleLightBytes(const OutputF
 		}
 		else if (RGBSpotLightComponentPtr light= index < m_shotLights.size() ? m_shotLights[index].lock() : nullptr)
 		{
-			rgb= {light->getRed(), light->getGreen(), light->getBlue()};
+			rgb= light->getColorBytes();
 		}
 
 		bytes[index * 3]= rgb[0];
@@ -1062,16 +1118,23 @@ std::vector<cv::Mat> TakeRecorderOutputComponent::cycleSourceReadbacks(bool bBli
 		}
 
 		const bool bCopied= readback != nullptr && readback->copyPreviousPixels();
+		const bool bColorAlpha=
+			textureSources != nullptr && index < textureSources->size() && (*textureSources)[index].bColorAlpha;
 		cv::Mat bgr;
 		if (bCopied && sourceReadback.bPendingHasPicture)
 		{
 			const cv::Mat rgba(readback->getHeight(), readback->getWidth(), CV_8UC4,
 							   const_cast<uint8_t*>(readback->getPixels()));
-			cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
+			// A source a surface draws keeps its alpha beside its color, which the sender premultiplied
+			if (bColorAlpha)
+				ShotExport::packColorAlphaPicture(rgba, bgr);
+			else
+				cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
 		}
 		else if (textureSources != nullptr && index < textureSources->size())
 		{
-			bgr= cv::Mat::zeros((*textureSources)[index].height, (*textureSources)[index].width, CV_8UC3);
+			// Black, and for a color_alpha movie alpha 0
+			bgr= cv::Mat::zeros((*textureSources)[index].height, (*textureSources)[index].getMovieWidth(), CV_8UC3);
 		}
 
 		sourceReadback.bPendingHasPicture= bHasPicture;
@@ -1384,6 +1447,76 @@ int64_t TakeRecorderOutputComponent::getFramesDropped() const
 		framesDropped+= shot->getFramesDropped();
 	}
 	return framesDropped;
+}
+
+int TakeRecorderOutputComponent::addShotTextureSource(
+	const TextureSourceComponentPtr& textureSource, const SurfaceShapeComponent* surface,
+	std::vector<TakeShotTextureSource>& outTextureSources,
+	std::vector<TextureSourceComponentWeakPtr>& outTextureSourceComponents)
+{
+	auto known= std::find_if(outTextureSourceComponents.begin(), outTextureSourceComponents.end(),
+							 [&textureSource](const TextureSourceComponentWeakPtr& component)
+							 { return component.lock() == textureSource; });
+	if (known != outTextureSourceComponents.end())
+	{
+		const int sourceIndex= static_cast<int>(known - outTextureSourceComponents.begin());
+		if (surface != nullptr)
+			outTextureSources[sourceIndex].bColorAlpha= true;
+		return sourceIndex;
+	}
+
+	int pictureWidth= 0;
+	int pictureHeight= 0;
+	IMkTexturePtr texture=
+		textureSource->getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA);
+	if (texture)
+	{
+		pictureWidth= static_cast<int>(texture->getTextureWidth());
+		pictureHeight= static_cast<int>(texture->getTextureHeight());
+	}
+	int nominalWidth= 0;
+	int nominalHeight= 0;
+	if (!textureSource->getNominalColorSize(nominalWidth, nominalHeight))
+	{
+		nominalWidth= 0;
+		nominalHeight= 0;
+	}
+	const int lastWidth= surface ? static_cast<int>(surface->getLastPixelWidth()) : 0;
+	const int lastHeight= surface ? static_cast<int>(surface->getLastPixelHeight()) : 0;
+
+	TakeShotTextureSource movieSource;
+	movieSource.name= textureSource->getDefinition()->getComponentName();
+	movieSource.bColorAlpha= surface != nullptr;
+	if (!TakeRecorderOutputComponent::pickTextureMovieSize(
+			{{pictureWidth, pictureHeight}, {nominalWidth, nominalHeight}, {lastWidth, lastHeight}}, movieSource.width,
+			movieSource.height))
+	{
+		MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+			<< "Left the texture source " << movieSource.name
+			<< " out of the shot: it has no picture, no size of its own and no last known size";
+		return -1;
+	}
+
+	outTextureSources.push_back(movieSource);
+	outTextureSourceComponents.push_back(textureSource);
+	return static_cast<int>(outTextureSources.size()) - 1;
+}
+
+bool TakeRecorderOutputComponent::pickTextureMovieSize(std::initializer_list<std::pair<int, int>> candidateSizes,
+													   int& outWidth, int& outHeight)
+{
+	for (const std::pair<int, int>& candidate : candidateSizes)
+	{
+		const int width= candidate.first & ~1;
+		const int height= candidate.second & ~1;
+		if (candidate.first > 0 && candidate.second > 0 && width > 0 && height > 0)
+		{
+			outWidth= width;
+			outHeight= height;
+			return true;
+		}
+	}
+	return false;
 }
 
 const char* TakeRecorderOutputComponent::getErrorText(eTakeRecorderError error)

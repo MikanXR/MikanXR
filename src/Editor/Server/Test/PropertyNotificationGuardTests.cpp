@@ -27,6 +27,7 @@
 #include "Shape/BoxShapeComponent.h"
 #include "Shape/ModelShapeComponent.h"
 #include "Shape/QuadShapeComponent.h"
+#include "Shape/SurfaceShapeComponent.h"
 #include "Stage/StageComponent.h"
 #include "Stencil/BoxStencilComponent.h"
 #include "Stencil/ModelStencilComponent.h"
@@ -187,6 +188,7 @@ static const GuardTestEntry k_guardTestEntries[]= {
 	GUARD_ENTRY(BoxShapeComponent, BoxShapeDefinition),
 	GUARD_ENTRY(ModelShapeComponent, ModelShapeDefinition),
 	GUARD_ENTRY(QuadShapeComponent, QuadShapeDefinition),
+	GUARD_ENTRY(SurfaceShapeComponent, SurfaceShapeDefinition),
 	GUARD_ENTRY(BoxStencilComponent, BoxStencilDefinition),
 	GUARD_ENTRY(ModelStencilComponent, ModelStencilDefinition),
 	GUARD_ENTRY(QuadStencilComponent, QuadStencilDefinition),

@@ -234,6 +234,36 @@ bool shape_graph_bindings_test_texture_asset_is_no_source()
 	UNIT_TEST_COMPLETE()
 }
 
+bool shape_graph_bindings_test_unpicked_texture_source()
+{
+	UNIT_TEST_BEGIN("a texture source node with no source picked names no source, and says so apart from a texture "
+					"asset")
+
+	EventNodePtr eventNode;
+	ShapeGraphUnderTestPtr graph= makeShapeGraph(eventNode);
+	auto drawNode= makeDrawNode(graph, "shape_materials/surfaceCutout.shapemat", {"rgbaTexture"});
+	success&= UNIT_TEST_CHECK(linkShapeGraphPins(graph, eventNode, "flowOut", drawNode, "flowIn"));
+
+	auto sourceNode= makeTextureSourceNode(graph, TextureSourceComponentPtr());
+	success&= UNIT_TEST_CHECK(linkShapeGraphPins(graph, sourceNode, "Texture", drawNode, "rgbaTexture"));
+
+	std::vector<ShapeDrawBinding> bindings;
+	graph->gatherDrawBindings(bindings);
+	success&= UNIT_TEST_CHECK(bindings.size() == 1 && bindings[0].textures.size() == 1);
+	if (bindings.size() == 1 && bindings[0].textures.size() == 1)
+	{
+		success&= UNIT_TEST_CHECK(!bindings[0].textures[0].textureSource);
+		success&= UNIT_TEST_CHECK(bindings[0].textures[0].bFedByTextureSourceNode);
+	}
+
+	ShapeDrawBinding binding;
+	std::string reason;
+	success&= UNIT_TEST_CHECK(!ShapeNodeGraph::findSingleTextureSourceBinding(bindings, binding, reason));
+	success&= UNIT_TEST_CHECK(reason == ShapeNodeGraph::k_noTextureSourcePickedReason);
+
+	UNIT_TEST_COMPLETE()
+}
+
 // -- test module -----
 
 bool run_shape_graph_bindings_tests()
@@ -242,5 +272,6 @@ bool run_shape_graph_bindings_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shape_graph_bindings_test_single_texture_source);
 	UNIT_TEST_MODULE_CALL_TEST(shape_graph_bindings_test_two_draw_nodes);
 	UNIT_TEST_MODULE_CALL_TEST(shape_graph_bindings_test_texture_asset_is_no_source);
+	UNIT_TEST_MODULE_CALL_TEST(shape_graph_bindings_test_unpicked_texture_source);
 	UNIT_TEST_MODULE_END()
 }

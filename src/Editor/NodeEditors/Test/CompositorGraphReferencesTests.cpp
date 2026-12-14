@@ -3,15 +3,19 @@
 
 #include "NodeEditorState.h"
 #include "QuadStencilComponent.h"
+#include "SurfaceShapeComponent.h"
 #include "Graphs/CompositorNodeGraph.h"
 #include "Graphs/NodeGraph.h"
 #include "Nodes/ArrayNode.h"
 #include "Nodes/DepthTextureSourceNode.h"
 #include "Nodes/DrawLayerNode.h"
+#include "Nodes/DrawShapesNode.h"
 #include "Nodes/EventNode.h"
+#include "Nodes/ShapeNode.h"
 #include "Nodes/StencilNode.h"
 #include "Nodes/WriteDepthNode.h"
 #include "Pins/NodePin.h"
+#include "Properties/GraphShapeProperty.h"
 #include "Properties/GraphStencilProperty.h"
 
 #include <cstdio>
@@ -125,6 +129,33 @@ CompositorGraphUnderTestPtr makeDepthSourceGraph(MikanTextureSourceID storedText
 
 	return graph;
 }
+// An OnCompositeFrame chain drawing one surface through a shape node, the surface naming a texture source of its own
+CompositorGraphUnderTestPtr makeSurfaceGraph(MikanShapeID shapeId, MikanTextureSourceID ownTextureSourceId)
+{
+	CompositorGraphUnderTestPtr graph= std::make_shared<CompositorGraphUnderTest>();
+
+	EventNodePtr eventNode= makeNode<EventNode>(graph);
+	eventNode->setName(CompositorNodeGraph::k_compositeFrameEventName);
+	graph->bindEventNodes();
+
+	auto surface= std::make_shared<SurfaceShapeComponent>(MikanObjectWeakPtr());
+	auto definition= std::make_shared<SurfaceShapeDefinition>(shapeId);
+	definition->setTextureSourceId(ownTextureSourceId);
+	surface->setDefinition(definition);
+
+	auto shapeProperty= std::make_shared<GraphShapeProperty>();
+	shapeProperty->setShapeComponent(surface);
+	std::shared_ptr<ShapeNode> shapeNode= makeNode<ShapeNode>(graph);
+	shapeNode->setShapeSource(shapeProperty);
+
+	NodePtr drawShapesNode= makeNode<DrawShapesNode>(graph);
+	NodePtr arrayNode= makeNode<ArrayNode>(graph);
+	link(graph, eventNode, "flowOut", drawShapesNode, "flowIn");
+	link(graph, shapeNode, "Shape", arrayNode, "[0]");
+	link(graph, arrayNode, "array", drawShapesNode, "shapes");
+
+	return graph;
+}
 } // namespace
 
 // -- tests -----
@@ -226,6 +257,29 @@ bool compositor_graph_references_test_first_client_source_is_no_reference()
 	UNIT_TEST_COMPLETE()
 }
 
+bool compositor_graph_references_test_surface_own_source()
+{
+	UNIT_TEST_BEGIN("a pulled surface with a texture source of its own reads it in place of its graph's pick, and one "
+					"naming a source the project lacks counts as unresolved")
+
+	// With no project the surface's own source cannot resolve
+	CompositorGraphUnderTestPtr graph= makeSurfaceGraph(601, 4343);
+	CompositorGraphReferences references;
+	graph->gatherReferencedSceneObjects(references);
+	success&= UNIT_TEST_CHECK(references.shapeIds.count(601) == 1);
+	success&= UNIT_TEST_CHECK(references.unresolvedTextureSourceCount == 1);
+	success&= UNIT_TEST_CHECK(references.textureSourceIds.empty());
+
+	// A surface with none of its own names nothing to miss
+	CompositorGraphUnderTestPtr noSourceGraph= makeSurfaceGraph(602, INVALID_MIKAN_ID);
+	CompositorGraphReferences noSourceReferences;
+	noSourceGraph->gatherReferencedSceneObjects(noSourceReferences);
+	success&= UNIT_TEST_CHECK(noSourceReferences.shapeIds.count(602) == 1);
+	success&= UNIT_TEST_CHECK(noSourceReferences.unresolvedTextureSourceCount == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
 // -- test module -----
 
 bool run_compositor_graph_references_tests()
@@ -236,5 +290,6 @@ bool run_compositor_graph_references_tests()
 	UNIT_TEST_MODULE_CALL_TEST(compositor_graph_references_test_unreached_layer_contributes_nothing);
 	UNIT_TEST_MODULE_CALL_TEST(compositor_graph_references_test_unresolved_texture_source_counts);
 	UNIT_TEST_MODULE_CALL_TEST(compositor_graph_references_test_first_client_source_is_no_reference);
+	UNIT_TEST_MODULE_CALL_TEST(compositor_graph_references_test_surface_own_source);
 	UNIT_TEST_MODULE_END()
 }

@@ -1,0 +1,362 @@
+{
+	"class_name":      "MaterialNodeGraph",
+	"next_id":         36,
+	"settings":        {
+		"domain":        "shape",
+		"vertex_preset": "PT"
+	},
+	"properties":      [ ],
+	"assetReferences": [ ],
+	"nodes":           [
+		{
+			"class_name": "MaterialOutputNode",
+			"id":         0,
+			"pins_in":    [ 1, 2, 3 ],
+			"pins_out":   [ ],
+			"pos":        [ 1240.0, 120.0 ]
+		},
+		{
+			"class_name":           "ShaderTextureParameterNode",
+			"id":                   4,
+			"pins_in":              [ ],
+			"pins_out":             [ 5 ],
+			"pos":                  [ 40.0, 120.0 ],
+			"parameter_name":       "rgbaTexture",
+			"default_texture_path": ""
+		},
+		{
+			"class_name": "ShaderTextureSampleNode",
+			"id":         6,
+			"pins_in":    [ 7, 8 ],
+			"pins_out":   [ 9, 10, 11, 12, 13 ],
+			"pos":        [ 280.0, 120.0 ]
+		},
+		{
+			"class_name": "ShaderSwizzleNode",
+			"id":         14,
+			"pins_in":    [ 15 ],
+			"pins_out":   [ 16 ],
+			"pos":        [ 520.0, 60.0 ],
+			"mask":       "xyz"
+		},
+		{
+			"class_name": "ShaderMathNode",
+			"id":         17,
+			"pins_in":    [ 18, 19 ],
+			"pins_out":   [ 20 ],
+			"pos":        [ 720.0, 60.0 ],
+			"op":         "safeDivide"
+		},
+		{
+			"class_name": "ShaderMathNode",
+			"id":         21,
+			"pins_in":    [ 22 ],
+			"pins_out":   [ 23 ],
+			"pos":        [ 900.0, 60.0 ],
+			"op":         "srgbToLinear"
+		},
+		{
+			"class_name": "ShaderAppendNode",
+			"id":         24,
+			"pins_in":    [ 25, 26 ],
+			"pins_out":   [ 27 ],
+			"pos":        [ 1080.0, 60.0 ]
+		}
+	],
+	"pins":            [
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "color",
+			"id":                1,
+			"direction":         "input",
+			"owner_node_id":     0,
+			"connected_links":   [ 34 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float4",
+			"default_value":     [ 0.0, 0.0, 0.0, 1.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "positionOffset",
+			"id":                2,
+			"direction":         "input",
+			"owner_node_id":     0,
+			"connected_links":   [ ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float3",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "opacityMask",
+			"id":                3,
+			"direction":         "input",
+			"owner_node_id":     0,
+			"connected_links":   [ 35 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float",
+			"default_value":     [ 1.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "texture",
+			"id":                5,
+			"direction":         "output",
+			"owner_node_id":     4,
+			"connected_links":   [ 28 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "texture2D",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "texture",
+			"id":                7,
+			"direction":         "input",
+			"owner_node_id":     6,
+			"connected_links":   [ 28 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "texture2D",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "uv",
+			"id":                8,
+			"direction":         "input",
+			"owner_node_id":     6,
+			"connected_links":   [ ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float2",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "rgba",
+			"id":                9,
+			"direction":         "output",
+			"owner_node_id":     6,
+			"connected_links":   [ 29 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float4",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "r",
+			"id":                10,
+			"direction":         "output",
+			"owner_node_id":     6,
+			"connected_links":   [ ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "g",
+			"id":                11,
+			"direction":         "output",
+			"owner_node_id":     6,
+			"connected_links":   [ ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "b",
+			"id":                12,
+			"direction":         "output",
+			"owner_node_id":     6,
+			"connected_links":   [ ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "a",
+			"id":                13,
+			"direction":         "output",
+			"owner_node_id":     6,
+			"connected_links":   [ 31, 35 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "float",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "value",
+			"id":                15,
+			"direction":         "input",
+			"owner_node_id":     14,
+			"connected_links":   [ 29 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "result",
+			"id":                16,
+			"direction":         "output",
+			"owner_node_id":     14,
+			"connected_links":   [ 30 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "a",
+			"id":                18,
+			"direction":         "input",
+			"owner_node_id":     17,
+			"connected_links":   [ 30 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "b",
+			"id":                19,
+			"direction":         "input",
+			"owner_node_id":     17,
+			"connected_links":   [ 31 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 1.0, 1.0, 1.0, 1.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "result",
+			"id":                20,
+			"direction":         "output",
+			"owner_node_id":     17,
+			"connected_links":   [ 32 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "value",
+			"id":                22,
+			"direction":         "input",
+			"owner_node_id":     21,
+			"connected_links":   [ 32 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "result",
+			"id":                23,
+			"direction":         "output",
+			"owner_node_id":     21,
+			"connected_links":   [ 33 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "a",
+			"id":                25,
+			"direction":         "input",
+			"owner_node_id":     24,
+			"connected_links":   [ 33 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "b",
+			"id":                26,
+			"direction":         "input",
+			"owner_node_id":     24,
+			"connected_links":   [ ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 1.0, 0.0, 0.0, 0.0 ]
+		},
+		{
+			"class_name":        "ShaderValuePin",
+			"pin_name":          "result",
+			"id":                27,
+			"direction":         "output",
+			"owner_node_id":     24,
+			"connected_links":   [ 34 ],
+			"has_default_value": true,
+			"is_dynamic":        false,
+			"value_type":        "wildcard",
+			"default_value":     [ 0.0, 0.0, 0.0, 0.0 ]
+		}
+	],
+	"links":           [
+		{
+			"id":           28,
+			"start_pin_id": 5,
+			"end_pin_id":   7
+		},
+		{
+			"id":           29,
+			"start_pin_id": 9,
+			"end_pin_id":   15
+		},
+		{
+			"id":           30,
+			"start_pin_id": 16,
+			"end_pin_id":   18
+		},
+		{
+			"id":           31,
+			"start_pin_id": 13,
+			"end_pin_id":   19
+		},
+		{
+			"id":           32,
+			"start_pin_id": 20,
+			"end_pin_id":   22
+		},
+		{
+			"id":           33,
+			"start_pin_id": 23,
+			"end_pin_id":   25
+		},
+		{
+			"id":           34,
+			"start_pin_id": 27,
+			"end_pin_id":   1
+		},
+		{
+			"id":           35,
+			"start_pin_id": 13,
+			"end_pin_id":   3
+		}
+	]
+}

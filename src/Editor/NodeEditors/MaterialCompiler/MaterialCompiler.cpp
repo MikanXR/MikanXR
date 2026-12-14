@@ -203,6 +203,14 @@ ShaderValue MaterialCompileContext::uniform(const std::string& name, eShaderValu
 			error("Uniform " + name + " declared with two types");
 			return ShaderValue();
 		}
+
+		// One uniform is bound by one semantic, so a parameter cannot share a name the compiler gives
+		// a semantic of its own (the cutout's alphaCutoff)
+		if (it->second.semantic != semantic)
+		{
+			error("Uniform " + name + " declared with two semantics");
+			return ShaderValue();
+		}
 	}
 	else
 	{
@@ -731,11 +739,33 @@ MaterialCompileResult MaterialCompiler::compile(MaterialNodeGraphPtr graph, cons
 
 	MaterialCompileContext context(graph, writer, result);
 
-	// Fragment stage: the color root
+	// Fragment stage: the opacity mask's discard in the shape domain, then the color root
 	std::vector<std::string> fragmentEpilogue;
 	{
 		ShaderValue color= context.compileRoot(outputNode->getColorPin(), eShaderStage::fragment);
 		color= context.coerce(color, eShaderValueType::float4);
+
+		// An unlinked mask declares nothing, so a material without a cutout compiles as it did before the pin
+		ShaderValuePinPtr opacityMaskPin= outputNode->getOpacityMaskPin();
+		if (domain == eMaterialDomain::shape && opacityMaskPin && opacityMaskPin->getConnectedSourcePin())
+		{
+			ShaderValue mask= context.compileRoot(opacityMaskPin, eShaderStage::fragment);
+			mask= context.coerce(mask, eShaderValueType::float1);
+			const ShaderValue cutoff=
+				context.uniform(k_alphaCutoffUniformName, eShaderValueType::float1, eUniformSemantic::alphaCutoff);
+			if (mask.isValid() && cutoff.isValid())
+			{
+				// The default is what a shape with no cutoff of its own is tested against
+				MaterialParameterDefault cutoffDefault;
+				cutoffDefault.name= k_alphaCutoffUniformName;
+				cutoffDefault.type= eShaderValueType::float1;
+				cutoffDefault.value= {k_alphaCutoffDefault, 0.f, 0.f, 0.f};
+				context.addParameterDefault(cutoffDefault);
+
+				fragmentEpilogue.push_back(writer.discardBelowCutoff(mask.expr, cutoff.expr));
+			}
+		}
+
 		if (color.isValid())
 		{
 			fragmentEpilogue.push_back(writer.assignFragmentColor(color.expr));

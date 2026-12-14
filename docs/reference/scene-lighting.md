@@ -137,6 +137,8 @@ The estimator only needs the incident lighting to be right. Judge it by whether 
 
 The flat result on the office is *correct*: that scene really is close to uniform ambient. But when `l1/l0` is low the direction estimate is not meaningful, and it was observed flipping `+Z` to `−Z` under a change of regularization. **Surface `l1/l0` in the UI as a confidence indicator** so a near-ambient estimate is not mistaken for a confident directional one.
 
+The compositor's shape shadow reads the key direction when the scene's stage has no lit spot light, and only when `l1/l0` is at least 0.5 (`ShapeShadowMath::k_minEstimateDirectionality`). That sits above every near-ambient measurement here (0.23 to 0.31, including the office whose direction moves 8 to 17 degrees between seeds and 21 to 44 degrees between image halves) and below the directional plate's 1.06 to 1.13. It is stricter than the 0.25 warning line, because a cast shadow pointing the wrong way is more visible than a dim key light ([compositor.md](./compositor.md)).
+
 ### The estimate is seeded, and the seed moves the answer
 
 The denoise loop starts from random latents, so the seed changes the result. Measured across three seeds on the office plate (`MikanCmd -estimateLighting -seed=...`):

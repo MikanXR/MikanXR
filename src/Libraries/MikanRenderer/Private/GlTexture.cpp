@@ -215,9 +215,9 @@ public:
 
 			if (m_textureFormat == GL_R16UI || m_textureFormat == GL_R32F || m_textureFormat == GL_RG32F
 				|| m_textureFormat == GL_RGB32F || m_textureFormat == GL_RGBA32F
-				|| m_textureFormat == GL_DEPTH_COMPONENT32F)
+				|| m_textureFormat == GL_DEPTH_COMPONENT32F || m_textureFormat == GL_DEPTH24_STENCIL8)
 			{
-				// Integer textures only support NEAREST filtering
+				// Integer textures only support NEAREST filtering, and a depth read wants the stored value
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 			}
@@ -571,6 +571,9 @@ protected:
 		case GL_RGB16:
 		case GL_RGBA16:
 			m_pixelType= GL_UNSIGNED_SHORT;
+			break;
+		case GL_DEPTH24_STENCIL8:
+			m_pixelType= GL_UNSIGNED_INT_24_8;
 			break;
 		default:
 			m_pixelType= GL_UNSIGNED_BYTE;

@@ -18,6 +18,7 @@
 #include "Shape/BoxShapeComponent.h"
 #include "Shape/ModelShapeComponent.h"
 #include "Shape/QuadShapeComponent.h"
+#include "Shape/SurfaceShapeComponent.h"
 #include "Stage/StageComponent.h"
 #include "Stencil/BoxStencilComponent.h"
 #include "Stencil/ModelStencilComponent.h"
@@ -73,6 +74,7 @@ const std::vector<ComponentNamePrefixEntry>& getComponentNamePrefixEntries()
 		{QuadShapeComponent::k_componentClassName, "SHP"},
 		{BoxShapeComponent::k_componentClassName, "SHP"},
 		{ModelShapeComponent::k_componentClassName, "SHP"},
+		{SurfaceShapeComponent::k_componentClassName, "SHP"},
 		{AnchorComponent::k_componentClassName, "ANCHOR"},
 		{TrackingMountComponent::k_componentClassName, "MOUNT"},
 		{VRDeviceComponent::k_componentClassName, "VRDEVICE"},

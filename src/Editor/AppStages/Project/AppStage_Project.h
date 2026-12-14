@@ -132,6 +132,7 @@ protected:
 	BoxShapeSystemWeakPtr m_boxShapeSystem;
 	LightEnvironmentSystemWeakPtr m_lightEnvironmentSystem;
 	ModelShapeSystemWeakPtr m_modelShapeSystem;
+	SurfaceShapeSystemWeakPtr m_surfaceShapeSystem;
 	RGBPixelGridSystemWeakPtr m_pixelGridLightSystem;
 	RGBSpotLightSystemWeakPtr m_spotLightSystem;
 	ScriptObjectSystemWeakPtr m_scriptObjectSystem;

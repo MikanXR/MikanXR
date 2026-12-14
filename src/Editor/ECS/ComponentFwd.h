@@ -320,6 +320,16 @@ using QuadShapeComponentPtr= std::shared_ptr<QuadShapeComponent>;
 using QuadShapeComponentConstPtr= std::shared_ptr<const QuadShapeComponent>;
 using QuadShapeComponentWeakPtr= std::weak_ptr<QuadShapeComponent>;
 
+class SurfaceShapeDefinition;
+using SurfaceShapeDefinitionPtr= std::shared_ptr<SurfaceShapeDefinition>;
+using SurfaceShapeDefinitionConstPtr= std::shared_ptr<const SurfaceShapeDefinition>;
+using SurfaceShapeDefinitionWeakPtr= std::weak_ptr<SurfaceShapeDefinition>;
+
+class SurfaceShapeComponent;
+using SurfaceShapeComponentPtr= std::shared_ptr<SurfaceShapeComponent>;
+using SurfaceShapeComponentConstPtr= std::shared_ptr<const SurfaceShapeComponent>;
+using SurfaceShapeComponentWeakPtr= std::weak_ptr<SurfaceShapeComponent>;
+
 class BoxShapeDefinition;
 using BoxShapeDefinitionPtr= std::shared_ptr<BoxShapeDefinition>;
 using BoxShapeDefinitionConstPtr= std::shared_ptr<const BoxShapeDefinition>;

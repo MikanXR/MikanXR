@@ -87,6 +87,10 @@ enum class eUniformSemantic : int
 	float4Param,
 	textureParam,
 
+	// The alpha cutoff of the shape being drawn, which a cutout shape material
+	// tests its opacity mask against. The shape draw fills it per draw.
+	alphaCutoff,
+
 	COUNT
 };
 

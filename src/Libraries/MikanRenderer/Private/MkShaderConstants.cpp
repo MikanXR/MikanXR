@@ -51,13 +51,14 @@ const std::string g_UniformSemanticName[(int)eUniformSemantic::COUNT]= {"transfo
 																		"float2Param",
 																		"float3Param",
 																		"float4Param",
-																		"textureParam"};
+																		"textureParam",
+																		"alphaCutoff"};
 
 eUniformDataType getUniformSemanticDataType(eUniformSemantic semantic)
 {
 	eUniformDataType dataType= eUniformDataType::INVALID;
 
-	static_assert((int)eUniformSemantic::COUNT == 51, "getUniformSemanticDataType out of date with eUniformSemantic");
+	static_assert((int)eUniformSemantic::COUNT == 52, "getUniformSemanticDataType out of date with eUniformSemantic");
 	switch (semantic)
 	{
 	case eUniformSemantic::transformMatrix:
@@ -106,6 +107,7 @@ eUniformDataType getUniformSemanticDataType(eUniformSemantic semantic)
 	case eUniformSemantic::floatConstant3:
 	case eUniformSemantic::ambientStrength:
 	case eUniformSemantic::floatParam:
+	case eUniformSemantic::alphaCutoff:
 		dataType= eUniformDataType::datatype_float;
 		break;
 	case eUniformSemantic::ambientTexture:

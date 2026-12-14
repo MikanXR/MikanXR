@@ -34,6 +34,7 @@
 
 // -- ShapeNodeGraph -----
 const std::string ShapeNodeGraph::k_renderShapeEventName= "OnRenderShape";
+const std::string ShapeNodeGraph::k_noTextureSourcePickedReason= "its texture source node has no source picked";
 
 ShapeNodeGraph::ShapeNodeGraph()
 	: NodeGraph()
@@ -162,6 +163,7 @@ void ShapeNodeGraph::gatherDrawBindings(std::vector<ShapeDrawBinding>& outBindin
 				textureBinding.uniformName= pin->getName();
 				auto sourceNode= std::dynamic_pointer_cast<TextureSourceNode>(sourcePin->getOwnerNode());
 				textureBinding.textureSource= sourceNode ? sourceNode->getTextureSourceComponent() : nullptr;
+				textureBinding.bFedByTextureSourceNode= sourceNode != nullptr;
 				binding.textures.push_back(textureBinding);
 			}
 
@@ -187,7 +189,8 @@ bool ShapeNodeGraph::findSingleTextureSourceBinding(const std::vector<ShapeDrawB
 	}
 	if (!binding.textures.front().textureSource)
 	{
-		outReason= "its texture pin is not fed by a texture source";
+		outReason= binding.textures.front().bFedByTextureSourceNode ? k_noTextureSourcePickedReason
+																	: "its texture pin is not fed by a texture source";
 		return false;
 	}
 

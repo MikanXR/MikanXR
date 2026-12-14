@@ -19,6 +19,7 @@
 #include "ProjectConfigConstants.h"
 #include "PathUtils.h"
 #include "QuadShapeSystem.h"
+#include "SurfaceShapeSystem.h"
 #include "QuadStencilSystem.h"
 #include "RGBSpotLightSystem.h"
 #include "RGBPixelGridSystem.h"
@@ -85,6 +86,8 @@ ProjectConfig::ProjectConfig(const std::string& fnamebase)
 	modelStencilSystemDefinition=
 		addTypedDefinition<ModelStencilSystemDefinition, ModelStencilSystem>(persistentIDAllocator);
 	quadShapeSystemDefinition= addTypedDefinition<QuadShapeSystemDefinition, QuadShapeSystem>(persistentIDAllocator);
+	surfaceShapeSystemDefinition=
+		addTypedDefinition<SurfaceShapeSystemDefinition, SurfaceShapeSystem>(persistentIDAllocator);
 	quadStencilSystemDefinition=
 		addTypedDefinition<QuadStencilSystemDefinition, QuadStencilSystem>(persistentIDAllocator);
 	sceneConfig= addTypedDefinition<SceneObjectSystemDefinition, SceneObjectSystem>(persistentIDAllocator);

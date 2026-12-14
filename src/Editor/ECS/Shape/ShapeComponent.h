@@ -30,8 +30,15 @@ public:
 	std::filesystem::path getShapeGraphPath() const;
 	void setShapeGraphPath(const std::filesystem::path& graphPath);
 
+	// Whether the shape is drawn into the shadow maps of the compositor's shadow pass. The
+	// default is the kind's: a subclass sets it in its constructor, before a project reads it.
+	static const std::string k_castsShadowPropertyId;
+	bool getCastsShadow() const { return m_bCastsShadow; }
+	void setCastsShadow(bool bCastsShadow);
+
 protected:
 	AssetReferenceConfigPtr m_nodeGraphAssetRef;
+	bool m_bCastsShadow= false;
 };
 
 class ShapeComponent : public TransformComponent
@@ -56,6 +63,20 @@ public:
 
 	// Returns the missing texture from the texture cache (used as fallback when no ShapeGraph is set)
 	IMkTexturePtr getColorTexture() const;
+
+	// The cutoff a cutout shape material tests the opacity mask against for this shape. A shape kind
+	// with no cutoff of its own answers false, and the material's default applies.
+	virtual bool getShapeAlphaCutoff(float& outAlphaCutoff) const { return false; }
+
+	// The texture source the shape's active graph draws when it is one draw node sampling one texture source, null
+	// otherwise. A shape kind with a source of its own answers by its own rule.
+	virtual TextureSourceComponentPtr getShapeTextureSource() const;
+	// The texture a draw node's texture pin of the sampler binds in place of the pin's own value. A shape kind with
+	// no source of its own answers false, and the pin's value applies.
+	virtual bool getShapeTextureOverride(const std::string& samplerName, IMkTexturePtr& outTexture) const
+	{
+		return false;
+	}
 
 	// -- Shape Node Graph ----
 	bool hasValidShapeGraph() const;

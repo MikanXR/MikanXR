@@ -184,6 +184,7 @@ What is scriptable: `ProjectScriptContext::bindContextFunctions()` binds LuaBrid
 - `ModelShapeSystem`
 - `BoxShapeSystem`
 - `QuadShapeSystem`
+- `SurfaceShapeSystem`
 
 The system bindings are lookups by id, name, and index. `SceneSystem` adds `setCurrentScene(scene)` and `setCurrentSceneById(id)`, which activate a scene the same way the editor's own switch does, so the change lands in the system definition and is recorded as a transaction. Both resolve the scene before acting: `SceneObjectSystem::setCurrentScene` dereferences its argument, and `setCurrentSceneById` accepts an id naming no scene, which would deactivate the current scene and leave the project with none. A nil scene or an unknown id therefore changes nothing.
 

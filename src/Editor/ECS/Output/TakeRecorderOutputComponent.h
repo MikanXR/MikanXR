@@ -14,9 +14,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <iosfwd>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cv
@@ -149,9 +151,11 @@ public:
 	using FramePixelReader= std::function<bool(const OutputFrame& frame, cv::Mat& outBgr)>;
 	void setFramePixelReader(FramePixelReader reader) { m_framePixelReader= std::move(reader); }
 	// Reads a shot's texture source picture for a frame at once, alongside the frame pixel reader, by the source's
-	// index among the shot's texture sources and its name. False, or no reader, records a black frame.
+	// index among the shot's texture sources and its name: BGR for a source a surface does not draw, and RGBA with
+	// its color premultiplied by its alpha for one it does. False, or no reader, records a black frame, with alpha 0
+	// for the latter.
 	using SourcePixelReader= std::function<bool(size_t sourceIndex, const std::string& sourceName,
-												const OutputFrame& frame, cv::Mat& outBgr)>;
+												const OutputFrame& frame, cv::Mat& outPicture)>;
 	void setSourcePixelReader(SourcePixelReader reader) { m_sourcePixelReader= std::move(reader); }
 	// Reads a shot's spot light bytes for a frame in place of the light components, by the light's index among the
 	// shot's lights and its name. False records zeros.
@@ -181,6 +185,20 @@ public:
 	// failed or lost its device.
 	std::string getStatusText() const;
 	static const char* getErrorText(eTakeRecorderError error);
+
+	// The size a texture source's movie pictures are: the first candidate known, each dimension rounded down to even
+	// for the encoder. A candidate with a dimension of 0 or less is unknown. False when none is known.
+	static bool pickTextureMovieSize(std::initializer_list<std::pair<int, int>> candidateSizes, int& outWidth,
+									 int& outHeight);
+
+	// Adds a texture source a shot records, by the index it holds among the shot's texture sources. A source first seen
+	// gets its movie's size from its picture, the size it is set up for, or the last picture size of the surface
+	// drawing it, in that order, and a source with none of them is left out with a log line. A source a surface draws
+	// keeps its alpha, whichever shape added it first. -1 when the source is left out.
+	static int addShotTextureSource(const TextureSourceComponentPtr& textureSource,
+									const SurfaceShapeComponent* surface,
+									std::vector<TakeShotTextureSource>& outTextureSources,
+									std::vector<TextureSourceComponentWeakPtr>& outTextureSourceComponents);
 
 	// -- IEntityAccessor ----
 	virtual Serialization::StructTypeHandle getClientAPIValuesStructType() const override;

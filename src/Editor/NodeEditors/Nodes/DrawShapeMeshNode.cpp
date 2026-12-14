@@ -1,6 +1,5 @@
 #include "DrawShapeMeshNode.h"
 #include "IconsForkAwesome.h"
-#include "BoxShapeComponent.h"
 #include "IMkGraphicsContext.h"
 #include "IMkSceneRenderable.h"
 #include "IMkStaticMeshInstance.h"
@@ -12,13 +11,11 @@
 #include "Logger.h"
 #include "MkMaterial.h"
 #include "MkMaterialInstance.h"
-#include "ModelShapeComponent.h"
 #include "NodeEditorState.h"
 #include "MkGuiDrawUtils.h"
 #include "MkGuiStyleManager.h"
-#include "QuadShapeComponent.h"
 #include "ShapeComponent.h"
-#include "StaticMeshComponent.h"
+#include "ShapeUtils.h"
 #include "StringUtils.h"
 
 #include "Graphs/ShapeNodeGraph.h"
@@ -256,6 +253,10 @@ void DrawShapeMeshNode::rebuildInputPins()
 			const eUniformSemantic uniformSemantic= it->second.semantic;
 			const eUniformDataType uniformDataType= getUniformSemanticDataType(uniformSemantic);
 
+			// The node fills the shape's alpha cutoff itself, so it gets no pin
+			if (uniformSemantic == eUniformSemantic::alphaCutoff)
+				continue;
+
 			if (uniformDataType == eUniformDataType::datatype_mat4)
 			{
 				// The node feeds the model-view-projection itself, so it gets no pin
@@ -379,6 +380,18 @@ void DrawShapeMeshNode::applyDynamicPinDefaultValues()
 	}
 }
 
+bool DrawShapeMeshNode::shouldEvaluateInputPin(const NodePinPtr& inputPin) const
+{
+	if (!inputPin->getIsDynamicPin() || !std::dynamic_pointer_cast<TexturePin>(inputPin))
+		return true;
+
+	// The texture of a sampler the shape overrides comes from the shape, not from what feeds the pin
+	auto shapeGraph= std::dynamic_pointer_cast<ShapeNodeGraph>(getOwnerGraph());
+	ShapeComponentPtr shape= shapeGraph ? shapeGraph->getBoundShapeComponent() : ShapeComponentPtr();
+	IMkTexturePtr overrideTexture;
+	return !(shape && shape->getShapeTextureOverride(inputPin->getName(), overrideTexture));
+}
+
 bool DrawShapeMeshNode::evaluateNode(NodeEvaluator& evaluator)
 {
 	bool bSuccess= true;
@@ -432,7 +445,12 @@ bool DrawShapeMeshNode::evaluateNode(NodeEvaluator& evaluator)
 		}
 		else if (TexturePinPtr texturePin= std::dynamic_pointer_cast<TexturePin>(pin))
 		{
-			IMkTexturePtr texturePtr= texturePin->getValue();
+			// A shape with a texture source of its own shows it in place of what the graph feeds the sampler
+			IMkTexturePtr texturePtr;
+			if (!shape->getShapeTextureOverride(pin->getName(), texturePtr))
+			{
+				texturePtr= texturePin->getValue();
+			}
 			if (texturePtr)
 			{
 				m_materialInstance->setTextureByUniformName(pin->getName(), texturePtr);
@@ -445,34 +463,14 @@ bool DrawShapeMeshNode::evaluateNode(NodeEvaluator& evaluator)
 
 	// Collect the renderables of the bound shape component
 	std::vector<IMkSceneRenderableConstPtr> renderables;
-	if (auto quadShape= std::dynamic_pointer_cast<QuadShapeComponent>(shape))
-	{
-		IMkSceneRenderableConstPtr renderable= quadShape->getGlSceneRenderableConst();
-		if (renderable)
-			renderables.push_back(renderable);
-	}
-	else if (auto boxShape= std::dynamic_pointer_cast<BoxShapeComponent>(shape))
-	{
-		IMkSceneRenderableConstPtr renderable= boxShape->getGlSceneRenderableConst();
-		if (renderable)
-			renderables.push_back(renderable);
-	}
-	else if (auto modelShape= std::dynamic_pointer_cast<ModelShapeComponent>(shape))
-	{
-		for (auto& meshComp : modelShape->getTriangulatedMeshes())
-		{
-			IMkSceneRenderableConstPtr renderable= meshComp->getGlSceneRenderableConst();
-			if (renderable)
-				renderables.push_back(renderable);
-		}
-	}
+	ShapeUtils::gatherShapeRenderables(shape, renderables);
 
-	return drawShapeRenderables(evaluator, renderables, vpMatrix);
+	return drawShapeRenderables(evaluator, renderables, vpMatrix, shape);
 }
 
 bool DrawShapeMeshNode::drawShapeRenderables(NodeEvaluator& evaluator,
 											 const std::vector<IMkSceneRenderableConstPtr>& renderables,
-											 const glm::mat4& vpMatrix)
+											 const glm::mat4& vpMatrix, ShapeComponentConstPtr shape)
 {
 	IMkShaderPtr materialProgram= m_material->getProgram();
 	if (!materialProgram)
@@ -515,31 +513,45 @@ bool DrawShapeMeshNode::drawShapeRenderables(NodeEvaluator& evaluator,
 		}
 
 		// Compute MVP without storing it on the material instance
-		drawMesh(mesh, vpMatrix * renderable->getModelMatrix());
+		drawMesh(mesh, vpMatrix * renderable->getModelMatrix(), shape);
 	}
 
 	return !bLayoutMismatchReported;
 }
 
-void DrawShapeMeshNode::drawMesh(IMkMeshConstPtr mesh, const glm::mat4& mvpMatrix)
+BindUniformCallback DrawShapeMeshNode::makeShapeDrawUniformCallback(const glm::mat4& mvpMatrix,
+																	ShapeComponentConstPtr shape)
 {
-	// Bind material and draw, injecting MVP transiently via callback so it is
-	// never written into mat4Sources on the shared material instance
+	// A shape kind with no cutoff of its own leaves the uniform to the material's default
+	float alphaCutoff= 0.f;
+	const bool bShapeHasCutoff= shape && shape->getShapeAlphaCutoff(alphaCutoff);
+
+	return [mvpMatrix, bShapeHasCutoff, alphaCutoff](IMkShaderPtr program, eUniformDataType dataType,
+													 eUniformSemantic semantic,
+													 const std::string& uniformName) -> eUniformBindResult
+	{
+		if (semantic == eUniformSemantic::modelViewProjectionMatrix)
+		{
+			return program->setMatrix4x4Uniform(uniformName, mvpMatrix) ? eUniformBindResult::bound
+																		: eUniformBindResult::error;
+		}
+		if (semantic == eUniformSemantic::alphaCutoff && bShapeHasCutoff)
+		{
+			return program->setFloatUniform(uniformName, alphaCutoff) ? eUniformBindResult::bound
+																	  : eUniformBindResult::error;
+		}
+		return eUniformBindResult::unbound;
+	};
+}
+
+void DrawShapeMeshNode::drawMesh(IMkMeshConstPtr mesh, const glm::mat4& mvpMatrix, ShapeComponentConstPtr shape)
+{
+	// Bind material and draw, injecting MVP and the shape's cutoff transiently via callback so
+	// neither is written into the shared material instance
 	if (auto materialBinding= m_material->bindMaterial())
 	{
-		BindUniformCallback mvpCallback= [&mvpMatrix](IMkShaderPtr program, eUniformDataType dataType,
-													  eUniformSemantic semantic,
-													  const std::string& uniformName) -> eUniformBindResult
-		{
-			if (semantic == eUniformSemantic::modelViewProjectionMatrix)
-			{
-				return program->setMatrix4x4Uniform(uniformName, mvpMatrix) ? eUniformBindResult::bound
-																			: eUniformBindResult::error;
-			}
-			return eUniformBindResult::unbound;
-		};
-
-		if (auto matInstBinding= m_materialInstance->bindMaterialInstance(materialBinding, mvpCallback))
+		BindUniformCallback shapeCallback= makeShapeDrawUniformCallback(mvpMatrix, shape);
+		if (auto matInstBinding= m_materialInstance->bindMaterialInstance(materialBinding, shapeCallback))
 		{
 			mesh->drawElements();
 		}

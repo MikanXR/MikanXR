@@ -1,6 +1,6 @@
 {
 	"class_name":      "CompositorNodeGraph",
-	"next_id":         162,
+	"next_id":         197,
 	"properties":      [
 		{
 			"class_name":      "GraphMaterialProperty",
@@ -205,23 +205,25 @@
 			"pos":        [ 1416.0, 366.0 ]
 		},
 		{
-			"class_name":          "ShapeSelectNode",
-			"id":                  90,
-			"pins_in":             [ ],
-			"pins_out":            [ 91 ],
-			"pos":                 [ 556.0, 100.0 ],
-			"enable_quad_shapes":  true,
-			"enable_box_shapes":   true,
-			"enable_model_shapes": true
+			"class_name":            "ShapeSelectNode",
+			"id":                    90,
+			"pins_in":               [ ],
+			"pins_out":              [ 91 ],
+			"pos":                   [ 556.0, 100.0 ],
+			"enable_quad_shapes":    true,
+			"enable_box_shapes":     true,
+			"enable_model_shapes":   true,
+			"enable_surface_shapes": false
 		},
 		{
-			"class_name": "DrawShapesNode",
-			"id":         92,
-			"pins_in":    [ 93, 94 ],
-			"pins_out":   [ 95 ],
-			"pos":        [ 715.0, -2.0 ],
-			"blend_mode": "blendNormal",
-			"depth_test": true
+			"class_name":  "DrawShapesNode",
+			"id":          92,
+			"pins_in":     [ 93, 94 ],
+			"pins_out":    [ 95 ],
+			"pos":         [ 715.0, -2.0 ],
+			"blend_mode":  "blendNormal",
+			"depth_test":  true,
+			"depth_write": true
 		},
 		{
 			"class_name":              "DepthMaskNode",
@@ -292,6 +294,76 @@
 			"depth_preview_gamma":     1.0,
 			"depth_preview_range_min": 0.0,
 			"depth_preview_range_max": 1.0
+		},
+		{
+			"class_name": "WriteDepthNode",
+			"id":         162,
+			"pins_in":    [ 163, 164 ],
+			"pins_out":   [ 165 ],
+			"pos":        [ 2116.0, 2.0 ]
+		},
+		{
+			"class_name":            "ShapeSelectNode",
+			"id":                    166,
+			"pins_in":               [ ],
+			"pins_out":              [ 167 ],
+			"pos":                   [ 3136.0, 112.0 ],
+			"enable_quad_shapes":    false,
+			"enable_box_shapes":     false,
+			"enable_model_shapes":   false,
+			"enable_surface_shapes": true
+		},
+		{
+			"class_name":  "DrawShapesNode",
+			"id":          168,
+			"pins_in":     [ 169, 170 ],
+			"pins_out":    [ 171 ],
+			"pos":         [ 3316.0, 2.0 ],
+			"blend_mode":  "blendOff",
+			"depth_test":  true,
+			"depth_write": true
+		},
+		{
+			"class_name":            "ShapeSelectNode",
+			"id":                    176,
+			"pins_in":               [ ],
+			"pins_out":              [ 177 ],
+			"pos":                   [ 2236.0, 112.0 ],
+			"enable_quad_shapes":    true,
+			"enable_box_shapes":     true,
+			"enable_model_shapes":   true,
+			"enable_surface_shapes": true
+		},
+		{
+			"class_name":      "ShapeShadowNode",
+			"id":              178,
+			"pins_in":         [ 179, 180 ],
+			"pins_out":        [ 181, 182 ],
+			"pos":             [ 2416.0, 2.0 ],
+			"shadow_strength": 0.65
+		},
+		{
+			"class_name":           "MaterialNode",
+			"id":                   183,
+			"pins_in":              [ ],
+			"pins_out":             [ 184 ],
+			"pos":                  [ 2536.0, 62.0 ],
+			"material_property_id": 11
+		},
+		{
+			"class_name":                "DrawLayerNode",
+			"id":                        185,
+			"pins_in":                   [ 186, 187, 188, 189 ],
+			"pins_out":                  [ 190 ],
+			"pos":                       [ 2716.0, 2.0 ],
+			"blend_mode":                "blendMultiply",
+			"stencil_mode":              "noStencil",
+			"vertical_flip":             false,
+			"invert_when_camera_inside": false,
+			"float_defaults":            { },
+			"float2_defaults":           { },
+			"float3_defaults":           { },
+			"float4_defaults":           { }
 		}
 	],
 	"pins":            [
@@ -479,7 +551,7 @@
 			"id":                43,
 			"direction":         "output",
 			"owner_node_id":     39,
-			"connected_links":   [ ],
+			"connected_links":   [ 172 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -696,7 +768,7 @@
 			"id":                143,
 			"direction":         "output",
 			"owner_node_id":     142,
-			"connected_links":   [ 149, 159 ],
+			"connected_links":   [ 149, 159, 173 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -779,6 +851,193 @@
 			"connected_links":   [ 161 ],
 			"has_default_value": false,
 			"is_dynamic":        true
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowIn",
+			"id":                163,
+			"direction":         "input",
+			"owner_node_id":     162,
+			"connected_links":   [ 172 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "depthTexture",
+			"id":                164,
+			"direction":         "input",
+			"owner_node_id":     162,
+			"connected_links":   [ 173 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowOut",
+			"id":                165,
+			"direction":         "output",
+			"owner_node_id":     162,
+			"connected_links":   [ 191 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":         "ArrayPin",
+			"pin_name":           "shapes",
+			"id":                 167,
+			"direction":          "output",
+			"owner_node_id":      166,
+			"connected_links":    [ 175 ],
+			"has_default_value":  false,
+			"is_dynamic":         false,
+			"element_class_name": "GraphShapeProperty"
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowIn",
+			"id":                169,
+			"direction":         "input",
+			"owner_node_id":     168,
+			"connected_links":   [ 196 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":         "ArrayPin",
+			"pin_name":           "shapes",
+			"id":                 170,
+			"direction":          "input",
+			"owner_node_id":      168,
+			"connected_links":    [ 175 ],
+			"has_default_value":  true,
+			"is_dynamic":         false,
+			"element_class_name": "GraphShapeProperty"
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowOut",
+			"id":                171,
+			"direction":         "output",
+			"owner_node_id":     168,
+			"connected_links":   [ ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":         "ArrayPin",
+			"pin_name":           "shapes",
+			"id":                 177,
+			"direction":          "output",
+			"owner_node_id":      176,
+			"connected_links":    [ 192 ],
+			"has_default_value":  false,
+			"is_dynamic":         false,
+			"element_class_name": "GraphShapeProperty"
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowIn",
+			"id":                179,
+			"direction":         "input",
+			"owner_node_id":     178,
+			"connected_links":   [ 191 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":         "ArrayPin",
+			"pin_name":           "shapes",
+			"id":                 180,
+			"direction":          "input",
+			"owner_node_id":      178,
+			"connected_links":    [ 192 ],
+			"has_default_value":  true,
+			"is_dynamic":         false,
+			"element_class_name": "GraphShapeProperty"
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowOut",
+			"id":                181,
+			"direction":         "output",
+			"owner_node_id":     178,
+			"connected_links":   [ 193 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "texture",
+			"id":                182,
+			"direction":         "output",
+			"owner_node_id":     178,
+			"connected_links":   [ 195 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":          "PropertyPin",
+			"pin_name":            "material",
+			"id":                  184,
+			"direction":           "output",
+			"owner_node_id":       183,
+			"connected_links":     [ 194 ],
+			"has_default_value":   false,
+			"is_dynamic":          false,
+			"property_class_name": "GraphMaterialProperty"
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowIn",
+			"id":                186,
+			"direction":         "input",
+			"owner_node_id":     185,
+			"connected_links":   [ 193 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":          "PropertyPin",
+			"pin_name":            "material",
+			"id":                  187,
+			"direction":           "input",
+			"owner_node_id":       185,
+			"connected_links":     [ 194 ],
+			"has_default_value":   false,
+			"is_dynamic":          false,
+			"property_class_name": "GraphMaterialProperty"
+		},
+		{
+			"class_name":         "ArrayPin",
+			"pin_name":           "stencils",
+			"id":                 188,
+			"direction":          "input",
+			"owner_node_id":      185,
+			"connected_links":    [ ],
+			"has_default_value":  true,
+			"is_dynamic":         false,
+			"element_class_name": "GraphStencilProperty"
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "rgbTexture",
+			"id":                189,
+			"direction":         "input",
+			"owner_node_id":     185,
+			"connected_links":   [ 195 ],
+			"has_default_value": true,
+			"is_dynamic":        true
+		},
+		{
+			"class_name":        "FlowPin",
+			"pin_name":          "flowOut",
+			"id":                190,
+			"direction":         "output",
+			"owner_node_id":     185,
+			"connected_links":   [ 196 ],
+			"has_default_value": false,
+			"is_dynamic":        false
 		}
 	],
 	"links":           [
@@ -891,6 +1150,51 @@
 			"id":           161,
 			"start_pin_id": 154,
 			"end_pin_id":   160
+		},
+		{
+			"id":           172,
+			"start_pin_id": 43,
+			"end_pin_id":   163
+		},
+		{
+			"id":           173,
+			"start_pin_id": 143,
+			"end_pin_id":   164
+		},
+		{
+			"id":           175,
+			"start_pin_id": 167,
+			"end_pin_id":   170
+		},
+		{
+			"id":           191,
+			"start_pin_id": 165,
+			"end_pin_id":   179
+		},
+		{
+			"id":           192,
+			"start_pin_id": 177,
+			"end_pin_id":   180
+		},
+		{
+			"id":           193,
+			"start_pin_id": 181,
+			"end_pin_id":   186
+		},
+		{
+			"id":           194,
+			"start_pin_id": 184,
+			"end_pin_id":   187
+		},
+		{
+			"id":           195,
+			"start_pin_id": 182,
+			"end_pin_id":   189
+		},
+		{
+			"id":           196,
+			"start_pin_id": 190,
+			"end_pin_id":   169
 		}
 	]
 }

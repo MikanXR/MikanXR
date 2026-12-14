@@ -186,6 +186,19 @@ local BoxShapeComponent = {}
 local ModelShapeComponent = {}
 
 ------------------------------------------------------------------------
+-- SurfaceShapeComponent : ShapeComponent
+------------------------------------------------------------------------
+
+---@class SurfaceShapeComponent : ShapeComponent
+---@field height number Height of the surface in meters, above 0 (read/write)
+---@field hipV number How far down the crop the first bend sits, in (0, 1) (read/write)
+---@field kneeV number How far down the crop the second bend sits, in (0, 1) (read/write)
+---@field alphaCutoff number Picture alpha below which a pixel is cut out, in [0, 1] (read/write)
+---@field textureSourceId integer Texture source shown in place of the shape graph's, -1 for none (read/write)
+---@field hasMesh boolean Whether the surface shows its mesh, false while its picture is absent (read-only)
+local SurfaceShapeComponent = {}
+
+------------------------------------------------------------------------
 -- DMXFixtureComponent : TransformComponent
 ------------------------------------------------------------------------
 
@@ -487,6 +500,32 @@ function ModelShapeSystem:getModelShapeCount() end
 function ModelShapeSystem:getModelShapeAtIndex(index) end
 
 ------------------------------------------------------------------------
+-- SurfaceShapeSystem — singleton injected by ProjectScriptContext
+------------------------------------------------------------------------
+
+---@class SurfaceShapeSystem
+local SurfaceShapeSystem = {}
+
+--- Get a SurfaceShapeComponent by its shape ID.
+---@param id integer
+---@return SurfaceShapeComponent
+function SurfaceShapeSystem:getSurfaceShapeById(id) end
+
+--- Get a SurfaceShapeComponent by its name.
+---@param name string
+---@return SurfaceShapeComponent
+function SurfaceShapeSystem:getSurfaceShapeByName(name) end
+
+--- Get the total number of surface shapes in the system.
+---@return integer
+function SurfaceShapeSystem:getSurfaceShapeCount() end
+
+--- Get a SurfaceShapeComponent at a zero-based index.
+---@param index integer
+---@return SurfaceShapeComponent
+function SurfaceShapeSystem:getSurfaceShapeAtIndex(index) end
+
+------------------------------------------------------------------------
 -- Global injected by ProjectScriptContext
 ------------------------------------------------------------------------
 
@@ -501,6 +540,10 @@ BoxShapeSystem = nil
 --- The ModelShapeSystem singleton.
 ---@type ModelShapeSystem
 ModelShapeSystem = nil
+
+--- The SurfaceShapeSystem singleton.
+---@type SurfaceShapeSystem
+SurfaceShapeSystem = nil
 
 ------------------------------------------------------------------------
 -- OutputComponent : MikanComponent

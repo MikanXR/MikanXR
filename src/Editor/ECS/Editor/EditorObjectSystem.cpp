@@ -44,6 +44,7 @@ const std::string EditorObjectSystemDefinition::k_renderModelStencilsPropertyId=
 const std::string EditorObjectSystemDefinition::k_renderQuadShapesPropertyId= "render_quad_shapes";
 const std::string EditorObjectSystemDefinition::k_renderBoxShapesPropertyId= "render_box_shapes";
 const std::string EditorObjectSystemDefinition::k_renderModelShapesPropertyId= "render_model_shapes";
+const std::string EditorObjectSystemDefinition::k_renderSurfaceShapesPropertyId= "render_surface_shapes";
 const std::string EditorObjectSystemDefinition::k_cameraSpeedPropertyId= "camera_speed";
 const std::string EditorObjectSystemDefinition::k_gridExtentPropertyId= "grid_extent";
 const std::string EditorObjectSystemDefinition::k_gridCellSizePropertyId= "grid_cell_size";
@@ -165,6 +166,7 @@ configuru::Config EditorObjectSystemDefinition::writeToJSON()
 	pt[k_renderQuadShapesPropertyId]= m_editorSettings.bDebugRenderQuadShapes;
 	pt[k_renderBoxShapesPropertyId]= m_editorSettings.bDebugRenderBoxShapes;
 	pt[k_renderModelShapesPropertyId]= m_editorSettings.bDebugRenderModelShapes;
+	pt[k_renderSurfaceShapesPropertyId]= m_editorSettings.bDebugRenderSurfaceShapes;
 	pt[k_cameraSpeedPropertyId]= m_editorSettings.cameraSpeed;
 	pt[k_gridExtentPropertyId]= m_editorSettings.gridExtent;
 	pt[k_gridCellSizePropertyId]= m_editorSettings.gridCellSize;
@@ -212,6 +214,8 @@ void EditorObjectSystemDefinition::readFromJSON(const configuru::Config& pt)
 		pt.get_or<bool>(k_renderBoxShapesPropertyId, m_editorSettings.bDebugRenderBoxShapes);
 	m_editorSettings.bDebugRenderModelShapes=
 		pt.get_or<bool>(k_renderModelShapesPropertyId, m_editorSettings.bDebugRenderModelShapes);
+	m_editorSettings.bDebugRenderSurfaceShapes=
+		pt.get_or<bool>(k_renderSurfaceShapesPropertyId, m_editorSettings.bDebugRenderSurfaceShapes);
 	m_editorSettings.cameraSpeed= pt.get_or<float>(k_cameraSpeedPropertyId, m_editorSettings.cameraSpeed);
 	m_editorSettings.gridExtent= pt.get_or<float>(k_gridExtentPropertyId, m_editorSettings.gridExtent);
 	m_editorSettings.gridCellSize= pt.get_or<float>(k_gridCellSizePropertyId, m_editorSettings.gridCellSize);
@@ -324,6 +328,15 @@ void EditorObjectSystemDefinition::setRenderModelShapesFlag(bool flag)
 	{
 		m_editorSettings.bDebugRenderModelShapes= flag;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_renderModelShapesPropertyId));
+	}
+}
+
+void EditorObjectSystemDefinition::setRenderSurfaceShapesFlag(bool flag)
+{
+	if (m_editorSettings.bDebugRenderSurfaceShapes != flag)
+	{
+		m_editorSettings.bDebugRenderSurfaceShapes= flag;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_renderSurfaceShapesPropertyId));
 	}
 }
 

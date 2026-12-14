@@ -101,11 +101,15 @@ bool MaterialNodeGraph::loadFromConfig(const NodeGraphConfig& config)
 		return false;
 	}
 
-	if (!getOutputNode())
+	MaterialOutputNodePtr outputNode= getOutputNode();
+	if (!outputNode)
 	{
 		MIKAN_LOG_ERROR("MaterialNodeGraph::loadFromConfig") << "Material graph has no output node";
 		return false;
 	}
+
+	// A graph saved before an output pin of its domain existed gains it unlinked
+	outputNode->rebuildPinsForDomain(m_domain);
 
 	return true;
 }

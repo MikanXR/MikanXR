@@ -158,7 +158,7 @@ void MeshColliderComponent::setStaticMeshComponent(StaticMeshComponentWeakPtr st
 
 void MeshColliderComponent::onStaticMeshChanged(StaticMeshComponentWeakPtr meshComponentWeakPtr)
 {
-	assert(m_staticMeshWeakPtr.lock() != meshComponentWeakPtr.lock());
+	assert(m_staticMeshWeakPtr.lock() == meshComponentWeakPtr.lock());
 	rebuildCollisionGeometry();
 }
 

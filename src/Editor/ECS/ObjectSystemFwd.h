@@ -103,6 +103,10 @@ class QuadShapeSystem;
 using QuadShapeSystemPtr= std::shared_ptr<QuadShapeSystem>;
 using QuadShapeSystemWeakPtr= std::weak_ptr<QuadShapeSystem>;
 
+class SurfaceShapeSystem;
+using SurfaceShapeSystemPtr= std::shared_ptr<SurfaceShapeSystem>;
+using SurfaceShapeSystemWeakPtr= std::weak_ptr<SurfaceShapeSystem>;
+
 class BoxStencilSystem;
 using BoxStencilSystemPtr= std::shared_ptr<BoxStencilSystem>;
 using BoxStencilSystemWeakPtr= std::weak_ptr<BoxStencilSystem>;

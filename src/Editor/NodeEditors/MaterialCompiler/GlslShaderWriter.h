@@ -51,6 +51,7 @@ public:
 	virtual std::string assignProjectedPosition(const std::string& matrixName,
 												const std::string& positionExpr) const override;
 	virtual std::string assignFragmentColor(const std::string& expr) const override;
+	virtual std::string discardBelowCutoff(const std::string& maskExpr, const std::string& cutoffExpr) const override;
 	virtual std::string returnStatement(const std::string& expr) const override;
 
 private:

@@ -18,14 +18,18 @@
 #include <thread>
 #include <vector>
 
-// A texture source the shot's quad shapes draw, recorded as a movie frame for frame beside the plate
+// A texture source the shot's shapes draw, recorded as a movie frame for frame beside the plate
 struct TakeShotTextureSource
 {
 	// The source's name, which a shape's textureName names
 	std::string name;
-	// The movie's size, each dimension even
+	// The picture's size in the movie, each dimension even
 	int width= 0;
 	int height= 0;
+	// A surface draws it, so the movie keeps its alpha: color on the left, alpha on the right, twice as wide
+	bool bColorAlpha= false;
+
+	int getMovieWidth() const { return bColorAlpha ? 2 * width : width; }
 };
 
 // What a shot is recorded through, read on the main thread as the shot begins
@@ -48,8 +52,8 @@ struct TakeShotSetup
 	// The scene's enabled model stencils and its lighting
 	std::vector<ShotMesh> meshes;
 	ShotLighting lighting;
-	// The scene's quad shapes the compositor draws, and the texture sources they draw, in the order of each frame's
-	// pictures
+	// The scene's quad and surface shapes the compositor draws, and the texture sources they draw, in the order of
+	// each frame's pictures
 	std::vector<ShotShape> shapes;
 	std::vector<TakeShotTextureSource> textureSources;
 	// The enabled spot lights of the scene's stage, in the order of each frame's light bytes
@@ -165,6 +169,9 @@ private:
 	// Worker. Moves each whole texture movie into the textures folder, and leaves a shape whose movie is missing
 	// without its binding.
 	void placeTextures();
+	// Worker. Writes each surface's mesh into the recording's shared folder, and leaves a surface whose mesh cannot
+	// be written without one.
+	void placeSurfaceMeshes();
 	void removeShotFolder();
 
 	TakeRecordingContext m_recording;

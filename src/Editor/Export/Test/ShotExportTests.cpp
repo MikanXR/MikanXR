@@ -12,6 +12,8 @@
 #include "SphericalHarmonics.h"
 #include "TakeShotWriter.h"
 
+#include "cgltf.h"
+
 #include "opencv2/core.hpp"
 #include "opencv2/imgcodecs.hpp"
 
@@ -21,6 +23,7 @@
 
 #include <configuru.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -745,8 +748,15 @@ bool shot_export_test_shapes_and_textures()
 	success&= UNIT_TEST_CHECK(texture["width"].as_integer<int>() == 1024);
 	success&= UNIT_TEST_CHECK(texture["height"].as_integer<int>() == 768);
 	success&= UNIT_TEST_CHECK(texture["frame_count"].as_integer<int64_t>() == (int64_t)k_frameCount);
+	// A movie no surface draws has the plain layout, which names none
+	success&= UNIT_TEST_CHECK(!texture.has_key("layout"));
+	success&= UNIT_TEST_CHECK(texture.object_size() == 5);
 
 	const configuru::Config& bound= shot["shapes"][0];
+	// A quad lists what it always did, and whether it casts a shadow
+	success&= UNIT_TEST_CHECK(bound.object_size() == 10);
+	success&= UNIT_TEST_CHECK(bound.has_key("casts_shadow") && !bound["casts_shadow"].as_bool());
+	success&= UNIT_TEST_CHECK(!bound.has_key("mesh") && !bound.has_key("alpha_cutoff"));
 	success&= UNIT_TEST_CHECK(bound["name"].as_string() == "SHP_TierList");
 	success&= UNIT_TEST_CHECK(bound["kind"].as_string() == "quad");
 	success&= UNIT_TEST_CHECK(std::fabs(bound["width"].as_float() - 0.128f) < 1e-6f);
@@ -769,6 +779,272 @@ bool shot_export_test_shapes_and_textures()
 	success&= UNIT_TEST_CHECK(!unbound.has_key("material"));
 	success&= UNIT_TEST_CHECK(!unbound.has_key("sampler"));
 	success&= UNIT_TEST_CHECK(!unbound.has_key("texture"));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_surfaces_and_color_alpha()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN(
+		"shot.json lists a surface with its mesh, cutoff and binding, and the color_alpha movie it draws; a "
+		"surface without a mesh carries no mesh key")
+	ShotManifest manifest= makeManifest();
+
+	ShotManifestTexture character;
+	character.name= "SRC_Character";
+	character.file= "textures/SRC_Character.mp4";
+	character.width= 640;
+	character.height= 360;
+	character.frameCount= (int64_t)k_frameCount;
+	character.bColorAlpha= true;
+	manifest.textures.push_back(character);
+
+	ShotShape surface;
+	surface.name= "SHP_Character";
+	surface.kind= eShotShapeKind::surface;
+	surface.bDoubleSided= true;
+	surface.bCastsShadow= true;
+	surface.alphaCutoff= 0.5f;
+	surface.meshFile= "../shared/meshes/abc.glb";
+	surface.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.5f, 0.f, -2.f));
+	surface.materialName= "surfaceCutout";
+	surface.samplerName= "rgbaTexture";
+	surface.textureName= "SRC_Character";
+	manifest.shapes.push_back(surface);
+
+	ShotShape meshless= surface;
+	meshless.name= "SHP_Meshless";
+	meshless.meshFile.clear();
+	meshless.bCastsShadow= false;
+	meshless.materialName.clear();
+	meshless.samplerName.clear();
+	meshless.textureName.clear();
+	manifest.shapes.push_back(meshless);
+
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
+	success&= UNIT_TEST_CHECK(shot["textures"].is_array() && shot["textures"].array_size() == 1);
+	success&= UNIT_TEST_CHECK(shot["shapes"].is_array() && shot["shapes"].array_size() == 2);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// The picture's size, not the movie's
+	const configuru::Config& texture= shot["textures"][0];
+	success&= UNIT_TEST_CHECK(texture["layout"].as_string() == "color_alpha");
+	success&= UNIT_TEST_CHECK(texture["width"].as_integer<int>() == 640);
+	success&= UNIT_TEST_CHECK(texture["height"].as_integer<int>() == 360);
+
+	const configuru::Config& bound= shot["shapes"][0];
+	success&= UNIT_TEST_CHECK(bound["name"].as_string() == "SHP_Character");
+	success&= UNIT_TEST_CHECK(bound["kind"].as_string() == "surface");
+	success&= UNIT_TEST_CHECK(bound["mesh"].as_string() == "../shared/meshes/abc.glb");
+	success&= UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(bound["transform"]), surface.worldTransform)
+							  < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(bound["alpha_cutoff"].as_float() - 0.5f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(bound["casts_shadow"].as_bool());
+	success&= UNIT_TEST_CHECK(bound["double_sided"].as_bool());
+	success&= UNIT_TEST_CHECK(bound["material"].as_string() == "surfaceCutout");
+	success&= UNIT_TEST_CHECK(bound["sampler"].as_string() == "rgbaTexture");
+	success&= UNIT_TEST_CHECK(bound["texture"].as_string() == "SRC_Character");
+	success&= UNIT_TEST_CHECK(!bound.has_key("width") && !bound.has_key("height"));
+
+	// The flags are written whatever their values
+	const configuru::Config& unbound= shot["shapes"][1];
+	success&= UNIT_TEST_CHECK(unbound["kind"].as_string() == "surface");
+	success&= UNIT_TEST_CHECK(!unbound.has_key("mesh"));
+	success&= UNIT_TEST_CHECK(unbound.has_key("alpha_cutoff") && unbound.has_key("double_sided"));
+	success&= UNIT_TEST_CHECK(unbound.has_key("casts_shadow") && !unbound["casts_shadow"].as_bool());
+	success&= UNIT_TEST_CHECK(!unbound.has_key("material") && !unbound.has_key("texture"));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_color_alpha_packing()
+{
+	UNIT_TEST_BEGIN("a color_alpha frame holds the straight color on the left and the alpha as grey on the right")
+	// Premultiplied RGBA: a half alpha grey, a transparent pixel, an opaque red and a half alpha green
+	cv::Mat rgba(1, 4, CV_8UC4);
+	rgba.at<cv::Vec4b>(0, 0)= cv::Vec4b(128, 128, 128, 128);
+	rgba.at<cv::Vec4b>(0, 1)= cv::Vec4b(0, 0, 0, 0);
+	rgba.at<cv::Vec4b>(0, 2)= cv::Vec4b(200, 10, 20, 255);
+	rgba.at<cv::Vec4b>(0, 3)= cv::Vec4b(0, 64, 0, 128);
+
+	cv::Mat bgr;
+	ShotExport::packColorAlphaPicture(rgba, bgr);
+	success&= UNIT_TEST_CHECK(bgr.type() == CV_8UC3 && bgr.cols == 8 && bgr.rows == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// Full value color, alpha 128
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 0) == cv::Vec3b(255, 255, 255));
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 4) == cv::Vec3b(128, 128, 128));
+	// Black, alpha 0
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 1) == cv::Vec3b(0, 0, 0));
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 5) == cv::Vec3b(0, 0, 0));
+	// Opaque passes through, in BGR order
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 2) == cv::Vec3b(20, 10, 200));
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 6) == cv::Vec3b(255, 255, 255));
+	// 64 / 0.5 rounds to 128
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 3) == cv::Vec3b(0, 128, 0));
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 7) == cv::Vec3b(128, 128, 128));
+
+	// A premultiplied value above its alpha clamps to full value
+	cv::Mat overRgba(1, 1, CV_8UC4);
+	overRgba.at<cv::Vec4b>(0, 0)= cv::Vec4b(200, 40, 0, 100);
+	ShotExport::packColorAlphaPicture(overRgba, bgr);
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 0) == cv::Vec3b(0, 102, 255));
+	success&= UNIT_TEST_CHECK(bgr.at<cv::Vec3b>(0, 1) == cv::Vec3b(100, 100, 100));
+
+	// Every premultiplied value under every alpha divides out as (value * 255 + alpha / 2) / alpha, at most 255
+	cv::Mat everyRgba(256, 256, CV_8UC4);
+	for (int a= 0; a < 256; ++a)
+	{
+		for (int value= 0; value < 256; ++value)
+		{
+			everyRgba.at<cv::Vec4b>(a, value)= cv::Vec4b((uint8_t)value, (uint8_t)value, (uint8_t)value, (uint8_t)a);
+		}
+	}
+	ShotExport::packColorAlphaPicture(everyRgba, bgr);
+	int mismatches= 0;
+	for (int a= 0; a < 256; ++a)
+	{
+		for (int value= 0; value < 256; ++value)
+		{
+			const int expected= a == 0 ? 0 : std::min(255, (value * 255 + a / 2) / a);
+			const cv::Vec3b color= bgr.at<cv::Vec3b>(a, value);
+			const cv::Vec3b alpha= bgr.at<cv::Vec3b>(a, 256 + value);
+			if (color != cv::Vec3b((uint8_t)expected, (uint8_t)expected, (uint8_t)expected)
+				|| alpha != cv::Vec3b((uint8_t)a, (uint8_t)a, (uint8_t)a))
+			{
+				++mismatches;
+			}
+		}
+	}
+	success&= UNIT_TEST_CHECK(mismatches == 0);
+
+	// Anything but RGBA gives nothing
+	cv::Mat notRgba(1, 2, CV_8UC3, cv::Scalar(1, 2, 3));
+	ShotExport::packColorAlphaPicture(notRgba, bgr);
+	success&= UNIT_TEST_CHECK(bgr.empty());
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_surface_mesh_placed()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a surface's mesh lands in the shared folder, its shot entry names it, and the GLB holds the "
+					"picture's top at v=0 and its left edge at -X")
+	FixtureDir fixture;
+	TakeRecordingContext recording;
+	recording.recordingId= k_recordingId;
+	recording.recordingFolder= fixture.recordingFolder;
+	recording.producer= "MikanXR test";
+	recording.createdUtc= "2026-12-14T12:00:00Z";
+
+	// A crop of the picture's left half: the mesh spans u 0 to 0.5, its top row at v 0
+	const std::vector<glm::vec3> positions= {glm::vec3(-0.4f, 0.f, 0.f), glm::vec3(0.4f, 0.f, 0.f),
+											 glm::vec3(-0.4f, 1.6f, 0.f), glm::vec3(0.4f, 1.6f, 0.f)};
+	const std::vector<glm::vec3> normals(4, glm::vec3(0.f, 0.f, 1.f));
+	const std::vector<glm::vec2> uvs= {glm::vec2(0.f, 1.f), glm::vec2(0.5f, 1.f), glm::vec2(0.f, 0.f),
+									   glm::vec2(0.5f, 0.f)};
+	const std::vector<uint32_t> indices= {0, 1, 3, 0, 3, 2};
+	auto glbBytes= std::make_shared<std::vector<uint8_t>>();
+	success&=
+		UNIT_TEST_CHECK(ShotExport::makeSurfaceMeshGlb("SHP_Character", positions, normals, uvs, indices, *glbBytes));
+
+	TakeShotSetup setup;
+	setup.compositorId= 1;
+	setup.sceneId= 42;
+	setup.sceneName= "Stage";
+	setup.cameraId= 3;
+	setup.width= 64;
+	setup.height= 48;
+	setup.fx= 50.0;
+	setup.fy= 50.0;
+	setup.cx= 32.0;
+	setup.cy= 24.0;
+	setup.fps= 1.0e6 / (double)k_framePeriodUs;
+	setup.stageToWorld= makeStageToWorld();
+	ShotShape surface;
+	surface.name= "SHP_Character";
+	surface.kind= eShotShapeKind::surface;
+	surface.bDoubleSided= true;
+	surface.bCastsShadow= true;
+	surface.alphaCutoff= 0.5f;
+	surface.glbBytes= glbBytes;
+	setup.shapes.push_back(surface);
+
+	TakeShotWriter writer(recording, 0, std::move(setup));
+	std::string error;
+	success&= UNIT_TEST_CHECK(writer.begin(error));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	for (size_t slot= 0; slot < k_frameCount; ++slot)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(48, 64, CV_8UC3, cv::Scalar(10.0, 20.0, 30.0));
+		packet.captureTimestampUs= 1000000 + (int64_t)slot * k_framePeriodUs;
+		packet.bHasPose= true;
+		packet.cameraToStage= makeFramePose(slot);
+		packet.sourceFrameIndex= makeCompositorFrameIndex(slot);
+		success&= UNIT_TEST_CHECK(writer.pushFrame(std::move(packet)));
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	writer.requestFinish();
+	success&= UNIT_TEST_CHECK(waitForShotWriter(writer));
+	success&= UNIT_TEST_CHECK(writer.getState() == eTakeShotState::finished);
+
+	configuru::Config shot;
+	success&= UNIT_TEST_CHECK(parseJsonFile(writer.getShotFolder() / ShotExport::k_shotFileName, shot));
+	success&= UNIT_TEST_CHECK(shot["shapes"].is_array() && shot["shapes"].array_size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	const configuru::Config& entry= shot["shapes"][0];
+	success&= UNIT_TEST_CHECK(entry["kind"].as_string() == "surface" && entry.has_key("mesh"));
+	const std::string meshFile= entry.has_key("mesh") ? entry["mesh"].as_string() : std::string();
+	success&= UNIT_TEST_CHECK(meshFile.rfind("../shared/meshes/", 0) == 0);
+	const std::filesystem::path meshPath= (writer.getShotFolder() / meshFile).lexically_normal();
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(meshPath));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	cgltf_options options;
+	memset(&options, 0, sizeof(cgltf_options));
+	cgltf_data* data= nullptr;
+	const std::string meshPathString= meshPath.string();
+	bool bLoaded= cgltf_parse_file(&options, meshPathString.c_str(), &data) == cgltf_result_success
+				  && cgltf_load_buffers(&options, data, meshPathString.c_str()) == cgltf_result_success;
+	success&= UNIT_TEST_CHECK(bLoaded && data->meshes_count == 1 && data->meshes[0].primitives_count == 1);
+	if (bLoaded && success)
+	{
+		const cgltf_primitive* primitive= &data->meshes[0].primitives[0];
+		const cgltf_accessor* positionAccessor= cgltf_find_accessor(primitive, cgltf_attribute_type_position, 0);
+		const cgltf_accessor* uvAccessor= cgltf_find_accessor(primitive, cgltf_attribute_type_texcoord, 0);
+		success&= UNIT_TEST_CHECK(positionAccessor && uvAccessor && positionAccessor->count == 4);
+		for (cgltf_size vertex= 0; success && vertex < positionAccessor->count; ++vertex)
+		{
+			float position[3]= {};
+			float uv[2]= {};
+			cgltf_accessor_read_float(positionAccessor, vertex, position, 3);
+			cgltf_accessor_read_float(uvAccessor, vertex, uv, 2);
+			// The top row is v 0, the bottom v 1; the left edge u 0, the right the crop's 0.5
+			const float expectedV= position[1] > 0.8f ? 0.f : 1.f;
+			const float expectedU= position[0] < 0.f ? 0.f : 0.5f;
+			success&= UNIT_TEST_CHECK(std::fabs(uv[1] - expectedV) < 1e-6f && std::fabs(uv[0] - expectedU) < 1e-6f);
+		}
+	}
+	cgltf_free(data);
 	UNIT_TEST_COMPLETE()
 }
 
@@ -1468,6 +1744,9 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_camera_track);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shapes_and_textures);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_surfaces_and_color_alpha);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_color_alpha_packing);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_surface_mesh_placed);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lights);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_file_stems);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_names);

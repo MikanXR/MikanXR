@@ -274,6 +274,27 @@ The receiver also reads a sender that is not this program: `-any` takes frames w
 
 The sender prints the mean time its write and publish calls took per frame. `-streams 3` adds the depth and shadow nodes, `-f rgba16f` sends half float, and `-load <n>` puts GPU work ahead of each write.
 
+`MikanSpoutTestSender` is a Spout sender of a fixed test card, built on Windows only, for checking a Spout texture source and the surfaces drawn from it without VTube Studio. The card is premultiplied RGBA8: eight horizontal bands in the central half of the width, band 0 half alpha white (128, 128, 128, 128) and bands 1 to 7 opaque red, green, blue, yellow, cyan, magenta and white, with transparent sides. `--mark` adds an opaque white block over the top left eighth of the width and height, outside the bands, so a mirrored picture can be told. Stdin drives it: `resize <width> <height>` recreates the sender at a new size, and `exit` or closing stdin releases the sender and ends the process. It prints `ready <name> <width> <height>` after the first send and after each resize's first send:
+
+```
+build/src/Programs/Tests/SpoutTestSender/Release/MikanSpoutTestSender.exe SurfaceTest 512 1024 --mark
+```
+
+Stop it by closing its stdin rather than killing it, since a sender that dies without releasing leaves its name registered.
+
+---
+
+## MikanStudio surface import
+
+`tools/import_studio_surfaces.py` brings a MikanStudio scene file's surfaces into the project open in a running editor, through the automation server ([automation.md](./automation.md)). Each record becomes a surface shape on the bundled cutout graph, reading a Spout texture source for its sender (one per sender, reused when the project has one), parented under the record's anchor when the project has an anchor of that id and under the scene otherwise. Its position and lengths divide by the studio's world scale, and its yaw gains a half turn, since the studio's surface frame faces -Z where the editor's faces +Z ([conventions.md](./conventions.md)). A profile point with no radius becomes a corner anchor. A rounded bend becomes two anchors at its arc's tangent points, each with the handle facing the arc, `4/3 * tan(turn/4)` times the arc's radius long, the standard cubic for an arc, with the tangent length held to half the shorter run as the studio holds it. The script never saves the project, and it prints how many `history undo` steps remove what it made:
+
+```
+python tools/import_studio_surfaces.py <path>/default.studio-scene.json --dry-run
+python tools/import_studio_surfaces.py <path>/default.studio-scene.json --scene <name|id> --world-scale 10
+```
+
+A record whose name a project surface already holds is refused unless `--replace` is given, which destroys the project's surface first. `--scene` defaults to the current scene, and `--world-scale` to the studio's default of 10.
+
 ---
 
 ## ML models and headless capture

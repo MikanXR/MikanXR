@@ -116,6 +116,7 @@ const char* MikanModelStencilSystemValues::k_systemName= "ModelStencilSystem";
 const char* MikanQuadShapeSystemValues::k_systemName= "QuadShapeSystem";
 const char* MikanBoxShapeSystemValues::k_systemName= "BoxShapeSystem";
 const char* MikanModelShapeSystemValues::k_systemName= "ModelShapeSystem";
+const char* MikanSurfaceShapeSystemValues::k_systemName= "SurfaceShapeSystem";
 const char* MikanMarkerSystemValues::k_systemName= "MarkerObjectSystem";
 const char* MikanSceneSystemValues::k_systemName= "SceneObjectSystem";
 const char* MikanDMXObjectSystemValues::k_systemName= "DMXObjectSystem";
@@ -183,6 +184,9 @@ const char* MikanBoxShapeComponentValues::k_ownerSystemName= MikanBoxShapeSystem
 
 const char* MikanModelShapeComponentValues::k_componentClassName= "ModelShapeComponent";
 const char* MikanModelShapeComponentValues::k_ownerSystemName= MikanModelShapeSystemValues::k_systemName;
+
+const char* MikanSurfaceShapeComponentValues::k_componentClassName= "SurfaceShapeComponent";
+const char* MikanSurfaceShapeComponentValues::k_ownerSystemName= MikanSurfaceShapeSystemValues::k_systemName;
 
 const char* MikanMarkerTrackingVolumeComponentValues::k_componentClassName= "MarkerTrackingVolumeComponent";
 const char* MikanMarkerTrackingVolumeComponentValues::k_ownerSystemName= "MarkerTrackingVolumeSystem";

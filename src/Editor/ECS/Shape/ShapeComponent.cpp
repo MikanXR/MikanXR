@@ -25,6 +25,7 @@
 
 // -- ShapeComponentDefinition ------
 const std::string ShapeComponentDefinition::k_shapeGraphPathPropertyId= "shape_graph_path";
+const std::string ShapeComponentDefinition::k_castsShadowPropertyId= "casts_shadow";
 
 ShapeComponentDefinition::ShapeComponentDefinition()
 	: TransformComponentDefinition()
@@ -46,6 +47,7 @@ configuru::Config ShapeComponentDefinition::writeToJSON()
 	{
 		pt[k_shapeGraphPathPropertyId]= m_nodeGraphAssetRef->writeToJSON();
 	}
+	pt[k_castsShadowPropertyId]= m_bCastsShadow;
 
 	return pt;
 }
@@ -59,6 +61,9 @@ void ShapeComponentDefinition::readFromJSON(const configuru::Config& pt)
 	{
 		m_nodeGraphAssetRef->readFromJSON(pt[k_shapeGraphPathPropertyId]);
 	}
+
+	// A project saved before the flag existed keeps the kind's default
+	m_bCastsShadow= pt.get_or<bool>(k_castsShadowPropertyId, m_bCastsShadow);
 }
 
 bool ShapeComponentDefinition::hasShapeGraphPath() const
@@ -81,6 +86,15 @@ void ShapeComponentDefinition::setShapeGraphPath(const std::filesystem::path& gr
 			m_nodeGraphAssetRef= std::make_shared<AssetReferenceConfig>();
 		m_nodeGraphAssetRef->assetPath= stored;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_shapeGraphPathPropertyId));
+	}
+}
+
+void ShapeComponentDefinition::setCastsShadow(bool bCastsShadow)
+{
+	if (m_bCastsShadow != bCastsShadow)
+	{
+		m_bCastsShadow= bCastsShadow;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_castsShadowPropertyId));
 	}
 }
 
@@ -162,6 +176,22 @@ ShapeNodeGraphPtr ShapeComponent::getActiveShapeNodeGraph() const
 	ShapeNodeGraphPtr editorNodeGraph= m_editorNodeGraph.lock();
 
 	return editorNodeGraph ? editorNodeGraph : m_nodeGraph;
+}
+
+TextureSourceComponentPtr ShapeComponent::getShapeTextureSource() const
+{
+	ShapeNodeGraphPtr shapeGraph= getActiveShapeNodeGraph();
+	if (!shapeGraph)
+		return TextureSourceComponentPtr();
+
+	std::vector<ShapeDrawBinding> bindings;
+	shapeGraph->gatherDrawBindings(bindings);
+	ShapeDrawBinding binding;
+	std::string reason;
+	if (!ShapeNodeGraph::findSingleTextureSourceBinding(bindings, binding, reason))
+		return TextureSourceComponentPtr();
+
+	return binding.textures.front().textureSource;
 }
 
 void ShapeComponent::addNewShapeGraph()
@@ -263,6 +293,8 @@ void ShapeComponent::getPropertyDescriptors(std::vector<PropertyDescriptorConstP
 																  MikanVariantType::STRING)
 								 ->addMetaData(std::make_shared<AssetReferenceFactoryMetaData>(
 									 AssetReferenceFactory::createFactory<ShapeGraphAssetReferenceFactory>())));
+	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(ShapeComponentDefinition::k_castsShadowPropertyId,
+																  MikanVariantType::BOOL));
 }
 
 bool ShapeComponent::getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const
@@ -270,6 +302,11 @@ bool ShapeComponent::getPropertyValue(const std::string& propertyName, MikanVari
 	if (propertyName == ShapeComponentDefinition::k_shapeGraphPathPropertyId)
 	{
 		outValue= getShapeComponentDefinition()->getShapeGraphPath();
+		return true;
+	}
+	else if (propertyName == ShapeComponentDefinition::k_castsShadowPropertyId)
+	{
+		outValue= getShapeComponentDefinition()->getCastsShadow();
 		return true;
 	}
 
@@ -286,6 +323,11 @@ bool ShapeComponent::setPropertyValue(const std::string& propertyName, const Mik
 		// Route through the asset-path setter so the live node graph
 		// rebuilds along with the definition
 		setShapeGraphAssetPath(filePath);
+		return true;
+	}
+	else if (propertyName == ShapeComponentDefinition::k_castsShadowPropertyId)
+	{
+		getShapeComponentDefinition()->setCastsShadow(inValue.getBoolValue());
 		return true;
 	}
 

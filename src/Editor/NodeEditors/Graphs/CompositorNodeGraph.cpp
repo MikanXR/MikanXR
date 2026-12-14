@@ -30,6 +30,8 @@
 #include "ModelShapeSystem.h"
 #include "QuadShapeComponent.h"
 #include "QuadShapeSystem.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 #include "ProjectManager.h"
 #include "TextureSourceComponent.h"
 #include "VideoSourceComponent.h"
@@ -63,6 +65,7 @@
 #include "Nodes/MousePosNode.h"
 #include "Nodes/ShapeNode.h"
 #include "Nodes/ShapeSelectNode.h"
+#include "Nodes/ShapeShadowNode.h"
 #include "Nodes/StencilNode.h"
 #include "Nodes/StencilSelectNode.h"
 #include "Nodes/TextureNode.h"
@@ -112,6 +115,7 @@ CompositorNodeGraph::CompositorNodeGraph()
 	addNodeFactory<MaterialNodeFactory>();
 	addNodeFactory<ShapeNodeFactory>();
 	addNodeFactory<ShapeSelectNodeFactory>();
+	addNodeFactory<ShapeShadowNodeFactory>();
 	addNodeFactory<StencilNodeFactory>();
 	addNodeFactory<StencilSelectNodeFactory>();
 	addNodeFactory<TextureNodeFactory>();
@@ -419,6 +423,8 @@ void addSelectedShapes(const ShapeSelectNode& selectNode, ProjectManagerPtr proj
 		visitOwnedComponents<BoxShapeSystem, BoxShapeComponentPtr>(projectManager, compositor, addShape);
 	if (selectNode.getEnableModelShapes())
 		visitOwnedComponents<ModelShapeSystem, ModelShapeComponentPtr>(projectManager, compositor, addShape);
+	if (selectNode.getEnableSurfaceShapes())
+		visitOwnedComponents<SurfaceShapeSystem, SurfaceShapeComponentPtr>(projectManager, compositor, addShape);
 }
 } // namespace
 
@@ -473,6 +479,17 @@ void CompositorNodeGraph::gatherReferencedSceneObjects(CompositorGraphReferences
 	for (const auto& [shapeId, shape] : pulledShapes)
 	{
 		outReferences.shapeIds.insert(shapeId);
+
+		// A surface with a texture source of its own reads it in place of its graph's pick
+		auto surface= std::dynamic_pointer_cast<SurfaceShapeComponent>(shape);
+		const MikanTextureSourceID ownTextureSourceId=
+			surface ? surface->getSurfaceShapeDefinition()->getTextureSourceId() : INVALID_MIKAN_ID;
+		if (ownTextureSourceId != INVALID_MIKAN_ID)
+		{
+			addTextureSourceReference(false, surface->getOwnTextureSource(), ownTextureSourceId, outReferences);
+			continue;
+		}
+
 		if (ShapeNodeGraphPtr shapeGraph= shape->getActiveShapeNodeGraph())
 			shapeGraph->gatherReferencedTextureSources(outReferences.textureSourceIds);
 	}

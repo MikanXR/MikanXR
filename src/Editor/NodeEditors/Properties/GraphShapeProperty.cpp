@@ -18,6 +18,8 @@
 #include "BoxShapeSystem.h"
 #include "ModelShapeSystem.h"
 #include "ShapeUtils.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 
 #include "imgui.h"
 #include "IconsForkAwesome.h"
@@ -65,6 +67,19 @@ public:
 		{
 			auto modelSystem= ownerGraph->getObjectSystemOfType<ModelShapeSystem>();
 			for (auto it= modelSystem->getComponentMap().begin(); it != modelSystem->getComponentMap().end(); it++)
+			{
+				auto shapePtr= it->second.lock();
+				if (shapePtr == shapeComponent)
+					shapeSourceIndex= listIndex;
+				comboEntries.push_back({shapePtr, shapePtr->getName()});
+				listIndex++;
+			}
+		}
+		break;
+		case eShapeType::surface:
+		{
+			auto surfaceSystem= ownerGraph->getObjectSystemOfType<SurfaceShapeSystem>();
+			for (auto it= surfaceSystem->getComponentMap().begin(); it != surfaceSystem->getComponentMap().end(); it++)
 			{
 				auto shapePtr= it->second.lock();
 				if (shapePtr == shapeComponent)
@@ -156,6 +171,13 @@ bool GraphShapeProperty::loadFromConfig(GraphPropertyConfigConstPtr propConfig, 
 				auto modelSystem= getOwnerGraph()->getObjectSystemOfType<ModelShapeSystem>();
 				setShapeComponent(modelSystem->getModelShapeByName(shapePropConfig->shapeName));
 				m_shapeType= eShapeType::model;
+			}
+			break;
+			case eShapeType::surface:
+			{
+				auto surfaceSystem= getOwnerGraph()->getObjectSystemOfType<SurfaceShapeSystem>();
+				setShapeComponent(surfaceSystem->getSurfaceShapeByName(shapePropConfig->shapeName));
+				m_shapeType= eShapeType::surface;
 			}
 			break;
 			default:
