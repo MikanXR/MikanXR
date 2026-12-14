@@ -70,6 +70,20 @@ struct ShotShape
 	std::string textureName;
 };
 
+// A spot light of the shot's scene's stage, as it stood when the shot began
+struct ShotLight
+{
+	std::string name;
+	// Light local to the editor's world. The light shines along its local -Z.
+	glm::mat4 worldTransform= glm::mat4(1.f);
+	// The full angle of the cone
+	float coneAngleDegrees= 30.f;
+	float coneRangeMeters= 2.f;
+	// A light at full output emits maxWattage * lumensPerWatt lumens
+	float maxWattage= 0.f;
+	float lumensPerWatt= 0.f;
+};
+
 // A texture movie as shot.json lists it, one per texture source the shot's shapes draw
 struct ShotManifestTexture
 {
@@ -112,6 +126,7 @@ struct ShotManifest
 	std::string plateFileName;
 	std::vector<ShotManifestMesh> meshes;
 	bool bHasLighting= false;
+	bool bHasLights= false;
 	bool bHasAvatars= false;
 	std::vector<ShotAudioStem> audioStems;
 	std::vector<ShotManifestTexture> textures;
@@ -131,7 +146,7 @@ struct RecordingManifestShot
 };
 
 // The writers of a recording folder's members: recording.json, the shared meshes, and
-// each shot's camera track, lighting, environment map and shot.json. They run on the
+// each shot's camera track, lighting, environment map, spot lights and shot.json. They run on the
 // take recorder's workers, so they log through the thread safe macros and touch no
 // editor state.
 namespace ShotExport
@@ -140,6 +155,8 @@ inline const std::string k_formatName= "mikan-shot";
 constexpr int k_version= 2;
 inline const std::string k_lightingFormatName= "mikan-shot-lighting";
 constexpr int k_lightingVersion= 1;
+inline const std::string k_lightsFormatName= "mikan-shot-lights";
+constexpr int k_lightsVersion= 1;
 inline const std::string k_recordingFormatName= "mikan-recording";
 constexpr int k_recordingVersion= 1;
 
@@ -154,6 +171,7 @@ inline const std::string k_cameraFileName= "camera.json";
 inline const std::string k_framesFileName= "frames.json";
 inline const std::string k_lightingFileName= "lighting.json";
 inline const std::string k_environmentFileName= "environment.hdr";
+inline const std::string k_lightsFileName= "lights.json";
 inline const std::string k_avatarTableFileName= "avatars.json";
 inline const std::string k_avatarRecordsFileName= "avatars.bin";
 constexpr int k_environmentWidth= 128;
@@ -176,6 +194,13 @@ bool writeCameraTrack(const PoseTrack& stageTrack, const glm::mat4& stageToWorld
 					  std::string& outError);
 bool writeLighting(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
 bool writeEnvironmentMap(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
+// The spot lights and the track of their channel bytes, from frameBytes holding each plate frame's bytes in frame
+// order, three per light in light order. A frame short of bytes reads zeros for the lights it lacks. Each light's
+// keys are [frame, red, green, blue] on frame 0 and on every frame its bytes change.
+configuru::Config makeLightsConfig(const std::vector<ShotLight>& lights,
+								   const std::vector<std::vector<uint8_t>>& frameBytes);
+bool writeLights(const std::vector<ShotLight>& lights, const std::vector<std::vector<uint8_t>>& frameBytes,
+				 const std::filesystem::path& path, std::string& outError);
 // Writes the GLB to <sharedFolder>/meshes/<sha256>.glb unless that file is there, and
 // hands back the file as a shot lists it
 bool writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,

@@ -364,6 +364,23 @@ bool TakeShotWriter::writeMembers()
 		return false;
 	}
 
+	// The spot lights, keyed on the plate frames their bytes rode with
+	m_manifest.bHasLights= !m_setup.lights.empty();
+	if (m_manifest.bHasLights)
+	{
+		std::vector<std::vector<uint8_t>> frameBytes;
+		frameBytes.reserve(m_encoderResult.writtenFrames.size());
+		for (const TakeWrittenFrame& writtenFrame : m_encoderResult.writtenFrames)
+		{
+			frameBytes.push_back(writtenFrame.lightBytes);
+		}
+		if (!ShotExport::writeLights(m_setup.lights, frameBytes, m_shotFolder / ShotExport::k_lightsFileName, m_error))
+		{
+			MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
+			return false;
+		}
+	}
+
 	// The stems convert to plate time through the fitted arrivals, so one frame's arrival jitter does not bend the
 	// stretch of audio around it. The first is plate zero, which the line passes through.
 	std::vector<AudioPlateRecord> plateRecords;
@@ -506,8 +523,8 @@ bool TakeShotWriter::writeManifest()
 	MIKAN_MT_LOG_INFO("TakeShotWriter") << "Wrote " << m_shotFolder.string() << ": " << m_manifest.frameCount
 										<< " frames at " << m_manifest.frameRate << " fps, " << m_manifest.meshes.size()
 										<< " meshes, " << m_manifest.shapes.size() << " shapes, "
-										<< m_manifest.textures.size() << " texture movies, "
-										<< m_manifest.audioStems.size() << " audio stems"
+										<< m_manifest.textures.size() << " texture movies, " << m_setup.lights.size()
+										<< " spot lights, " << m_manifest.audioStems.size() << " audio stems"
 										<< (m_manifest.bHasAvatars ? ", avatars" : "");
 	return true;
 }

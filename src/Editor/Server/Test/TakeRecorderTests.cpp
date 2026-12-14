@@ -18,6 +18,7 @@
 #include <configuru.hpp>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -795,6 +796,9 @@ bool take_recorder_test_two_compositors_make_two_shots()
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "camera.json"));
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "frames.json"));
 		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / ".working"));
+		// A scene with no spot lights writes no lights member
+		success&= UNIT_TEST_CHECK(!shot.has_key("lights"));
+		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / "lights.json"));
 
 		// The frame map names the client frame each record's frame took
 		const configuru::Config frames= parseTakeRecorderJsonFile(shotFolder / "frames.json");
@@ -1112,6 +1116,127 @@ bool take_recorder_test_texture_movie_that_fails_costs_only_its_binding()
 	UNIT_TEST_COMPLETE()
 }
 
+namespace
+{
+// As resolveTestShotSetup, with two spot lights on the scene's stage
+bool resolveTestShotSetupWithLights(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
+{
+	resolveTestShotSetup(frame, outSetup, outError);
+
+	ShotLight key;
+	key.name= "LIGHT_Key";
+	key.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.5f, 2.f, -1.f));
+	key.coneAngleDegrees= 90.f;
+	key.coneRangeMeters= 0.3f;
+	key.maxWattage= 0.3f;
+	key.lumensPerWatt= 83.f;
+	outSetup.lights.push_back(key);
+
+	ShotLight dark= key;
+	dark.name= "LIGHT_Dark";
+	outSetup.lights.push_back(dark);
+	return true;
+}
+
+// The frame index on which the key light's preset changes, the seventh frame of the first shot
+constexpr int64_t k_testLightChangeFrameIndex= 106;
+
+// The key light is warm until the change and blue after it, and the dark light's bytes never read
+bool readTestLightBytes(size_t lightIndex, const std::string& lightName, const OutputFrame& frame,
+						std::array<uint8_t, 3>& outRgb)
+{
+	if (lightName != "LIGHT_Key")
+		return false;
+
+	outRgb= frame.frameIndex < k_testLightChangeFrameIndex ? std::array<uint8_t, 3>{255, 180, 120}
+														   : std::array<uint8_t, 3>{0, 40, 255};
+	return true;
+}
+
+// The keys of a light in a shot's lights.json, each [frame, red, green, blue]
+std::vector<std::vector<int64_t>> readTestLightKeys(const configuru::Config& lights, const std::string& lightName)
+{
+	std::vector<std::vector<int64_t>> keys;
+	if (!lights.is_object() || !lights["lights"].is_array())
+		return keys;
+
+	for (const configuru::Config& light : lights["lights"].as_array())
+	{
+		if (light["name"].as_string() != lightName)
+			continue;
+
+		for (const configuru::Config& key : light["keys"].as_array())
+		{
+			std::vector<int64_t> values;
+			for (const configuru::Config& value : key.as_array())
+			{
+				values.push_back(value.as_integer<int64_t>());
+			}
+			keys.push_back(values);
+		}
+	}
+	return keys;
+}
+} // namespace
+
+bool take_recorder_test_light_keys_per_shot()
+{
+	UNIT_TEST_BEGIN("a spot light whose color changes mid-shot is keyed on the plate frame it changed on, and the "
+					"next shot keys it again on its own frame 0")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+	recorder->setShotSetupResolver(&resolveTestShotSetupWithLights);
+	recorder->setLightByteReader(&readTestLightBytes);
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	const int64_t firstArrivalUs= getTestSteadyClockUs();
+	writeTestShot(*recorder, 1, 100, firstArrivalUs);
+	writeTestShot(*recorder, 2, 200, firstArrivalUs + k_testShotFrames * k_testFramePeriodUs);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	// Each frame waits for the one before, so none drops and plate frame N is frame index first + N
+	success&= UNIT_TEST_CHECK(recorder->getFramesDropped() == 0);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::vector<std::vector<int64_t>> expectedKeys[2]= {
+		{{0, 255, 180, 120}, {k_testLightChangeFrameIndex - 100, 0, 40, 255}},
+		{{0, 0, 40, 255}},
+	};
+	const char* shotFolders[2]= {"shot_01_Scene_1", "shot_02_Scene_2"};
+	for (int shotIndex= 0; shotIndex < 2; ++shotIndex)
+	{
+		const std::filesystem::path shotFolder= recordingFolder / shotFolders[shotIndex];
+		const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+		success&= UNIT_TEST_CHECK(shot.is_object() && shot["lights"].as_string() == "lights.json");
+
+		const configuru::Config lights= parseTakeRecorderJsonFile(shotFolder / "lights.json");
+		success&= UNIT_TEST_CHECK(lights.is_object() && lights["format"].as_string() == "mikan-shot-lights");
+		if (!success)
+			break;
+
+		success&=
+			UNIT_TEST_CHECK(lights["frame_count"].as_integer<int64_t>() == shot["frame_count"].as_integer<int64_t>());
+		success&= UNIT_TEST_CHECK(lights["lights"].array_size() == 2);
+		success&= UNIT_TEST_CHECK(readTestLightKeys(lights, "LIGHT_Key") == expectedKeys[shotIndex]);
+		// A light whose bytes never read is keyed dark on frame 0 and nowhere else
+		const std::vector<std::vector<int64_t>> darkKeys= {{0, 0, 0, 0}};
+		success&= UNIT_TEST_CHECK(readTestLightKeys(lights, "LIGHT_Dark") == darkKeys);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_take_recorder_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("take_recorder")
@@ -1127,5 +1252,6 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_per_shot);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_without_pictures_is_black);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_that_fails_costs_only_its_binding);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_light_keys_per_shot);
 	UNIT_TEST_MODULE_END()
 }

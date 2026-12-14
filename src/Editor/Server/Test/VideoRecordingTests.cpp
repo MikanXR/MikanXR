@@ -1165,8 +1165,8 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 
 bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 {
-	UNIT_TEST_BEGIN("a frame the encoder queue drops is dropped from its extra movies too, so they keep the movie's "
-					"frame count, and a packet missing its pictures writes black")
+	UNIT_TEST_BEGIN("a frame the encoder queue drops is dropped from its extra movies and its light bytes too, so they "
+					"keep the movie's frames, and a packet missing its pictures writes black")
 
 	VideoRecordingFixtureDir fixture;
 	const int framesPushed= 40;
@@ -1199,6 +1199,8 @@ bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 		{
 			packet.extraBgr.push_back(cv::Mat(extraHeight, extraWidth, CV_8UC3, movieFrameColor(index % 24)));
 		}
+		// Two lights whose bytes name the packet they rode in
+		packet.lightBytes= {static_cast<uint8_t>(index), 7, 9, 200, static_cast<uint8_t>(index * 2), 1};
 		return packet;
 	};
 	for (int index= 0; index + 1 < framesPushed; ++index)
@@ -1232,6 +1234,17 @@ bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
+	}
+
+	// Each written frame keeps the light bytes of the packet it was written from, so a dropped packet's bytes are gone
+	// with its frame
+	success&= UNIT_TEST_CHECK(static_cast<int64_t>(result.writtenFrames.size()) == result.framesWritten);
+	for (const TakeWrittenFrame& writtenFrame : result.writtenFrames)
+	{
+		const int packetIndex= static_cast<int>((writtenFrame.captureTimestampUs - 1000) / 33333);
+		const std::vector<uint8_t> expectedBytes= {static_cast<uint8_t>(packetIndex),     7, 9, 200,
+												   static_cast<uint8_t>(packetIndex * 2), 1};
+		success&= UNIT_TEST_CHECK(writtenFrame.lightBytes == expectedBytes);
 	}
 
 	const TakeExtraMovieResult& extraResult= result.extraMovies[0];

@@ -633,6 +633,7 @@ bool shot_export_test_shot_manifest()
 	success&= UNIT_TEST_CHECK(!shot.has_key("audio"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("textures"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("shapes"));
+	success&= UNIT_TEST_CHECK(!shot.has_key("lights"));
 
 	const auto& meshes= shot["meshes"].as_array();
 	success&= UNIT_TEST_CHECK(meshes.size() == 1);
@@ -768,6 +769,116 @@ bool shot_export_test_shapes_and_textures()
 	success&= UNIT_TEST_CHECK(!unbound.has_key("material"));
 	success&= UNIT_TEST_CHECK(!unbound.has_key("sampler"));
 	success&= UNIT_TEST_CHECK(!unbound.has_key("texture"));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_lights()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("lights.json lists each spot light with its transform, cone and emitter spec, keys its bytes on "
+					"frame 0 and on each frame they change, and shot.json names it")
+	FixtureDir fixture;
+
+	ShotLight key;
+	key.name= "LIGHT_Key";
+	key.worldTransform= glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(-0.5f, 2.f, 1.25f)), glm::radians(-60.f),
+									glm::vec3(1.f, 0.f, 0.f));
+	key.coneAngleDegrees= 90.f;
+	key.coneRangeMeters= 0.3f;
+	key.maxWattage= 0.3f;
+	key.lumensPerWatt= 83.f;
+
+	ShotLight fill;
+	fill.name= "LIGHT_Fill";
+	fill.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(2.f, 1.f, 0.f));
+	fill.coneAngleDegrees= 45.f;
+	fill.coneRangeMeters= 4.f;
+	fill.maxWattage= 10.f;
+	fill.lumensPerWatt= 100.f;
+
+	// The key changes on frames 2 and 4 and back on 5, the fill holds one color, and frame 3 carries no bytes
+	const std::vector<std::vector<uint8_t>> frameBytes= {
+		{255, 180, 120, 10, 20, 30}, {255, 180, 120, 10, 20, 30}, {0, 0, 0, 10, 20, 30}, {},
+		{9, 8, 7, 10, 20, 30},       {0, 0, 0, 10, 20, 30},
+	};
+	std::string error;
+	const std::filesystem::path lightsPath= fixture.shotFolder / ShotExport::k_lightsFileName;
+	success&= UNIT_TEST_CHECK(ShotExport::writeLights({key, fill}, frameBytes, lightsPath, error));
+
+	configuru::Config lights;
+	success&= UNIT_TEST_CHECK(parseJsonFile(lightsPath, lights));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	success&= UNIT_TEST_CHECK(lights["format"].as_string() == "mikan-shot-lights");
+	success&= UNIT_TEST_CHECK(lights["version"].as_integer<int>() == 1);
+	success&= UNIT_TEST_CHECK(lights["frame_count"].as_integer<int64_t>() == (int64_t)frameBytes.size());
+	success&= UNIT_TEST_CHECK(lights["lights"].is_array() && lights["lights"].array_size() == 2);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const configuru::Config& keyConfig= lights["lights"][0];
+	success&= UNIT_TEST_CHECK(keyConfig["name"].as_string() == "LIGHT_Key");
+	success&= UNIT_TEST_CHECK(keyConfig["kind"].as_string() == "spot");
+	success&= UNIT_TEST_CHECK(keyConfig["transform"].array_size() == 16);
+	success&= UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(keyConfig["transform"]), key.worldTransform)
+							  < 1e-6f);
+	// Element 7 of the row-major list is the translation's y
+	success&= UNIT_TEST_CHECK(std::fabs(keyConfig["transform"][7].as_float() - 2.f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(keyConfig["cone_angle_degrees"].as_float() - 90.f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(keyConfig["cone_range_meters"].as_float() - 0.3f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(keyConfig["max_wattage"].as_float() - 0.3f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(keyConfig["lumens_per_watt"].as_float() - 83.f) < 1e-6f);
+
+	// Frame 3 had no bytes, so it reads as zeros, which frame 2 already held
+	const std::vector<std::vector<int64_t>> expectedKeyKeys= {
+		{0, 255, 180, 120}, {2, 0, 0, 0}, {4, 9, 8, 7}, {5, 0, 0, 0}};
+	const configuru::Config& keyKeys= keyConfig["keys"];
+	success&= UNIT_TEST_CHECK(keyKeys.is_array() && keyKeys.array_size() == expectedKeyKeys.size());
+	for (size_t keyIndex= 0; success && keyIndex < expectedKeyKeys.size(); ++keyIndex)
+	{
+		success&= UNIT_TEST_CHECK(keyKeys[keyIndex].array_size() == 4);
+		for (size_t element= 0; success && element < 4; ++element)
+		{
+			success&=
+				UNIT_TEST_CHECK(keyKeys[keyIndex][element].as_integer<int64_t>() == expectedKeyKeys[keyIndex][element]);
+		}
+	}
+
+	// The fill's one color gives one key on frame 0, then zeros on frame 3 and its color again on frame 4
+	const std::vector<std::vector<int64_t>> expectedFillKeys= {{0, 10, 20, 30}, {3, 0, 0, 0}, {4, 10, 20, 30}};
+	const configuru::Config& fillConfig= lights["lights"][1];
+	success&= UNIT_TEST_CHECK(fillConfig["name"].as_string() == "LIGHT_Fill");
+	success&= UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(fillConfig["transform"]), fill.worldTransform)
+							  < 1e-6f);
+	const configuru::Config& fillKeys= fillConfig["keys"];
+	success&= UNIT_TEST_CHECK(fillKeys.is_array() && fillKeys.array_size() == expectedFillKeys.size());
+	for (size_t keyIndex= 0; success && keyIndex < expectedFillKeys.size(); ++keyIndex)
+	{
+		for (size_t element= 0; success && element < 4; ++element)
+		{
+			success&= UNIT_TEST_CHECK(fillKeys[keyIndex][element].as_integer<int64_t>()
+									  == expectedFillKeys[keyIndex][element]);
+		}
+	}
+
+	// A light that never lights still has its key on frame 0
+	const configuru::Config dark= ShotExport::makeLightsConfig({key}, {{0, 0, 0}, {0, 0, 0}});
+	success&= UNIT_TEST_CHECK(dark["lights"][0]["keys"].array_size() == 1);
+	success&= UNIT_TEST_CHECK(dark["lights"][0]["keys"][0][0].as_integer<int64_t>() == 0);
+
+	// shot.json names the member only when the shot has lights
+	ShotManifest manifest= makeManifest();
+	success&= UNIT_TEST_CHECK(!ShotExport::makeShotConfig(manifest).has_key("lights"));
+	manifest.bHasLights= true;
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(shot.has_key("lights") && shot["lights"].as_string() == "lights.json");
+	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
 	UNIT_TEST_COMPLETE()
 }
 
@@ -1357,6 +1468,7 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_camera_track);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shapes_and_textures);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lights);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_file_stems);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_names);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shared_meshes);

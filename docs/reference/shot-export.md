@@ -1,6 +1,6 @@
 # Recordings and their shots
 
-How a take leaves the editor for an offline renderer: a take recorder output writes each recording as a folder that holds one shot folder per scene it passed through, and each shot folder holds the plate, its camera track in world space, the scene's model stencil meshes, the scene's quad shapes with a movie of each picture they show, the scene's lighting, the avatars clients recorded in the shot, and the shot's audio stems. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from a shot folder, and Blender renders and composites. The recorder itself is in [compositor.md](./compositor.md), the client side of avatar recording in [wire-protocol.md](./wire-protocol.md#avatar-recording), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
+How a take leaves the editor for an offline renderer: a take recorder output writes each recording as a folder that holds one shot folder per scene it passed through, and each shot folder holds the plate, its camera track in world space, the scene's model stencil meshes, the scene's quad shapes with a movie of each picture they show, the scene's lighting, the spot lights of the scene's stage with a track of their color, the avatars clients recorded in the shot, and the shot's audio stems. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from a shot folder, and Blender renders and composites. The recorder itself is in [compositor.md](./compositor.md), the client side of avatar recording in [wire-protocol.md](./wire-protocol.md#avatar-recording), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).
 
 ---
 
@@ -27,6 +27,7 @@ take_20261213_143334/
     frames.json
     lighting.json
     environment.hdr
+    lights.json
     avatars.json
     avatars.bin
     avatars/<client>_<recording id>_<shot index>.mkavtrk
@@ -70,13 +71,14 @@ take_20261213_143334/
 | `frames.json` | the frame map, the compositor frame index of each camera record and the client frame it took from each client |
 | `lighting.json` | the spherical harmonic coefficients and the key light |
 | `environment.hdr` | the lighting as a lat-long image |
+| `lights.json` | the spot lights of the scene's stage and the track of their channel bytes |
 | `avatars.json` | the avatar table |
 | `avatars.bin` | every avatar's pose records |
 | `avatars/*.mkavtrk` | the avatar tracks clients uploaded for this shot |
 | `audio/<label>.wav` | one per audio stem the recording held |
 | `textures/<source>.<ext>` | one movie per texture source the shot's quad shapes show, frame for frame with the plate |
 
-`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. The avatar members are written only when at least one avatar has a record on a frame the shot holds, and the manifest then names `avatars.json` as `avatars`. The audio members are written only when at least one stem finished whole, and the manifest then carries the `audio` block. The `shapes` block is written only when the compositor draws at least one quad shape of the scene, and the `textures` block only when at least one texture movie was written whole.
+`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. `lights.json` is written only when the scene's stage has at least one enabled spot light, and the manifest then names it as `lights`. The avatar members are written only when at least one avatar has a record on a frame the shot holds, and the manifest then names `avatars.json` as `avatars`. The audio members are written only when at least one stem finished whole, and the manifest then carries the `audio` block. The `shapes` block is written only when the compositor draws at least one quad shape of the scene, and the `textures` block only when at least one texture movie was written whole.
 
 ```
 {
@@ -99,6 +101,7 @@ take_20261213_143334/
   "lighting": "lighting.json",
   "environment": {"file": "environment.hdr", "projection": "equirectangular",
                   "width": 128, "height": 64, "center": "-Z", "right": "+X", "top": "+Y"},
+  "lights": "lights.json",
   "avatars": "avatars.json",
   "audio": {"stems": [
     {"label": "mic", "kind": "input", "file": "audio/mic.wav",
@@ -124,7 +127,7 @@ Version 2 differs from version 1 in four places:
 - a mesh `file` and an avatar `model` name the recording's shared folder, `../shared/meshes/<sha256>.glb` and `../shared/avatars/<sha256>.vrm`, where version 1 named `meshes/<name>.glb` and `avatars/<sha256>.vrm` in the shot folder
 - the plate is the encoder's own movie, not a capture member
 
-The `textures` and `shapes` blocks came later within version 2. They are optional, so a reader that does not know them reads the rest unchanged.
+The `textures` and `shapes` blocks and the `lights` member came later within version 2. They are optional, so a reader that does not know them reads the rest unchanged.
 
 The members read as follows:
 
@@ -159,6 +162,40 @@ A shot lists the quad shapes of its scene that the compositor's graph draws, and
 - **Only one shape graph pattern is understood.** A shape's saved graph that reaches exactly one `DrawShapeMeshNode` from `OnRenderShape`, with exactly one connected texture pin fed by a texture source, gives the shape its `material` (the material asset's file stem), its `sampler` (the texture uniform the pin feeds) and its `texture` (the source's name, the `name` of a `textures` entry). A shape with no graph or a graph of another pattern, a source of no known size, or a movie not written whole, is listed without the three keys, and the log carries a warning naming the shape and why.
 
 - **A movie's name is the source's component name, unique within the shot.** Component names are not unique, so a source whose name another source of the shot already took gets `_2`, `_3` appended, and each shape's `texture` names its own source's entry. Its file stem is that name made file safe as a shot folder's scene name is, with `_2`, `_3` appended when another source of the shot took the stem, ignoring case. The extension is the one its movie writer chose, named in `file`. Each movie's writer picks its backend on its own, so it can differ from the plate's.
+
+---
+
+## Spot lights
+
+A shot lists the enabled spot lights (`RGBSpotLightComponent`) of its scene's stage, the stage whose id is the light's `stage_id`, with a track of their DMX channel bytes, so a renderer can build one spot light per fixture and key its color and power on the frames they change.
+
+```
+{
+  "format": "mikan-shot-lights", "version": 1,
+  "frame_count": 217,
+  "lights": [
+    {"name": "LIGHT_gen_0", "kind": "spot",
+     "transform": [16 floats, row-major, light local to world],
+     "cone_angle_degrees": 90.0, "cone_range_meters": 0.3,
+     "max_wattage": 0.3, "lumens_per_watt": 83.0,
+     "keys": [[0, 255, 180, 120], [95, 0, 0, 0]]}
+  ]
+}
+```
+
+- **A spot light shines along its local -Z**, the axis the editor's cone is drawn along. `transform` is the light's world transform when the shot began. `cone_angle_degrees` is the full angle of the cone, and `cone_range_meters` its length.
+
+- **A key is `[plate frame index, red, green, blue]`.** The values are the raw DMX channel bytes, a fraction of the fixture's full output per channel, with no color transform applied. Each light's first key is on frame 0, and a key holds until the next one, which is written only on a frame whose bytes differ. `frame_count` is the plate's frame count.
+
+- **The bytes are sampled with the plate.** They are read from each light as a frame is composited and ride that frame's encoder packet, so a key falls on the plate frame composited in the tick the bytes changed, and a frame the encoder queue drops takes its sample with it. A light removed during the shot reads as zeros from then on.
+
+- **A light at full output emits `max_wattage * lumens_per_watt` lumens.** A consumer scales that by the bytes. The emitter spec is the fixture's own, set on the light in the project.
+
+- **A light's name is its component name, unique within the file**, with `_2`, `_3` appended to a name an earlier light took.
+
+- **A key can lead the change seen in the plate.** The bytes are read when the frame is composited, while the plate picture was captured a frame queue earlier, and a physical fixture and a client each add their own latency, so a key can fall a few frames before the change shows in the plate.
+
+- **A light disabled during a shot stays in it** with its component's bytes, since the disabled flag is read when the shot begins.
 
 ---
 
@@ -227,6 +264,7 @@ Everything in a shot folder is in the editor's world space: right handed, +Y up,
 | mesh | the model's own space | the model's own space, with its world transform in the manifest | `ModelStencilComponent`'s world transform |
 | quad shape | shape local, scaled by its size | shape local to world, without the size | `QuadShapeComponent`'s world transform |
 | lighting | stage space | stage space in `lighting.json`, world in `environment.hdr` | the rotation of the probe's stage |
+| spot light | light local, shining along -Z | light local to world | `RGBSpotLightComponent`'s world transform |
 
 A consumer applies one axis conversion of its own. Blender's is in the add-on's `convert.py`, and it needs none for the camera's own axes, since a Blender camera also looks down -Z with +Y up.
 
@@ -234,15 +272,15 @@ A consumer applies one axis conversion of its own. Blender's is in the add-on's 
 
 ## The code
 
-- `TakeRecorderOutputComponent` (`src/Editor/ECS/Output`) owns a recording: the recording folder, the shot sequencing on a change of compositor, the audio segments, `recording.json`, and the upload refreshes. Its default `resolveShotSetup` gathers a shot's setup on the main thread when the shot begins: the camera and its undistorted intrinsics, its stage-to-world transform, the scene's name and id, the enabled model stencils of the scene with a loaded model and the GLB bytes of each, the scene's light probe, and the quad shapes the compositor draws with the texture sources they show. Per frame it reads each texture source's picture back beside the video frame, each through an `OutputFrameReadback` of its own, and hands the pictures to the shot in the frame's packet. Tests replace the setup and the pixels through `setShotSetupResolver`, `setFramePixelReader` and `setSourcePixelReader`.
+- `TakeRecorderOutputComponent` (`src/Editor/ECS/Output`) owns a recording: the recording folder, the shot sequencing on a change of compositor, the audio segments, `recording.json`, and the upload refreshes. Its default `resolveShotSetup` gathers a shot's setup on the main thread when the shot begins: the camera and its undistorted intrinsics, its stage-to-world transform, the scene's name and id, the enabled model stencils of the scene with a loaded model and the GLB bytes of each, the scene's light probe, the quad shapes the compositor draws with the texture sources they show, and the enabled spot lights of the scene's stage (`gatherStageSpotLights`). Per frame it reads each texture source's picture back beside the video frame, each through an `OutputFrameReadback` of its own, samples each spot light's channel bytes, and hands the pictures and the bytes to the shot in the frame's packet. Tests replace the setup, the pixels and the light bytes through `setShotSetupResolver`, `setFramePixelReader`, `setSourcePixelReader` and `setLightByteReader`.
 
 - `ShapeNodeGraph::gatherDrawBindings` (`src/Editor/NodeEditors/Graphs/ShapeNodeGraph.h`) names what each draw node of a shape graph draws with, by walking the graph, and `findSingleTextureSourceBinding` picks the one pattern the shot understands ([scripting.md](./scripting.md)).
 
-- `TakeShotWriter` (`src/Editor/ECS/Output/TakeShotWriter.h`) is one shot: it creates the shot folder, runs a `TakeEncoder` into `.working/` with one extra movie per texture source, and once the encoder and the shot's audio segment are done writes every member on a worker thread of its own, in the order plate, texture movies, camera, frame map, meshes, lighting, audio, avatars, `shot.json`. The encoder writes each packet's pictures into the extra movies beside the plate frame, closes them with the plate, and stamps them with the plate's rate, and a movie that does not hold every plate frame is left out. Its states run recording, encoding, writing, then finished, empty (no frame, folder removed) or failed. `requestAvatarRefresh` runs the avatar join and `shot.json` again on the worker, from the camera track and frame map it keeps in memory.
+- `TakeShotWriter` (`src/Editor/ECS/Output/TakeShotWriter.h`) is one shot: it creates the shot folder, runs a `TakeEncoder` into `.working/` with one extra movie per texture source, and once the encoder and the shot's audio segment are done writes every member on a worker thread of its own, in the order plate, texture movies, camera, frame map, meshes, lighting, lights, audio, avatars, `shot.json`. The encoder writes each packet's pictures into the extra movies beside the plate frame, closes them with the plate, and stamps them with the plate's rate, and a movie that does not hold every plate frame is left out. It hands back each written frame's light bytes in its `TakeWrittenFrame`. Its states run recording, encoding, writing, then finished, empty (no frame, folder removed) or failed. `requestAvatarRefresh` runs the avatar join and `shot.json` again on the worker, from the camera track and frame map it keeps in memory.
 
 - `TakeAudioStems` (`src/Editor/ECS/Output/TakeAudioStems.h`) opens one `AudioStemRecorder` per source at arming, and per shot begins a segment at the shot's plate zero into `.working/audio/` and ends it at the shot's audio end on a thread of its own. `placeInShot` moves a finished segment's stems to `audio/` and carries their anchors to plate time.
 
-- `ShotExport` (`src/Editor/Export/ShotExport.h`) holds the member writers, which name no ECS, GL, or window type: `writeCameraTrack`, `writeSharedMesh`, `writeLighting`, `writeEnvironmentMap`, `makeShotConfig`, `makeRecordingConfig`, `makeShotFolderName`, and the atomic file writes every member goes through.
+- `ShotExport` (`src/Editor/Export/ShotExport.h`) holds the member writers, which name no ECS, GL, or window type: `writeCameraTrack`, `writeSharedMesh`, `writeLighting`, `writeEnvironmentMap`, `writeLights`, `makeShotConfig`, `makeRecordingConfig`, `makeShotFolderName`, and the atomic file writes every member goes through.
 
 - `ShotAvatarExport` (`src/Editor/Export/ShotAvatarExport.h`) finds a shot's avatar tracks, joins their records through the frame map, and writes the avatar members. It reads the track bytes itself rather than through `AvatarTrack::loadFromFile`, which resolves the path through the project.
 
@@ -263,11 +301,11 @@ python tools/automate.py "function invoke TakeRecorderOutputSystem <id> start_re
 
 ## Tests
 
-The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) checks the member writers: the camera track against the stage-to-world transform, the manifest's version 2 keys and `recording.json`, the `textures` and `shapes` blocks with a shape's transform round trip and a shape without a texture, the texture movie stems of sources whose names sanitize alike, the unique manifest names of sources that share a name, a shared mesh written once for two shots, the environment's orientation, the audio block and its anchors, and the shot folder names. Its avatar cases write an avatar track through the client SDK's C API and check the table, the shared model present and absent, the record times from the camera track, the roots carried into the world, the dropped and the duplicate records, the join by client frame for a client free running at twice the plate rate, one slower than the plate, and client frames never composited, the fallback on `frame_indices` for a version 1 map and for a map with no array for the client, that a mismatched frame map joins no avatars, and that a `TakeShotWriter` rewrites `shot.json` when a track and then a model arrive after the shot is written.
+The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotExportTests.cpp`) checks the member writers: the camera track against the stage-to-world transform, the manifest's version 2 keys and `recording.json`, the `textures` and `shapes` blocks with a shape's transform round trip and a shape without a texture, the texture movie stems of sources whose names sanitize alike, the unique manifest names of sources that share a name, `lights.json` with its transforms, its keys on frame 0 and on each change, a frame short of bytes read as zeros, and the manifest's `lights` entry present only with lights, a shared mesh written once for two shots, the environment's orientation, the audio block and its anchors, and the shot folder names. Its avatar cases write an avatar track through the client SDK's C API and check the table, the shared model present and absent, the record times from the camera track, the roots carried into the world, the dropped and the duplicate records, the join by client frame for a client free running at twice the plate rate, one slower than the plate, and client frames never composited, the fallback on `frame_indices` for a version 1 map and for a map with no array for the client, that a mismatched frame map joins no avatars, and that a `TakeShotWriter` rewrites `shot.json` when a track and then a model arrive after the shot is written.
 
-The `take_recorder` module drives a recorder through scripted frames of two compositors and a scripted audio stream, and checks the two shot folders, their entries in `recording.json`, the recording events in order, the per-shot stems split at the second shot's plate zero with no gap, that a shot with no frame leaves nothing, that a texture source's movie lands in each shot's `textures/` under the source's name with the plate's frame count, that a source with no picture records that many black frames, and that a source whose movie cannot be written leaves the shot whole, out of `textures` and its shape without a binding, with the other source's movie intact.
+The `take_recorder` module drives a recorder through scripted frames of two compositors and a scripted audio stream, and checks the two shot folders, their entries in `recording.json`, the recording events in order, the per-shot stems split at the second shot's plate zero with no gap, that a shot with no frame leaves nothing, that a texture source's movie lands in each shot's `textures/` under the source's name with the plate's frame count, that a source with no picture records that many black frames, and that a source whose movie cannot be written leaves the shot whole, out of `textures` and its shape without a binding, with the other source's movie intact. With scripted light bytes it checks that a spot light whose color changes mid-shot is keyed on the plate frame it changed on, that the next shot keys it again on its own frame 0, that a light whose bytes never read is keyed dark on frame 0 only, and that a shot without lights has no `lights.json`.
 
-The `video_recording` module checks that a frame the encoder queue drops leaves the plate and its extra movie with equal frame counts and each extra frame paired with its plate frame, that a packet missing its picture writes a black frame, that an extra movie is stamped with the plate's measured rate, that a burst of frames pushed while the movies open is all taken, and that the deeper queue ends once the burst has drained or once that many frames are written. The `shape_graph_bindings` module checks the draw binding walk on shape graphs built in memory: one draw node sampling one texture source, two draw nodes and their two materials, and a texture asset in place of a source. Without a window a material loads no uniforms, so those tests add the draw node's texture pin themselves.
+The `video_recording` module checks that a frame the encoder queue drops leaves the plate and its extra movie with equal frame counts and each extra frame and each written frame's light bytes paired with its plate frame, that a packet missing its picture writes a black frame, that an extra movie is stamped with the plate's measured rate, that a burst of frames pushed while the movies open is all taken, and that the deeper queue ends once the burst has drained or once that many frames are written. The `shape_graph_bindings` module checks the draw binding walk on shape graphs built in memory: one draw node sampling one texture source, two draw nodes and their two materials, and a texture asset in place of a source. Without a window a material loads no uniforms, so those tests add the draw node's texture pin themselves.
 
 The add-on's own checks import a folder into headless Blender and compare each mesh vertex's projection through Blender's camera against the pinhole projection from `camera.json`.
 
@@ -281,6 +319,9 @@ The add-on's own checks import a folder into headless Blender and compare each m
 - A shape's transform and size are taken when the shot begins, so a shape that moves during the shot is written where it began.
 - A texture movie has no alpha, so a picture with transparent parts is recorded opaque.
 - A shape graph of any other pattern than one draw node sampling one texture source carries no material, sampler or texture.
+- A spot light's transform, cone and emitter spec are taken when the shot begins, so a light that moves during the shot is written where it began. Only its color is a track.
+- Pixel grids are not written, only spot lights.
+- The light probe was captured from the real set, which the physical fixtures already light, so a renderer that adds the environment and the spot lights can count that light twice. The add-on's `LIGHT_STRENGTH_SCALE` and the world strength are the knobs that balance them.
 - The occlusion matte is not built for a recording, so a consumer gets the mesh's silhouettes uncorrected ([occlusion-matte.md](./occlusion-matte.md)).
 - The meshes, lighting and stage-to-world transform are taken when the shot begins, so an edit during the shot is not in it.
 - The lighting is order-2 spherical harmonics, which lights a matte surface and gives a glossy one nothing to reflect.

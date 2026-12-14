@@ -11,6 +11,7 @@
 #include "glm/matrix.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <cmath>
@@ -246,6 +247,64 @@ bool ShotExport::writeEnvironmentMap(const ShotLighting& lighting, const std::fi
 	return writeFileAtomically(path, bytes.data(), bytes.size(), outError);
 }
 
+configuru::Config ShotExport::makeLightsConfig(const std::vector<ShotLight>& lights,
+											   const std::vector<std::vector<uint8_t>>& frameBytes)
+{
+	configuru::Config lightList= configuru::Config::array();
+	for (size_t lightIndex= 0; lightIndex < lights.size(); ++lightIndex)
+	{
+		const ShotLight& light= lights[lightIndex];
+		const size_t firstByte= lightIndex * 3;
+
+		configuru::Config keys= configuru::Config::array();
+		std::array<uint8_t, 3> lastRgb= {0, 0, 0};
+		for (size_t frameIndex= 0; frameIndex < frameBytes.size(); ++frameIndex)
+		{
+			const std::vector<uint8_t>& bytes= frameBytes[frameIndex];
+			std::array<uint8_t, 3> rgb= {0, 0, 0};
+			if (firstByte + 3 <= bytes.size())
+			{
+				rgb= {bytes[firstByte], bytes[firstByte + 1], bytes[firstByte + 2]};
+			}
+
+			if (frameIndex > 0 && rgb == lastRgb)
+				continue;
+
+			configuru::Config key= configuru::Config::array();
+			key.push_back(static_cast<int64_t>(frameIndex));
+			key.push_back(static_cast<int64_t>(rgb[0]));
+			key.push_back(static_cast<int64_t>(rgb[1]));
+			key.push_back(static_cast<int64_t>(rgb[2]));
+			keys.push_back(key);
+			lastRgb= rgb;
+		}
+
+		configuru::Config lightConfig= configuru::Config::object();
+		lightConfig["name"]= light.name;
+		lightConfig["kind"]= "spot";
+		lightConfig["transform"]= matrixToRowMajorConfig(light.worldTransform);
+		lightConfig["cone_angle_degrees"]= static_cast<double>(light.coneAngleDegrees);
+		lightConfig["cone_range_meters"]= static_cast<double>(light.coneRangeMeters);
+		lightConfig["max_wattage"]= static_cast<double>(light.maxWattage);
+		lightConfig["lumens_per_watt"]= static_cast<double>(light.lumensPerWatt);
+		lightConfig["keys"]= keys;
+		lightList.push_back(lightConfig);
+	}
+
+	configuru::Config pt= configuru::Config::object();
+	pt["format"]= k_lightsFormatName;
+	pt["version"]= static_cast<int64_t>(k_lightsVersion);
+	pt["frame_count"]= static_cast<int64_t>(frameBytes.size());
+	pt["lights"]= lightList;
+	return pt;
+}
+
+bool ShotExport::writeLights(const std::vector<ShotLight>& lights, const std::vector<std::vector<uint8_t>>& frameBytes,
+							 const std::filesystem::path& path, std::string& outError)
+{
+	return writeJsonFileAtomically(path, makeLightsConfig(lights, frameBytes), outError);
+}
+
 bool ShotExport::writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
 								 std::string& outShotRelativeFile, std::string& outError)
 {
@@ -361,6 +420,11 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 
 		pt["lighting"]= k_lightingFileName;
 		pt["environment"]= environment;
+	}
+
+	if (manifest.bHasLights)
+	{
+		pt["lights"]= k_lightsFileName;
 	}
 
 	if (manifest.bHasAvatars)

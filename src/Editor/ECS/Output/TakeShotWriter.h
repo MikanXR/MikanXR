@@ -52,6 +52,8 @@ struct TakeShotSetup
 	// pictures
 	std::vector<ShotShape> shapes;
 	std::vector<TakeShotTextureSource> textureSources;
+	// The enabled spot lights of the scene's stage, in the order of each frame's light bytes
+	std::vector<ShotLight> lights;
 };
 
 // The recording a shot belongs to, which its shots share
@@ -139,6 +141,8 @@ public:
 
 	// The texture sources whose pictures each frame carries, in order
 	const std::vector<TakeShotTextureSource>& getTextureSources() const { return m_setup.textureSources; }
+	// The lights whose bytes each frame carries, in order
+	const std::vector<ShotLight>& getLights() const { return m_setup.lights; }
 
 	// The audio segment the shot's stems are in, held for the owner
 	int audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;

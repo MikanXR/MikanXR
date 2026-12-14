@@ -22,6 +22,8 @@
 #include "PropertyInterface.h"
 #include "QuadShapeComponent.h"
 #include "QuadShapeSystem.h"
+#include "RGBSpotLightComponent.h"
+#include "RGBSpotLightSystem.h"
 #include "SceneComponent.h"
 #include "StageComponent.h"
 #include "TakeNaming.h"
@@ -289,6 +291,50 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 	}
 }
 
+// The enabled spot lights of the scene's stage, each with its place, cone and emitter spec as they stand now, and the
+// components in the same order. Names are made unique across the list.
+void gatherStageSpotLights(const SceneComponent& scene, std::vector<ShotLight>& outLights,
+						   std::vector<RGBSpotLightComponentWeakPtr>& outLightComponents)
+{
+	RGBSpotLightSystemPtr lightSystem= scene.getObjectSystemOfType<RGBSpotLightSystem>();
+	const MikanStageID stageId= scene.getParentStageId();
+	if (!lightSystem || stageId == INVALID_MIKAN_ID)
+		return;
+
+	const size_t firstLightIndex= outLights.size();
+	for (const auto& lightPair : lightSystem->getComponentMap())
+	{
+		RGBSpotLightComponentPtr light= lightPair.second.lock();
+		if (!light)
+			continue;
+
+		RGBSpotLightDefinitionPtr definition= light->getRGBSpotLightDefinition();
+		if (definition->getIsDisabled() || definition->getOwnerStageId() != stageId)
+			continue;
+
+		ShotLight shotLight;
+		shotLight.name= definition->getComponentName();
+		shotLight.worldTransform= light->getWorldTransform();
+		shotLight.coneAngleDegrees= definition->getConeAngleDegrees();
+		shotLight.coneRangeMeters= definition->getConeRangeMeters();
+		shotLight.maxWattage= definition->getMaxWattage();
+		shotLight.lumensPerWatt= definition->getLumensPerWatt();
+		outLights.push_back(shotLight);
+		outLightComponents.push_back(light);
+	}
+
+	std::vector<std::string> names;
+	for (size_t lightIndex= firstLightIndex; lightIndex < outLights.size(); ++lightIndex)
+	{
+		names.push_back(outLights[lightIndex].name);
+	}
+	const std::vector<std::string> uniqueNames= ShotExport::makeUniqueNames(names);
+	for (size_t nameIndex= 0; nameIndex < uniqueNames.size(); ++nameIndex)
+	{
+		outLights[firstLightIndex + nameIndex].name= uniqueNames[nameIndex];
+	}
+}
+
 void gatherSceneLighting(const SceneComponent& scene, ShotLighting& outLighting)
 {
 	LightEnvironmentComponentPtr probe= scene.getLightEnvironment();
@@ -446,6 +492,7 @@ void TakeRecorderOutputComponent::dispose()
 	unbindFromOwnerSystem();
 	m_readback.reset();
 	m_sourceReadbacks.clear();
+	m_shotLights.clear();
 
 	OutputComponent::dispose();
 }
@@ -557,9 +604,9 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 
 		// A recording whose first shot cannot begin is refused before it leaves anything
 		TakeShotSetup setup;
-		std::vector<TextureSourceComponentWeakPtr> textureSources;
+		ShotSetupComponents components;
 		eTakeRecorderError error= eTakeRecorderError::none;
-		if (!resolveShotSetup(frame, setup, textureSources, error))
+		if (!resolveShotSetup(frame, setup, components, error))
 		{
 			m_lastError= error;
 			discardArming();
@@ -572,7 +619,7 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 			return;
 		}
 
-		if (!beginShot(std::move(setup), textureSources))
+		if (!beginShot(std::move(setup), components))
 		{
 			requestStop();
 			return;
@@ -588,16 +635,16 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 			endShot();
 
 			TakeShotSetup setup;
-			std::vector<TextureSourceComponentWeakPtr> textureSources;
+			ShotSetupComponents components;
 			eTakeRecorderError error= eTakeRecorderError::none;
-			if (!resolveShotSetup(frame, setup, textureSources, error))
+			if (!resolveShotSetup(frame, setup, components, error))
 			{
 				m_lastError= error;
 				requestStop();
 				return;
 			}
 
-			if (!beginShot(std::move(setup), textureSources))
+			if (!beginShot(std::move(setup), components))
 			{
 				requestStop();
 				return;
@@ -658,6 +705,7 @@ void TakeRecorderOutputComponent::closeOutput()
 
 	m_readback.reset();
 	m_sourceReadbacks.clear();
+	m_shotLights.clear();
 	m_pendingFrame= PendingFrame();
 }
 
@@ -705,9 +753,9 @@ bool TakeRecorderOutputComponent::beginRecording()
 	return true;
 }
 
-bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup,
-											const std::vector<TextureSourceComponentWeakPtr>& textureSources)
+bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSetupComponents& components)
 {
+	const std::vector<TextureSourceComponentWeakPtr>& textureSources= components.textureSources;
 	std::unique_ptr<OutputFrameReadback> readback;
 	std::vector<ShotSourceReadback> sourceReadbacks;
 	if (!m_framePixelReader)
@@ -759,6 +807,7 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup,
 
 	m_readback= std::move(readback);
 	m_sourceReadbacks= std::move(sourceReadbacks);
+	m_shotLights= components.lights;
 	m_pendingFrame= PendingFrame();
 	m_currentShot= shot;
 	m_shots.push_back(shot);
@@ -781,10 +830,10 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup,
 }
 
 bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup,
-												   std::vector<TextureSourceComponentWeakPtr>& outTextureSources,
+												   ShotSetupComponents& outComponents,
 												   eTakeRecorderError& outError) const
 {
-	outTextureSources.clear();
+	outComponents= ShotSetupComponents();
 	if (m_shotSetupResolver)
 		return m_shotSetupResolver(frame, outSetup, outError);
 
@@ -854,6 +903,7 @@ bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, Tak
 		outSetup.sceneName= scene->getDefinition()->getComponentName();
 		gatherSceneMeshes(*scene, outSetup.meshes);
 		gatherSceneLighting(*scene, outSetup.lighting);
+		gatherStageSpotLights(*scene, outSetup.lights, outComponents.lights);
 
 		// Only the shapes the composite draws are in the shot
 		if (CompositorNodeGraphPtr compositorGraph= compositor->getActiveCompositorNodeGraph())
@@ -861,7 +911,7 @@ bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, Tak
 			CompositorGraphReferences graphReferences;
 			compositorGraph->gatherReferencedSceneObjects(graphReferences);
 			gatherSceneShapes(*scene, graphReferences.shapeIds, outSetup.shapes, outSetup.textureSources,
-							  outTextureSources);
+							  outComponents.textureSources);
 		}
 	}
 	else
@@ -884,6 +934,9 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 	thisFrame.bHasPose= frame.bHasAperturePose;
 	thisFrame.cameraToStage= frame.aperturePose_StageSpace;
 	thisFrame.clientFrames= frame.clientFrames;
+	// The lights as they stand while this frame composites. Kept with the frame's metadata, they reach the encoder
+	// with this frame's pixels a frame later.
+	thisFrame.lightBytes= sampleLightBytes(frame);
 
 	if (m_framePixelReader)
 	{
@@ -953,6 +1006,36 @@ std::vector<cv::Mat> TakeRecorderOutputComponent::readSourcePixelsNow(const Outp
 	return pictures;
 }
 
+std::vector<uint8_t> TakeRecorderOutputComponent::sampleLightBytes(const OutputFrame& frame) const
+{
+	std::vector<uint8_t> bytes;
+	if (!m_currentShot)
+		return bytes;
+
+	const std::vector<ShotLight>& lights= m_currentShot->getLights();
+	bytes.assign(lights.size() * 3, 0);
+	for (size_t index= 0; index < lights.size(); ++index)
+	{
+		std::array<uint8_t, 3> rgb= {0, 0, 0};
+		if (m_lightByteReader)
+		{
+			if (!m_lightByteReader(index, lights[index].name, frame, rgb))
+			{
+				rgb= {0, 0, 0};
+			}
+		}
+		else if (RGBSpotLightComponentPtr light= index < m_shotLights.size() ? m_shotLights[index].lock() : nullptr)
+		{
+			rgb= {light->getRed(), light->getGreen(), light->getBlue()};
+		}
+
+		bytes[index * 3]= rgb[0];
+		bytes[index * 3 + 1]= rgb[1];
+		bytes[index * 3 + 2]= rgb[2];
+	}
+	return bytes;
+}
+
 // Every readback copies once a frame, blitted or not, so each hands back the picture blitted one copy before, as the
 // plate's does. A source with no picture that frame is not blitted, and the flag kept with it makes its frame black.
 std::vector<cv::Mat> TakeRecorderOutputComponent::cycleSourceReadbacks(bool bBlitCurrent)
@@ -1012,6 +1095,7 @@ void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, std::vector<
 	packet.cameraToStage= pending.cameraToStage;
 	packet.sourceFrameIndex= pending.frameIndex;
 	packet.clientFrames= pending.clientFrames;
+	packet.lightBytes= pending.lightBytes;
 	// A full queue drops the frame and counts it. The queue is empty for the first frame, so the first frame taken
 	// is the movie's frame 0 and the shot's plate zero.
 	if (!shot->pushFrame(std::move(packet)) || shot->getFramesPushed() != 1)
@@ -1041,6 +1125,7 @@ void TakeRecorderOutputComponent::drainReadback()
 	m_pendingFrame= PendingFrame();
 	m_readback.reset();
 	m_sourceReadbacks.clear();
+	m_shotLights.clear();
 }
 
 void TakeRecorderOutputComponent::endShot()
@@ -1187,6 +1272,7 @@ void TakeRecorderOutputComponent::completeRecording()
 	m_currentShot.reset();
 	m_readback.reset();
 	m_sourceReadbacks.clear();
+	m_shotLights.clear();
 	m_pendingFrame= PendingFrame();
 	m_state= eTakeRecorderState::idle;
 }
