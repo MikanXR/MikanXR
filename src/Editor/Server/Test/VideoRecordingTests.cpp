@@ -1180,6 +1180,7 @@ bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 	job.fps= 30.0;
 	// A queue of one fills while the encoder opens its movies on the first frame
 	job.maxQueuedFrames= 1;
+	job.maxQueuedFramesWhileOpening= 1;
 	TakeExtraMovieJob extraMovie;
 	extraMovie.stemPath= fixture.root / "extra";
 	extraMovie.width= extraWidth;
@@ -1282,6 +1283,141 @@ bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 	UNIT_TEST_COMPLETE()
 }
 
+bool video_recording_test_take_encoder_keeps_frames_while_movies_open()
+{
+	UNIT_TEST_BEGIN("frames that arrive while the encoder opens its movies wait in a deeper queue, so the start of "
+					"a take drops none")
+
+	VideoRecordingFixtureDir fixture;
+	const int framesPushed= 30;
+	const int extraWidth= 64;
+	const int extraHeight= 48;
+
+	TakeEncoderJob job;
+	job.stemPath= fixture.root / "movie";
+	job.sessionId= "session-opening";
+	job.fps= 30.0;
+	// A queue of one would drop nearly every frame of a burst, were it not deeper while the movies open
+	job.maxQueuedFrames= 1;
+	job.maxQueuedFramesWhileOpening= framesPushed;
+	TakeExtraMovieJob extraMovie;
+	extraMovie.stemPath= fixture.root / "extra";
+	extraMovie.width= extraWidth;
+	extraMovie.height= extraHeight;
+	job.extraMovies.push_back(extraMovie);
+
+	// The whole burst is pushed before the first frame can be written
+	std::vector<TakeFramePacket> packets;
+	for (int index= 0; index < framesPushed; ++index)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index % 24));
+		packet.captureTimestampUs= 1000 + index * 33333;
+		packet.extraBgr.push_back(cv::Mat(extraHeight, extraWidth, CV_8UC3, movieFrameColor(index % 24)));
+		packets.push_back(std::move(packet));
+	}
+
+	TakeEncoder encoder;
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	int framesTaken= 0;
+	for (TakeFramePacket& packet : packets)
+	{
+		if (encoder.pushFrame(std::move(packet)))
+		{
+			++framesTaken;
+		}
+	}
+	const TakeEncoderResult result= encoder.takeResult();
+	success&= UNIT_TEST_CHECK(framesTaken == framesPushed);
+	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() == 0);
+	success&= UNIT_TEST_CHECK(result.bOk && result.framesWritten == framesPushed);
+	success&= UNIT_TEST_CHECK(result.extraMovies.size() == 1 && result.extraMovies[0].bWhole
+							  && result.extraMovies[0].framesWritten == framesPushed);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_take_encoder_leaves_the_opening_queue()
+{
+	UNIT_TEST_BEGIN("the deeper queue of the opening ends once its burst has drained, and an encoder that never drains "
+					"leaves it once it has written that many frames")
+
+	VideoRecordingFixtureDir fixture;
+	auto makePacket= [](int index)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index % 24));
+		packet.captureTimestampUs= 1000 + index * 33333;
+		return packet;
+	};
+	auto waitForFramesWritten= [](TakeEncoder& encoder, int64_t frameCount)
+	{
+		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (encoder.getFramesWritten() < frameCount && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		return encoder.getFramesWritten() >= frameCount;
+	};
+
+	// A burst the opening queue takes whole, then a burst after it has drained, which the queue of one holds to one
+	// frame at a time
+	const int burstFrames= 30;
+	TakeEncoderJob job;
+	job.stemPath= fixture.root / "drained";
+	job.sessionId= "session-drained";
+	job.fps= 30.0;
+	job.maxQueuedFrames= 1;
+	job.maxQueuedFramesWhileOpening= burstFrames;
+
+	std::vector<TakeFramePacket> packets;
+	for (int index= 0; index < 2 * burstFrames; ++index)
+	{
+		packets.push_back(makePacket(index));
+	}
+
+	TakeEncoder encoder;
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	int firstBurstTaken= 0;
+	for (int index= 0; index < burstFrames; ++index)
+	{
+		firstBurstTaken+= encoder.pushFrame(std::move(packets[index])) ? 1 : 0;
+	}
+	success&= UNIT_TEST_CHECK(firstBurstTaken == burstFrames);
+	success&= UNIT_TEST_CHECK(waitForFramesWritten(encoder, burstFrames));
+	for (int index= burstFrames; index < 2 * burstFrames; ++index)
+	{
+		encoder.pushFrame(std::move(packets[index]));
+	}
+	TakeEncoderResult result= encoder.takeResult();
+	printf("      after the drain, %lld of %d frames dropped\n", (long long)encoder.getFramesDropped(), burstFrames);
+	success&= UNIT_TEST_CHECK(result.bOk);
+	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() > 0);
+	success&= UNIT_TEST_CHECK(result.framesWritten == 2 * burstFrames - encoder.getFramesDropped());
+
+	// With no queue past the opening, only the bound on frames written ends it: the opening takes its frames one at a
+	// time, the frame written past the bound ends it, and every push after that drops
+	const int openingFrames= 5;
+	job.stemPath= fixture.root / "bounded";
+	job.maxQueuedFrames= 0;
+	job.maxQueuedFramesWhileOpening= openingFrames;
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	for (int index= 0; index <= openingFrames; ++index)
+	{
+		success&= UNIT_TEST_CHECK(encoder.pushFrame(makePacket(index)));
+		success&= UNIT_TEST_CHECK(waitForFramesWritten(encoder, index + 1));
+	}
+	for (int index= openingFrames + 1; index < openingFrames + 4; ++index)
+	{
+		success&= UNIT_TEST_CHECK(!encoder.pushFrame(makePacket(index)));
+	}
+	result= encoder.takeResult();
+	success&= UNIT_TEST_CHECK(result.bOk && result.framesWritten == openingFrames + 1);
+	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() == 3);
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool video_recording_test_take_recorder_start_and_stop()
 {
 	UNIT_TEST_BEGIN("take recorder arms only from idle while enabled, and stop disarms or refuses")
@@ -1377,6 +1513,8 @@ bool run_video_recording_tests()
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_mp4_stamp_on_hand_built_movies);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_stamps_measured_rate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_keeps_frames_while_movies_open);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_leaves_the_opening_queue);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_start_and_stop);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_refuses_unrecordable_frame);
 	UNIT_TEST_MODULE_END()

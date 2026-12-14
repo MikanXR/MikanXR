@@ -77,6 +77,10 @@ struct TakeEncoderJob
 	// Frames waiting for the encoder. Deeper hides a slow encoder longer but holds
 	// that many full frames in memory.
 	size_t maxQueuedFrames= 8;
+	// Frames waiting while the movies open. Opening blocks the encoder for many frame
+	// times, so the queue takes this many until the first frame is written and the
+	// backlog has drained under maxQueuedFrames, or until this many frames are written.
+	size_t maxQueuedFramesWhileOpening= 90;
 	// Stamp the movie with the rate its frames really arrived at, measured from their
 	// capture timestamps, in place of fps. The pose records' time_us follow the
 	// stamped rate. A take too short to measure, or a movie the stamp refuses, keeps fps.
@@ -172,7 +176,10 @@ struct TakeEncoderResult
 // it. A pose record's time_us is the constant-rate presentation time of its
 // frame, at the job's fps or at the stamped measured rate. The track is written
 // at the finish, once the rate is known. A frame the queue cannot take is dropped together with its pose and its
-// extra movies' pictures, so the movies and the track stay in lockstep. A failed run leaves no media behind.
+// extra movies' pictures, so the movies and the track stay in lockstep. The
+// queue is deeper while the movies open, so the start of a take drops no frame while the open takes fewer than
+// maxQueuedFramesWhileOpening frame times. The deeper queue ends once the backlog drains or that many frames are
+// written. A failed run leaves no media behind.
 //
 // Called from one owning thread. The owner pushes frames, requests the finish,
 // polls isDone() and then takes the result.
@@ -213,6 +220,10 @@ private:
 	std::condition_variable m_queueCondVar;
 	std::deque<TakeFramePacket> m_queue;
 	size_t m_maxQueuedFrames= 0;
+	size_t m_maxQueuedFramesWhileOpening= 0;
+	// Until the first frame is written and the queue has drained under m_maxQueuedFrames, or
+	// m_maxQueuedFramesWhileOpening frames are written
+	bool m_bOpening= false;
 	bool m_bFinishRequested= false;
 	std::atomic<bool> m_bDone{false};
 	std::atomic<int64_t> m_framesWritten{0};

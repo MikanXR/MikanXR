@@ -106,6 +106,8 @@ bool TakeEncoder::start(const TakeEncoderJob& job)
 
 	m_queue.clear();
 	m_maxQueuedFrames= job.maxQueuedFrames;
+	m_maxQueuedFramesWhileOpening= std::max(job.maxQueuedFramesWhileOpening, job.maxQueuedFrames);
+	m_bOpening= true;
 	m_bFinishRequested= false;
 	m_bDone= false;
 	m_framesWritten= 0;
@@ -132,7 +134,7 @@ bool TakeEncoder::pushFrame(TakeFramePacket&& packet)
 		m_arrivalFit.addArrival(packet.arrivalIndex, packet.captureTimestampUs);
 
 		// A full queue drops the newest frame
-		if (m_queue.size() >= m_maxQueuedFrames)
+		if (m_queue.size() >= (m_bOpening ? m_maxQueuedFramesWhileOpening : m_maxQueuedFrames))
 		{
 			++m_framesDropped;
 			return false;
@@ -224,6 +226,14 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 				packet= std::move(m_queue.front());
 				m_queue.pop_front();
 				bHavePacket= true;
+				// The movies opened on the first frame, and the backlog of that wait is gone. An encoder that never
+				// drains its backlog leaves the deeper queue once it has written that many frames.
+				if (m_bOpening && frameIndex > 0
+					&& (m_queue.size() < m_maxQueuedFrames
+						|| frameIndex >= static_cast<int64_t>(m_maxQueuedFramesWhileOpening)))
+				{
+					m_bOpening= false;
+				}
 			}
 			else if (m_bFinishRequested)
 			{
