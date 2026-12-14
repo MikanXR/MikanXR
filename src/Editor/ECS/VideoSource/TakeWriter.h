@@ -39,9 +39,24 @@ struct TakeFramePacket
 	int64_t sourceFrameIndex= -1;
 	// The client frame each client's picture in the frame came from, written to the frame map
 	ClientFrameStampList clientFrames;
+	// One CV_8UC3 BGR picture per extra movie of the job, in job order, each of that movie's size. The packet carries
+	// them so a dropped frame drops from every movie at once.
+	std::vector<cv::Mat> extraBgr;
+	// The channel bytes of each light when the frame was composited, three per light in the job owner's light order.
+	// The packet carries them so a dropped frame drops its sample.
+	std::vector<uint8_t> lightBytes;
 	// The frame's place among every frame pushed to the encoder, dropped ones
 	// included. Assigned by TakeEncoder::pushFrame.
 	int64_t arrivalIndex= 0;
+};
+
+// A movie written frame for frame beside the main one, from each packet's picture for it
+struct TakeExtraMovieJob
+{
+	// The media path without its extension
+	std::filesystem::path stemPath;
+	int width= 0;
+	int height= 0;
 };
 
 // What one encoder run writes
@@ -65,10 +80,16 @@ struct TakeEncoderJob
 	// Frames waiting for the encoder. Deeper hides a slow encoder longer but holds
 	// that many full frames in memory.
 	size_t maxQueuedFrames= 8;
+	// Frames waiting while the movies open. Opening blocks the encoder for many frame
+	// times, so the queue takes this many until the first frame is written and the
+	// backlog has drained under maxQueuedFrames, or until this many frames are written.
+	size_t maxQueuedFramesWhileOpening= 90;
 	// Stamp the movie with the rate its frames really arrived at, measured from their
 	// capture timestamps, in place of fps. The pose records' time_us follow the
 	// stamped rate. A take too short to measure, or a movie the stamp refuses, keeps fps.
 	bool bStampMeasuredRate= false;
+	// Movies with exactly the main movie's frames, rate and stamp. A still writes none.
+	std::vector<TakeExtraMovieJob> extraMovies;
 };
 
 constexpr int64_t k_minMeasuredFrames= 10;
@@ -120,6 +141,17 @@ struct TakeWrittenFrame
 	// Its steady time on the take's fitted arrival line, free of the frame's own
 	// arrival jitter. The capture timestamp for a take too short to fit.
 	int64_t fittedTimestampUs= 0;
+	// The packet's light bytes
+	std::vector<uint8_t> lightBytes;
+};
+
+// One extra movie the encoder wrote
+struct TakeExtraMovieResult
+{
+	std::filesystem::path mediaPath;
+	// The movie holds every frame of the main movie at its rate. A movie that is not whole is removed.
+	bool bWhole= false;
+	int64_t framesWritten= 0;
 };
 
 struct TakeEncoderResult
@@ -140,14 +172,19 @@ struct TakeEncoderResult
 	double measuredFrameRate= 0.0;
 	// The arrivals the rate was measured from
 	TakeArrivalFit arrivalFit;
+	// One per extra movie of the job, in job order
+	std::vector<TakeExtraMovieResult> extraMovies;
 };
 
 // Encodes the frames of one take on a thread of its own: a constant-rate movie
 // through MovieWriter, or one JPEG, with the pose track and the frame map beside
 // it. A pose record's time_us is the constant-rate presentation time of its
 // frame, at the job's fps or at the stamped measured rate. The track is written
-// at the finish, once the rate is known. A frame the queue cannot take is dropped together with its pose, so the
-// movie and the track stay in lockstep. A failed run leaves no media behind.
+// at the finish, once the rate is known. A frame the queue cannot take is dropped together with its pose, its
+// extra movies' pictures and its light bytes, so the movies, the track and the written frames stay in lockstep. The
+// queue is deeper while the movies open, so the start of a take drops no frame while the open takes fewer than
+// maxQueuedFramesWhileOpening frame times. The deeper queue ends once the backlog drains or that many frames are
+// written. A failed run leaves no media behind.
 //
 // Called from one owning thread. The owner pushes frames, requests the finish,
 // polls isDone() and then takes the result.
@@ -188,6 +225,10 @@ private:
 	std::condition_variable m_queueCondVar;
 	std::deque<TakeFramePacket> m_queue;
 	size_t m_maxQueuedFrames= 0;
+	size_t m_maxQueuedFramesWhileOpening= 0;
+	// Until the first frame is written and the queue has drained under m_maxQueuedFrames, or
+	// m_maxQueuedFramesWhileOpening frames are written
+	bool m_bOpening= false;
 	bool m_bFinishRequested= false;
 	std::atomic<bool> m_bDone{false};
 	std::atomic<int64_t> m_framesWritten{0};

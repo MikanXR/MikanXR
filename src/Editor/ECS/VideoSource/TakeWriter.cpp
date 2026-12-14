@@ -26,6 +26,16 @@ struct PendingPoseRecord
 	int64_t sourceFrameIndex= -1;
 	ClientFrameStampList clientFrames;
 };
+
+// An extra movie on the encoder thread
+struct ExtraMovieState
+{
+	MovieWriter writer;
+	// Written in place of a picture the packet does not carry
+	cv::Mat blackFrame;
+	int64_t framesWritten= 0;
+	bool bFailed= false;
+};
 } // namespace
 
 // -- TakeArrivalFit -----
@@ -96,6 +106,8 @@ bool TakeEncoder::start(const TakeEncoderJob& job)
 
 	m_queue.clear();
 	m_maxQueuedFrames= job.maxQueuedFrames;
+	m_maxQueuedFramesWhileOpening= std::max(job.maxQueuedFramesWhileOpening, job.maxQueuedFrames);
+	m_bOpening= true;
 	m_bFinishRequested= false;
 	m_bDone= false;
 	m_framesWritten= 0;
@@ -122,7 +134,7 @@ bool TakeEncoder::pushFrame(TakeFramePacket&& packet)
 		m_arrivalFit.addArrival(packet.arrivalIndex, packet.captureTimestampUs);
 
 		// A full queue drops the newest frame
-		if (m_queue.size() >= m_maxQueuedFrames)
+		if (m_queue.size() >= (m_bOpening ? m_maxQueuedFramesWhileOpening : m_maxQueuedFrames))
 		{
 			++m_framesDropped;
 			return false;
@@ -188,7 +200,20 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 	bool bWriteFailed= false;
 	std::vector<int64_t> captureTimestamps;
 	std::vector<int64_t> arrivalIndices;
+	std::vector<std::vector<uint8_t>> lightBytes;
 	std::vector<PendingPoseRecord> pendingPoses;
+	std::vector<std::unique_ptr<ExtraMovieState>> extraMovies;
+	for (const TakeExtraMovieJob& extraJob : job->extraMovies)
+	{
+		auto extra= std::make_unique<ExtraMovieState>();
+		extra->bFailed= extraJob.width <= 0 || extraJob.height <= 0;
+		if (!extra->bFailed)
+		{
+			extra->blackFrame= cv::Mat::zeros(extraJob.height, extraJob.width, CV_8UC3);
+		}
+		extraMovies.push_back(std::move(extra));
+	}
+	bool bLoggedPictureMismatch= false;
 
 	while (true)
 	{
@@ -202,6 +227,14 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 				packet= std::move(m_queue.front());
 				m_queue.pop_front();
 				bHavePacket= true;
+				// The movies opened on the first frame, and the backlog of that wait is gone. An encoder that never
+				// drains its backlog leaves the deeper queue once it has written that many frames.
+				if (m_bOpening && frameIndex > 0
+					&& (m_queue.size() < m_maxQueuedFrames
+						|| frameIndex >= static_cast<int64_t>(m_maxQueuedFramesWhileOpening)))
+				{
+					m_bOpening= false;
+				}
 			}
 			else if (m_bFinishRequested)
 			{
@@ -253,10 +286,53 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 				result.error= eTakeEncoderError::writeFailed;
 				break;
 			}
+
+			// Each extra movie takes its frame beside the main one. A packet that does not carry the job's pictures
+			// is a caller's bug, and its frame is black, so every movie keeps the main movie's frame count.
+			const bool bPictureCountMatches= packet.extraBgr.size() == extraMovies.size();
+			for (size_t extraIndex= 0; extraIndex < extraMovies.size(); ++extraIndex)
+			{
+				ExtraMovieState& extra= *extraMovies[extraIndex];
+				const TakeExtraMovieJob& extraJob= job->extraMovies[extraIndex];
+				if (extra.bFailed)
+					continue;
+
+				const cv::Mat* picture= &extra.blackFrame;
+				if (bPictureCountMatches && packet.extraBgr[extraIndex].cols == extraJob.width
+					&& packet.extraBgr[extraIndex].rows == extraJob.height
+					&& packet.extraBgr[extraIndex].type() == CV_8UC3)
+				{
+					picture= &packet.extraBgr[extraIndex];
+				}
+				else if (!bLoggedPictureMismatch)
+				{
+					MIKAN_MT_LOG_ERROR("TakeEncoder")
+						<< "A frame of " << job->stemPath.filename() << " carries " << packet.extraBgr.size()
+						<< " pictures where the job has " << extraMovies.size()
+						<< " extra movies, or one of the wrong size, so its extra frames are black";
+					bLoggedPictureMismatch= true;
+				}
+
+				if (!extra.writer.isOpen()
+					&& !extra.writer.open(extraJob.stemPath, extraJob.width, extraJob.height, job->fps))
+				{
+					MIKAN_MT_LOG_ERROR("TakeEncoder") << "Could not open the movie " << extraJob.stemPath.filename();
+					extra.bFailed= true;
+					continue;
+				}
+				if (!extra.writer.write(*picture))
+				{
+					MIKAN_MT_LOG_ERROR("TakeEncoder") << "Could not write to the movie " << extra.writer.getPath();
+					extra.bFailed= true;
+					continue;
+				}
+				++extra.framesWritten;
+			}
 		}
 
 		captureTimestamps.push_back(packet.captureTimestampUs);
 		arrivalIndices.push_back(packet.arrivalIndex);
+		lightBytes.push_back(std::move(packet.lightBytes));
 		if (poseTrackWriter && packet.bHasPose)
 		{
 			pendingPoses.push_back({frameIndex, packet.captureTimestampUs, packet.cameraToStage,
@@ -328,7 +404,8 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 													: static_cast<int64_t>(std::llround(index * 1000000.0 / job->fps));
 		const int64_t fittedTimestampUs=
 			bArrivalsFitted ? arrivalFit.getLineTimeUs(arrivalIndices[index]) : captureTimestamps[index];
-		result.writtenFrames.push_back({captureTimestamps[index], timeUs, fittedTimestampUs});
+		result.writtenFrames.push_back(
+			{captureTimestamps[index], timeUs, fittedTimestampUs, std::move(lightBytes[index])});
 	}
 	if (poseTrackWriter)
 	{
@@ -388,6 +465,47 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 	}
 
 	result.bOk= (result.error == eTakeEncoderError::none);
+
+	// An extra movie is whole when it holds every frame of the main movie and plays at its rate
+	for (size_t extraIndex= 0; extraIndex < extraMovies.size(); ++extraIndex)
+	{
+		ExtraMovieState& extra= *extraMovies[extraIndex];
+		TakeExtraMovieResult extraResult;
+		extraResult.mediaPath= extra.writer.getPath();
+		extraResult.framesWritten= extra.framesWritten;
+
+		const bool bClosed= extra.writer.isOpen() && extra.writer.close();
+		bool bWhole= result.bOk && !extra.bFailed && bClosed && extra.framesWritten == frameIndex;
+		if (bWhole && stampedRate.isValid())
+		{
+			std::string stampError;
+			if (Mp4FrameRateStamp::stamp(extraResult.mediaPath, stampedRate, frameIndex, stampError)
+				!= eMp4StampResult::stamped)
+			{
+				MIKAN_MT_LOG_ERROR("TakeEncoder")
+					<< "Could not stamp " << extraResult.mediaPath.filename() << " with the rate of "
+					<< result.mediaPath.filename() << ": " << stampError;
+				bWhole= false;
+			}
+		}
+
+		if (!bWhole)
+		{
+			if (result.bOk)
+			{
+				MIKAN_MT_LOG_WARNING("TakeEncoder")
+					<< "Left out the movie " << job->extraMovies[extraIndex].stemPath.filename() << ": "
+					<< extra.framesWritten << " of " << frameIndex << " frames written";
+			}
+			std::error_code ec;
+			if (!extraResult.mediaPath.empty())
+				std::filesystem::remove(extraResult.mediaPath, ec);
+		}
+
+		extraResult.bWhole= bWhole;
+		result.extraMovies.push_back(extraResult);
+	}
+
 	if (result.bOk)
 	{
 		MIKAN_MT_LOG_INFO("TakeEncoder") << "Wrote " << result.mediaPath.filename() << " (" << frameIndex

@@ -548,11 +548,15 @@ void DrawShapeMeshNode::drawMesh(IMkMeshConstPtr mesh, const glm::mat4& mvpMatri
 
 FlowPinPtr DrawShapeMeshNode::getOutputFlowPin() const { return getFirstPinOfType<FlowPin>(eNodePinDirection::OUTPUT); }
 
+GraphMaterialPropertyPtr DrawShapeMeshNode::getMaterialProperty() const
+{
+	return m_materialPin ? std::dynamic_pointer_cast<GraphMaterialProperty>(m_materialPin->getValue())
+						 : GraphMaterialPropertyPtr();
+}
+
 void DrawShapeMeshNode::editorOnDoubleClicked(const NodeEditorState& editorState)
 {
-	auto materialProperty= m_materialPin ? std::dynamic_pointer_cast<GraphMaterialProperty>(m_materialPin->getValue())
-										 : GraphMaterialPropertyPtr();
-	if (materialProperty)
+	if (GraphMaterialPropertyPtr materialProperty= getMaterialProperty())
 	{
 		materialProperty->editorOpenSourceGraph();
 	}

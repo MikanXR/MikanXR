@@ -49,6 +49,9 @@ public:
 	virtual IMkTexturePtr getClientDepthSourceTexture(MikanCameraID cameraId,
 													  eTextureSourceDepthType textureSourceDepthType,
 													  int64_t frameIndex= -1) const;
+	// The size the source's color picture is set up to have, for a source with no picture yet. False when the
+	// source sets no size of its own.
+	virtual bool getNominalColorSize(int& outWidth, int& outHeight) const { return false; }
 	// The source carries a client's depth and shadow beside its color
 	virtual bool getHasDepthAndShadowSources() const { return false; }
 	// The camera whose frame events keep this source's client rendering while no compositor

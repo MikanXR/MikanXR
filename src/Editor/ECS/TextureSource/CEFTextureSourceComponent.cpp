@@ -636,6 +636,17 @@ IMkTexturePtr CEFTextureSourceComponent::getClientColorSourceTexture(MikanCamera
 	return m_colorTexture;
 }
 
+bool CEFTextureSourceComponent::getNominalColorSize(int& outWidth, int& outHeight) const
+{
+	CEFTextureSourceDefinitionPtr definition= getCEFTextureSourceDefinition();
+	if (!definition || definition->getWidth() <= 0 || definition->getHeight() <= 0)
+		return false;
+
+	outWidth= definition->getWidth();
+	outHeight= definition->getHeight();
+	return true;
+}
+
 // -- Browser window driving ----
 bool CEFTextureSourceComponent::hasBrowser() const { return m_browser != nullptr; }
 

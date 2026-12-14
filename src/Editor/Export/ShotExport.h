@@ -52,6 +52,50 @@ struct ShotManifestMesh
 	bool bClientHoldout= true;
 };
 
+// A quad shape of the shot's scene
+struct ShotShape
+{
+	std::string name;
+	// The rectangle width by height in the shape's local XY plane, centred on the origin, facing local +Z, the
+	// picture's top row at local +Y
+	float width= 1.f;
+	float height= 1.f;
+	bool bDoubleSided= true;
+	// Shape local to the editor's world, without the size
+	glm::mat4 worldTransform= glm::mat4(1.f);
+	// The material the shape draws with, the texture uniform it samples, and the texture movie that uniform shows,
+	// all empty when the shape's graph is not the one pattern understood or its picture was not written
+	std::string materialName;
+	std::string samplerName;
+	std::string textureName;
+};
+
+// A spot light of the shot's scene's stage, as it stood when the shot began
+struct ShotLight
+{
+	std::string name;
+	// Light local to the editor's world. The light shines along its local -Z.
+	glm::mat4 worldTransform= glm::mat4(1.f);
+	// The full angle of the cone
+	float coneAngleDegrees= 30.f;
+	float coneRangeMeters= 2.f;
+	// A light at full output emits maxWattage * lumensPerWatt lumens
+	float maxWattage= 0.f;
+	float lumensPerWatt= 0.f;
+};
+
+// A texture movie as shot.json lists it, one per texture source the shot's shapes draw
+struct ShotManifestTexture
+{
+	// The texture source's name, which a shape's textureName names
+	std::string name;
+	// Relative to the shot folder: textures/<stem>.<ext>
+	std::string file;
+	int width= 0;
+	int height= 0;
+	int64_t frameCount= 0;
+};
+
 // An audio stem as shot.json lists it
 struct ShotAudioStem
 {
@@ -82,8 +126,11 @@ struct ShotManifest
 	std::string plateFileName;
 	std::vector<ShotManifestMesh> meshes;
 	bool bHasLighting= false;
+	bool bHasLights= false;
 	bool bHasAvatars= false;
 	std::vector<ShotAudioStem> audioStems;
+	std::vector<ShotManifestTexture> textures;
+	std::vector<ShotShape> shapes;
 };
 
 // A finished shot as recording.json lists it
@@ -99,7 +146,7 @@ struct RecordingManifestShot
 };
 
 // The writers of a recording folder's members: recording.json, the shared meshes, and
-// each shot's camera track, lighting, environment map and shot.json. They run on the
+// each shot's camera track, lighting, environment map, spot lights and shot.json. They run on the
 // take recorder's workers, so they log through the thread safe macros and touch no
 // editor state.
 namespace ShotExport
@@ -108,6 +155,8 @@ inline const std::string k_formatName= "mikan-shot";
 constexpr int k_version= 2;
 inline const std::string k_lightingFormatName= "mikan-shot-lighting";
 constexpr int k_lightingVersion= 1;
+inline const std::string k_lightsFormatName= "mikan-shot-lights";
+constexpr int k_lightsVersion= 1;
 inline const std::string k_recordingFormatName= "mikan-recording";
 constexpr int k_recordingVersion= 1;
 
@@ -116,11 +165,13 @@ inline const std::string k_sharedFolderName= "shared";
 inline const std::string k_meshesFolderName= "meshes";
 inline const std::string k_avatarsFolderName= "avatars";
 inline const std::string k_audioFolderName= "audio";
+inline const std::string k_texturesFolderName= "textures";
 inline const std::string k_shotFileName= "shot.json";
 inline const std::string k_cameraFileName= "camera.json";
 inline const std::string k_framesFileName= "frames.json";
 inline const std::string k_lightingFileName= "lighting.json";
 inline const std::string k_environmentFileName= "environment.hdr";
+inline const std::string k_lightsFileName= "lights.json";
 inline const std::string k_avatarTableFileName= "avatars.json";
 inline const std::string k_avatarRecordsFileName= "avatars.bin";
 constexpr int k_environmentWidth= 128;
@@ -131,6 +182,11 @@ std::string makeShotFolderName(int32_t shotIndex, const std::string& sceneName);
 // A file-safe ASCII token: letters, digits, '-' and '_' kept, anything else '_', and
 // fallback when nothing is left
 std::string sanitizeFileStem(const std::string& name, const std::string& fallback);
+// Each name through sanitizeFileStem, with _2, _3 appended to a stem an earlier one took. Stems that differ only in
+// case name the same file, so they count as taken.
+std::vector<std::string> makeUniqueFileStems(const std::vector<std::string>& names, const std::string& fallback);
+// Each name as given, with _2, _3 appended to a name an earlier one took
+std::vector<std::string> makeUniqueNames(const std::vector<std::string>& names);
 
 // A pose track whose transforms are each stage-space transform premultiplied by
 // stageToWorld, with time_us and the pinhole values passed through, in time order
@@ -138,6 +194,13 @@ bool writeCameraTrack(const PoseTrack& stageTrack, const glm::mat4& stageToWorld
 					  std::string& outError);
 bool writeLighting(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
 bool writeEnvironmentMap(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
+// The spot lights and the track of their channel bytes, from frameBytes holding each plate frame's bytes in frame
+// order, three per light in light order. A frame short of bytes reads zeros for the lights it lacks. Each light's
+// keys are [frame, red, green, blue] on frame 0 and on every frame its bytes change.
+configuru::Config makeLightsConfig(const std::vector<ShotLight>& lights,
+								   const std::vector<std::vector<uint8_t>>& frameBytes);
+bool writeLights(const std::vector<ShotLight>& lights, const std::vector<std::vector<uint8_t>>& frameBytes,
+				 const std::filesystem::path& path, std::string& outError);
 // Writes the GLB to <sharedFolder>/meshes/<sha256>.glb unless that file is there, and
 // hands back the file as a shot lists it
 bool writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,

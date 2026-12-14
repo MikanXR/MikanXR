@@ -22,7 +22,11 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The add-on places the `audio` stems by their anchors, so the device clock's drift against the plate is corrected in Blender
 	- [ ] The occlusion matte for a recording's shots, as a mask sequence with the add-on's compositor nodes for it
 	- [ ] Quad and box stencils
-	- [ ] Quad shapes and the pictures they show: a `shapes` block in `shot.json` with each quad's size and world pose, and one movie per texture source a recorded shape draws, encoded on the plate's frame clock into the shot's `textures` folder. The add-on builds a plane with an emissive material that plays the movie. Opaque pictures only, and only the unlit textured quad pattern of a shape graph is understood
+	- [ ] Box and model shapes in a shot's `shapes` block, beside the quads
+	- [ ] A shape that moves during a shot: a transform track per shape in place of the pose taken at shot begin
+	- [ ] Texture movies with alpha, which a 2D character surface needs
+	- [ ] Pixel grids in a shot, beside the spot lights in `lights.json`
+	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
 	- [ ] MikanXR_UE and the other integrations follow the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13

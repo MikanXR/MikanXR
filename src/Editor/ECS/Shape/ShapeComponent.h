@@ -62,6 +62,8 @@ public:
 	void setEditorShapeNodeGraph(ShapeNodeGraphPtr editorNodeGraph);
 	// The graph the shape renders with: an open editor window's ahead of the saved one
 	ShapeNodeGraphPtr getActiveShapeNodeGraph() const;
+	// The graph loaded from the shape's graph asset, without an open editor window's edits
+	ShapeNodeGraphPtr getSavedShapeNodeGraph() const { return m_nodeGraph; }
 	void addNewShapeGraph();
 	void editShapeGraph();
 	void removeShapeGraph();

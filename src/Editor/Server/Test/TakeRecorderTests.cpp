@@ -4,6 +4,7 @@
 #include "AudioCapture.h"
 #include "AudioStemAnchor.h"
 #include "MikanVariantTypes.h"
+#include "MovieDecoder.h"
 #include "PathUtils.h"
 #include "ShotExport.h"
 #include "TakeAudioStems.h"
@@ -17,6 +18,7 @@
 #include <configuru.hpp>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -211,6 +213,77 @@ bool resolveTestShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup, eTa
 	outSetup.fps= 1000000.0 / k_testFramePeriodUs;
 	outSetup.stageToWorld= glm::translate(glm::mat4(1.f), glm::vec3(1.f, 0.f, 0.f));
 	return true;
+}
+
+// As resolveTestShotSetup, with a quad shape showing the texture source SRC_Browser and one showing SRC_Dark
+constexpr int k_testSourceWidth= 96;
+constexpr int k_testSourceHeight= 64;
+
+bool resolveTestShotSetupWithSources(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
+{
+	resolveTestShotSetup(frame, outSetup, outError);
+
+	const char* sourceNames[2]= {"SRC_Browser", "SRC_Dark"};
+	for (const char* sourceName : sourceNames)
+	{
+		TakeShotTextureSource textureSource;
+		textureSource.name= sourceName;
+		textureSource.width= k_testSourceWidth;
+		textureSource.height= k_testSourceHeight;
+		outSetup.textureSources.push_back(textureSource);
+
+		ShotShape shape;
+		shape.name= std::string("SHP_") + sourceName;
+		shape.width= 0.4f;
+		shape.height= 0.3f;
+		shape.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 1.f, -2.f));
+		shape.materialName= "shapePT";
+		shape.samplerName= "rgbaTexture";
+		shape.textureName= sourceName;
+		outSetup.shapes.push_back(shape);
+	}
+	return true;
+}
+
+// As resolveTestShotSetupWithSources, with SRC_Dark given no width, so its movie cannot be written
+bool resolveTestShotSetupWithSizelessSource(const OutputFrame& frame, TakeShotSetup& outSetup,
+											eTakeRecorderError& outError)
+{
+	resolveTestShotSetupWithSources(frame, outSetup, outError);
+	outSetup.textureSources[1].width= 0;
+	return true;
+}
+
+// SRC_Browser shows a mid grey picture on every frame, and SRC_Dark never has one
+bool readTestSourcePixels(size_t sourceIndex, const std::string& sourceName, const OutputFrame& frame, cv::Mat& outBgr)
+{
+	if (sourceName != "SRC_Browser")
+		return false;
+
+	outBgr= cv::Mat(k_testSourceHeight, k_testSourceWidth, CV_8UC3, cv::Scalar(128, 128, 128));
+	return true;
+}
+
+// The frames a movie decodes to, and the mean of their pixels
+int64_t countTestMovieFrames(const std::filesystem::path& path, double& outMeanValue)
+{
+	MovieDecoder decoder;
+	outMeanValue= 0.0;
+	if (!decoder.open(path))
+		return -1;
+
+	cv::Mat frame;
+	int64_t ptsUs= 0;
+	int64_t frameCount= 0;
+	double meanSum= 0.0;
+	while (decoder.readNext(frame, ptsUs))
+	{
+		const cv::Scalar mean= cv::mean(frame);
+		meanSum+= (mean[0] + mean[1] + mean[2]) / 3.0;
+		++frameCount;
+	}
+	outMeanValue= frameCount > 0 ? meanSum / (double)frameCount : 0.0;
+	return frameCount;
 }
 
 // Every frame through compositor 3 fails to read, so a shot through it takes nothing
@@ -723,6 +796,9 @@ bool take_recorder_test_two_compositors_make_two_shots()
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "camera.json"));
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "frames.json"));
 		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / ".working"));
+		// A scene with no spot lights writes no lights member
+		success&= UNIT_TEST_CHECK(!shot.has_key("lights"));
+		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / "lights.json"));
 
 		// The frame map names the client frame each record's frame took
 		const configuru::Config frames= parseTakeRecorderJsonFile(shotFolder / "frames.json");
@@ -854,6 +930,313 @@ bool take_recorder_test_stems_per_shot()
 	UNIT_TEST_COMPLETE()
 }
 
+namespace
+{
+// Records shotCount scripted shots whose scenes show the two test texture sources, and hands back the recording
+// folder, empty when the recording failed
+std::filesystem::path recordShotsWithSources(
+	const std::filesystem::path& projectDir, int shotCount,
+	TakeRecorderOutputComponent::ShotSetupResolver resolver= &resolveTestShotSetupWithSources)
+{
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+	recorder->setShotSetupResolver(std::move(resolver));
+	recorder->setSourcePixelReader(&readTestSourcePixels);
+
+	if (!recorder->startRecording())
+		return std::filesystem::path();
+
+	const int64_t firstArrivalUs= getTestSteadyClockUs();
+	for (int shotIndex= 0; shotIndex < shotCount; ++shotIndex)
+	{
+		writeTestShot(*recorder, shotIndex + 1, 100 * (shotIndex + 1),
+					  firstArrivalUs + shotIndex * k_testShotFrames * k_testFramePeriodUs);
+	}
+	if (!recorder->stopRecording() || !waitForTakeRecorderIdle(*recorder)
+		|| recorder->getLastError() != eTakeRecorderError::none)
+		return std::filesystem::path();
+
+	return findOnlyFolder(projectDir / "recordings");
+}
+
+// The shot's movie of a texture source sits in textures/ under the source's name with the plate's frame count, and
+// shot.json lists it and the shape that shows it. The mean of its pixels is handed back.
+bool checkTextureMovie(const std::filesystem::path& shotFolder, const std::string& sourceName, double& outMeanValue)
+{
+	bool success= true;
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot["textures"].is_array() && shot["shapes"].is_array());
+	if (!success)
+		return false;
+
+	const configuru::Config* texture= nullptr;
+	for (const configuru::Config& entry : shot["textures"].as_array())
+	{
+		if (entry["name"].as_string() == sourceName)
+			texture= &entry;
+	}
+	success&= UNIT_TEST_CHECK(texture != nullptr);
+	if (texture == nullptr)
+		return false;
+
+	// The extension is whichever its movie writer chose
+	const std::string expectedFile= (*texture)["file"].as_string();
+	const std::filesystem::path expectedPath(expectedFile);
+	const int64_t plateFrames= shot["frame_count"].as_integer<int64_t>();
+	success&= UNIT_TEST_CHECK(expectedPath.parent_path() == "textures");
+	success&= UNIT_TEST_CHECK(expectedPath.stem() == sourceName);
+	success&= UNIT_TEST_CHECK(!expectedPath.extension().empty());
+	success&= UNIT_TEST_CHECK(std::filesystem::is_regular_file(shotFolder / expectedPath));
+	success&= UNIT_TEST_CHECK((*texture)["width"].as_integer<int>() == k_testSourceWidth);
+	success&= UNIT_TEST_CHECK((*texture)["height"].as_integer<int>() == k_testSourceHeight);
+	success&= UNIT_TEST_CHECK((*texture)["frame_count"].as_integer<int64_t>() == plateFrames);
+
+	int64_t plateDecodedFrames= 0;
+	double plateMean= 0.0;
+	plateDecodedFrames= countTestMovieFrames(shotFolder / shot["plate"].as_string(), plateMean);
+	const int64_t movieFrames= countTestMovieFrames(shotFolder / expectedFile, outMeanValue);
+	success&= UNIT_TEST_CHECK(movieFrames == plateFrames);
+	success&= UNIT_TEST_CHECK(movieFrames == plateDecodedFrames);
+
+	bool bShapeFound= false;
+	for (const configuru::Config& shape : shot["shapes"].as_array())
+	{
+		if (shape["name"].as_string() == "SHP_" + sourceName)
+		{
+			bShapeFound= true;
+			success&= UNIT_TEST_CHECK(shape["kind"].as_string() == "quad");
+			success&= UNIT_TEST_CHECK(shape["texture"].as_string() == sourceName);
+			success&= UNIT_TEST_CHECK(shape["sampler"].as_string() == "rgbaTexture");
+		}
+	}
+	success&= UNIT_TEST_CHECK(bShapeFound);
+	return success;
+}
+} // namespace
+
+bool take_recorder_test_texture_movie_per_shot()
+{
+	UNIT_TEST_BEGIN("a texture source the shapes show is recorded as a movie in each shot's textures folder, with the "
+					"plate's frame count")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	const std::filesystem::path recordingFolder= recordShotsWithSources(fixture.root, 2);
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (recordingFolder.empty())
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const char* shotFolders[2]= {"shot_01_Scene_1", "shot_02_Scene_2"};
+	for (const char* shotFolder : shotFolders)
+	{
+		double meanValue= 0.0;
+		success&= checkTextureMovie(recordingFolder / shotFolder, "SRC_Browser", meanValue);
+		// The grey survives the encode
+		success&= UNIT_TEST_CHECK(std::abs(meanValue - 128.0) < 12.0);
+		success&= UNIT_TEST_CHECK(!std::filesystem::exists(recordingFolder / shotFolder / ".working"));
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_texture_movie_without_pictures_is_black()
+{
+	UNIT_TEST_BEGIN("a texture source that never has a picture records a movie of black frames with the plate's "
+					"frame count")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	const std::filesystem::path recordingFolder= recordShotsWithSources(fixture.root, 1);
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (recordingFolder.empty())
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	double meanValue= 255.0;
+	success&= checkTextureMovie(recordingFolder / "shot_01_Scene_1", "SRC_Dark", meanValue);
+	success&= UNIT_TEST_CHECK(meanValue < 8.0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_texture_movie_that_fails_costs_only_its_binding()
+{
+	UNIT_TEST_BEGIN("a texture movie that cannot be written leaves the shot whole, its shape without a binding and the "
+					"other source's movie intact")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	const std::filesystem::path recordingFolder=
+		recordShotsWithSources(fixture.root, 1, &resolveTestShotSetupWithSizelessSource);
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (recordingFolder.empty())
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+	double meanValue= 0.0;
+	success&= checkTextureMovie(shotFolder, "SRC_Browser", meanValue);
+	success&= UNIT_TEST_CHECK(std::abs(meanValue - 128.0) < 12.0);
+
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot["textures"].is_array() && shot["shapes"].is_array());
+	if (success)
+	{
+		success&= UNIT_TEST_CHECK(shot["textures"].as_array().size() == 1);
+		bool bDarkShapeFound= false;
+		for (const configuru::Config& shape : shot["shapes"].as_array())
+		{
+			if (shape["name"].as_string() == "SHP_SRC_Dark")
+			{
+				bDarkShapeFound= true;
+				success&= UNIT_TEST_CHECK(!shape.has_key("material"));
+				success&= UNIT_TEST_CHECK(!shape.has_key("sampler"));
+				success&= UNIT_TEST_CHECK(!shape.has_key("texture"));
+			}
+		}
+		success&= UNIT_TEST_CHECK(bDarkShapeFound);
+	}
+
+	// Only the one movie is left in the folder
+	int movieCount= 0;
+	std::error_code ec;
+	for (const auto& entry : std::filesystem::directory_iterator(shotFolder / "textures", ec))
+	{
+		if (entry.is_regular_file())
+			++movieCount;
+	}
+	success&= UNIT_TEST_CHECK(movieCount == 1);
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / ".working"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
+// As resolveTestShotSetup, with two spot lights on the scene's stage
+bool resolveTestShotSetupWithLights(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
+{
+	resolveTestShotSetup(frame, outSetup, outError);
+
+	ShotLight key;
+	key.name= "LIGHT_Key";
+	key.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.5f, 2.f, -1.f));
+	key.coneAngleDegrees= 90.f;
+	key.coneRangeMeters= 0.3f;
+	key.maxWattage= 0.3f;
+	key.lumensPerWatt= 83.f;
+	outSetup.lights.push_back(key);
+
+	ShotLight dark= key;
+	dark.name= "LIGHT_Dark";
+	outSetup.lights.push_back(dark);
+	return true;
+}
+
+// The frame index on which the key light's preset changes, the seventh frame of the first shot
+constexpr int64_t k_testLightChangeFrameIndex= 106;
+
+// The key light is warm until the change and blue after it, and the dark light's bytes never read
+bool readTestLightBytes(size_t lightIndex, const std::string& lightName, const OutputFrame& frame,
+						std::array<uint8_t, 3>& outRgb)
+{
+	if (lightName != "LIGHT_Key")
+		return false;
+
+	outRgb= frame.frameIndex < k_testLightChangeFrameIndex ? std::array<uint8_t, 3>{255, 180, 120}
+														   : std::array<uint8_t, 3>{0, 40, 255};
+	return true;
+}
+
+// The keys of a light in a shot's lights.json, each [frame, red, green, blue]
+std::vector<std::vector<int64_t>> readTestLightKeys(const configuru::Config& lights, const std::string& lightName)
+{
+	std::vector<std::vector<int64_t>> keys;
+	if (!lights.is_object() || !lights["lights"].is_array())
+		return keys;
+
+	for (const configuru::Config& light : lights["lights"].as_array())
+	{
+		if (light["name"].as_string() != lightName)
+			continue;
+
+		for (const configuru::Config& key : light["keys"].as_array())
+		{
+			std::vector<int64_t> values;
+			for (const configuru::Config& value : key.as_array())
+			{
+				values.push_back(value.as_integer<int64_t>());
+			}
+			keys.push_back(values);
+		}
+	}
+	return keys;
+}
+} // namespace
+
+bool take_recorder_test_light_keys_per_shot()
+{
+	UNIT_TEST_BEGIN("a spot light whose color changes mid-shot is keyed on the plate frame it changed on, and the "
+					"next shot keys it again on its own frame 0")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+	recorder->setShotSetupResolver(&resolveTestShotSetupWithLights);
+	recorder->setLightByteReader(&readTestLightBytes);
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	const int64_t firstArrivalUs= getTestSteadyClockUs();
+	writeTestShot(*recorder, 1, 100, firstArrivalUs);
+	writeTestShot(*recorder, 2, 200, firstArrivalUs + k_testShotFrames * k_testFramePeriodUs);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	// Each frame waits for the one before, so none drops and plate frame N is frame index first + N
+	success&= UNIT_TEST_CHECK(recorder->getFramesDropped() == 0);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::vector<std::vector<int64_t>> expectedKeys[2]= {
+		{{0, 255, 180, 120}, {k_testLightChangeFrameIndex - 100, 0, 40, 255}},
+		{{0, 0, 40, 255}},
+	};
+	const char* shotFolders[2]= {"shot_01_Scene_1", "shot_02_Scene_2"};
+	for (int shotIndex= 0; shotIndex < 2; ++shotIndex)
+	{
+		const std::filesystem::path shotFolder= recordingFolder / shotFolders[shotIndex];
+		const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+		success&= UNIT_TEST_CHECK(shot.is_object() && shot["lights"].as_string() == "lights.json");
+
+		const configuru::Config lights= parseTakeRecorderJsonFile(shotFolder / "lights.json");
+		success&= UNIT_TEST_CHECK(lights.is_object() && lights["format"].as_string() == "mikan-shot-lights");
+		if (!success)
+			break;
+
+		success&=
+			UNIT_TEST_CHECK(lights["frame_count"].as_integer<int64_t>() == shot["frame_count"].as_integer<int64_t>());
+		success&= UNIT_TEST_CHECK(lights["lights"].array_size() == 2);
+		success&= UNIT_TEST_CHECK(readTestLightKeys(lights, "LIGHT_Key") == expectedKeys[shotIndex]);
+		// A light whose bytes never read is keyed dark on frame 0 and nowhere else
+		const std::vector<std::vector<int64_t>> darkKeys= {{0, 0, 0, 0}};
+		success&= UNIT_TEST_CHECK(readTestLightKeys(lights, "LIGHT_Dark") == darkKeys);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_take_recorder_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("take_recorder")
@@ -866,5 +1249,9 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_two_compositors_make_two_shots);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_zero_frame_shot_leaves_nothing);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_stems_per_shot);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_per_shot);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_without_pictures_is_black);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_that_fails_costs_only_its_binding);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_light_keys_per_shot);
 	UNIT_TEST_MODULE_END()
 }

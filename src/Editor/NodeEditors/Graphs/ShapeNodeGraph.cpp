@@ -1,7 +1,12 @@
 #include "ShapeNodeGraph.h"
 #include "Logger.h"
+#include "MkMaterial.h"
 #include "NodeEditorState.h"
 #include "TextureSourceComponent.h"
+
+// Pins
+#include "Pins/NodePin.h"
+#include "Pins/TexturePin.h"
 
 // Asset References
 #include "ShapeMaterialAssetReference.h"
@@ -117,6 +122,77 @@ void ShapeNodeGraph::gatherReferencedTextureSources(std::set<int>& outTextureSou
 										 outTextureSourceIds.insert(textureSource->getComponentId());
 									 }
 								 });
+}
+
+void ShapeNodeGraph::gatherDrawBindings(std::vector<ShapeDrawBinding>& outBindings) const
+{
+	visitNodesReachableFromEvent(
+		m_renderShapeEventNode,
+		[&outBindings](NodeConstPtr node)
+		{
+			auto drawNode= std::dynamic_pointer_cast<const DrawShapeMeshNode>(node);
+			if (!drawNode)
+				return;
+
+			ShapeDrawBinding binding;
+			if (GraphMaterialPropertyPtr materialProperty= drawNode->getMaterialProperty())
+			{
+				MaterialAssetReferencePtr assetRef= materialProperty->getMaterialAssetReference();
+				MkMaterialConstPtr material= materialProperty->getMaterialResource();
+				if (assetRef && !assetRef->isEmpty())
+				{
+					binding.materialName= assetRef->getInternalAssetPath().stem().string();
+				}
+				else if (material)
+				{
+					binding.materialName= material->getName();
+				}
+			}
+
+			for (NodePinPtr pin : drawNode->getInputPins())
+			{
+				if (!pin->getIsDynamicPin() || !std::dynamic_pointer_cast<TexturePin>(pin))
+					continue;
+
+				NodePinPtr sourcePin= pin->getConnectedSourcePin();
+				if (!sourcePin)
+					continue;
+
+				ShapeDrawTextureBinding textureBinding;
+				textureBinding.uniformName= pin->getName();
+				auto sourceNode= std::dynamic_pointer_cast<TextureSourceNode>(sourcePin->getOwnerNode());
+				textureBinding.textureSource= sourceNode ? sourceNode->getTextureSourceComponent() : nullptr;
+				binding.textures.push_back(textureBinding);
+			}
+
+			outBindings.push_back(binding);
+		});
+}
+
+bool ShapeNodeGraph::findSingleTextureSourceBinding(const std::vector<ShapeDrawBinding>& bindings,
+													ShapeDrawBinding& outBinding, std::string& outReason)
+{
+	if (bindings.size() != 1)
+	{
+		outReason= bindings.empty() ? "its graph draws nothing"
+									: "its graph has " + std::to_string(bindings.size()) + " draw nodes";
+		return false;
+	}
+
+	const ShapeDrawBinding& binding= bindings.front();
+	if (binding.textures.size() != 1)
+	{
+		outReason= "its draw node has " + std::to_string(binding.textures.size()) + " connected texture pins";
+		return false;
+	}
+	if (!binding.textures.front().textureSource)
+	{
+		outReason= "its texture pin is not fed by a texture source";
+		return false;
+	}
+
+	outBinding= binding;
+	return true;
 }
 
 bool ShapeNodeGraph::bindToShapeComponent(ShapeComponentPtr shapeComponent)

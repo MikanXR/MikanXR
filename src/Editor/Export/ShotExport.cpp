@@ -11,6 +11,7 @@
 #include "glm/matrix.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <cmath>
@@ -120,6 +121,54 @@ std::string ShotExport::sanitizeFileStem(const std::string& name, const std::str
 	return stem;
 }
 
+std::vector<std::string> ShotExport::makeUniqueFileStems(const std::vector<std::string>& names,
+														 const std::string& fallback)
+{
+	auto toLower= [](std::string text)
+	{
+		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+		return text;
+	};
+
+	std::vector<std::string> stems;
+	stems.reserve(names.size());
+	std::set<std::string> usedKeys;
+	for (const std::string& name : names)
+	{
+		const std::string base= sanitizeFileStem(name, fallback);
+		std::string candidate= base;
+		for (int suffixNumber= 2; usedKeys.count(toLower(candidate)) > 0; ++suffixNumber)
+		{
+			candidate= base + "_" + std::to_string(suffixNumber);
+		}
+
+		usedKeys.insert(toLower(candidate));
+		stems.push_back(candidate);
+	}
+
+	return stems;
+}
+
+std::vector<std::string> ShotExport::makeUniqueNames(const std::vector<std::string>& names)
+{
+	std::vector<std::string> uniqueNames;
+	uniqueNames.reserve(names.size());
+	std::set<std::string> usedNames;
+	for (const std::string& name : names)
+	{
+		std::string candidate= name;
+		for (int suffixNumber= 2; usedNames.count(candidate) > 0; ++suffixNumber)
+		{
+			candidate= name + "_" + std::to_string(suffixNumber);
+		}
+
+		usedNames.insert(candidate);
+		uniqueNames.push_back(candidate);
+	}
+
+	return uniqueNames;
+}
+
 std::string ShotExport::makeShotFolderName(int32_t shotIndex, const std::string& sceneName)
 {
 	char number[16];
@@ -196,6 +245,64 @@ bool ShotExport::writeEnvironmentMap(const ShotLighting& lighting, const std::fi
 	}
 
 	return writeFileAtomically(path, bytes.data(), bytes.size(), outError);
+}
+
+configuru::Config ShotExport::makeLightsConfig(const std::vector<ShotLight>& lights,
+											   const std::vector<std::vector<uint8_t>>& frameBytes)
+{
+	configuru::Config lightList= configuru::Config::array();
+	for (size_t lightIndex= 0; lightIndex < lights.size(); ++lightIndex)
+	{
+		const ShotLight& light= lights[lightIndex];
+		const size_t firstByte= lightIndex * 3;
+
+		configuru::Config keys= configuru::Config::array();
+		std::array<uint8_t, 3> lastRgb= {0, 0, 0};
+		for (size_t frameIndex= 0; frameIndex < frameBytes.size(); ++frameIndex)
+		{
+			const std::vector<uint8_t>& bytes= frameBytes[frameIndex];
+			std::array<uint8_t, 3> rgb= {0, 0, 0};
+			if (firstByte + 3 <= bytes.size())
+			{
+				rgb= {bytes[firstByte], bytes[firstByte + 1], bytes[firstByte + 2]};
+			}
+
+			if (frameIndex > 0 && rgb == lastRgb)
+				continue;
+
+			configuru::Config key= configuru::Config::array();
+			key.push_back(static_cast<int64_t>(frameIndex));
+			key.push_back(static_cast<int64_t>(rgb[0]));
+			key.push_back(static_cast<int64_t>(rgb[1]));
+			key.push_back(static_cast<int64_t>(rgb[2]));
+			keys.push_back(key);
+			lastRgb= rgb;
+		}
+
+		configuru::Config lightConfig= configuru::Config::object();
+		lightConfig["name"]= light.name;
+		lightConfig["kind"]= "spot";
+		lightConfig["transform"]= matrixToRowMajorConfig(light.worldTransform);
+		lightConfig["cone_angle_degrees"]= static_cast<double>(light.coneAngleDegrees);
+		lightConfig["cone_range_meters"]= static_cast<double>(light.coneRangeMeters);
+		lightConfig["max_wattage"]= static_cast<double>(light.maxWattage);
+		lightConfig["lumens_per_watt"]= static_cast<double>(light.lumensPerWatt);
+		lightConfig["keys"]= keys;
+		lightList.push_back(lightConfig);
+	}
+
+	configuru::Config pt= configuru::Config::object();
+	pt["format"]= k_lightsFormatName;
+	pt["version"]= static_cast<int64_t>(k_lightsVersion);
+	pt["frame_count"]= static_cast<int64_t>(frameBytes.size());
+	pt["lights"]= lightList;
+	return pt;
+}
+
+bool ShotExport::writeLights(const std::vector<ShotLight>& lights, const std::vector<std::vector<uint8_t>>& frameBytes,
+							 const std::filesystem::path& path, std::string& outError)
+{
+	return writeJsonFileAtomically(path, makeLightsConfig(lights, frameBytes), outError);
 }
 
 bool ShotExport::writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
@@ -315,6 +422,11 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 		pt["environment"]= environment;
 	}
 
+	if (manifest.bHasLights)
+	{
+		pt["lights"]= k_lightsFileName;
+	}
+
 	if (manifest.bHasAvatars)
 	{
 		pt["avatars"]= k_avatarTableFileName;
@@ -323,6 +435,46 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	if (!manifest.audioStems.empty())
 	{
 		pt["audio"]= makeAudioConfig(manifest.audioStems);
+	}
+
+	if (!manifest.textures.empty())
+	{
+		configuru::Config textures= configuru::Config::array();
+		for (const ShotManifestTexture& texture : manifest.textures)
+		{
+			configuru::Config textureConfig= configuru::Config::object();
+			textureConfig["name"]= texture.name;
+			textureConfig["file"]= texture.file;
+			textureConfig["width"]= static_cast<int64_t>(texture.width);
+			textureConfig["height"]= static_cast<int64_t>(texture.height);
+			textureConfig["frame_count"]= static_cast<int64_t>(texture.frameCount);
+			textures.push_back(textureConfig);
+		}
+		pt["textures"]= textures;
+	}
+
+	if (!manifest.shapes.empty())
+	{
+		configuru::Config shapes= configuru::Config::array();
+		for (const ShotShape& shape : manifest.shapes)
+		{
+			configuru::Config shapeConfig= configuru::Config::object();
+			shapeConfig["name"]= shape.name;
+			shapeConfig["kind"]= "quad";
+			shapeConfig["width"]= static_cast<double>(shape.width);
+			shapeConfig["height"]= static_cast<double>(shape.height);
+			shapeConfig["double_sided"]= shape.bDoubleSided;
+			shapeConfig["transform"]= matrixToRowMajorConfig(shape.worldTransform);
+			// The binding is whole or absent
+			if (!shape.textureName.empty())
+			{
+				shapeConfig["material"]= shape.materialName;
+				shapeConfig["sampler"]= shape.samplerName;
+				shapeConfig["texture"]= shape.textureName;
+			}
+			shapes.push_back(shapeConfig);
+		}
+		pt["shapes"]= shapes;
 	}
 
 	return pt;
