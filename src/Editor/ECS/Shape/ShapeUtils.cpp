@@ -9,6 +9,16 @@
 #include "SurfaceShapeSystem.h"
 #include "SurfaceShapeComponent.h"
 #include "StaticMeshComponent.h"
+#include "TextureSourceComponent.h"
+
+#include "IMkMesh.h"
+#include "IMkSceneRenderable.h"
+#include "IMkShader.h"
+#include "IMkStaticMeshInstance.h"
+#include "IMkVertexDefinition.h"
+#include "MikanCoreTypes.h"
+#include "MkMaterial.h"
+#include "MkMaterialInstance.h"
 
 namespace ShapeUtils
 {
@@ -130,5 +140,48 @@ void gatherShapeRenderables(const ShapeComponentConstPtr& shape,
 		if (renderable)
 			outRenderables.push_back(renderable);
 	}
+}
+
+IMkTexturePtr getShapeTextureSourcePicture(const ShapeComponentConstPtr& shape)
+{
+	TextureSourceComponentPtr textureSource= shape ? shape->getShapeTextureSource() : TextureSourceComponentPtr();
+	return textureSource
+			   ? textureSource->getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA)
+			   : IMkTexturePtr();
+}
+
+IMkVertexDefinitionConstPtr getRenderableVertexDefinition(const IMkSceneRenderableConstPtr& renderable,
+														  IMkMeshConstPtr& outMesh)
+{
+	auto staticMeshInstance= std::dynamic_pointer_cast<const IMkStaticMeshInstance>(renderable);
+	outMesh= staticMeshInstance ? staticMeshInstance->getMesh() : IMkMeshConstPtr();
+	MkMaterialInstancePtr materialInstance= outMesh ? outMesh->getMaterialInstance() : MkMaterialInstancePtr();
+	MkMaterialConstPtr material= materialInstance ? materialInstance->getMaterial() : MkMaterialConstPtr();
+	return material ? material->getProgram()->getVertexDefinition() : IMkVertexDefinitionConstPtr();
+}
+
+const IMkVertexAttribute* findVertexAttributeAtLocation(const IMkVertexDefinitionConstPtr& vertexDefinition,
+														int location)
+{
+	for (const IMkVertexAttributeConstPtr& attribute : vertexDefinition->getAttributes())
+	{
+		if (attribute->getLocation() == location)
+			return attribute.get();
+	}
+	return nullptr;
+}
+
+bool hasPositionAtLocation0(const IMkVertexDefinitionConstPtr& vertexDefinition)
+{
+	const IMkVertexAttribute* position= findVertexAttributeAtLocation(vertexDefinition, 0);
+	return position && position->getSemantic() == eVertexSemantic::position
+		   && position->getDataType() == eVertexDataType::datatype_vec3;
+}
+
+bool hasTexCoordAtLocation1(const IMkVertexDefinitionConstPtr& vertexDefinition)
+{
+	const IMkVertexAttribute* texCoord= findVertexAttributeAtLocation(vertexDefinition, 1);
+	return texCoord && texCoord->getSemantic() == eVertexSemantic::texCoord
+		   && texCoord->getDataType() == eVertexDataType::datatype_vec2;
 }
 } // namespace ShapeUtils

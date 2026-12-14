@@ -26,6 +26,8 @@
 #define INTERNAL_MATERIAL_PNT_TEXTURED "Internal_PNT_Textured"
 #define INTERNAL_MATERIAL_PNT_TEXTURED_LIT_COLORED "Internal_PNT_TexturedLitColored"
 #define INTERNAL_MATERIAL_P_LINEAR_DEPTH "Internal_P_LinearDepth"
+// Internal_P_LinearDepth for a textured mesh, discarding where the texture's alpha is under a cutoff
+#define INTERNAL_MATERIAL_PT_LINEAR_DEPTH_CUTOUT "Internal_PT_LinearDepthCutout"
 #define INTERNAL_MATERIAL_PT_NORMALIZE_DEPTH "Internal_PT_NormalizeDepth"
 // Maps a linear depth texture to a readable color ramp for an editor preview, through a
 // range window, a curve and a palette. Never used in a composite.

@@ -2846,6 +2846,21 @@ msgid "Draw Shapes Node"
 msgstr ""
 
 #. Section: nodes
+msgctxt "nodes.drawShapesTarget"
+msgid "Target"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.drawShapesTargetLayer"
+msgid "Layer"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.drawShapesTargetWorkingBuffer"
+msgid "Working Buffer"
+msgstr ""
+
+#. Section: nodes
 msgctxt "nodes.drawShapesTitle"
 msgid "Draw Shapes"
 msgstr ""

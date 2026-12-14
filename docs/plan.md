@@ -151,6 +151,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Depth of field: focus on a CG pixel. Ctrl+click in the compositor output panel focuses on stencils only. Focusing on the character itself needs a readback of the client depth texel under the cursor.
 - [ ] Depth of field: publish `focus_distance` and `aperture_diameter_mm` to clients, for a client that renders its own blur. A wire change: the camera values struct and the properties event.
 - [ ] Depth of field: a half resolution gather for blur radii beyond 32 pixels, where the 64 tap spiral gets sparse.
+- [ ] Depth of field: blend half transparent shapes inside one shapes layer, if it turns out to matter. A `DrawShapesNode` in `layer` mode draws unblended so the layer's alpha stays straight, so the nearest shape wins a pixel outright and a half transparent shape hides a shape of the same layer behind it.
 - [ ] Stereo calibration: `MikanStereoIntrinsics` and the rectification math exist but no stereo calibration AppStage does.
 - [ ] Video recording: `eSupportedCodec` in `CompositorConstants.h` is defined but nothing records the composited output to a file. The take recorder output keeps the video under the composite, not the composite. The `OutputFrameReadback` the RTP output and the take recorder share is the natural feed for it.
 - [ ] Avatar recording, the live check: a MikanStudio recording with a real VRM, its shot read into Blender by the MikanXR_Blender add-on.

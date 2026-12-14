@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1487,
-		"translatedCount": 1487,
-		"reviewedCount": 1487
+		"stringCount": 1490,
+		"translatedCount": 1490,
+		"reviewedCount": 1490
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -611,6 +611,9 @@
 		"drawShapeMeshHeader": "Draw Shape Mesh Node",
 		"drawShapeMeshTitle": "Draw Shape Mesh",
 		"drawShapesHeader": "Draw Shapes Node",
+		"drawShapesTarget": "Target",
+		"drawShapesTargetLayer": "Layer",
+		"drawShapesTargetWorkingBuffer": "Working Buffer",
 		"drawShapesTitle": "Draw Shapes",
 		"enableBoxes": "Enable Boxes",
 		"enableModels": "Enable Models",

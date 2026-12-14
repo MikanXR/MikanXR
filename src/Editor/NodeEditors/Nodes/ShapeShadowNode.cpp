@@ -9,7 +9,6 @@
 #include "IMkShader.h"
 #include "IMkShaderCache.h"
 #include "IMkState.h"
-#include "IMkStaticMeshInstance.h"
 #include "IMkTexture.h"
 #include "IMkTriangulatedMesh.h"
 #include "IMkVertexDefinition.h"
@@ -30,7 +29,6 @@
 #include "ShapeComponent.h"
 #include "ShapeUtils.h"
 #include "StageComponent.h"
-#include "TextureSourceComponent.h"
 
 #include "Graphs/CompositorNodeGraph.h"
 #include "Graphs/NodeEvaluator.h"
@@ -53,53 +51,15 @@
 
 namespace ShapeShadowNodeLocal
 {
-// The vertex attribute a mesh's own layout puts at the location, null with none there
-const IMkVertexAttribute* findAttributeAtLocation(IMkVertexDefinitionConstPtr vertexDefinition, int location)
-{
-	for (const IMkVertexAttributeConstPtr& attribute : vertexDefinition->getAttributes())
-	{
-		if (attribute->getLocation() == location)
-			return attribute.get();
-	}
-	return nullptr;
-}
-
-// The vertex layout of the mesh a renderable draws, null when it is not a static mesh with a material
-IMkVertexDefinitionConstPtr getRenderableVertexDefinition(const IMkSceneRenderableConstPtr& renderable,
-														  IMkMeshConstPtr& outMesh)
-{
-	auto staticMeshInstance= std::dynamic_pointer_cast<const IMkStaticMeshInstance>(renderable);
-	outMesh= staticMeshInstance ? staticMeshInstance->getMesh() : IMkMeshConstPtr();
-	MkMaterialInstancePtr materialInstance= outMesh ? outMesh->getMaterialInstance() : MkMaterialInstancePtr();
-	MkMaterialConstPtr material= materialInstance ? materialInstance->getMaterial() : MkMaterialConstPtr();
-	return material ? material->getProgram()->getVertexDefinition() : IMkVertexDefinitionConstPtr();
-}
-
-// Whether the caster shaders can draw the mesh through its own vertex array: a vec3 position at location 0, and for
-// the cutout a vec2 texture coordinate at location 1
-bool hasCasterPosition(IMkVertexDefinitionConstPtr vertexDefinition)
-{
-	const IMkVertexAttribute* position= findAttributeAtLocation(vertexDefinition, 0);
-	return position && position->getSemantic() == eVertexSemantic::position
-		   && position->getDataType() == eVertexDataType::datatype_vec3;
-}
-
-bool hasCasterTexCoord(IMkVertexDefinitionConstPtr vertexDefinition)
-{
-	const IMkVertexAttribute* texCoord= findAttributeAtLocation(vertexDefinition, 1);
-	return texCoord && texCoord->getSemantic() == eVertexSemantic::texCoord
-		   && texCoord->getDataType() == eVertexDataType::datatype_vec2;
-}
-
 // Grows a world box by every vertex of a renderable's mesh
 void accumulateWorldBounds(const IMkSceneRenderableConstPtr& renderable, glm::vec3& inOutMin, glm::vec3& inOutMax)
 {
 	IMkMeshConstPtr mesh;
-	IMkVertexDefinitionConstPtr vertexDefinition= getRenderableVertexDefinition(renderable, mesh);
-	if (!vertexDefinition || !hasCasterPosition(vertexDefinition) || !mesh->getVertexData())
+	IMkVertexDefinitionConstPtr vertexDefinition= ShapeUtils::getRenderableVertexDefinition(renderable, mesh);
+	if (!vertexDefinition || !ShapeUtils::hasPositionAtLocation0(vertexDefinition) || !mesh->getVertexData())
 		return;
 
-	const IMkVertexAttribute* position= findAttributeAtLocation(vertexDefinition, 0);
+	const IMkVertexAttribute* position= ShapeUtils::findVertexAttributeAtLocation(vertexDefinition, 0);
 	const size_t stride= vertexDefinition->getVertexSize();
 	const uint8_t* vertexData= mesh->getVertexData();
 	const glm::mat4 modelMatrix= renderable->getModelMatrix();
@@ -119,10 +79,7 @@ IMkTexturePtr findCutoutTexture(const ShapeComponentPtr& shape, float& outAlphaC
 	if (!shape->getShapeAlphaCutoff(outAlphaCutoff))
 		return IMkTexturePtr();
 
-	TextureSourceComponentPtr textureSource= shape->getShapeTextureSource();
-	return textureSource
-			   ? textureSource->getClientColorSourceTexture(INVALID_MIKAN_ID, eTextureSourceColorType::colorRGBA)
-			   : IMkTexturePtr();
+	return ShapeUtils::getShapeTextureSourcePicture(shape);
 }
 } // namespace ShapeShadowNodeLocal
 
@@ -453,11 +410,12 @@ void ShapeShadowNode::renderShadowMap(NodeEvaluator& evaluator, IMkFrameBufferPt
 	for (const CasterMesh& caster : casters)
 	{
 		IMkMeshConstPtr mesh;
-		IMkVertexDefinitionConstPtr vertexDefinition= getRenderableVertexDefinition(caster.renderable, mesh);
-		if (!vertexDefinition || !hasCasterPosition(vertexDefinition))
+		IMkVertexDefinitionConstPtr vertexDefinition=
+			ShapeUtils::getRenderableVertexDefinition(caster.renderable, mesh);
+		if (!vertexDefinition || !ShapeUtils::hasPositionAtLocation0(vertexDefinition))
 			continue;
 
-		const bool bCutout= caster.cutoutTexture && hasCasterTexCoord(vertexDefinition);
+		const bool bCutout= caster.cutoutTexture && ShapeUtils::hasTexCoordAtLocation1(vertexDefinition);
 		MkMaterialInstancePtr materialInstance=
 			bCutout ? m_casterCutoutMaterialInstance : m_casterDepthMaterialInstance;
 		MkMaterialConstPtr material= materialInstance->getMaterial();

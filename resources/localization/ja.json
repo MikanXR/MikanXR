@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1487,
+		"stringCount": 1490,
 		"translatedCount": 868,
 		"reviewedCount": 1
 	},
@@ -611,6 +611,9 @@
 		"drawShapeMeshHeader": "シェイプメッシュ描画ノード",
 		"drawShapeMeshTitle": "シェイプメッシュ描画",
 		"drawShapesHeader": "シェイプ描画ノード",
+		"drawShapesTarget": "Target",
+		"drawShapesTargetLayer": "Layer",
+		"drawShapesTargetWorkingBuffer": "Working Buffer",
 		"drawShapesTitle": "シェイプ描画",
 		"enableBoxes": "ボックスを有効化",
 		"enableModels": "モデルを有効化",

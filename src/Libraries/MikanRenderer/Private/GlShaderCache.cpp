@@ -994,6 +994,81 @@ IMkShaderCodeConstPtr getPLinearDepthShaderCode()
 	return x_shaderCode;
 }
 
+// The linear depth Internal_P_LinearDepth writes, for a textured mesh whose transparent pixels hold no depth: a
+// fragment whose texture alpha is under the cutoff writes nothing. It reads the texture coordinates at location 1, so a
+// caller draws through it only a mesh whose layout has a vec2 texture coordinate there.
+IMkShaderCodeConstPtr getPTLinearDepthCutoutShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_PT_LINEAR_DEPTH_CUTOUT,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec3 aPos;
+				layout (location = 1) in vec2 aTexCoords;
+
+				uniform mat4 modelMatrix;
+				uniform mat4 viewMatrix;
+				uniform mat4 projMatrix;
+
+				out vec2 vTexCoords;
+				out float depth;
+
+				void main()
+				{
+					mat4 mvMatrix= viewMatrix * modelMatrix;
+					mat4 mvpMatrix= projMatrix * mvMatrix;
+
+					vTexCoords = aTexCoords;
+					gl_Position = mvpMatrix * vec4(aPos, 1.0);
+					depth = -(mvMatrix * vec4(aPos, 1.0)).z;
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+
+				uniform mat4 projMatrix;
+				uniform sampler2D cutoutTexture;
+				uniform float alphaCutoff;
+
+				in vec2 vTexCoords;
+				in float depth;
+
+				out vec4 FragColor;
+
+				void main()
+				{
+					if (texture(cutoutTexture, vTexCoords).a < alphaCutoff)
+						discard;
+
+					// The zNear and zFar of the projection matrix, as Internal_P_LinearDepth recovers them
+					float A = projMatrix[2].z;
+					float B = projMatrix[3].z;
+					float zNear = - B / (1.0 - A);
+					float zFar  =   B / (1.0 + A);
+
+					float linearDepth = clamp((depth - zNear)/(zFar - zNear), 0.0, 1.0);
+
+					FragColor = vec4(linearDepth, linearDepth, linearDepth, 1.0);
+					gl_FragDepth = linearDepth;
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec3, eVertexSemantic::position);
+		x_shaderCode->addVertexAttribute("aTexCoords", eVertexDataType::datatype_vec2, eVertexSemantic::texCoord);
+		x_shaderCode->addUniform("modelMatrix", eUniformSemantic::modelMatrix);
+		x_shaderCode->addUniform("viewMatrix", eUniformSemantic::viewMatrix);
+		x_shaderCode->addUniform("projMatrix", eUniformSemantic::projectionMatrix);
+		x_shaderCode->addUniform("cutoutTexture", eUniformSemantic::rgbaTexture);
+		x_shaderCode->addUniform("alphaCutoff", eUniformSemantic::alphaCutoff);
+	}
+
+	return x_shaderCode;
+}
+
 IMkShaderCodeConstPtr getPTVisualizeGLDepthShaderCode()
 {
 	static IMkShaderCodePtr x_shaderCode= nullptr;
@@ -2531,6 +2606,7 @@ bool registerInternalShaders(GlShaderCache* shaderCache)
 		getPNTTexturedShaderCode(),
 		getPNTTexturedColoredShaderCode(),
 		getPLinearDepthShaderCode(),
+		getPTLinearDepthCutoutShaderCode(),
 		getPTVisualizeGLDepthShaderCode(),
 		getPTDepthColorizeShaderCode(),
 		getPTLinearToHardwareDepthShaderCode(),
