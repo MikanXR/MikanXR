@@ -214,7 +214,8 @@ namespace MikanXR
 		public static extern int Mikan_OpenAvatarDataBuffer(
 			IntPtr context,
 			[MarshalAs(k_utf8String)]
-			string recording_id);
+			string recording_id,
+			int shot_index);
 
 		[DllImport(k_nativeLibrary)]
 		public static extern int Mikan_CloseAvatarDataBuffer(IntPtr context);
@@ -246,6 +247,8 @@ namespace MikanXR
 			IntPtr context,
 			[MarshalAs(k_utf8String)]
 			string http_base_url,
+			[MarshalAs(k_utf8String)]
+			string recording_id,
 			NativeUploadCallback callback,
 			IntPtr userdata);
 

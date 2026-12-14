@@ -19,6 +19,7 @@ export class CloseAvatarDataBuffer extends MikanRequest {
 
 export class OpenAvatarDataBuffer extends MikanRequest {
   recording_id: string = '';
+  shot_index: number = 0;
 
   constructor() {
     super();
@@ -28,7 +29,8 @@ export class OpenAvatarDataBuffer extends MikanRequest {
   static readonly responseTypeName: string = 'MikanResponse';
 
   static __serializationMetadata: SerializationField[] = [
-    { name: 'recording_id', type: 'string' }
+    { name: 'recording_id', type: 'string' },
+    { name: 'shot_index', type: 'int32' }
   ];
 }
 
@@ -75,6 +77,7 @@ export class UnregisterAvatar extends MikanRequest {
 }
 
 export class UploadAvatarDataBuffer extends MikanRequest {
+  recording_id: string = '';
 
   constructor() {
     super();
@@ -84,6 +87,7 @@ export class UploadAvatarDataBuffer extends MikanRequest {
   static readonly responseTypeName: string = 'MikanResponse';
 
   static __serializationMetadata: SerializationField[] = [
+    { name: 'recording_id', type: 'string' }
   ];
 }
 

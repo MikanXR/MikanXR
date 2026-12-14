@@ -29,9 +29,11 @@ namespace
 constexpr size_t k_avatarTrackPreambleBytes= 24;
 
 // The buffer's file as the core names it. The test names carry no character the core replaces.
-std::filesystem::path avatarBufferPath(const std::string& clientName, const std::string& recordingId)
+std::filesystem::path avatarBufferPath(const std::string& clientName, const std::string& recordingId,
+									   int32_t shotIndex= 0)
 {
-	return std::filesystem::temp_directory_path() / ("mikan_avatars_" + clientName + "_" + recordingId + ".mkavtrk");
+	return std::filesystem::temp_directory_path()
+		   / ("mikan_avatars_" + clientName + "_" + recordingId + "_" + std::to_string(shotIndex) + ".mkavtrk");
 }
 
 bool readAvatarTrackBytes(const std::filesystem::path& path, std::vector<uint8_t>& outBytes)
@@ -71,7 +73,7 @@ bool parseAvatarTrackBytes(const std::vector<uint8_t>& bytes, uint64_t& outTrail
 		return false;
 	if (std::memcmp(bytes.data(), "MKAVTRK\0", 8) != 0)
 		return false;
-	if (readAvatarTrackValue<uint32_t>(bytes, 8) != 1 || readAvatarTrackValue<uint32_t>(bytes, 12) != 0)
+	if (readAvatarTrackValue<uint32_t>(bytes, 8) != 2 || readAvatarTrackValue<uint32_t>(bytes, 12) != 0)
 		return false;
 
 	outTrailerOffset= readAvatarTrackValue<uint64_t>(bytes, 16);
@@ -176,6 +178,7 @@ bool run_avatar_buffer_unit_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("avatar_buffer")
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_c_api_round_trip);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_shots_upload_together);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_request_router);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_requests_after_shutdown);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_non_ascii_model_path);
@@ -252,11 +255,16 @@ bool avatar_buffer_test_c_api_round_trip()
 		== MikanCoreResult_RequestFailed);
 	success&= UNIT_TEST_CHECK(Mikan_RegisterAvatar(context, &avatarA) == MikanCoreResult_RequestFailed);
 	success&= UNIT_TEST_CHECK(Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_RequestFailed);
-	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, "http://127.0.0.1:1", nullptr, nullptr)
-							  == MikanCoreResult_NoData);
+	success&= UNIT_TEST_CHECK(
+		Mikan_UploadAvatarDataBuffer(context, "http://127.0.0.1:1", recordingId.c_str(), nullptr, nullptr)
+		== MikanCoreResult_NoData);
+	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, "http://127.0.0.1:1", nullptr, nullptr, nullptr)
+							  == MikanCoreResult_NullParam);
+	success&=
+		UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, recordingId.c_str(), -1) == MikanCoreResult_InvalidParam);
 
-	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, recordingId.c_str()) == MikanCoreResult_Success);
-	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, "another-take") == MikanCoreResult_RequestFailed);
+	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, recordingId.c_str(), 0) == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, "another-take", 0) == MikanCoreResult_RequestFailed);
 
 	success&= UNIT_TEST_CHECK(Mikan_RegisterAvatar(context, &avatarA) == MikanCoreResult_Success);
 	success&= UNIT_TEST_CHECK(Mikan_RegisterAvatar(context, &avatarB) == MikanCoreResult_Success);
@@ -308,8 +316,10 @@ bool avatar_buffer_test_c_api_round_trip()
 		UNIT_TEST_CHECK(Mikan_WriteAvatarPose(context, 12, 102, rootTransform1.data(), jointsB2.data(), 14, nullptr, 0)
 						== MikanCoreResult_Success);
 
-	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, "http://127.0.0.1:1", nullptr, nullptr)
-							  == MikanCoreResult_RequestFailed);
+	// The open buffer's shot is not complete, so its recording cannot upload yet
+	success&= UNIT_TEST_CHECK(
+		Mikan_UploadAvatarDataBuffer(context, "http://127.0.0.1:1", recordingId.c_str(), nullptr, nullptr)
+		== MikanCoreResult_RequestFailed);
 	success&= UNIT_TEST_CHECK(Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success);
 	success&= UNIT_TEST_CHECK(
 		Mikan_WriteAvatarPose(context, 7, 103, rootTransform1.data(), jointsA1.data(), 21, morphsA1.data(), 2)
@@ -348,8 +358,9 @@ bool avatar_buffer_test_c_api_round_trip()
 	success&= UNIT_TEST_CHECK(records[3].floats == concatAvatarTestFloats(rootTransform1, jointsB2, noFloats));
 
 	success&= UNIT_TEST_CHECK(trailer.value("format", "") == "mikan-avatar-track");
-	success&= UNIT_TEST_CHECK(trailer.value("version", 0) == 1);
+	success&= UNIT_TEST_CHECK(trailer.value("version", 0) == 2);
 	success&= UNIT_TEST_CHECK(trailer.value("recording_id", "") == recordingId);
+	success&= UNIT_TEST_CHECK(trailer.value("shot_index", -1) == 0);
 	success&= UNIT_TEST_CHECK(trailer.value("client_id", "") == clientName);
 	success&= UNIT_TEST_CHECK(trailer.value("record_count", 0) == 4);
 
@@ -380,11 +391,12 @@ bool avatar_buffer_test_c_api_round_trip()
 		success&= UNIT_TEST_CHECK(entryB2["rest_pose"].get<std::vector<float>>() == restPoseB2);
 	}
 
-	// Opening the next buffer deletes the closed one that was never uploaded
+	// Opening the next buffer keeps the closed one, which waits for its recording's upload
 	const std::string nextRecordingId= "take-0002";
 	const std::filesystem::path nextBufferPath= avatarBufferPath(clientName, nextRecordingId);
-	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, nextRecordingId.c_str()) == MikanCoreResult_Success);
-	success&= UNIT_TEST_CHECK(!std::filesystem::exists(bufferPath, ec));
+	success&=
+		UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, nextRecordingId.c_str(), 0) == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(bufferPath, ec));
 	success&= UNIT_TEST_CHECK(std::filesystem::exists(nextBufferPath, ec));
 
 	// Shutting down completes the open buffer, which an empty take leaves as a preamble and trailer
@@ -404,13 +416,119 @@ bool avatar_buffer_test_c_api_round_trip()
 	UNIT_TEST_COMPLETE()
 }
 
+bool avatar_buffer_test_shots_upload_together()
+{
+	UNIT_TEST_BEGIN("a recording's shots upload in one call, and a failed upload keeps them")
+
+	const std::string clientName= "avatar_shots_test";
+	const std::string recordingId= "take-shots";
+	const std::string otherRecordingId= "take-other";
+	const std::filesystem::path shotPath0= avatarBufferPath(clientName, recordingId, 0);
+	const std::filesystem::path shotPath1= avatarBufferPath(clientName, recordingId, 1);
+	const std::filesystem::path otherPath= avatarBufferPath(clientName, otherRecordingId, 0);
+	std::error_code ec;
+	std::filesystem::remove(shotPath0, ec);
+	std::filesystem::remove(shotPath1, ec);
+	std::filesystem::remove(otherPath, ec);
+
+	MikanContext context= nullptr;
+	success&= UNIT_TEST_CHECK(Mikan_Initialize(clientName.c_str(), MikanLogLevel_Fatal, nullptr, &context)
+							  == MikanCoreResult_Success);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const int32_t parents[]= {-1};
+	const std::vector<float> restPose= makeAvatarTestFloats(7, 1.f);
+	MikanAvatarDescriptor avatar= {};
+	avatar.avatar_id= 5;
+	avatar.name= "Shot Avatar";
+	avatar.model_sha256= "dddd";
+	avatar.joint_count= 1;
+	avatar.joint_names= "root";
+	avatar.joint_parents= parents;
+	avatar.rest_pose= restPose.data();
+	const std::vector<float> rootTransform= makeAvatarTestFloats(16, 10.f);
+	const std::vector<float> joints= makeAvatarTestFloats(7, 20.f);
+
+	// Shot 0 holds one record, shot 1 two, and another recording's shot one
+	const auto writeShot= [&](const std::string& shotRecordingId, int32_t shotIndex, int recordCount) -> bool
+	{
+		bool bWritten=
+			Mikan_OpenAvatarDataBuffer(context, shotRecordingId.c_str(), shotIndex) == MikanCoreResult_Success
+			&& Mikan_RegisterAvatar(context, &avatar) == MikanCoreResult_Success;
+		for (int recordIndex= 0; recordIndex < recordCount; ++recordIndex)
+		{
+			bWritten= bWritten
+					  && Mikan_WriteAvatarPose(context, 5, 100 * shotIndex + recordIndex, rootTransform.data(),
+											   joints.data(), 7, nullptr, 0)
+							 == MikanCoreResult_Success;
+		}
+		return bWritten && Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
+	};
+	success&= UNIT_TEST_CHECK(writeShot(recordingId, 0, 1));
+	success&= UNIT_TEST_CHECK(writeShot(recordingId, 1, 2));
+	success&= UNIT_TEST_CHECK(writeShot(otherRecordingId, 0, 1));
+
+	// Each shot is its own file, its trailer naming its shot
+	const auto checkShotFile= [&](const std::filesystem::path& path, int32_t shotIndex, size_t recordCount) -> bool
+	{
+		std::vector<uint8_t> bytes;
+		uint64_t trailerOffset= 0;
+		std::vector<AvatarTrackRecord> records;
+		json trailer;
+		return readAvatarTrackBytes(path, bytes) && parseAvatarTrackBytes(bytes, trailerOffset, records, trailer)
+			   && trailer.value("version", 0) == 2 && trailer.value("recording_id", "") == recordingId
+			   && trailer.value("shot_index", -1) == shotIndex && records.size() == recordCount
+			   && records[0].frameIndex == 100 * shotIndex;
+	};
+	success&= UNIT_TEST_CHECK(checkShotFile(shotPath0, 0, 1));
+	success&= UNIT_TEST_CHECK(checkShotFile(shotPath1, 1, 2));
+
+	// One upload call takes every shot of the recording. With no server it fails, keeping both.
+	TestUpload failedUpload;
+	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, k_unservedBaseUrl, recordingId.c_str(),
+														   onTestUploadCompleted, &failedUpload)
+							  == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(waitForTestCondition([&failedUpload]() { return failedUpload.callCount.load() == 1; }));
+	success&= UNIT_TEST_CHECK(failedUpload.result.load() == (int)MikanCoreResult_SocketError);
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(shotPath0, ec) && std::filesystem::exists(shotPath1, ec));
+
+	// The retry takes them again, and answers once for both
+	TestUpload retryUpload;
+	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, k_unservedBaseUrl, recordingId.c_str(),
+														   onTestUploadCompleted, &retryUpload)
+							  == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(waitForTestCondition([&retryUpload]() { return retryUpload.callCount.load() == 1; }));
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	success&= UNIT_TEST_CHECK(retryUpload.callCount.load() == 1);
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(shotPath0, ec) && std::filesystem::exists(shotPath1, ec));
+
+	// A recording with no closed shot has nothing to send, and the other recording is untouched
+	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, k_unservedBaseUrl, "take-unknown", nullptr, nullptr)
+							  == MikanCoreResult_NoData);
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(otherPath, ec));
+
+	// Shot 0 opened again replaces its closed file
+	success&= UNIT_TEST_CHECK(writeShot(recordingId, 0, 3));
+	success&= UNIT_TEST_CHECK(checkShotFile(shotPath0, 0, 3));
+
+	Mikan_Shutdown(context);
+	std::filesystem::remove(shotPath0, ec);
+	std::filesystem::remove(shotPath1, ec);
+	std::filesystem::remove(otherPath, ec);
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool avatar_buffer_test_request_router()
 {
 	UNIT_TEST_BEGIN("request router")
 
 	const std::string clientName= "avatar_router_test";
 	const std::string recordingId= "take-router";
-	const std::filesystem::path bufferPath= avatarBufferPath(clientName, recordingId);
+	const std::filesystem::path bufferPath= avatarBufferPath(clientName, recordingId, 2);
 	std::error_code ec;
 	std::filesystem::remove(bufferPath, ec);
 
@@ -430,6 +548,7 @@ bool avatar_buffer_test_request_router()
 
 	OpenAvatarDataBuffer openRequest;
 	openRequest.recording_id= recordingId.c_str();
+	openRequest.shot_index= 2;
 	success&= UNIT_TEST_CHECK(sendAndFetch(openRequest) == MikanAPIResult::Success);
 
 	RegisterAvatar registerRequest;
@@ -484,6 +603,7 @@ bool avatar_buffer_test_request_router()
 
 	// No connection means no HTTP base URL, so an upload fails at once
 	UploadAvatarDataBuffer uploadRequest;
+	uploadRequest.recording_id= recordingId.c_str();
 	MikanResponseFuture uploadFuture= api->sendRequest(uploadRequest);
 	success&= UNIT_TEST_CHECK(uploadFuture.isCompleted());
 	MikanResponsePtr uploadResponse= uploadFuture.fetchResponse(0);
@@ -515,6 +635,7 @@ bool avatar_buffer_test_request_router()
 		success&= UNIT_TEST_CHECK(records[0].floats == concatAvatarTestFloats(rowMajor, jointPoses, morphWeights));
 		success&= UNIT_TEST_CHECK(trailer["avatars"][0].value("name", "") == "Router Avatar");
 		success&= UNIT_TEST_CHECK(trailer["avatars"][0]["morph_target_names"] == json({"blink"}));
+		success&= UNIT_TEST_CHECK(trailer.value("shot_index", -1) == 2);
 	}
 
 	api->shutdown();

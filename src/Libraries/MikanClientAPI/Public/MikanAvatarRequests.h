@@ -12,19 +12,21 @@
 #endif
 
 // The avatar requests are handled inside the client SDK and never reach the
-// editor's request channel. A client holds one avatar data buffer at a time: a
-// local file the SDK appends poses to while a take records, and uploads to the
-// editor over HTTP once the recording stops. Each request answers with a result
-// code alone.
+// editor's request channel. A client holds one open avatar data buffer at a time:
+// a local file the SDK appends poses to while a shot of a take records. Closed
+// buffers stay on disk until the recording stops and they are uploaded to the
+// editor over HTTP. Each request answers with a result code alone.
 
-/// Opens the avatar data buffer for a recording, named by the recording id of a
-/// MikanRecordingStartedEvent. Fails while a buffer is already open.
+/// Opens the avatar data buffer for a shot, named by the recording id and the
+/// shot index of a MikanRecordingShotStartedEvent. Fails while a buffer is
+/// already open.
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanAvatarRequests")) OpenAvatarDataBuffer : public MikanRequest
 {
 public:
 	OpenAvatarDataBuffer(){MIKAN_REQUEST_TYPE_INFO_INIT(OpenAvatarDataBuffer)}
 
 	FIELD() Serialization::String recording_id;
+	FIELD() int32_t shot_index= 0;
 
 #ifdef MIKANAPI_REFLECTION_ENABLED
 	OpenAvatarDataBuffer_GENERATED
@@ -32,7 +34,7 @@ public:
 };
 
 /// Closes the open buffer, which completes its file. Poses are refused from here
-/// on, and the buffer stays on disk until it is uploaded or another is opened.
+/// on, and the file stays on disk until it is uploaded.
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanAvatarRequests")) CloseAvatarDataBuffer : public MikanRequest
 {
 public:
@@ -106,13 +108,17 @@ public:
 #endif
 };
 
-/// Uploads the closed buffer to its recording. The response arrives once the
-/// upload has ended, and a successful upload removes the local file.
+/// Uploads every closed buffer of a recording, one shot after another. The
+/// response arrives once every upload has ended, and is a success only when each
+/// one succeeded. An uploaded file is removed, and a failed one stays for a later
+/// request to retry.
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanAvatarRequests")) UploadAvatarDataBuffer
 	: public MikanRequest
 {
 public:
 	UploadAvatarDataBuffer(){MIKAN_REQUEST_TYPE_INFO_INIT(UploadAvatarDataBuffer)}
+
+	FIELD() Serialization::String recording_id;
 
 #ifdef MIKANAPI_REFLECTION_ENABLED
 	UploadAvatarDataBuffer_GENERATED

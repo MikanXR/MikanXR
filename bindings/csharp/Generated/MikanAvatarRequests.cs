@@ -19,6 +19,7 @@ namespace MikanXR
 	public class OpenAvatarDataBuffer : MikanRequest
 	{
 		public string recording_id = "";
+		public int shot_index;
 
 		public OpenAvatarDataBuffer()
 		{
@@ -31,12 +32,14 @@ namespace MikanXR
 		{
 			base.WriteFields(json);
 			json.Add("recording_id", MikanJson.WriteString(this.recording_id));
+			json.Add("shot_index", MikanJson.WriteInt(this.shot_index));
 		}
 
 		public override void ReadFields(JObject json)
 		{
 			base.ReadFields(json);
 			this.recording_id = MikanJson.ReadString(MikanJson.Field(json, "recording_id"));
+			this.shot_index = MikanJson.ReadInt(MikanJson.Field(json, "shot_index"));
 		}
 
 		public override bool TryGetField(string fieldName, out object value)
@@ -44,6 +47,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "recording_id": value = this.recording_id; return true;
+				case "shot_index": value = this.shot_index; return true;
 			}
 			return base.TryGetField(fieldName, out value);
 		}
@@ -53,6 +57,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "recording_id": return MikanJson.TryAssign(value, ref this.recording_id);
+				case "shot_index": return MikanJson.TryAssign(value, ref this.shot_index);
 			}
 			return base.TrySetField(fieldName, value);
 		}
@@ -174,6 +179,7 @@ namespace MikanXR
 
 	public class UploadAvatarDataBuffer : MikanRequest
 	{
+		public string recording_id = "";
 
 		public UploadAvatarDataBuffer()
 		{
@@ -181,6 +187,36 @@ namespace MikanXR
 		}
 
 		public override string ResponseTypeName => nameof(MikanResponse);
+
+		public override void WriteFields(JObject json)
+		{
+			base.WriteFields(json);
+			json.Add("recording_id", MikanJson.WriteString(this.recording_id));
+		}
+
+		public override void ReadFields(JObject json)
+		{
+			base.ReadFields(json);
+			this.recording_id = MikanJson.ReadString(MikanJson.Field(json, "recording_id"));
+		}
+
+		public override bool TryGetField(string fieldName, out object value)
+		{
+			switch (fieldName)
+			{
+				case "recording_id": value = this.recording_id; return true;
+			}
+			return base.TryGetField(fieldName, out value);
+		}
+
+		public override bool TrySetField(string fieldName, object value)
+		{
+			switch (fieldName)
+			{
+				case "recording_id": return MikanJson.TryAssign(value, ref this.recording_id);
+			}
+			return base.TrySetField(fieldName, value);
+		}
 	};
 
 	public class UploadAvatarModel : MikanRequest

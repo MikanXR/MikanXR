@@ -92,8 +92,8 @@ MikanResponseFuture MikanAvatarAPI::openAvatarDataBuffer(MikanRequest& request)
 
 	MikanContext context= m_requestManager->getContext();
 	const char* recordingId= openRequest.recording_id.getUtf8Value();
-	MikanAPIResult result=
-		(MikanAPIResult)Mikan_OpenAvatarDataBuffer(context, recordingId != nullptr ? recordingId : "");
+	MikanAPIResult result= (MikanAPIResult)Mikan_OpenAvatarDataBuffer(
+		context, recordingId != nullptr ? recordingId : "", openRequest.shot_index);
 
 	return MikanResponseFuture(result);
 }
@@ -173,6 +173,8 @@ MikanResponseFuture MikanAvatarAPI::writeAvatarPose(MikanRequest& request)
 
 MikanResponseFuture MikanAvatarAPI::uploadAvatarDataBuffer(MikanRequest& request)
 {
+	auto& uploadRequest= static_cast<UploadAvatarDataBuffer&>(request);
+
 	const std::string httpBaseUrl= m_ownerApi->getHttpBaseUrl();
 	if (httpBaseUrl.empty())
 		return MikanResponseFuture(MikanAPIResult::NotConnected);
@@ -184,9 +186,11 @@ MikanResponseFuture MikanAvatarAPI::uploadAvatarDataBuffer(MikanRequest& request
 	completion->requestManager= m_requestManager;
 	completion->requestId= request.requestId;
 
+	const char* recordingId= uploadRequest.recording_id.getUtf8Value();
+
 	MikanContext context= m_requestManager->getContext();
-	const MikanCoreResult result=
-		Mikan_UploadAvatarDataBuffer(context, httpBaseUrl.c_str(), onUploadCompleted, completion);
+	const MikanCoreResult result= Mikan_UploadAvatarDataBuffer(
+		context, httpBaseUrl.c_str(), recordingId != nullptr ? recordingId : "", onUploadCompleted, completion);
 	if (result != MikanCoreResult_Success)
 	{
 		// The callback is never called for an upload that did not start

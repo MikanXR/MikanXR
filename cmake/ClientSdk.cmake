@@ -104,6 +104,7 @@ IF(${CMAKE_SYSTEM_NAME} MATCHES "Windows" OR ${CMAKE_SYSTEM_NAME} MATCHES "Linux
 		"${_sdk_client_api_dir}/MikanRemoteControlTypes.h"
 		"${_sdk_client_api_dir}/MikanRenderTargetRequests.h"
 		"${_sdk_client_api_dir}/MikanResponseFuture.h"
+		"${_sdk_client_api_dir}/MikanSceneEvents.h"
 		"${_sdk_client_api_dir}/MikanSceneTypes.h"
 		"${_sdk_client_api_dir}/MikanScriptEvents.h"
 		"${_sdk_client_api_dir}/MikanScriptRequests.h"

@@ -14,12 +14,15 @@ using IMikanAPIPtr= std::shared_ptr<class IMikanAPI>;
 
 struct MikanRecordingStartedEvent;
 struct MikanRecordingStoppedEvent;
+struct MikanRecordingShotStartedEvent;
+struct MikanRecordingShotStoppedEvent;
 
-// `-avatar`: drives the avatar requests against a take the editor records. Two synthetic avatars
-// register when a recording starts, each frame published for the recorded camera writes one pose
-// per avatar under that frame's index, and the stop closes the buffer and uploads it with both
-// models, one from memory and one from a file. Every pose is a pure function of the frame index,
-// so a reader of the take can recompute what was written.
+// `-avatar`: drives the avatar requests against a take the editor records. Each shot of the
+// recording opens a buffer of its own, where two synthetic avatars register, each frame published
+// for the shot's camera writes one pose per avatar under that frame's index, and the shot's stop
+// closes the buffer. The recording's stop uploads every shot's buffer in one request and both
+// models once, one from memory and one from a file. Every pose is a pure function of the frame
+// index, so a reader of the take can recompute what was written.
 class TestAvatarExercise
 {
 public:
@@ -28,6 +31,8 @@ public:
 
 	void handleRecordingStarted(IMikanAPIPtr mikanAPI, const MikanRecordingStartedEvent& startedEvent);
 	void handleRecordingStopped(IMikanAPIPtr mikanAPI, const MikanRecordingStoppedEvent& stoppedEvent);
+	void handleShotStarted(IMikanAPIPtr mikanAPI, const MikanRecordingShotStartedEvent& shotEvent);
+	void handleShotStopped(IMikanAPIPtr mikanAPI, const MikanRecordingShotStoppedEvent& shotEvent);
 	void handleDisconnected(IMikanAPIPtr mikanAPI);
 
 	// Called beside the publish of each frame a camera renders

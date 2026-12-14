@@ -51,15 +51,15 @@ public:
 													 void** outGraphicsCommandQueueInterface);
 
 	// -- Avatar Data Buffer -----
-	MikanCoreResult openAvatarDataBuffer(const std::string& recordingId);
+	MikanCoreResult openAvatarDataBuffer(const std::string& recordingId, int32_t shotIndex);
 	MikanCoreResult closeAvatarDataBuffer();
 	MikanCoreResult registerAvatar(const MikanAvatarDescriptor& descriptor);
 	MikanCoreResult unregisterAvatar(int32_t avatarId);
 	MikanCoreResult writeAvatarPose(int32_t avatarId, int64_t frameIndex, const float* rootTransformRowMajor,
 									const float* jointPoses, uint32_t jointFloatCount, const float* morphWeights,
 									uint32_t morphCount);
-	MikanCoreResult uploadAvatarDataBuffer(const std::string& httpBaseUrl, MikanUploadCallback callback,
-										   void* userdata);
+	MikanCoreResult uploadAvatarDataBuffer(const std::string& httpBaseUrl, const std::string& recordingId,
+										   MikanUploadCallback callback, void* userdata);
 	MikanCoreResult uploadAvatarModel(const std::string& httpBaseUrl, const std::string& recordingId,
 									  const std::string& modelSha256, const std::string& filePath, const void* data,
 									  uint64_t dataSize, MikanUploadCallback callback, void* userdata);

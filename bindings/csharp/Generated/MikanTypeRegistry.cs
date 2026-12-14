@@ -106,6 +106,8 @@ namespace MikanXR
 			Register("MikanQuatdValue", () => new MikanQuatdValue());
 			Register("MikanQuatf", () => new MikanQuatf());
 			Register("MikanQuatfValue", () => new MikanQuatfValue());
+			Register("MikanRecordingShotStartedEvent", () => new MikanRecordingShotStartedEvent());
+			Register("MikanRecordingShotStoppedEvent", () => new MikanRecordingShotStoppedEvent());
 			Register("MikanRecordingStartedEvent", () => new MikanRecordingStartedEvent());
 			Register("MikanRecordingStoppedEvent", () => new MikanRecordingStoppedEvent());
 			Register("MikanRemoteControlCommand", () => new MikanRemoteControlCommand());
@@ -120,6 +122,7 @@ namespace MikanXR
 			Register("MikanRGBSpotLightSystemValues", () => new MikanRGBSpotLightSystemValues());
 			Register("MikanRotator3f", () => new MikanRotator3f());
 			Register("MikanRTPOutputComponentValues", () => new MikanRTPOutputComponentValues());
+			Register("MikanSceneChangedEvent", () => new MikanSceneChangedEvent());
 			Register("MikanSceneComponentValues", () => new MikanSceneComponentValues());
 			Register("MikanSceneSystemValues", () => new MikanSceneSystemValues());
 			Register("MikanScriptComponentValues", () => new MikanScriptComponentValues());

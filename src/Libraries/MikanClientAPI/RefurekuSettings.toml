@@ -35,6 +35,7 @@ toProcessFiles = [
 	'''./Public/MikanPropertyTypes.h''',
 	'''./Public/MikanPropertyRequests.h''',
 	'''./Public/MikanRecordingEvents.h''',
+	'''./Public/MikanSceneEvents.h''',
 	'''./Public/MikanSceneTypes.h''',
 	'''./Public/MikanScriptEvents.h''',
 	'''./Public/MikanScriptTypes.h''',

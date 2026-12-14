@@ -86,9 +86,9 @@ namespace MikanXR
 				var writer = new RecordingWriter();
 				var api = MakeApi(transport, writer);
 
-				success &= Send(api, new OpenAvatarDataBuffer() { recording_id = "take_7" }) == MikanAPIResult.Success;
-				success &= writer.OpenedRecordingId == "take_7";
-				Debug.Assert(success, "open did not reach the writer");
+				success &= Send(api, new OpenAvatarDataBuffer() { recording_id = "take_7", shot_index = 2 }) == MikanAPIResult.Success;
+				success &= writer.OpenedRecordingId == "take_7" && writer.OpenedShotIndex == 2;
+				Debug.Assert(success, "open did not reach the writer with its shot");
 
 				success &= Send(api, MakeChainRegistration()) == MikanAPIResult.Success;
 				success &= writer.RegisteredAvatarId == 1 &&
@@ -286,10 +286,11 @@ namespace MikanXR
 				var api = MakeApi(transport, writer);
 				ConnectWithHttpPort(api, transport, 8090);
 
-				MikanResponseFuture bufferFuture = api.SendRequest(new UploadAvatarDataBuffer());
+				MikanResponseFuture bufferFuture = api.SendRequest(new UploadAvatarDataBuffer() { recording_id = "take_7" });
 				success &= bufferFuture.IsValid() && !bufferFuture.IsCompleted();
-				success &= writer.LastHttpBaseUrl == "http://127.0.0.1:8090";
-				Debug.Assert(success, "the buffer upload did not start with the HTTP base url");
+				success &= writer.LastHttpBaseUrl == "http://127.0.0.1:8090" &&
+					writer.LastBufferRecordingId == "take_7";
+				Debug.Assert(success, "the buffer upload did not start with the HTTP base url and its recording");
 
 				var model = new UploadAvatarModel()
 				{
@@ -485,6 +486,7 @@ namespace MikanXR
 			public MikanAPIResult UploadResult = MikanAPIResult.Success;
 
 			public string OpenedRecordingId;
+			public int OpenedShotIndex = -1;
 			public int CloseCount;
 			public int RegisterCount;
 			public int RegisteredAvatarId;
@@ -506,15 +508,17 @@ namespace MikanXR
 			public int LastMorphCount;
 			public int UploadCount;
 			public string LastHttpBaseUrl;
+			public string LastBufferRecordingId;
 			public string LastModelRecordingId;
 			public string LastModelSha256;
 			public IntPtr LastModelData;
 			public long LastModelDataSize;
 			public readonly List<MikanAvatarUploadCompleted> Completions = new List<MikanAvatarUploadCompleted>();
 
-			public MikanAPIResult OpenAvatarDataBuffer(string recordingId)
+			public MikanAPIResult OpenAvatarDataBuffer(string recordingId, int shotIndex)
 			{
 				OpenedRecordingId = recordingId;
+				OpenedShotIndex = shotIndex;
 				return MikanAPIResult.Success;
 			}
 
@@ -561,10 +565,12 @@ namespace MikanXR
 				return MikanAPIResult.Success;
 			}
 
-			public MikanAPIResult UploadAvatarDataBuffer(string httpBaseUrl, MikanAvatarUploadCompleted onCompleted)
+			public MikanAPIResult UploadAvatarDataBuffer(
+				string httpBaseUrl, string recordingId, MikanAvatarUploadCompleted onCompleted)
 			{
 				UploadCount++;
 				LastHttpBaseUrl = httpBaseUrl;
+				LastBufferRecordingId = recordingId;
 				if (UploadResult == MikanAPIResult.Success)
 				{
 					Completions.Add(onCompleted);

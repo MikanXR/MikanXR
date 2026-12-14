@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 
@@ -15,7 +16,7 @@ namespace
 static_assert(std::endian::native == std::endian::little, "the avatar track is written little endian");
 
 constexpr char k_magic[8]= {'M', 'K', 'A', 'V', 'T', 'R', 'K', '\0'};
-constexpr uint32_t k_formatVersion= 1;
+constexpr uint32_t k_formatVersion= 2;
 constexpr const char* k_formatName= "mikan-avatar-track";
 constexpr std::streamoff k_trailerOffsetPosition= 16;
 constexpr size_t k_preambleBytes= 24;
@@ -74,24 +75,26 @@ MikanAvatarDataBuffer::~MikanAvatarDataBuffer()
 	}
 }
 
-std::filesystem::path MikanAvatarDataBuffer::makeFilePath(const std::string& recordingId, const std::string& clientName)
+std::filesystem::path MikanAvatarDataBuffer::makeFilePath(const std::string& recordingId, int32_t shotIndex,
+														  const std::string& clientName)
 {
 	std::error_code ec;
 	const std::filesystem::path tempDirectory= std::filesystem::temp_directory_path(ec);
-	const std::string fileName=
-		"mikan_avatars_" + sanitizeFileNamePart(clientName) + "_" + sanitizeFileNamePart(recordingId) + ".mkavtrk";
+	const std::string fileName= "mikan_avatars_" + sanitizeFileNamePart(clientName) + "_"
+								+ sanitizeFileNamePart(recordingId) + "_" + std::to_string(shotIndex) + ".mkavtrk";
 
 	return tempDirectory / fileName;
 }
 
-MikanCoreResult MikanAvatarDataBuffer::open(const std::string& recordingId, const std::string& clientName)
+MikanCoreResult MikanAvatarDataBuffer::open(const std::string& recordingId, int32_t shotIndex,
+											const std::string& clientName)
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 
 	if (m_bIsOpen)
 		return MikanCoreResult_RequestFailed;
 
-	const std::filesystem::path filePath= makeFilePath(recordingId, clientName);
+	const std::filesystem::path filePath= makeFilePath(recordingId, shotIndex, clientName);
 	if (m_uploadingFiles.count(filePath) > 0)
 	{
 		MIKAN_MT_LOG_ERROR("MikanAvatarDataBuffer::open()")
@@ -99,13 +102,16 @@ MikanCoreResult MikanAvatarDataBuffer::open(const std::string& recordingId, cons
 		return MikanCoreResult_RequestFailed;
 	}
 
-	// A closed buffer that was never uploaded is replaced, unless an upload holds it
-	std::error_code ec;
-	if (m_bHasClosedBuffer && m_uploadingFiles.count(m_filePath) == 0)
+	// The same shot opened again replaces its closed buffer, which no upload holds
+	auto closedIt=
+		std::find_if(m_closedBuffers.begin(), m_closedBuffers.end(),
+					 [&filePath](const MikanClosedAvatarDataBuffer& closed) { return closed.filePath == filePath; });
+	if (closedIt != m_closedBuffers.end())
 	{
-		std::filesystem::remove(m_filePath, ec);
+		std::error_code ec;
+		std::filesystem::remove(filePath, ec);
+		m_closedBuffers.erase(closedIt);
 	}
-	m_bHasClosedBuffer= false;
 
 	// The buffer is set before the file opens, which is when the stream takes it
 	m_streamBuffer.resize(k_streamBufferBytes);
@@ -121,6 +127,7 @@ MikanCoreResult MikanAvatarDataBuffer::open(const std::string& recordingId, cons
 
 	m_filePath= filePath;
 	m_recordingId= recordingId;
+	m_shotIndex= shotIndex;
 	m_clientName= clientName;
 	m_avatarTable.clear();
 	m_registeredAvatars.clear();
@@ -170,6 +177,7 @@ MikanCoreResult MikanAvatarDataBuffer::closeLocked()
 	trailer["format"]= k_formatName;
 	trailer["version"]= k_formatVersion;
 	trailer["recording_id"]= m_recordingId;
+	trailer["shot_index"]= m_shotIndex;
 	trailer["client_id"]= m_clientName;
 	trailer["record_count"]= m_recordCount;
 	trailer["avatars"]= std::move(avatars);
@@ -202,7 +210,13 @@ MikanCoreResult MikanAvatarDataBuffer::closeLocked()
 	m_streamBuffer.clear();
 	m_streamBuffer.shrink_to_fit();
 	m_bIsOpen= false;
-	m_bHasClosedBuffer= true;
+
+	MikanClosedAvatarDataBuffer closed;
+	closed.filePath= m_filePath;
+	closed.recordingId= m_recordingId;
+	closed.shotIndex= m_shotIndex;
+	closed.clientName= m_clientName;
+	m_closedBuffers.push_back(std::move(closed));
 
 	return MikanCoreResult_Success;
 }
@@ -313,22 +327,39 @@ MikanCoreResult MikanAvatarDataBuffer::writePose(int32_t avatarId, int64_t frame
 	return MikanCoreResult_Success;
 }
 
-MikanCoreResult MikanAvatarDataBuffer::beginUpload(std::filesystem::path& outFilePath, std::string& outRecordingId,
-												   std::string& outClientName)
+MikanCoreResult MikanAvatarDataBuffer::beginUpload(const std::string& recordingId,
+												   std::vector<MikanClosedAvatarDataBuffer>& outBuffers)
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 
-	if (m_bIsOpen)
-		return MikanCoreResult_RequestFailed;
-	if (!m_bHasClosedBuffer)
-		return MikanCoreResult_NoData;
-	if (m_uploadingFiles.count(m_filePath) > 0)
+	outBuffers.clear();
+
+	// The open buffer's shot is not complete yet
+	if (m_bIsOpen && m_recordingId == recordingId)
 		return MikanCoreResult_RequestFailed;
 
-	m_uploadingFiles.insert(m_filePath);
-	outFilePath= m_filePath;
-	outRecordingId= m_recordingId;
-	outClientName= m_clientName;
+	for (const MikanClosedAvatarDataBuffer& closed : m_closedBuffers)
+	{
+		if (closed.recordingId != recordingId)
+			continue;
+		if (m_uploadingFiles.count(closed.filePath) > 0)
+		{
+			outBuffers.clear();
+			return MikanCoreResult_RequestFailed;
+		}
+
+		outBuffers.push_back(closed);
+	}
+	if (outBuffers.empty())
+		return MikanCoreResult_NoData;
+
+	std::sort(outBuffers.begin(), outBuffers.end(),
+			  [](const MikanClosedAvatarDataBuffer& a, const MikanClosedAvatarDataBuffer& b)
+			  { return a.shotIndex < b.shotIndex; });
+	for (const MikanClosedAvatarDataBuffer& closed : outBuffers)
+	{
+		m_uploadingFiles.insert(closed.filePath);
+	}
 
 	return MikanCoreResult_Success;
 }
@@ -339,16 +370,15 @@ void MikanAvatarDataBuffer::endUpload(const std::filesystem::path& filePath, boo
 
 	m_uploadingFiles.erase(filePath);
 
-	const bool bIsCurrentClosedBuffer= m_bHasClosedBuffer && m_filePath == filePath;
-	if (bSuccess || !bIsCurrentClosedBuffer)
+	if (bSuccess)
 	{
 		std::error_code ec;
 		std::filesystem::remove(filePath, ec);
 
-		if (bIsCurrentClosedBuffer)
-		{
-			m_bHasClosedBuffer= false;
-		}
+		m_closedBuffers.erase(std::remove_if(m_closedBuffers.begin(), m_closedBuffers.end(),
+											 [&filePath](const MikanClosedAvatarDataBuffer& closed)
+											 { return closed.filePath == filePath; }),
+							  m_closedBuffers.end());
 	}
 }
 
@@ -368,5 +398,4 @@ void MikanAvatarDataBuffer::discardStreamLocked()
 	std::filesystem::remove(m_filePath, ec);
 
 	m_bIsOpen= false;
-	m_bHasClosedBuffer= false;
 }

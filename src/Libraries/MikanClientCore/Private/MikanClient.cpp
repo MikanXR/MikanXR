@@ -651,9 +651,9 @@ MikanCoreResult MikanClient::getGraphicsCommandQueueInterface(MikanClientGraphic
 }
 
 // -- Avatar Data Buffer -----
-MikanCoreResult MikanClient::openAvatarDataBuffer(const std::string& recordingId)
+MikanCoreResult MikanClient::openAvatarDataBuffer(const std::string& recordingId, int32_t shotIndex)
 {
-	return m_avatarDataBuffer->open(recordingId, m_clientName);
+	return m_avatarDataBuffer->open(recordingId, shotIndex, m_clientName);
 }
 
 MikanCoreResult MikanClient::closeAvatarDataBuffer() { return m_avatarDataBuffer->close(); }
@@ -676,36 +676,51 @@ MikanCoreResult MikanClient::writeAvatarPose(int32_t avatarId, int64_t frameInde
 										 morphWeights, morphCount);
 }
 
-MikanCoreResult MikanClient::uploadAvatarDataBuffer(const std::string& httpBaseUrl, MikanUploadCallback callback,
-													void* userdata)
+MikanCoreResult MikanClient::uploadAvatarDataBuffer(const std::string& httpBaseUrl, const std::string& recordingId,
+													MikanUploadCallback callback, void* userdata)
 {
-	if (httpBaseUrl.empty())
+	if (httpBaseUrl.empty() || recordingId.empty())
 		return MikanCoreResult_InvalidParam;
 
-	std::filesystem::path filePath;
-	std::string recordingId;
-	std::string clientName;
-	MikanCoreResult result= m_avatarDataBuffer->beginUpload(filePath, recordingId, clientName);
+	std::vector<MikanClosedAvatarDataBuffer> buffers;
+	MikanCoreResult result= m_avatarDataBuffer->beginUpload(recordingId, buffers);
 	if (result != MikanCoreResult_Success)
 		return result;
 
-	const std::string url= joinUrl(httpBaseUrl, "/recordings/avatars?recording=" + percentEncode(recordingId)
-													+ "&client=" + percentEncode(clientName));
-
+	// One upload posts every shot in turn, so its callback reports them all at once
 	MikanAvatarDataBuffer* avatarDataBuffer= m_avatarDataBuffer.get();
-	auto task= [avatarDataBuffer, filePath, url](const std::atomic<bool>& cancelFlag) -> MikanCoreResult
+	auto task= [avatarDataBuffer, buffers, httpBaseUrl](const std::atomic<bool>& cancelFlag) -> MikanCoreResult
 	{
-		const HttpDownloader::Result uploadResult= HttpDownloader::uploadFile(url, filePath, {}, &cancelFlag);
-		const MikanCoreResult taskResult= getUploadResult(uploadResult, url);
+		MikanCoreResult taskResult= MikanCoreResult_Success;
+		for (const MikanClosedAvatarDataBuffer& buffer : buffers)
+		{
+			MikanCoreResult fileResult= MikanCoreResult_Canceled;
+			if (!cancelFlag)
+			{
+				const std::string url=
+					joinUrl(httpBaseUrl, "/recordings/avatars?recording=" + percentEncode(buffer.recordingId)
+											 + "&shot=" + std::to_string(buffer.shotIndex)
+											 + "&client=" + percentEncode(buffer.clientName));
+				fileResult= getUploadResult(HttpDownloader::uploadFile(url, buffer.filePath, {}, &cancelFlag), url);
+			}
 
-		avatarDataBuffer->endUpload(filePath, taskResult == MikanCoreResult_Success);
+			avatarDataBuffer->endUpload(buffer.filePath, fileResult == MikanCoreResult_Success);
+
+			if (taskResult == MikanCoreResult_Success)
+			{
+				taskResult= fileResult;
+			}
+		}
 
 		return taskResult;
 	};
 
 	if (!m_uploadWorker->enqueue(std::move(task), callback, userdata))
 	{
-		m_avatarDataBuffer->endUpload(filePath, false);
+		for (const MikanClosedAvatarDataBuffer& buffer : buffers)
+		{
+			m_avatarDataBuffer->endUpload(buffer.filePath, false);
+		}
 		return MikanCoreResult_RequestFailed;
 	}
 

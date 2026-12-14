@@ -82,20 +82,44 @@ TestAvatarExercise::~TestAvatarExercise() {}
 
 void TestAvatarExercise::handleRecordingStarted(IMikanAPIPtr mikanAPI, const MikanRecordingStartedEvent& startedEvent)
 {
-	// A start without a stop leaves the earlier buffer closed and not uploaded
+	// A start without a stop leaves the earlier recording's buffers closed and not uploaded
 	if (m_bIsBufferOpen)
 	{
 		closeBuffer(mikanAPI);
 	}
 
 	m_recordingId= startedEvent.recording_id.getUtf8Value() != nullptr ? startedEvent.recording_id.getUtf8Value() : "";
-	m_recordingCameraId= startedEvent.camera_id;
+	m_recordingCameraId= INVALID_MIKAN_ID;
 
-	MIKAN_LOG_INFO("TestAvatarExercise") << "Recording " << m_recordingId << " started (camera " << m_recordingCameraId
-										 << ", " << startedEvent.frame_rate << " fps)";
+	MIKAN_LOG_INFO("TestAvatarExercise") << "Recording " << m_recordingId << " started";
+}
 
+void TestAvatarExercise::handleShotStarted(IMikanAPIPtr mikanAPI, const MikanRecordingShotStartedEvent& shotEvent)
+{
+	// A shot start without a stop leaves the earlier shot's buffer closed
+	if (m_bIsBufferOpen)
+	{
+		closeBuffer(mikanAPI);
+	}
+
+	const std::string recordingId=
+		shotEvent.recording_id.getUtf8Value() != nullptr ? shotEvent.recording_id.getUtf8Value() : "";
+	if (recordingId != m_recordingId)
+	{
+		MIKAN_LOG_WARNING("TestAvatarExercise")
+			<< "Shot of recording " << recordingId << " arrived during recording " << m_recordingId;
+		m_recordingId= recordingId;
+	}
+	m_recordingCameraId= shotEvent.camera_id;
+
+	MIKAN_LOG_INFO("TestAvatarExercise") << "Shot " << shotEvent.shot_index << " of recording " << m_recordingId
+										 << " started (scene " << shotEvent.scene_id << ", camera "
+										 << m_recordingCameraId << ", " << shotEvent.frame_rate << " fps)";
+
+	// The client renders every camera, so every shot records its avatars
 	OpenAvatarDataBuffer openRequest;
 	openRequest.recording_id.setUtf8Value(m_recordingId.c_str());
+	openRequest.shot_index= shotEvent.shot_index;
 	const MikanAPIResult openResult= mikanAPI->sendRequest(openRequest).fetchResponse()->resultCode;
 	if (openResult != MikanAPIResult::Success)
 	{
@@ -105,6 +129,17 @@ void TestAvatarExercise::handleRecordingStarted(IMikanAPIPtr mikanAPI, const Mik
 
 	m_bIsBufferOpen= true;
 	registerAvatars(mikanAPI);
+}
+
+void TestAvatarExercise::handleShotStopped(IMikanAPIPtr mikanAPI, const MikanRecordingShotStoppedEvent& shotEvent)
+{
+	MIKAN_LOG_INFO("TestAvatarExercise") << "Shot " << shotEvent.shot_index << " of recording " << m_recordingId
+										 << " stopped";
+
+	if (m_bIsBufferOpen)
+	{
+		closeBuffer(mikanAPI);
+	}
 }
 
 void TestAvatarExercise::registerAvatars(IMikanAPIPtr mikanAPI)
@@ -220,14 +255,19 @@ void TestAvatarExercise::handleRecordingStopped(IMikanAPIPtr mikanAPI, const Mik
 												 : "")
 										 << " stopped";
 
-	if (!m_bIsBufferOpen)
+	if (m_bIsBufferOpen)
+	{
+		closeBuffer(mikanAPI);
+	}
+
+	if (m_recordingId.empty())
 		return;
 
-	closeBuffer(mikanAPI);
-
+	// One request uploads every shot's buffer
 	UploadAvatarDataBuffer uploadBufferRequest;
+	uploadBufferRequest.recording_id.setUtf8Value(m_recordingId.c_str());
 	m_pendingUploads.push_back(
-		std::make_unique<PendingUpload>("avatar data buffer", mikanAPI->sendRequest(uploadBufferRequest)));
+		std::make_unique<PendingUpload>("avatar data buffers", mikanAPI->sendRequest(uploadBufferRequest)));
 
 	for (int avatarIndex= 0; avatarIndex < (int)getSyntheticAvatars().size(); ++avatarIndex)
 	{
