@@ -216,6 +216,8 @@ public:
 	// the queue took. Owner thread.
 	TakeArrivalFit getArrivalFit();
 	int64_t getLastTakenArrivalIndex();
+	// True while pushFrame holds the deeper queue of the opening
+	bool isOpening();
 
 private:
 	void threadMain(std::shared_ptr<TakeEncoderJob> job);
