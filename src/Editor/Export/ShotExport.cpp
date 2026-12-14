@@ -481,6 +481,12 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	pt["duration_us"]= static_cast<int64_t>(manifest.durationUs);
 	pt["plate"]= manifest.plateFileName;
 	pt["camera"]= k_cameraFileName;
+
+	configuru::Config lens= configuru::Config::object();
+	lens["focus_distance"]= static_cast<double>(manifest.lens.focusDistance);
+	lens["aperture_diameter_mm"]= static_cast<double>(manifest.lens.apertureDiameterMM);
+	pt["lens"]= lens;
+
 	pt["meshes"]= meshes;
 
 	if (manifest.bHasLighting)

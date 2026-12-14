@@ -630,6 +630,10 @@ bool shot_export_test_shot_manifest()
 	success&= UNIT_TEST_CHECK(shot["duration_us"].as_integer<int64_t>() == 3 * k_framePeriodUs);
 	success&= UNIT_TEST_CHECK(shot["plate"].as_string() == "plate.mp4");
 	success&= UNIT_TEST_CHECK(shot["camera"].as_string() == "camera.json");
+	// A camera left at its defaults is focused at 1 meter with depth of field off
+	success&= UNIT_TEST_CHECK(shot.has_key("lens") && shot["lens"].is_object());
+	success&= UNIT_TEST_CHECK(std::fabs(shot["lens"]["focus_distance"].as_double() - 1.0) < 1e-6);
+	success&= UNIT_TEST_CHECK(shot["lens"]["aperture_diameter_mm"].as_double() == 0.0);
 	success&= UNIT_TEST_CHECK(!shot.has_key("lighting"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("environment"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("avatars"));
@@ -651,7 +655,11 @@ bool shot_export_test_shot_manifest()
 
 	manifest.bHasLighting= true;
 	manifest.bHasAvatars= true;
+	manifest.lens.focusDistance= 2.75f;
+	manifest.lens.apertureDiameterMM= 4.5f;
 	const configuru::Config fullShot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(std::fabs(fullShot["lens"]["focus_distance"].as_double() - 2.75) < 1e-6);
+	success&= UNIT_TEST_CHECK(std::fabs(fullShot["lens"]["aperture_diameter_mm"].as_double() - 4.5) < 1e-6);
 	success&= UNIT_TEST_CHECK(fullShot["lighting"].as_string() == "lighting.json");
 	success&= UNIT_TEST_CHECK(fullShot["environment"]["file"].as_string() == "environment.hdr");
 	success&= UNIT_TEST_CHECK(fullShot["environment"]["projection"].as_string() == "equirectangular");
@@ -970,6 +978,8 @@ bool shot_export_test_surface_mesh_placed()
 	setup.cy= 24.0;
 	setup.fps= 1.0e6 / (double)k_framePeriodUs;
 	setup.stageToWorld= makeStageToWorld();
+	setup.lens.focusDistance= 1.8f;
+	setup.lens.apertureDiameterMM= 3.f;
 	ShotShape surface;
 	surface.name= "SHP_Character";
 	surface.kind= eShotShapeKind::surface;
@@ -1004,6 +1014,9 @@ bool shot_export_test_surface_mesh_placed()
 	configuru::Config shot;
 	success&= UNIT_TEST_CHECK(parseJsonFile(writer.getShotFolder() / ShotExport::k_shotFileName, shot));
 	success&= UNIT_TEST_CHECK(shot["shapes"].is_array() && shot["shapes"].array_size() == 1);
+	// The writer carries the setup's lens into shot.json
+	success&= UNIT_TEST_CHECK(std::fabs(shot["lens"]["focus_distance"].as_double() - 1.8) < 1e-6);
+	success&= UNIT_TEST_CHECK(std::fabs(shot["lens"]["aperture_diameter_mm"].as_double() - 3.0) < 1e-6);
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()

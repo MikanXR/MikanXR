@@ -104,6 +104,15 @@ struct ShotLight
 	float lumensPerWatt= 0.f;
 };
 
+// The shot camera's lens as it stood when the shot began
+struct ShotLens
+{
+	// Meters from the aperture to the plane the lens is focused on
+	float focusDistance= 1.f;
+	// The entrance pupil's diameter, 0 when depth of field is off
+	float apertureDiameterMM= 0.f;
+};
+
 // A texture movie as shot.json lists it, one per texture source the shot's shapes draw
 struct ShotManifestTexture
 {
@@ -147,6 +156,7 @@ struct ShotManifest
 	double frameRate= 0.0;
 	int64_t durationUs= 0;
 	std::string plateFileName;
+	ShotLens lens;
 	std::vector<ShotManifestMesh> meshes;
 	bool bHasLighting= false;
 	bool bHasLights= false;

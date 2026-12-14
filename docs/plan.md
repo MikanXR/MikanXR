@@ -27,6 +27,7 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The take encoder's wait queue is capped in frames, and a surface source's double-width picture about doubles its memory per frame. Cap it in bytes if large senders show it
 	- [ ] Pixel grids in a shot, beside the spot lights in `lights.json`
 	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
+	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
 	- [ ] MikanXR_UE and the other integrations follow the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13

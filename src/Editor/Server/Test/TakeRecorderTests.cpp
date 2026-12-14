@@ -23,6 +23,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -798,6 +799,9 @@ bool take_recorder_test_two_compositors_make_two_shots()
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "camera.json"));
 		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "frames.json"));
 		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / ".working"));
+		// A camera at its default lens writes focus 1 meter and aperture 0
+		success&= UNIT_TEST_CHECK(std::fabs(shot["lens"]["focus_distance"].as_double() - 1.0) < 1e-6);
+		success&= UNIT_TEST_CHECK(shot["lens"]["aperture_diameter_mm"].as_double() == 0.0);
 		// A scene with no spot lights writes no lights member
 		success&= UNIT_TEST_CHECK(!shot.has_key("lights"));
 		success&= UNIT_TEST_CHECK(!std::filesystem::exists(shotFolder / "lights.json"));
@@ -1120,10 +1124,13 @@ bool take_recorder_test_texture_movie_that_fails_costs_only_its_binding()
 
 namespace
 {
-// As resolveTestShotSetup, with two spot lights on the scene's stage
+// As resolveTestShotSetup, with two spot lights on the scene's stage and a lens focused at 2 meters plus a tenth per
+// compositor, its aperture 4 mm
 bool resolveTestShotSetupWithLights(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
 {
 	resolveTestShotSetup(frame, outSetup, outError);
+	outSetup.lens.focusDistance= 2.f + 0.1f * static_cast<float>(frame.compositorId);
+	outSetup.lens.apertureDiameterMM= 4.f;
 
 	ShotLight key;
 	key.name= "LIGHT_Key";
@@ -1221,6 +1228,10 @@ bool take_recorder_test_light_keys_per_shot()
 		const std::filesystem::path shotFolder= recordingFolder / shotFolders[shotIndex];
 		const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
 		success&= UNIT_TEST_CHECK(shot.is_object() && shot["lights"].as_string() == "lights.json");
+		// Each shot carries the lens its own setup read
+		const double expectedFocus= 2.0 + 0.1 * (double)(shotIndex + 1);
+		success&= UNIT_TEST_CHECK(std::fabs(shot["lens"]["focus_distance"].as_double() - expectedFocus) < 1e-6);
+		success&= UNIT_TEST_CHECK(std::fabs(shot["lens"]["aperture_diameter_mm"].as_double() - 4.0) < 1e-6);
 
 		const configuru::Config lights= parseTakeRecorderJsonFile(shotFolder / "lights.json");
 		success&= UNIT_TEST_CHECK(lights.is_object() && lights["format"].as_string() == "mikan-shot-lights");

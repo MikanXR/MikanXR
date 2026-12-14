@@ -49,6 +49,8 @@ struct TakeShotSetup
 	double fps= 30.0;
 	// The camera's stage to the editor's world at the shot's start
 	glm::mat4 stageToWorld= glm::mat4(1.f);
+	// The camera's focus and aperture at the shot's start
+	ShotLens lens;
 	// The scene's enabled model stencils and its lighting
 	std::vector<ShotMesh> meshes;
 	ShotLighting lighting;

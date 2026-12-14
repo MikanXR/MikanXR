@@ -944,6 +944,8 @@ bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, Tak
 
 	// The poses are stage space, carried into the world through the stage as it stands at the shot's start
 	outSetup.stageToWorld= camera->getStageToWorldTransform();
+	outSetup.lens.focusDistance= camera->getCameraDefinition()->getFocusDistance();
+	outSetup.lens.apertureDiameterMM= camera->getCameraDefinition()->getApertureDiameterMM();
 
 	SceneComponentPtr scene= compositor->getOwnerSceneComponent();
 	if (scene)

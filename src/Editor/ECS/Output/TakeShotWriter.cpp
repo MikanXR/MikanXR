@@ -408,6 +408,7 @@ bool TakeShotWriter::writeMembers()
 	m_manifest.shotIndex= m_shotIndex;
 	m_manifest.sceneName= m_setup.sceneName;
 	m_manifest.sceneId= m_setup.sceneId;
+	m_manifest.lens= m_setup.lens;
 	m_manifest.imageWidth= m_stageTrack.getImageWidth();
 	m_manifest.imageHeight= m_stageTrack.getImageHeight();
 	m_manifest.frameCount= static_cast<int64_t>(m_stageTrack.getFrameCount());
