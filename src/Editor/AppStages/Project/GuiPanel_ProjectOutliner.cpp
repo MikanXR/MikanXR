@@ -38,6 +38,7 @@
 #include "Project/ProjectOutlinerActions.h"
 #include "ProjectManager.h"
 #include "QuadShapeComponent.h"
+#include "SurfaceShapeComponent.h"
 #include "QuadStencilComponent.h"
 #include "RGBPixelGridComponent.h"
 #include "RGBSpotLightComponent.h"
@@ -687,6 +688,11 @@ void GuiPanel_ProjectOutliner::drawSceneActorAddButtons(ProjectOutlinerNodePtr s
 		deferAddAction([parentTransformId](ProjectManagerPtr pm)
 					   { return ProjectOutlinerActions::addShape(pm, eShapeType::model, parentTransformId); });
 	}
+	if (drawAddButton("outlinerAddSurfaceShape", ICON_FK_USER, "project.outlinerAddSurfaceShape"))
+	{
+		deferAddAction([parentTransformId](ProjectManagerPtr pm)
+					   { return ProjectOutlinerActions::addShape(pm, eShapeType::surface, parentTransformId); });
+	}
 }
 
 int GuiPanel_ProjectOutliner::getAddParentTransformId(ProjectOutlinerNodePtr selectedNode) const
@@ -844,6 +850,8 @@ GuiPanel_MikanComponent* GuiPanel_ProjectOutliner::getPanelForComponentClass(
 		return m_context->getBoxShapePanel();
 	if (componentClassName == ModelShapeComponent::k_componentClassName)
 		return m_context->getModelShapePanel();
+	if (componentClassName == SurfaceShapeComponent::k_componentClassName)
+		return m_context->getSurfaceShapePanel();
 	if (componentClassName == ScriptComponent::k_componentClassName)
 		return m_context->getScriptPanel();
 	if (componentClassName == SpoutOutputComponent::k_componentClassName)
@@ -888,6 +896,7 @@ void GuiPanel_ProjectOutliner::clearComponentPanels()
 	m_context->getQuadShapePanel()->setComponent(nullptr);
 	m_context->getBoxShapePanel()->setComponent(nullptr);
 	m_context->getModelShapePanel()->setComponent(nullptr);
+	m_context->getSurfaceShapePanel()->setComponent(nullptr);
 	m_context->getScriptPanel()->setComponent(nullptr);
 	m_context->getSpoutOutputPanel()->setComponent(nullptr);
 	m_context->getRTPOutputPanel()->setComponent(nullptr);

@@ -10,7 +10,7 @@ The project viewport's transform gizmo is built from scene objects: a per-scene 
 
 ## Decisions
 
-- **Upstream submodule.** `thirdparty/ImGuizmo` tracks `CedricGuillemet/ImGuizmo` master, pinned to a commit. No fork until a patch is needed. The repo carries every widget under `src/`, so only `src/ImGuizmo.cpp` compiles now, through an `IMGUIZMO_SOURCE` list in `cmake/ThirdParty.cmake` beside the imgui and imgui-node-editor lists. `ImVectorEditor.cpp` joins the list with the curve asset.
+- **Upstream submodule.** `thirdparty/ImGuizmo` tracks `CedricGuillemet/ImGuizmo` master, pinned to a commit. No fork until a patch is needed. The repo carries every widget under `src/`, so only `src/ImGuizmo.cpp` compiles into `MikanGUI`, through an `IMGUIZMO_SOURCE` list in `cmake/ThirdParty.cmake` beside the imgui and imgui-node-editor lists. `ImVectorEditor.cpp` declares no export macro, so it compiles into the editor through its own `IMVECTOREDITOR_SOURCE` list, for the surface panel's profile.
 
 - **Compiled into `MikanGUI`.** The source goes into the DLL the way imgui and imgui-node-editor do, excluded from the unity build. `ImGuizmo.h` decorates its API with `IMGUI_API`, so the DLL's existing dllexport and dllimport defines cover it with no patch. It lives in the same DLL as imgui, so it reads the current ImGui context and `SetImGuiContext` is never called. Its one global context holds the hover and drag flags, which is enough for the one scene view. `ImGuizmo::BeginFrame` runs after every context's `NewFrame`, from `MkGuiScopedUpdate`: it resets the per-frame hover flags and binds the fallback draw list in whichever context is current, so any window could draw a gizmo.
 
@@ -83,4 +83,4 @@ The project viewport's transform gizmo is built from scene objects: a per-scene 
 
 ## Later
 
-- `ImVectorEditor` for authoring lighting sequences in a new curve asset, which adds its source to `IMGUIZMO_SOURCE` and an editor window around it.
+- `ImVectorEditor` for authoring lighting sequences in a new curve asset, with an editor window around it.

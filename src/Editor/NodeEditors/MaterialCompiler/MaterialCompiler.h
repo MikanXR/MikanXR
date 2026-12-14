@@ -183,4 +183,9 @@ public:
 
 	// Name of the matrix uniform the shape vertex stage projects through
 	inline static const std::string k_mvpUniformName= "mvpMatrix";
+	// The uniform a linked opacity mask is tested against, bound by the alphaCutoff
+	// semantic: the shape draw fills it per draw from the shape, and a shape with
+	// no cutoff gets this default. A value of zero or less turns the test off.
+	inline static const std::string k_alphaCutoffUniformName= "alphaCutoff";
+	inline static const float k_alphaCutoffDefault= 0.5f;
 };

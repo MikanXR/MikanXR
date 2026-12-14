@@ -994,6 +994,81 @@ IMkShaderCodeConstPtr getPLinearDepthShaderCode()
 	return x_shaderCode;
 }
 
+// The linear depth Internal_P_LinearDepth writes, for a textured mesh whose transparent pixels hold no depth: a
+// fragment whose texture alpha is under the cutoff writes nothing. It reads the texture coordinates at location 1, so a
+// caller draws through it only a mesh whose layout has a vec2 texture coordinate there.
+IMkShaderCodeConstPtr getPTLinearDepthCutoutShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_PT_LINEAR_DEPTH_CUTOUT,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec3 aPos;
+				layout (location = 1) in vec2 aTexCoords;
+
+				uniform mat4 modelMatrix;
+				uniform mat4 viewMatrix;
+				uniform mat4 projMatrix;
+
+				out vec2 vTexCoords;
+				out float depth;
+
+				void main()
+				{
+					mat4 mvMatrix= viewMatrix * modelMatrix;
+					mat4 mvpMatrix= projMatrix * mvMatrix;
+
+					vTexCoords = aTexCoords;
+					gl_Position = mvpMatrix * vec4(aPos, 1.0);
+					depth = -(mvMatrix * vec4(aPos, 1.0)).z;
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+
+				uniform mat4 projMatrix;
+				uniform sampler2D cutoutTexture;
+				uniform float alphaCutoff;
+
+				in vec2 vTexCoords;
+				in float depth;
+
+				out vec4 FragColor;
+
+				void main()
+				{
+					if (texture(cutoutTexture, vTexCoords).a < alphaCutoff)
+						discard;
+
+					// The zNear and zFar of the projection matrix, as Internal_P_LinearDepth recovers them
+					float A = projMatrix[2].z;
+					float B = projMatrix[3].z;
+					float zNear = - B / (1.0 - A);
+					float zFar  =   B / (1.0 + A);
+
+					float linearDepth = clamp((depth - zNear)/(zFar - zNear), 0.0, 1.0);
+
+					FragColor = vec4(linearDepth, linearDepth, linearDepth, 1.0);
+					gl_FragDepth = linearDepth;
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec3, eVertexSemantic::position);
+		x_shaderCode->addVertexAttribute("aTexCoords", eVertexDataType::datatype_vec2, eVertexSemantic::texCoord);
+		x_shaderCode->addUniform("modelMatrix", eUniformSemantic::modelMatrix);
+		x_shaderCode->addUniform("viewMatrix", eUniformSemantic::viewMatrix);
+		x_shaderCode->addUniform("projMatrix", eUniformSemantic::projectionMatrix);
+		x_shaderCode->addUniform("cutoutTexture", eUniformSemantic::rgbaTexture);
+		x_shaderCode->addUniform("alphaCutoff", eUniformSemantic::alphaCutoff);
+	}
+
+	return x_shaderCode;
+}
+
 IMkShaderCodeConstPtr getPTVisualizeGLDepthShaderCode()
 {
 	static IMkShaderCodePtr x_shaderCode= nullptr;
@@ -2121,6 +2196,248 @@ IMkShaderCodeConstPtr getPTMatteDepthRefineShaderCode()
 	return x_shaderCode;
 }
 
+// A shadow caster's depth from a light. Only the position attribute is declared, so any mesh whose layout starts with
+// a vec3 position draws through its own vertex array. The color output is a placeholder the depth target never keeps.
+IMkShaderCodeConstPtr getPShadowCasterDepthShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_P_SHADOW_CASTER_DEPTH,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec3 aPos;
+
+				uniform mat4 mvpMatrix;
+
+				void main()
+				{
+					gl_Position = mvpMatrix * vec4(aPos, 1.0);
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+				out vec4 FragColor;
+
+				void main()
+				{
+					FragColor = vec4(1.0);
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec3, eVertexSemantic::position);
+		x_shaderCode->addUniform("mvpMatrix", eUniformSemantic::modelViewProjectionMatrix);
+	}
+
+	return x_shaderCode;
+}
+
+// A cutout shadow caster's depth from a light: a fragment whose picture alpha is under the cutoff casts nothing, so the
+// shadow takes the picture's silhouette. It reads the texture coordinates at location 1, so a caller draws through it
+// only a mesh whose layout has a vec2 texture coordinate there.
+IMkShaderCodeConstPtr getPTShadowCasterCutoutShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_PT_SHADOW_CASTER_CUTOUT,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec3 aPos;
+				layout (location = 1) in vec2 aTexCoords;
+
+				uniform mat4 mvpMatrix;
+
+				out vec2 vTexCoords;
+
+				void main()
+				{
+					vTexCoords = aTexCoords;
+					gl_Position = mvpMatrix * vec4(aPos, 1.0);
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+				uniform sampler2D cutoutTexture;
+				uniform float alphaCutoff;
+
+				in vec2 vTexCoords;
+
+				out vec4 FragColor;
+
+				void main()
+				{
+					// The same test the cutout shape material makes, so the shadow has the drawn silhouette
+					if (texture(cutoutTexture, vTexCoords).a < alphaCutoff)
+						discard;
+					FragColor = vec4(1.0);
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec3, eVertexSemantic::position);
+		x_shaderCode->addVertexAttribute("aTexCoords", eVertexDataType::datatype_vec2, eVertexSemantic::texCoord);
+		x_shaderCode->addUniform("mvpMatrix", eUniformSemantic::modelViewProjectionMatrix);
+		x_shaderCode->addUniform("cutoutTexture", eUniformSemantic::rgbaTexture);
+		x_shaderCode->addUniform("alphaCutoff", eUniformSemantic::alphaCutoff);
+	}
+
+	return x_shaderCode;
+}
+
+// One light's share of the shape shadow factor: each working buffer pixel with depth is rebuilt in world space,
+// projected into the light's map and compared with a slope-scaled bias over a 3x3 neighborhood. It writes
+// shadowWeight * occluded, so a reverse subtract blend over a buffer cleared to 1 gives 1 - the sum over the lights.
+IMkShaderCodeConstPtr getPTShadowLookupShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_PT_SHADOW_LOOKUP,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec2 aPos;
+				layout (location = 1) in vec2 aTexCoords;
+
+				out vec2 TexCoords;
+
+				void main()
+				{
+					TexCoords = aTexCoords;
+					gl_Position = vec4(aPos.x, aPos.y, 0.0, 1.0);
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+				out vec4 FragColor;
+
+				in vec2 TexCoords;
+
+				// The working buffer's hardware depth
+				uniform sampler2D sceneDepthTexture;
+				// The light's caster depth, hardware depth through lightProjection
+				uniform sampler2D shadowMapTexture;
+				// The inverse of the view projection the working buffer's depth was written through
+				uniform mat4 inverseViewProjection;
+				uniform mat4 lightView;
+				uniform mat4 lightProjection;
+				// The near and far planes of lightProjection
+				uniform vec2 lightDepthRange;
+				// 1 for an orthographic map, 0 for a perspective one
+				uniform float lightIsOrthographic;
+				// The light's world position with w 1, or the direction toward it with w 0
+				uniform vec4 lightPositionOrDirection;
+				// The shadow strength times the light's share of the brightness
+				uniform float shadowWeight;
+
+				// A map depth back to the distance along the light's axis
+				float lightEyeDepth(float mapDepth)
+				{
+					float zNear = lightDepthRange.x;
+					float zFar = lightDepthRange.y;
+					if (lightIsOrthographic > 0.5)
+						return zNear + mapDepth * (zFar - zNear);
+
+					float zNdc = mapDepth * 2.0 - 1.0;
+					return (2.0 * zNear * zFar) / (zFar + zNear - zNdc * (zFar - zNear));
+				}
+
+				void main()
+				{
+					float sceneDepth = texture(sceneDepthTexture, TexCoords).r;
+					vec4 world4 = inverseViewProjection * vec4(TexCoords * 2.0 - 1.0, sceneDepth * 2.0 - 1.0, 1.0);
+					vec3 world = world4.xyz / world4.w;
+
+					// Derivatives first, while every fragment of the quad is still running
+					vec3 surfaceNormal = cross(dFdx(world), dFdy(world));
+
+					// Nothing was drawn at the far plane, so nothing there receives
+					if (sceneDepth >= 1.0)
+					{
+						FragColor = vec4(0.0);
+						return;
+					}
+
+					vec4 lightEye = lightView * vec4(world, 1.0);
+					vec4 lightClip = lightProjection * lightEye;
+					if (lightClip.w <= 0.0)
+					{
+						FragColor = vec4(0.0);
+						return;
+					}
+
+					// A spot light's map covers its cone, the circle inscribed in its square frustum
+					vec2 lightNdc = lightClip.xy / lightClip.w;
+					bool bOutside = (lightIsOrthographic > 0.5) ? any(greaterThan(abs(lightNdc), vec2(1.0)))
+																: dot(lightNdc, lightNdc) > 1.0;
+					if (bOutside)
+					{
+						FragColor = vec4(0.0);
+						return;
+					}
+
+					float receiverDepth = -lightEye.z;
+					vec3 toLight = (lightPositionOrDirection.w > 0.5)
+									   ? normalize(lightPositionOrDirection.xyz - world)
+									   : normalize(lightPositionOrDirection.xyz);
+					float cosTheta = 1.0;
+					if (dot(surfaceNormal, surfaceNormal) > 1e-20)
+						cosTheta = abs(dot(normalize(surfaceNormal), toLight));
+					cosTheta = clamp(cosTheta, 0.1, 1.0);
+					float tanTheta = sqrt(1.0 - cosTheta * cosTheta) / cosTheta;
+
+					// A map texel's width in meters at the receiver, and the bias it needs: one texel, plus the depth
+					// the receiver's slope covers across the filter's reach
+					vec2 mapSize = vec2(textureSize(shadowMapTexture, 0));
+					float frustumWidth = 2.0 / lightProjection[0][0];
+					float texelWorld = frustumWidth * ((lightIsOrthographic > 0.5) ? 1.0 : receiverDepth) / mapSize.x;
+					float bias = texelWorld * (1.0 + 1.5 * tanTheta);
+
+					vec2 mapUv = lightNdc * 0.5 + 0.5;
+					float occluded = 0.0;
+					for (int y = -1; y <= 1; ++y)
+					{
+						for (int x = -1; x <= 1; ++x)
+						{
+							vec2 tapUv = mapUv + vec2(x, y) / mapSize;
+							if (any(lessThan(tapUv, vec2(0.0))) || any(greaterThan(tapUv, vec2(1.0))))
+								continue;
+
+							// A texel left at the clear holds no caster. An explicit level, since this runs in
+							// divergent control flow where implicit derivatives are undefined.
+							float mapDepth = textureLod(shadowMapTexture, tapUv, 0.0).r;
+							if (mapDepth < 1.0 && receiverDepth - bias > lightEyeDepth(mapDepth))
+								occluded += 1.0;
+						}
+					}
+					occluded /= 9.0;
+
+					// Alpha 0 leaves the factor's alpha at 1 under the subtract
+					FragColor = vec4(vec3(shadowWeight * occluded), 0.0);
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec2, eVertexSemantic::position);
+		x_shaderCode->addVertexAttribute("aTexCoords", eVertexDataType::datatype_vec2, eVertexSemantic::texCoord);
+		x_shaderCode->addUniform("sceneDepthTexture", eUniformSemantic::depthTexture);
+		x_shaderCode->addUniform("shadowMapTexture", eUniformSemantic::textureParam);
+		x_shaderCode->addUniform("inverseViewProjection", eUniformSemantic::transformMatrix);
+		x_shaderCode->addUniform("lightView", eUniformSemantic::viewMatrix);
+		x_shaderCode->addUniform("lightProjection", eUniformSemantic::projectionMatrix);
+		x_shaderCode->addUniform("lightDepthRange", eUniformSemantic::float2Param);
+		x_shaderCode->addUniform("lightIsOrthographic", eUniformSemantic::floatParam);
+		x_shaderCode->addUniform("lightPositionOrDirection", eUniformSemantic::float4Param);
+		x_shaderCode->addUniform("shadowWeight", eUniformSemantic::floatParam);
+	}
+
+	return x_shaderCode;
+}
+
 // Selection outline pass 1: writes floatConstant0 as an integer code into an R8 mask.
 // Only the position attribute is declared, so any mesh whose layout starts with a vec3
 // position draws through its own vertex array. The depth bias lets a mesh pass the depth
@@ -2289,6 +2606,7 @@ bool registerInternalShaders(GlShaderCache* shaderCache)
 		getPNTTexturedShaderCode(),
 		getPNTTexturedColoredShaderCode(),
 		getPLinearDepthShaderCode(),
+		getPTLinearDepthCutoutShaderCode(),
 		getPTVisualizeGLDepthShaderCode(),
 		getPTDepthColorizeShaderCode(),
 		getPTLinearToHardwareDepthShaderCode(),
@@ -2302,6 +2620,9 @@ bool registerInternalShaders(GlShaderCache* shaderCache)
 		getPTDepthOfFieldCoCShaderCode(),
 		getPTDepthOfFieldGatherShaderCode(),
 		getPTMatteDepthRefineShaderCode(),
+		getPShadowCasterDepthShaderCode(),
+		getPTShadowCasterCutoutShaderCode(),
+		getPTShadowLookupShaderCode(),
 		getPSelectionMaskShaderCode(),
 		getPTSelectionOutlineShaderCode(),
 	};

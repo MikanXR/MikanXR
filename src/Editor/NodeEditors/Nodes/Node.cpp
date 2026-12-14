@@ -218,6 +218,9 @@ bool Node::evaluateInputs(NodeEvaluator& evaluator)
 		if (std::dynamic_pointer_cast<FlowPin>(inputPin))
 			continue;
 
+		if (!shouldEvaluateInputPin(inputPin))
+			continue;
+
 		// Get the output pin that this input pin feed by
 		NodePinPtr outputSourcePin= inputPin->getConnectedSourcePin();
 		if (!outputSourcePin)

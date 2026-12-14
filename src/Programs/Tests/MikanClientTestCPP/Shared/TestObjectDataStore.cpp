@@ -16,6 +16,7 @@ void TestObjectDataStore::initialize(IMikanAPI* InMikanAPI)
 	// AddTypedObjectSystem<MikanQuadShapeComponentValues, TestQuadShapeObject>();
 	// AddTypedObjectSystem<MikanBoxShapeComponentValues, TestBoxShapeObject>();
 	// AddTypedObjectSystem<MikanModelShapeComponentValues, TestModelShapeObject>();
+	// AddTypedObjectSystem<MikanSurfaceShapeComponentValues, TestSurfaceShapeObject>();
 	// Stencils
 	// AddTypedObjectSystem<MikanQuadStencilComponentValues, TestQuadStencilObject>();
 	// AddTypedObjectSystem<MikanBoxStencilComponentValues, TestBoxStencilObject>();

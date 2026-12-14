@@ -75,6 +75,7 @@ const ComponentNamesEntry k_componentEntries[]= {
 	COMPONENT_NAMES(MikanQuadShapeComponentValues),
 	COMPONENT_NAMES(MikanBoxShapeComponentValues),
 	COMPONENT_NAMES(MikanModelShapeComponentValues),
+	COMPONENT_NAMES(MikanSurfaceShapeComponentValues),
 	COMPONENT_NAMES(MikanMarkerTrackingVolumeComponentValues),
 	COMPONENT_NAMES(MikanVRTrackingVolumeComponentValues),
 	COMPONENT_NAMES(MikanTrackingMountComponentValues),
@@ -102,7 +103,7 @@ const SystemNameEntry k_systemEntries[]= {
 	SYSTEM_NAME(MikanRGBPixelGridSystemValues),     SYSTEM_NAME(MikanDMXFixtureGroupSystemValues),
 	SYSTEM_NAME(MikanDMXPresetSystemValues),        SYSTEM_NAME(MikanDMXSequenceSystemValues),
 	SYSTEM_NAME(MikanLightEnvironmentSystemValues), SYSTEM_NAME(MikanVRObjectSystemValues),
-	SYSTEM_NAME(MikanUSBVideoSourceSystemValues),
+	SYSTEM_NAME(MikanUSBVideoSourceSystemValues),   SYSTEM_NAME(MikanSurfaceShapeSystemValues),
 };
 
 #undef COMPONENT_NAMES

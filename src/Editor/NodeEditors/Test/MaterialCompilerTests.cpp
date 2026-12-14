@@ -273,6 +273,216 @@ bool material_compiler_test_shape_vertex_stage()
 	UNIT_TEST_COMPLETE()
 }
 
+bool material_compiler_test_opacity_mask_discards()
+{
+	UNIT_TEST_BEGIN("a linked opacity mask discards below the alpha cutoff uniform")
+
+	MaterialNodeGraphPtr graph= makeMaterialGraph(eMaterialDomain::shape);
+	MaterialOutputNodePtr outputNode= graph->getOutputNode();
+	success&= expect(outputNode && outputNode->getOpacityMaskPin(), "shape output has an opacity mask pin");
+	if (!outputNode || !outputNode->getOpacityMaskPin())
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// color= sample.rgba, opacityMask= sample.a
+	auto textureNode= std::dynamic_pointer_cast<ShaderTextureParameterNode>(
+		makeNode(graph, ShaderTextureParameterNode::k_nodeClassName));
+	if (textureNode)
+	{
+		textureNode->setParameterName("picture");
+	}
+	ShaderNodePtr sampleNode= makeNode(graph, "ShaderTextureSampleNode");
+	success&= link(graph, textureNode, "texture", sampleNode, "texture");
+	success&= link(graph, sampleNode, "rgba", outputNode, MaterialOutputNode::k_colorPinName);
+	success&= link(graph, sampleNode, "a", outputNode, MaterialOutputNode::k_opacityMaskPinName);
+
+	GlslShaderWriter writer;
+	MaterialCompileResult result= graph->compile(writer);
+	success&= expectNoErrors(result);
+
+	// The test sits in the fragment main ahead of the color write, gated on a positive cutoff
+	success&= expectContains(result.fragmentSource, "uniform float alphaCutoff;", "fragment source");
+	success&= expectContains(result.fragmentSource, "\tif (alphaCutoff > 0.0 && ", "fragment source");
+	success&= expectContains(result.fragmentSource, " < alphaCutoff)\n\t\tdiscard;\n\tFragColor = ", "fragment source");
+	success&= expect(!contains(result.vertexSource, "alphaCutoff"), "vertex source never sees the cutoff");
+
+	// The cutoff is bound by its own semantic, with the default a shape with no cutoff gets, in the .mat and
+	// for the preview
+	success&= expect(result.config->uniformSemanticMap["alphaCutoff"] == "alphaCutoff", "cutoff semantic");
+	success&= expect(result.config->uniformFloatDefaults["alphaCutoff"] == std::vector<float>{0.5f}, "cutoff default");
+	const bool bPreviewHasCutoff=
+		std::any_of(result.parameterDefaults.begin(), result.parameterDefaults.end(),
+					[](const MaterialParameterDefault& parameterDefault)
+					{ return parameterDefault.name == "alphaCutoff" && parameterDefault.value[0] == 0.5f; });
+	success&= expect(bPreviewHasCutoff, "cutoff default reaches the preview");
+
+	// The uniform and its default survive the .mat file
+	const std::filesystem::path materialPath=
+		std::filesystem::temp_directory_path() / "material_compiler_test_opacity_mask.shapemat";
+	result.config->save(materialPath);
+	MikanShaderConfig reloaded;
+	success&= expect(reloaded.load(materialPath), "material file reloads");
+	success&= expect(reloaded.uniformSemanticMap["alphaCutoff"] == "alphaCutoff", "reloaded cutoff semantic");
+	success&= expect(reloaded.uniformFloatDefaults["alphaCutoff"] == std::vector<float>{0.5f}, "reloaded default");
+	std::error_code removeError;
+	std::filesystem::remove(materialPath, removeError);
+
+	// A float parameter cannot take the cutoff's name, in either stage, since the shape fills that uniform
+	for (const std::string& parameterTarget :
+		 {MaterialOutputNode::k_colorPinName, MaterialOutputNode::k_positionOffsetPinName})
+	{
+		MaterialNodeGraphPtr sharedGraph= makeMaterialGraph(eMaterialDomain::shape);
+		auto cutoffParam=
+			std::dynamic_pointer_cast<ShaderParameterNode>(makeNode(sharedGraph, "ShaderParameterNode:float"));
+		ShaderNodePtr maskNode= makeNode(sharedGraph, "ShaderConstantNode:float");
+		success&= expect(cutoffParam && maskNode, "parameter and constant nodes created");
+		if (!cutoffParam || !maskNode)
+			continue;
+
+		cutoffParam->setParameterName("alphaCutoff");
+		success&= link(sharedGraph, cutoffParam, "value", sharedGraph->getOutputNode(), parameterTarget);
+		success&= link(sharedGraph, maskNode, "value", sharedGraph->getOutputNode(),
+					   MaterialOutputNode::k_opacityMaskPinName);
+
+		MaterialCompileResult sharedResult= sharedGraph->compile(writer);
+		const bool bRefused= std::any_of(sharedResult.errors.begin(), sharedResult.errors.end(),
+										 [](const NodeEvaluationError& compileError)
+										 { return contains(compileError.errorMessage, "two semantics"); });
+		success&= expect(bRefused, ("a parameter named alphaCutoff is refused through " + parameterTarget).c_str());
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool material_compiler_test_unlinked_opacity_mask_emits_nothing()
+{
+	UNIT_TEST_BEGIN("an unlinked opacity mask declares no cutoff and tests nothing")
+
+	MaterialNodeGraphPtr graph= makeMaterialGraph(eMaterialDomain::shape);
+	MaterialOutputNodePtr outputNode= graph->getOutputNode();
+	success&= expect(outputNode && outputNode->getOpacityMaskPin(), "shape output has an opacity mask pin");
+	if (!outputNode)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	ShaderNodePtr colorNode= makeNode(graph, "ShaderConstantNode:float4");
+	success&= link(graph, colorNode, "value", outputNode, MaterialOutputNode::k_colorPinName);
+
+	GlslShaderWriter writer;
+	MaterialCompileResult result= graph->compile(writer);
+	success&= expectNoErrors(result);
+	success&= expect(!contains(result.fragmentSource, "alphaCutoff"), "no cutoff uniform");
+	success&= expect(!contains(result.fragmentSource, "discard"), "no discard");
+	success&= expect(result.config->uniformSemanticMap.count("alphaCutoff") == 0, "no cutoff in the .mat");
+	success&= expect(result.config->uniformFloatDefaults.empty(), "no float defaults");
+	success&= expect(result.parameterDefaults.empty(), "no parameter defaults");
+
+	// The compositor domain has no mask, and switching a shape graph there drops it
+	MaterialNodeGraphPtr compositorGraph= makeMaterialGraph(eMaterialDomain::compositor);
+	success&= expect(compositorGraph->getOutputNode() && !compositorGraph->getOutputNode()->getOpacityMaskPin(),
+					 "compositor output has no opacity mask pin");
+	graph->setDomain(eMaterialDomain::compositor);
+	success&= expect(!outputNode->getOpacityMaskPin(), "domain switch drops the opacity mask pin");
+	graph->setDomain(eMaterialDomain::shape);
+	success&= expect(outputNode->getOpacityMaskPin() != nullptr, "domain switch back restores the pin");
+
+	// A shape graph saved before the pin existed gains it unlinked on load
+	NodeGraphFactory::registerFactory<MaterialNodeGraphFactory>();
+	ShaderValuePinPtr maskPin= outputNode->getOpacityMaskPin();
+	if (maskPin)
+	{
+		graph->deletePinById(maskPin->getId());
+	}
+	success&= expect(!outputNode->getOpacityMaskPin(), "pin removed to mimic an older file");
+	const std::string snapshot= graph->saveToSnapshotString();
+	auto reloaded= std::dynamic_pointer_cast<MaterialNodeGraph>(
+		NodeGraphFactory::loadNodeGraphFromSnapshotString(nullptr, snapshot));
+	success&= expect(reloaded && reloaded->getOutputNode() && reloaded->getOutputNode()->getOpacityMaskPin(),
+					 "reloaded graph gained the opacity mask pin");
+	if (reloaded)
+	{
+		MaterialCompileResult reloadedResult= reloaded->compile(writer);
+		success&= expectNoErrors(reloadedResult);
+		success&= expect(reloadedResult.fragmentSource == result.fragmentSource, "reloaded fragment unchanged");
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool material_compiler_test_safe_divide_and_srgb_decode()
+{
+	UNIT_TEST_BEGIN("safe divide and the sRGB decode compile through the writer for scalars and vectors")
+
+	GlslShaderWriter writer;
+	const auto expectSpelling= [&writer](eShaderBuiltin builtin, const std::vector<std::string>& args,
+										 eShaderValueType argType, const std::string& expected)
+	{
+		const std::string got= writer.builtinCall(builtin, args, argType);
+		if (got != expected)
+		{
+			fprintf(stdout, "    FAILED: got %s, expected %s\n", got.c_str(), expected.c_str());
+			return false;
+		}
+		return true;
+	};
+
+	// A zero divisor selects 0 rather than blending the quotient in
+	success&=
+		expectSpelling(eShaderBuiltin::safeDivide, {"x", "w"}, eShaderValueType::float1, "mix(0.0, x / w, (w != 0.0))");
+	success&= expectSpelling(eShaderBuiltin::safeDivide, {"c", "a"}, eShaderValueType::float3,
+							 "mix(vec3(0.0), c / a, notEqual(a, vec3(0.0)))");
+
+	// The piecewise sRGB transfer function, selected per component at 0.04045
+	success&= expectSpelling(eShaderBuiltin::srgbToLinear, {"c"}, eShaderValueType::float1,
+							 "mix(c / 12.92, pow((c + 0.055) / 1.055, 2.4), (c > 0.04045))");
+	success&= expectSpelling(eShaderBuiltin::srgbToLinear, {"c"}, eShaderValueType::float3,
+							 "mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), greaterThan(c, vec3(0.04045)))");
+
+	// Through the math node, a float divisor broadcasts to the color it divides
+	MaterialNodeGraphPtr graph= makeMaterialGraph(eMaterialDomain::shape);
+	ShaderNodePtr colorNode= makeNode(graph, "ShaderConstantNode:float3");
+	ShaderNodePtr alphaNode= makeNode(graph, "ShaderConstantNode:float");
+	ShaderNodePtr divideNode= makeNode(graph, "ShaderMathNode:safeDivide");
+	ShaderNodePtr decodeNode= makeNode(graph, "ShaderMathNode:srgbToLinear");
+	ShaderNodePtr appendNode= makeNode(graph, "ShaderAppendNode");
+	success&= expect(colorNode && alphaNode && divideNode && decodeNode && appendNode, "nodes created");
+	if (colorNode && alphaNode && divideNode && decodeNode && appendNode)
+	{
+		success&= link(graph, colorNode, "value", divideNode, "a");
+		success&= link(graph, alphaNode, "value", divideNode, "b");
+		success&= link(graph, divideNode, "result", decodeNode, "value");
+		success&= link(graph, decodeNode, "result", appendNode, "a");
+		success&= link(graph, appendNode, "result", graph->getOutputNode(), MaterialOutputNode::k_colorPinName);
+
+		MaterialCompileResult result= graph->compile(writer);
+		success&= expectNoErrors(result);
+		success&= expect(!result.glslOnly, "no custom expression");
+		success&= expectContains(result.fragmentSource, "notEqual(vec3(", "fragment source");
+		success&= expectContains(result.fragmentSource, "greaterThan(t", "fragment source");
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool material_compiler_test_writer_discard_below_cutoff()
+{
+	UNIT_TEST_BEGIN("each shader writer spells the cutoff discard")
+
+	GlslShaderWriter glslWriter;
+	const std::string glsl= glslWriter.discardBelowCutoff("t0.a", "alphaCutoff");
+	const std::string glslExpected= "\tif (alphaCutoff > 0.0 && t0.a < alphaCutoff)\n\t\tdiscard;";
+	const bool bGlslMatches= (glsl == glslExpected);
+	success&= expect(bGlslMatches, "glsl discard");
+	if (!bGlslMatches)
+	{
+		fprintf(stdout, "    got: %s\n", glsl.c_str());
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool material_compiler_test_scalar_broadcast()
 {
 	UNIT_TEST_BEGIN("a float1 operand broadcasts into a wider vector operand")
@@ -911,6 +1121,10 @@ bool run_material_compiler_tests()
 	UNIT_TEST_MODULE_BEGIN("material_compiler")
 	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_compositor_passthrough);
 	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_shape_vertex_stage);
+	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_opacity_mask_discards);
+	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_unlinked_opacity_mask_emits_nothing);
+	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_safe_divide_and_srgb_decode);
+	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_writer_discard_below_cutoff);
 	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_scalar_broadcast);
 	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_type_mismatch_names_node);
 	UNIT_TEST_MODULE_CALL_TEST(material_compiler_test_cycle_is_an_error);

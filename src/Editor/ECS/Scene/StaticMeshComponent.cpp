@@ -15,6 +15,9 @@ IMkStaticMeshInstancePtr StaticMeshComponent::getStaticMesh() const
 void StaticMeshComponent::setStaticMesh(IMkStaticMeshInstancePtr meshInstance)
 {
 	m_sceneRenderable= meshInstance;
+	// A mesh set on a component already placed takes its transform now, not at the component's next move
+	refreshSceneRenderableModelMatrix();
+
 	if (OnMeshChanged)
 	{
 		StaticMeshComponentWeakPtr meshComponent= getSelfWeakPtr<StaticMeshComponent>();

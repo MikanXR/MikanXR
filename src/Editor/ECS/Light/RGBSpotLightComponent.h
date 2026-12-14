@@ -9,6 +9,7 @@
 #include "MikanLightTypes.h"
 #include "MikanRendererFwd.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -90,6 +91,8 @@ public:
 	void setBlue(uint8_t v);
 
 	void setRGB(uint8_t r, uint8_t g, uint8_t b);
+	// The red, green and blue channel bytes as they stand now
+	std::array<uint8_t, 3> getColorBytes() const { return {m_red, m_green, m_blue}; }
 
 	// -- Channel data --
 	virtual void getChannelValues(std::vector<uint8_t>& outValues) const override;

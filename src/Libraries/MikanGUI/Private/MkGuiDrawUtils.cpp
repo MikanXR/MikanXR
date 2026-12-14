@@ -45,6 +45,14 @@ void drawStaticTextProperty(MkGuiStyleConstPtr style, const std::string label, c
 	ImGui::TextUnformatted(text.c_str());
 }
 
+void drawStaticWrappedTextProperty(MkGuiStyleConstPtr style, const std::string label, const std::string text)
+{
+	ImGui::TextUnformatted(label.c_str());
+	beginValueColumn(style);
+	MkGuiScopedStyle textStyle(style);
+	ImGui::TextWrapped("%s", text.c_str());
+}
+
 bool drawCheckBoxProperty(MkGuiStyleConstPtr style, const std::string fieldName, const std::string label,
 						  bool& inout_value)
 {

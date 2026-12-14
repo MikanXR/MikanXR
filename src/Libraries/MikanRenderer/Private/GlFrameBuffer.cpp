@@ -84,9 +84,53 @@ public:
 		case IMkFrameBuffer::eFrameBufferType::COLOR_AND_DEPTH:
 			m_bIsValid= createColorAndDepthFrameBuffer();
 			break;
+		case IMkFrameBuffer::eFrameBufferType::DEPTH_STENCIL:
+			m_bIsValid= createDepthStencilFrameBuffer();
+			break;
 		}
 
 		return m_bIsValid;
+	}
+
+	bool createDepthStencilFrameBuffer()
+	{
+		GLint prevFrameBufferID= 0;
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFrameBufferID);
+
+		glGenFramebuffers(1, &m_glFrameBufferId);
+		glBindFramebuffer(GL_FRAMEBUFFER, m_glFrameBufferId);
+		if (!m_name.empty())
+		{
+			mkGlObjectLabel(GL_FRAMEBUFFER, m_glFrameBufferId, m_name.c_str());
+		}
+
+		// No color attachment: with the draw and read buffers off, a depth only frame buffer is complete
+		glDrawBuffer(GL_NONE);
+		glReadBuffer(GL_NONE);
+
+		// The format of the COLOR type's depth render buffer, which a depth blit needs on both sides
+		if (!m_depthTexture)
+		{
+			m_depthTexture= CreateMkTexture();
+			m_depthTexture->setSize(m_width, m_height);
+			m_depthTexture->setTextureFormat(GL_DEPTH24_STENCIL8);
+			m_depthTexture->setBufferFormat(GL_DEPTH_STENCIL);
+			m_depthTexture->setGenerateMipMap(false);
+			m_depthTexture->setPixelBufferObjectMode(IMkTexture::PixelBufferObjectMode::NoPBO);
+			m_depthTexture->createTexture();
+		}
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D,
+							   m_depthTexture->getGlTextureId(), 0);
+
+		const bool bSuccess= glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+		if (!bSuccess)
+		{
+			MIKAN_LOG_ERROR("createFrameBuffer") << "Framebuffer is not complete!";
+		}
+
+		glBindFramebuffer(GL_FRAMEBUFFER, prevFrameBufferID);
+
+		return bSuccess;
 	}
 
 	bool createColorFrameBuffer()
@@ -159,16 +203,9 @@ public:
 			mkGlObjectLabel(GL_FRAMEBUFFER, m_glFrameBufferId, m_name.c_str());
 		}
 
-		// Create a color render buffer attachment (don't need to read back the color buffer)
-		glGenRenderbuffers(1, &m_glRenderBufferID);
-		glBindRenderbuffer(GL_RENDERBUFFER, m_glRenderBufferID);
-		if (!m_name.empty())
-		{
-			mkGlObjectLabel(GL_RENDERBUFFER, m_glRenderBufferID, m_name.c_str());
-		}
-		glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, m_width, m_height);
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_glRenderBufferID);
-		glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		// No color attachment: with the draw and read buffers off, a depth only frame buffer is complete
+		glDrawBuffer(GL_NONE);
+		glReadBuffer(GL_NONE);
 
 		// Create a depth attachment texture with a double buffered pixel-buffer-object for reading
 		if (!m_depthTexture)
@@ -401,6 +438,14 @@ public:
 				mkStateSetDrawBuffer(mkState, eMkFrameBuffer::NONE);
 				mkStateSetReadBuffer(mkState, eMkFrameBuffer::NONE);
 				glClear(GL_DEPTH_BUFFER_BIT);
+				mkState->enableFlag(eMkStateFlagType::depthTest);
+			}
+			break;
+			case IMkFrameBuffer::eFrameBufferType::DEPTH_STENCIL:
+			{
+				mkStateSetDrawBuffer(mkState, eMkFrameBuffer::NONE);
+				mkStateSetReadBuffer(mkState, eMkFrameBuffer::NONE);
+				glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 				mkState->enableFlag(eMkStateFlagType::depthTest);
 			}
 			break;

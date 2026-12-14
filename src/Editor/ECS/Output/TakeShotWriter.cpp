@@ -82,7 +82,7 @@ bool TakeShotWriter::begin(std::string& outError)
 	{
 		TakeExtraMovieJob extraMovie;
 		extraMovie.stemPath= texturesWorkingFolder / m_textureStems[index];
-		extraMovie.width= m_setup.textureSources[index].width;
+		extraMovie.width= m_setup.textureSources[index].getMovieWidth();
 		extraMovie.height= m_setup.textureSources[index].height;
 		job.extraMovies.push_back(extraMovie);
 	}
@@ -315,6 +315,7 @@ bool TakeShotWriter::writeMembers()
 	// The texture movies and the shapes that show them. A movie that failed costs its shapes their binding, not the
 	// shot.
 	placeTextures();
+	placeSurfaceMeshes();
 
 	// The camera track, carried from the stage into the world
 	const std::filesystem::path stageTrackPath= workingFolder / (k_movieStem + ".pose.json");
@@ -407,6 +408,7 @@ bool TakeShotWriter::writeMembers()
 	m_manifest.shotIndex= m_shotIndex;
 	m_manifest.sceneName= m_setup.sceneName;
 	m_manifest.sceneId= m_setup.sceneId;
+	m_manifest.lens= m_setup.lens;
 	m_manifest.imageWidth= m_stageTrack.getImageWidth();
 	m_manifest.imageHeight= m_stageTrack.getImageHeight();
 	m_manifest.frameCount= static_cast<int64_t>(m_stageTrack.getFrameCount());
@@ -462,6 +464,7 @@ void TakeShotWriter::placeTextures()
 		texture.width= textureSource.width;
 		texture.height= textureSource.height;
 		texture.frameCount= movie->framesWritten;
+		texture.bColorAlpha= textureSource.bColorAlpha;
 		m_manifest.textures.push_back(texture);
 		placedNames.insert(textureSource.name);
 	}
@@ -478,6 +481,26 @@ void TakeShotWriter::placeTextures()
 		shape.materialName.clear();
 		shape.samplerName.clear();
 		shape.textureName.clear();
+	}
+}
+
+void TakeShotWriter::placeSurfaceMeshes()
+{
+	for (ShotShape& shape : m_manifest.shapes)
+	{
+		if (shape.kind != eShotShapeKind::surface || !shape.glbBytes)
+			continue;
+
+		std::string error;
+		if (!ShotExport::writeSharedMesh(*shape.glbBytes, m_recording.getSharedFolder(), shape.meshFile, error))
+		{
+			MIKAN_MT_LOG_WARNING("TakeShotWriter")
+				<< "The surface " << shape.name << " in " << m_shotFolder.filename().string()
+				<< " carries no mesh: it could not be written: " << error;
+			shape.meshFile.clear();
+		}
+		// Written once, so the bytes go
+		shape.glbBytes.reset();
 	}
 }
 

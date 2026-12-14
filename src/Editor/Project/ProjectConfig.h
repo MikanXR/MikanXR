@@ -61,6 +61,7 @@ public:
 	ModelShapeSystemDefinitionPtr modelShapeSystemDefinition;
 	ModelStencilSystemDefinitionPtr modelStencilSystemDefinition;
 	QuadShapeSystemDefinitionPtr quadShapeSystemDefinition;
+	SurfaceShapeSystemDefinitionPtr surfaceShapeSystemDefinition;
 	QuadStencilSystemDefinitionPtr quadStencilSystemDefinition;
 	SceneObjectSystemDefinitionPtr sceneConfig;
 	SpoutOutputSystemDefinitionPtr spoutOutputSystemDefinition;

@@ -28,6 +28,7 @@
 #include "NetworkVideoSourceSystem.h"
 #include "ProjectManager.h"
 #include "QuadShapeSystem.h"
+#include "SurfaceShapeSystem.h"
 #include "QuadStencilSystem.h"
 #include "RGBPixelGridSystem.h"
 #include "RGBSpotLightSystem.h"
@@ -363,6 +364,21 @@ int addShape(ProjectManagerPtr projectManager, eShapeType shapeType, int parentT
 		return componentIdOrInvalid(sys->addNewObjectByTypedDefinition(
 			[parentTransformId](auto def)
 			{
+				def->setRelativeTransform(GlmTransform());
+				def->setParentTransformId(parentTransformId);
+				return true;
+			}));
+	}
+	case eShapeType::surface:
+	{
+		auto sys= projectManager->getSystemOfType<SurfaceShapeSystem>();
+		if (!sys)
+			return INVALID_MIKAN_ID;
+
+		return componentIdOrInvalid(sys->addNewObjectByTypedDefinition(
+			[parentTransformId](auto def)
+			{
+				def->setShapeGraphPath(SurfaceShapeDefinition::k_bundledShapeGraphPath);
 				def->setRelativeTransform(GlmTransform());
 				def->setParentTransformId(parentTransformId);
 				return true;

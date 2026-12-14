@@ -365,6 +365,11 @@ file(GLOB MIKAN_ECS_SHAPE_SRC
     "${CMAKE_CURRENT_LIST_DIR}/ECS/Shape/*.h"
 )
 source_group("ECS\\Shape" FILES ${MIKAN_ECS_SHAPE_SRC})
+file(GLOB MIKAN_ECS_SHAPE_TEST_SRC
+    "${CMAKE_CURRENT_LIST_DIR}/ECS/Shape/Test/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/ECS/Shape/Test/*.h"
+)
+source_group("ECS\\Shape\\Test" FILES ${MIKAN_ECS_SHAPE_TEST_SRC})
 ## Stencil
 file(GLOB MIKAN_ECS_STENCIL_SRC
     "${CMAKE_CURRENT_LIST_DIR}/ECS/Stencil/*.cpp"
@@ -430,6 +435,7 @@ set(MIKAN_ECS_SRC
     ${MIKAN_ECS_MARKER_SRC}
     ${MIKAN_ECS_SCENE_SRC}
     ${MIKAN_ECS_SHAPE_SRC}
+    ${MIKAN_ECS_SHAPE_TEST_SRC}
     ${MIKAN_ECS_STAGE_SRC}
     ${MIKAN_ECS_STENCIL_SRC}
     ${MIKAN_ECS_OUTPUT_SRC}
@@ -632,6 +638,9 @@ source_group("Transactions" FILES ${MIKAN_TRANSACTIONS_SRC})
 # TinyFileDialogs's source files are included in directly, rather than linking against a lib
 source_group("TinyFileDialogs" FILES ${TINYFILEDIALOGS_SOURCE})
 
+# ImVectorEditor's source is included in directly too, since MikanGUI's DLL cannot export it
+source_group("ImGuizmo" FILES ${IMVECTOREDITOR_SOURCE})
+
 # Mikan Executable
 set(MIKAN_SRC
     ${MIKAN_APP_CORE_SRC}
@@ -673,6 +682,7 @@ set(MIKAN_SRC
     ${MIKAN_SYSTEM_SRC}
     ${MIKAN_TRANSACTIONS_SRC}
     ${TINYFILEDIALOGS_SOURCE}
+    ${IMVECTOREDITOR_SOURCE}
 )
 
 list(APPEND MIKAN_INCL_DIRS
@@ -706,6 +716,7 @@ list(APPEND MIKAN_INCL_DIRS
   ${CMAKE_CURRENT_LIST_DIR}/ECS/Marker
   ${CMAKE_CURRENT_LIST_DIR}/ECS/Scene
   ${CMAKE_CURRENT_LIST_DIR}/ECS/Shape
+  ${CMAKE_CURRENT_LIST_DIR}/ECS/Shape/Test
   ${CMAKE_CURRENT_LIST_DIR}/ECS/Stage
   ${CMAKE_CURRENT_LIST_DIR}/ECS/Stencil
   ${CMAKE_CURRENT_LIST_DIR}/ECS/Output
@@ -843,6 +854,7 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Interprocess/RemoteClientS
 set(MIKAN_EDITOR_TEST_SRC
     ${MIKAN_ASSET_TEST_SRC}
     ${MIKAN_CALIBRATION_TEST_SRC}
+    ${MIKAN_ECS_SHAPE_TEST_SRC}
     ${MIKAN_RECONSTRUCTION_TEST_SRC}
     ${MIKAN_CAPTURE_TEST_SRC}
     ${MIKAN_EXPORT_TEST_SRC}
@@ -852,6 +864,8 @@ set(MIKAN_EDITOR_TEST_SRC
     ${MIKAN_PROJECT_TEST_SRC})
 list(FILTER MIKAN_EDITOR_TEST_SRC INCLUDE REGEX "\\.cpp$")
 set_source_files_properties(${MIKAN_EDITOR_TEST_SRC} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+# Third party source keeps its own translation unit, its file scope helpers unshared
+set_source_files_properties(${IMVECTOREDITOR_SOURCE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 # All editor code is compiled once into a shared OBJECT library that both the
 # GUI executable (Mikan) and the command-line tool (MikanCmd) link.

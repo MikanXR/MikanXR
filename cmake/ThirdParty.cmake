@@ -334,13 +334,16 @@ list(APPEND IMGUI_NODE_EDITOR_SOURCE
 )
 
 # ImGuizmo (transform gizmo and view cube drawn through ImGui; submodule tracking
-# upstream master). Only the gizmo source is compiled; the repo's other widgets
-# (ImVectorEditor and friends) join this list when something uses them.
+# upstream master). The gizmo source is compiled into MikanGUI, whose DLL exports it
+# through IMGUI_API. ImVectorEditor (the Bezier path editor) declares no export macro,
+# so it is compiled into the editor itself. The repo's other widgets join when
+# something uses them.
 set(IMGUIZMO_DIR ${ROOT_DIR}/thirdparty/ImGuizmo/src)
 set(IMGUIZMO_SOURCE "")
 list(APPEND IMGUIZMO_SOURCE
      ${IMGUIZMO_DIR}/ImGuizmo.cpp
 )
+set(IMVECTOREDITOR_SOURCE "${IMGUIZMO_DIR}/ImVectorEditor.cpp")
 
 
 # IXWebSocket

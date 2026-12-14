@@ -27,6 +27,7 @@
 #include "ClientTextureFrameQueueTests.h"
 #include "ComponentNamingTests.h"
 #include "CompositorGraphReferencesTests.h"
+#include "CompositorSurfacePassTests.h"
 #include "CompositorStreamRouteTests.h"
 #include "DepthOfFieldTests.h"
 #include "DepthMeshGeneratorTests.h"
@@ -74,7 +75,10 @@
 #include "ScriptVariablePersistenceTests.h"
 #include "ServiceAdvertiserTests.h"
 #include "ShapeGraphBindingsTests.h"
+#include "ShapeShadowMathTests.h"
 #include "SharedTextureReceiverFactoryTests.h"
+#include "SurfaceProfileMeshTests.h"
+#include "SurfaceShapeComponentTests.h"
 #include "TakeRecorderTests.h"
 #include "TsdfVolumeTests.h"
 #include "VideoRecordingTests.h"
@@ -134,6 +138,7 @@ bool run_all_editor_unit_tests()
 	success&= run_client_texture_frame_queue_tests();
 	success&= run_component_naming_tests();
 	success&= run_compositor_graph_references_tests();
+	success&= run_compositor_surface_pass_tests();
 	success&= run_compositor_stream_route_tests();
 	success&= run_depth_of_field_tests();
 	success&= run_depth_mesh_generator_unit_tests();
@@ -181,7 +186,10 @@ bool run_all_editor_unit_tests()
 	success&= run_script_variable_persistence_tests();
 	success&= run_service_advertiser_tests();
 	success&= run_shape_graph_bindings_tests();
+	success&= run_shape_shadow_math_tests();
 	success&= run_shared_texture_receiver_factory_tests();
+	success&= run_surface_profile_mesh_tests();
+	success&= run_surface_shape_component_tests();
 	success&= run_take_recorder_tests();
 	success&= run_tsdf_volume_unit_tests();
 	success&= run_video_recording_tests();

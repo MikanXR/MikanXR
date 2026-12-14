@@ -11,11 +11,12 @@
 #include "MkStateStack.h"
 
 OutputFrameReadback::OutputFrameReadback(IMkGraphicsContext* graphicsContext, const std::string& frameBufferName,
-										 const std::string& scopeName, bool bVFlipped)
+										 const std::string& scopeName, bool bVFlipped, bool bKeepAlpha)
 	: m_graphicsContext(graphicsContext)
 	, m_frameBufferName(frameBufferName)
 	, m_scopeName(scopeName)
 	, m_bVFlipped(bVFlipped)
+	, m_bKeepAlpha(bKeepAlpha)
 {
 }
 
@@ -41,7 +42,7 @@ bool OutputFrameReadback::ensureFrameBuffer(int width, int height)
 
 	if (!m_quadMesh)
 	{
-		m_quadMesh= createFullscreenQuadMesh(m_graphicsContext, m_bVFlipped);
+		m_quadMesh= createFullscreenQuadMesh(m_graphicsContext, m_bVFlipped, m_bKeepAlpha);
 	}
 
 	m_width= width;
@@ -71,12 +72,18 @@ bool OutputFrameReadback::blitTexture(IMkTexturePtr texture)
 		return false;
 
 	framebufferBinding.getMkState()->disableFlag(eMkStateFlagType::depthTest);
+	if (m_bKeepAlpha)
+	{
+		// The texture's alpha lands as it is, not blended with what the framebuffer held
+		framebufferBinding.getMkState()->disableFlag(eMkStateFlagType::blend);
+	}
 
 	MkMaterialInstancePtr materialInstance= m_quadMesh->getMaterialInstance();
 	MkMaterialConstPtr material= materialInstance->getMaterial();
 	if (auto materialBinding= material->bindMaterial())
 	{
-		materialInstance->setTextureBySemantic(eUniformSemantic::rgbTexture, texture);
+		materialInstance->setTextureBySemantic(
+			m_bKeepAlpha ? eUniformSemantic::rgbaTexture : eUniformSemantic::rgbTexture, texture);
 
 		if (auto materialInstanceBinding= materialInstance->bindMaterialInstance(materialBinding))
 		{

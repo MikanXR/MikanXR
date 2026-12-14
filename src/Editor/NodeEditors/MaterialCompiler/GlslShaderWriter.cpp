@@ -177,6 +177,30 @@ std::string GlslShaderWriter::builtinCall(eShaderBuiltin builtin, const std::vec
 		return "clamp(" + x + ", " + zero + ", " + one + ")";
 	}
 
+	// mix with a boolean selector picks per component rather than blending, so a lane divided by
+	// zero, or raised from a negative base, never reaches the result
+	const bool bScalar= ShaderValueTypeUtils::getComponentCount(argType) <= 1;
+	if (builtin == eShaderBuiltin::safeDivide)
+	{
+		const std::string a= args.size() > 0 ? args[0] : std::string();
+		const std::string b= args.size() > 1 ? args[1] : std::string();
+		const std::string zero= broadcast("0.0", argType);
+		const std::string isNonZero= bScalar ? "(" + b + " != 0.0)" : "notEqual(" + b + ", " + zero + ")";
+
+		return "mix(" + zero + ", " + a + " / " + b + ", " + isNonZero + ")";
+	}
+
+	if (builtin == eShaderBuiltin::srgbToLinear)
+	{
+		const std::string c= args.empty() ? std::string() : args[0];
+		const std::string linearSegment= c + " / 12.92";
+		const std::string powerSegment= "pow((" + c + " + 0.055) / 1.055, " + broadcast("2.4", argType) + ")";
+		const std::string isPowerSegment=
+			bScalar ? "(" + c + " > 0.04045)" : "greaterThan(" + c + ", " + broadcast("0.04045", argType) + ")";
+
+		return "mix(" + linearSegment + ", " + powerSegment + ", " + isPowerSegment + ")";
+	}
+
 	return std::string(builtinName(builtin)) + "(" + joinArgs(args) + ")";
 }
 
@@ -323,6 +347,12 @@ std::string GlslShaderWriter::assignProjectedPosition(const std::string& matrixN
 std::string GlslShaderWriter::assignFragmentColor(const std::string& expr) const
 {
 	return k_tab + std::string("FragColor = ") + expr + ";";
+}
+
+std::string GlslShaderWriter::discardBelowCutoff(const std::string& maskExpr, const std::string& cutoffExpr) const
+{
+	return k_tab + std::string("if (") + cutoffExpr + " > 0.0 && " + maskExpr + " < " + cutoffExpr + ")\n" + k_tab
+		   + k_tab + "discard;";
 }
 
 std::string GlslShaderWriter::returnStatement(const std::string& expr) const

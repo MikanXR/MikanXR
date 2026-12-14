@@ -18,6 +18,9 @@ public:
 		COLOR,
 		DEPTH,
 		COLOR_AND_DEPTH,
+		// A sampleable depth and stencil texture in the format of a COLOR frame buffer's depth
+		// renderbuffer, so copyDepthFromBoundFrameBuffer can copy that depth into it for a shader to read
+		DEPTH_STENCIL,
 	};
 
 	enum class eColorFormat
@@ -54,7 +57,8 @@ public:
 
 	// Copy a framebuffer-sized block of depth, starting at (srcX, srcY), from the currently
 	// bound framebuffer into this one's depth attachment. Both depth formats must match, so
-	// this needs the COLOR type, whose depth/stencil matches the default framebuffer's.
+	// this needs the COLOR type, whose depth/stencil matches the default framebuffer's, or the
+	// DEPTH_STENCIL type, whose texture has the same format.
 	// Returns false if the copy raised a GL error, which is logged. The block is given in
 	// the bound framebuffer's own units: when that is a window's back buffer they are window
 	// units, and windowPixelScale is how many pixels each covers.

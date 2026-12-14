@@ -34,6 +34,8 @@
 #include "ProjectScriptContext.h"
 #include "QuadShapeComponent.h"
 #include "QuadShapeSystem.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 #include "QuadStencilComponent.h"
 #include "QuadStencilSystem.h"
 #include "ShapeComponent.h"
@@ -116,6 +118,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	ModelShapeSystem::bindLuaFunctions(m_luaState);
 	BoxShapeSystem::bindLuaFunctions(m_luaState);
 	QuadShapeSystem::bindLuaFunctions(m_luaState);
+	SurfaceShapeSystem::bindLuaFunctions(m_luaState);
 
 	// Bind in dependency order: parent classes before derived classes
 	MikanComponent::bindLuaFunctions(m_luaState);
@@ -135,6 +138,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	QuadShapeComponent::bindLuaFunctions(m_luaState);
 	BoxShapeComponent::bindLuaFunctions(m_luaState);
 	ModelShapeComponent::bindLuaFunctions(m_luaState);
+	SurfaceShapeComponent::bindLuaFunctions(m_luaState);
 	DMXFixtureComponent::bindLuaFunctions(m_luaState);
 	RGBSpotLightComponent::bindLuaFunctions(m_luaState);
 	RGBPixelGridComponent::bindLuaFunctions(m_luaState);
@@ -159,6 +163,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	registerComponentPushThunk<QuadShapeComponent>(this);
 	registerComponentPushThunk<BoxShapeComponent>(this);
 	registerComponentPushThunk<ModelShapeComponent>(this);
+	registerComponentPushThunk<SurfaceShapeComponent>(this);
 	registerComponentPushThunk<DMXFixtureComponent>(this);
 	registerComponentPushThunk<RGBSpotLightComponent>(this);
 	registerComponentPushThunk<RGBPixelGridComponent>(this);
@@ -193,6 +198,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<ModelShapeSystem>().get(), "ModelShapeSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<BoxShapeSystem>().get(), "BoxShapeSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<QuadShapeSystem>().get(), "QuadShapeSystem");
+	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<SurfaceShapeSystem>().get(), "SurfaceShapeSystem");
 
 	return true;
 }

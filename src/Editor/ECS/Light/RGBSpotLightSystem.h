@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 // -- RGBSpotLightSystemDefinition -----
 class RGBSpotLightSystemDefinition
@@ -45,6 +46,12 @@ public:
 
 	RGBSpotLightComponentPtr createLight(MikanStageID stageId, const std::string& name);
 	bool removeLight(MikanLightID lightId);
+
+	// The enabled lights of a stage, in light id order, which is the set a scene on that stage is lit by. Empty for an
+	// invalid stage id.
+	void getEnabledStageLights(MikanStageID stageId, std::vector<RGBSpotLightComponentPtr>& outLights) const;
+	// Whether a light belongs to that set: not disabled, and owned by that stage, which is a valid id
+	static bool isEnabledStageLight(const RGBSpotLightDefinition& definition, MikanStageID stageId);
 
 	// Every light's additive cone, for the translucent pass after the scene
 	void renderConeVolumes(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const;

@@ -129,6 +129,11 @@ using QuadShapeSystemDefinitionPtr= std::shared_ptr<QuadShapeSystemDefinition>;
 using QuadShapeSystemDefinitionConstPtr= std::shared_ptr<const QuadShapeSystemDefinition>;
 using QuadShapeSystemDefinitionWeakPtr= std::weak_ptr<QuadShapeSystemDefinition>;
 
+class SurfaceShapeSystemDefinition;
+using SurfaceShapeSystemDefinitionPtr= std::shared_ptr<SurfaceShapeSystemDefinition>;
+using SurfaceShapeSystemDefinitionConstPtr= std::shared_ptr<const SurfaceShapeSystemDefinition>;
+using SurfaceShapeSystemDefinitionWeakPtr= std::weak_ptr<SurfaceShapeSystemDefinition>;
+
 class BoxStencilSystemDefinition;
 using BoxStencilSystemDefinitionPtr= std::shared_ptr<BoxStencilSystemDefinition>;
 using BoxStencilSystemDefinitionConstPtr= std::shared_ptr<const BoxStencilSystemDefinition>;

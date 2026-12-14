@@ -265,9 +265,10 @@ bool MatteDepthRefineNode::evaluateNode(NodeEvaluator& evaluator)
 	{
 		m_bHadMatte= false;
 		m_outTexturePin->setValue(depth);
-		evaluator.addError(NodeEvaluationError(eNodeEvaluationErrorCode::missingInput,
-											   "No occlusion matte for this frame", this, nullptr,
-											   eNodeEvaluationSeverity::warning));
+		// A warning, since an error here would stop the composite chain at this node
+		evaluator.addWarning(NodeEvaluationError(eNodeEvaluationErrorCode::missingInput,
+												 "No occlusion matte for this frame", this, nullptr,
+												 eNodeEvaluationSeverity::warning));
 		return true;
 	}
 	m_bHadMatte= true;

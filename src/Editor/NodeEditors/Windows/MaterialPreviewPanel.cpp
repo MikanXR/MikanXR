@@ -568,6 +568,13 @@ void MaterialPreviewPanel::drawPreview(IMkGraphicsContext* graphicsContext, Mika
 			return boundOrError(program->setFloatUniform(uniformName, k_materialPreviewZNear));
 		case eUniformSemantic::zFar:
 			return boundOrError(program->setFloatUniform(uniformName, k_materialPreviewZFar));
+		case eUniformSemantic::alphaCutoff:
+		{
+			// No shape is drawn, so the cutout shows at the material's default cutoff
+			const MaterialParameterDefault* parameter= materialPreviewFindParameter(m_parameterDefaults, uniformName);
+			const float value= parameter ? parameter->value[0] : 0.f;
+			return boundOrError(program->setFloatUniform(uniformName, value));
+		}
 		case eUniformSemantic::floatParam:
 		{
 			if (uniformName == k_materialPreviewTimeParameterName)

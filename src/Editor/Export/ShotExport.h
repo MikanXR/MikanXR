@@ -8,6 +8,7 @@
 #include "SphericalHarmonics.h"
 
 #include "glm/ext/matrix_float4x4.hpp"
+#include "glm/ext/vector_float2.hpp"
 #include "glm/ext/vector_float3.hpp"
 
 #include <configuru.hpp>
@@ -19,6 +20,11 @@
 #include <vector>
 
 class PoseTrack;
+
+namespace cv
+{
+class Mat;
+}
 
 // A model stencil of the shot's scene
 struct ShotMesh
@@ -52,16 +58,30 @@ struct ShotManifestMesh
 	bool bClientHoldout= true;
 };
 
-// A quad shape of the shot's scene
+enum class eShotShapeKind : int
+{
+	quad,
+	surface,
+};
+
+// A quad or surface shape of the shot's scene
 struct ShotShape
 {
 	std::string name;
-	// The rectangle width by height in the shape's local XY plane, centred on the origin, facing local +Z, the
+	eShotShapeKind kind= eShotShapeKind::quad;
+	// A quad's rectangle width by height in the shape's local XY plane, centred on the origin, facing local +Z, the
 	// picture's top row at local +Y
 	float width= 1.f;
 	float height= 1.f;
 	bool bDoubleSided= true;
-	// Shape local to the editor's world, without the size
+	bool bCastsShadow= false;
+	// A surface's cutout threshold on the picture's alpha
+	float alphaCutoff= 0.f;
+	// A surface's bent mesh as it stood when the shot began, in the shape's local frame, null when it had none
+	std::shared_ptr<const std::vector<uint8_t>> glbBytes;
+	// Relative to the shot folder, ../shared/meshes/<sha256>.glb once the mesh is written, empty without one
+	std::string meshFile;
+	// Shape local to the editor's world, without a quad's size
 	glm::mat4 worldTransform= glm::mat4(1.f);
 	// The material the shape draws with, the texture uniform it samples, and the texture movie that uniform shows,
 	// all empty when the shape's graph is not the one pattern understood or its picture was not written
@@ -84,6 +104,15 @@ struct ShotLight
 	float lumensPerWatt= 0.f;
 };
 
+// The shot camera's lens as it stood when the shot began
+struct ShotLens
+{
+	// Meters from the aperture to the plane the lens is focused on
+	float focusDistance= 1.f;
+	// The entrance pupil's diameter, 0 when depth of field is off
+	float apertureDiameterMM= 0.f;
+};
+
 // A texture movie as shot.json lists it, one per texture source the shot's shapes draw
 struct ShotManifestTexture
 {
@@ -91,9 +120,12 @@ struct ShotManifestTexture
 	std::string name;
 	// Relative to the shot folder: textures/<stem>.<ext>
 	std::string file;
+	// The picture's size. A color_alpha movie is twice as wide.
 	int width= 0;
 	int height= 0;
 	int64_t frameCount= 0;
+	// The movie holds the straight color in its left half and the alpha as grey in its right half
+	bool bColorAlpha= false;
 };
 
 // An audio stem as shot.json lists it
@@ -124,6 +156,7 @@ struct ShotManifest
 	double frameRate= 0.0;
 	int64_t durationUs= 0;
 	std::string plateFileName;
+	ShotLens lens;
 	std::vector<ShotManifestMesh> meshes;
 	bool bHasLighting= false;
 	bool bHasLights= false;
@@ -176,6 +209,7 @@ inline const std::string k_avatarTableFileName= "avatars.json";
 inline const std::string k_avatarRecordsFileName= "avatars.bin";
 constexpr int k_environmentWidth= 128;
 constexpr int k_environmentHeight= 64;
+inline const std::string k_colorAlphaLayoutName= "color_alpha";
 
 // shot_01_<scene>: the 1-based shot number in two digits and the scene name made file safe
 std::string makeShotFolderName(int32_t shotIndex, const std::string& sceneName);
@@ -205,6 +239,16 @@ bool writeLights(const std::vector<ShotLight>& lights, const std::vector<std::ve
 // hands back the file as a shot lists it
 bool writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
 					 std::string& outShotRelativeFile, std::string& outError);
+
+// A color_alpha movie frame from an 8-bit RGBA picture whose color is premultiplied by its alpha: a BGR picture twice
+// as wide, the straight color on the left with the alpha divided out, black where the alpha is 0, and the alpha as
+// grey on the right. The color stays in the picture's own encoding. Empty for any other input type.
+void packColorAlphaPicture(const cv::Mat& premultipliedRgba, cv::Mat& outBgr);
+// A surface's mesh as a GLB of one mesh: positions and normals as given, and UVs as given with v= 0 at the picture's
+// top, which is glTF's own convention
+bool makeSurfaceMeshGlb(const std::string& meshName, const std::vector<glm::vec3>& positions,
+						const std::vector<glm::vec3>& normals, const std::vector<glm::vec2>& uvs,
+						const std::vector<uint32_t>& indices, std::vector<uint8_t>& outGlbBytes);
 
 configuru::Config makeShotConfig(const ShotManifest& manifest);
 configuru::Config makeRecordingConfig(const std::string& recordingId, const std::string& producer,

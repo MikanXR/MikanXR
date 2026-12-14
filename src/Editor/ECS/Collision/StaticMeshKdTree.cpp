@@ -476,6 +476,10 @@ bool StaticMeshKdTree::getLocalAABB(glm::vec3& outMin, glm::vec3& outMax) const
 
 bool StaticMeshKdTree::computeRayIntersection(const KdTreeRaycastRequest& request, KdTreeRaycastResult& result) const
 {
+	// A tree with no mesh has nothing to hit
+	if (m_treeData == nullptr || m_treeData->getNodeCount() <= 0)
+		return false;
+
 	KdTree::findClosestIntersection(request, m_meshAccessor, m_treeData, m_treeData->getNode(0), result);
 
 	return result.hit;

@@ -60,6 +60,8 @@
 #include "Shape/ModelShapeSystem.h"
 #include "Shape/QuadShapeComponent.h"
 #include "Shape/QuadShapeSystem.h"
+#include "Shape/SurfaceShapeComponent.h"
+#include "Shape/SurfaceShapeSystem.h"
 #include "Stage/StageComponent.h"
 #include "Stencil/BoxStencilComponent.h"
 #include "Stencil/ModelStencilComponent.h"
@@ -127,6 +129,7 @@ inline const SchemaTestEntry k_schemaTestEntries[]= {
 	SCHEMA_ENTRY(BoxShapeComponent, MikanBoxShapeComponentValues),
 	SCHEMA_ENTRY(ModelShapeComponent, MikanModelShapeComponentValues),
 	SCHEMA_ENTRY(QuadShapeComponent, MikanQuadShapeComponentValues),
+	SCHEMA_ENTRY(SurfaceShapeComponent, MikanSurfaceShapeComponentValues),
 	SCHEMA_ENTRY(StageComponent, MikanStageComponentValues),
 	SCHEMA_ENTRY(BoxStencilComponent, MikanBoxStencilComponentValues),
 	SCHEMA_ENTRY(ModelStencilComponent, MikanModelStencilComponentValues),
@@ -163,6 +166,7 @@ inline const SchemaTestEntry k_schemaTestEntries[]= {
 	SCHEMA_ENTRY(BoxShapeSystem, MikanBoxShapeSystemValues),
 	SCHEMA_ENTRY(ModelShapeSystem, MikanModelShapeSystemValues),
 	SCHEMA_ENTRY(QuadShapeSystem, MikanQuadShapeSystemValues),
+	SCHEMA_ENTRY(SurfaceShapeSystem, MikanSurfaceShapeSystemValues),
 	SCHEMA_ENTRY(SceneObjectSystem, MikanSceneSystemValues),
 	SCHEMA_ENTRY(USBVideoSourceSystem, MikanUSBVideoSourceSystemValues),
 	SCHEMA_ENTRY(VRObjectSystem, MikanVRObjectSystemValues),

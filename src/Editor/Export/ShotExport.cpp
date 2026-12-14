@@ -1,4 +1,5 @@
 #include "ShotExport.h"
+#include "GlbMeshWriter.h"
 #include "HashUtils.h"
 #include "Logger.h"
 #include "PoseTrack.h"
@@ -362,6 +363,81 @@ bool ShotExport::writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std
 	return true;
 }
 
+namespace
+{
+// The straight color byte of each premultiplied byte under each alpha, indexed [alpha][premultiplied]. A premultiplied
+// value above its alpha clamps to 255, and alpha 0 gives 0.
+const std::array<std::array<uint8_t, 256>, 256>& getStraightColorTable()
+{
+	static const std::array<std::array<uint8_t, 256>, 256> table= []()
+	{
+		std::array<std::array<uint8_t, 256>, 256> values{};
+		for (uint32_t a= 1; a < 256; ++a)
+		{
+			for (uint32_t premultiplied= 0; premultiplied < 256; ++premultiplied)
+			{
+				values[a][premultiplied]=
+					static_cast<uint8_t>(std::min<uint32_t>(255, (premultiplied * 255 + a / 2) / a));
+			}
+		}
+		return values;
+	}();
+	return table;
+}
+} // namespace
+
+void ShotExport::packColorAlphaPicture(const cv::Mat& premultipliedRgba, cv::Mat& outBgr)
+{
+	if (premultipliedRgba.type() != CV_8UC4)
+	{
+		outBgr= cv::Mat();
+		return;
+	}
+
+	const std::array<std::array<uint8_t, 256>, 256>& straightColor= getStraightColorTable();
+	const int width= premultipliedRgba.cols;
+	const int height= premultipliedRgba.rows;
+	outBgr.create(height, width * 2, CV_8UC3);
+	for (int row= 0; row < height; ++row)
+	{
+		const uint8_t* rgba= premultipliedRgba.ptr<uint8_t>(row);
+		uint8_t* color= outBgr.ptr<uint8_t>(row);
+		uint8_t* alpha= color + width * 3;
+		for (int column= 0; column < width; ++column)
+		{
+			const uint8_t a= rgba[column * 4 + 3];
+			const std::array<uint8_t, 256>& straightUnderAlpha= straightColor[a];
+			// RGBA in, BGR out
+			for (int channel= 0; channel < 3; ++channel)
+			{
+				color[column * 3 + channel]= straightUnderAlpha[rgba[column * 4 + (2 - channel)]];
+			}
+			alpha[column * 3]= static_cast<uint8_t>(a);
+			alpha[column * 3 + 1]= static_cast<uint8_t>(a);
+			alpha[column * 3 + 2]= static_cast<uint8_t>(a);
+		}
+	}
+}
+
+bool ShotExport::makeSurfaceMeshGlb(const std::string& meshName, const std::vector<glm::vec3>& positions,
+									const std::vector<glm::vec3>& normals, const std::vector<glm::vec2>& uvs,
+									const std::vector<uint32_t>& indices, std::vector<uint8_t>& outGlbBytes)
+{
+	GlbMeshWriter::MeshData mesh;
+	mesh.name= meshName;
+	mesh.vertices= positions;
+	mesh.normals= normals;
+	mesh.indices= indices;
+	// The writer takes V-up texcoords and flips them, so the V-down UVs go in flipped and land as given
+	mesh.texCoords.reserve(uvs.size());
+	for (const glm::vec2& uv : uvs)
+	{
+		mesh.texCoords.push_back(glm::vec2(uv.x, 1.f - uv.y));
+	}
+
+	return GlbMeshWriter::writeToBytes({mesh}, {}, outGlbBytes);
+}
+
 configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 {
 	configuru::Config source= configuru::Config::object();
@@ -405,6 +481,12 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	pt["duration_us"]= static_cast<int64_t>(manifest.durationUs);
 	pt["plate"]= manifest.plateFileName;
 	pt["camera"]= k_cameraFileName;
+
+	configuru::Config lens= configuru::Config::object();
+	lens["focus_distance"]= static_cast<double>(manifest.lens.focusDistance);
+	lens["aperture_diameter_mm"]= static_cast<double>(manifest.lens.apertureDiameterMM);
+	pt["lens"]= lens;
+
 	pt["meshes"]= meshes;
 
 	if (manifest.bHasLighting)
@@ -448,6 +530,10 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 			textureConfig["width"]= static_cast<int64_t>(texture.width);
 			textureConfig["height"]= static_cast<int64_t>(texture.height);
 			textureConfig["frame_count"]= static_cast<int64_t>(texture.frameCount);
+			if (texture.bColorAlpha)
+			{
+				textureConfig["layout"]= k_colorAlphaLayoutName;
+			}
 			textures.push_back(textureConfig);
 		}
 		pt["textures"]= textures;
@@ -460,11 +546,27 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 		{
 			configuru::Config shapeConfig= configuru::Config::object();
 			shapeConfig["name"]= shape.name;
-			shapeConfig["kind"]= "quad";
-			shapeConfig["width"]= static_cast<double>(shape.width);
-			shapeConfig["height"]= static_cast<double>(shape.height);
-			shapeConfig["double_sided"]= shape.bDoubleSided;
-			shapeConfig["transform"]= matrixToRowMajorConfig(shape.worldTransform);
+			if (shape.kind == eShotShapeKind::surface)
+			{
+				shapeConfig["kind"]= "surface";
+				if (!shape.meshFile.empty())
+				{
+					shapeConfig["mesh"]= shape.meshFile;
+				}
+				shapeConfig["transform"]= matrixToRowMajorConfig(shape.worldTransform);
+				shapeConfig["alpha_cutoff"]= static_cast<double>(shape.alphaCutoff);
+				shapeConfig["casts_shadow"]= shape.bCastsShadow;
+				shapeConfig["double_sided"]= shape.bDoubleSided;
+			}
+			else
+			{
+				shapeConfig["kind"]= "quad";
+				shapeConfig["width"]= static_cast<double>(shape.width);
+				shapeConfig["height"]= static_cast<double>(shape.height);
+				shapeConfig["double_sided"]= shape.bDoubleSided;
+				shapeConfig["casts_shadow"]= shape.bCastsShadow;
+				shapeConfig["transform"]= matrixToRowMajorConfig(shape.worldTransform);
+			}
 			// The binding is whole or absent
 			if (!shape.textureName.empty())
 			{

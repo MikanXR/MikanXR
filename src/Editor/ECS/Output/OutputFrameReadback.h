@@ -15,9 +15,10 @@
 class OutputFrameReadback
 {
 public:
-	// A vFlipped quad reverses the rows, for a texture that holds image row 0 at v=1
+	// A vFlipped quad reverses the rows, for a texture that holds image row 0 at v=1. With bKeepAlpha the texture's
+	// alpha is copied unblended into the framebuffer's, which otherwise reads back opaque.
 	OutputFrameReadback(class IMkGraphicsContext* graphicsContext, const std::string& frameBufferName,
-						const std::string& scopeName, bool bVFlipped);
+						const std::string& scopeName, bool bVFlipped, bool bKeepAlpha= false);
 
 	// Creates the framebuffer, or resizes it, which leaves nothing to read back
 	// until the next blit after the resize
@@ -43,6 +44,7 @@ private:
 	std::string m_frameBufferName;
 	std::string m_scopeName;
 	bool m_bVFlipped= false;
+	bool m_bKeepAlpha= false;
 	int m_width= 0;
 	int m_height= 0;
 

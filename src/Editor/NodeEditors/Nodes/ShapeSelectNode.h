@@ -22,6 +22,7 @@ public:
 	bool bEnableQuadShapes= true;
 	bool bEnableBoxShapes= true;
 	bool bEnableModelShapes= true;
+	bool bEnableSurfaceShapes= true;
 };
 using ShapeSelectNodeConfigPtr= std::shared_ptr<ShapeSelectNodeConfig>;
 using ShapeSelectNodeConfigConstPtr= std::shared_ptr<const ShapeSelectNodeConfig>;
@@ -40,6 +41,7 @@ public:
 	inline bool getEnableQuadShapes() const { return m_bEnableQuadShapes; }
 	inline bool getEnableBoxShapes() const { return m_bEnableBoxShapes; }
 	inline bool getEnableModelShapes() const { return m_bEnableModelShapes; }
+	inline bool getEnableSurfaceShapes() const { return m_bEnableSurfaceShapes; }
 
 	virtual bool evaluateNode(NodeEvaluator& evaluator) override;
 	virtual void editorRenderNode(const NodeEditorState& editorState) override;
@@ -56,6 +58,7 @@ protected:
 	bool m_bEnableQuadShapes= true;
 	bool m_bEnableBoxShapes= true;
 	bool m_bEnableModelShapes= true;
+	bool m_bEnableSurfaceShapes= true;
 
 	friend class ShapeSelectNodeFactory;
 };

@@ -90,6 +90,10 @@ const ShaderMathOpInfo k_shaderMathOpTable[(int)MathOp::COUNT]= {
 				   MathFn::length),
 	makeBuiltinRow(MathOp::distance, "distance", "nodes.mathDistanceTitle", {{"a", 0.f}, {"b", 0.f}},
 				   MathRule::scalarResult, MathFn::distance),
+	makeBuiltinRow(MathOp::safeDivide, "safeDivide", "nodes.mathSafeDivideTitle", {{"a", 0.f}, {"b", 1.f}},
+				   MathRule::promote, MathFn::safeDivide),
+	makeBuiltinRow(MathOp::srgbToLinear, "srgbToLinear", "nodes.mathSrgbToLinearTitle", {{"value", 0.f}},
+				   MathRule::promote, MathFn::srgbToLinear),
 };
 
 const ShaderMathOpInfo k_invalidShaderMathOp= {};

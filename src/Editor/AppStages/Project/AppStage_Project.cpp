@@ -62,6 +62,8 @@
 #include "QuadStencilSystem.h"
 #include "ModelShapeComponent.h"
 #include "ModelShapeSystem.h"
+#include "SurfaceShapeComponent.h"
+#include "SurfaceShapeSystem.h"
 #include "QuadShapeComponent.h"
 #include "QuadShapeSystem.h"
 #include "ShapeComponent.h"
@@ -165,6 +167,7 @@ void AppStage_Project::enter()
 	m_quadShapeSystem= objectSystemManager->getSystemOfType<QuadShapeSystem>();
 	m_boxShapeSystem= objectSystemManager->getSystemOfType<BoxShapeSystem>();
 	m_modelShapeSystem= objectSystemManager->getSystemOfType<ModelShapeSystem>();
+	m_surfaceShapeSystem= objectSystemManager->getSystemOfType<SurfaceShapeSystem>();
 	m_pixelGridLightSystem= objectSystemManager->getSystemOfType<RGBPixelGridSystem>();
 	m_spotLightSystem= objectSystemManager->getSystemOfType<RGBSpotLightSystem>();
 	m_scriptObjectSystem= objectSystemManager->getSystemOfType<ScriptObjectSystem>();
@@ -179,6 +182,7 @@ void AppStage_Project::enter()
 	m_sceneObjectSystemFilter.insert(m_quadShapeSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_boxShapeSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_modelShapeSystem.lock().get());
+	m_sceneObjectSystemFilter.insert(m_surfaceShapeSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_editorSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_cameraObjectSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_pixelGridLightSystem.lock().get());
@@ -1091,6 +1095,31 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 			addAllRenderablesToMkScene(modelShapeSystem, m_mkScene, isSceneGeometryRendered);
 			modelShapeSystem->customRender(graphicsContext, viewportCamera, isComponentRendered);
 		}
+	}
+	if (editorSettings.bDebugRenderSurfaceShapes)
+	{
+		SurfaceShapeSystemPtr surfaceShapeSystem= m_surfaceShapeSystem.lock();
+
+		std::vector<SurfaceShapeComponentPtr> surfaceShapes;
+		surfaceShapeSystem->getSurfaceShapeComponentList(surfaceShapes);
+
+		bool bAnyLegacyShapes= false;
+		for (auto& shape : surfaceShapes)
+		{
+			if (!isComponentRendered(shape))
+				continue;
+
+			if (shape->hasValidShapeGraph())
+				outDeferredShapeGraphs.push_back(shape);
+			else
+				bAnyLegacyShapes= true;
+		}
+		if (bAnyLegacyShapes)
+			addAllRenderablesToMkScene(surfaceShapeSystem, m_mkScene, isSceneGeometryRendered);
+
+		// The profile centre line and the mesh outline draw for every surface,
+		// graph driven or not, so a surface with no picture still shows where it stands
+		surfaceShapeSystem->customRender(graphicsContext, viewportCamera, isComponentRendered);
 	}
 }
 

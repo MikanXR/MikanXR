@@ -137,6 +137,8 @@ namespace MikanXR
 			Register("MikanStringArrayValue", () => new MikanStringArrayValue());
 			Register("MikanStringMapValue", () => new MikanStringMapValue());
 			Register("MikanStringValue", () => new MikanStringValue());
+			Register("MikanSurfaceShapeComponentValues", () => new MikanSurfaceShapeComponentValues());
+			Register("MikanSurfaceShapeSystemValues", () => new MikanSurfaceShapeSystemValues());
 			Register("MikanSystemValues", () => new MikanSystemValues());
 			Register("MikanTakeRecorderOutputComponentValues", () => new MikanTakeRecorderOutputComponentValues());
 			Register("MikanTextureSourceClosedEvent", () => new MikanTextureSourceClosedEvent());

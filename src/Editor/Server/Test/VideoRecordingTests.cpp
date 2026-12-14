@@ -1373,8 +1373,9 @@ bool video_recording_test_take_encoder_leaves_the_opening_queue()
 		return encoder.getFramesWritten() >= frameCount;
 	};
 
-	// A burst the opening queue takes whole, then a burst after it has drained, which the queue of one holds to one
-	// frame at a time
+	// A burst the opening queue takes whole. The encoder leaves the opening when it takes the burst's last frame off
+	// the queue, which is before it writes that frame. Whether the queue of one then drops a frame of a second burst
+	// depends on how fast the encoder runs, so only the count of that burst is checked.
 	const int burstFrames= 30;
 	TakeEncoderJob job;
 	job.stemPath= fixture.root / "drained";
@@ -1391,6 +1392,7 @@ bool video_recording_test_take_encoder_leaves_the_opening_queue()
 
 	TakeEncoder encoder;
 	success&= UNIT_TEST_CHECK(encoder.start(job));
+	success&= UNIT_TEST_CHECK(encoder.isOpening());
 	int firstBurstTaken= 0;
 	for (int index= 0; index < burstFrames; ++index)
 	{
@@ -1398,6 +1400,7 @@ bool video_recording_test_take_encoder_leaves_the_opening_queue()
 	}
 	success&= UNIT_TEST_CHECK(firstBurstTaken == burstFrames);
 	success&= UNIT_TEST_CHECK(waitForFramesWritten(encoder, burstFrames));
+	success&= UNIT_TEST_CHECK(!encoder.isOpening());
 	for (int index= burstFrames; index < 2 * burstFrames; ++index)
 	{
 		encoder.pushFrame(std::move(packets[index]));
@@ -1405,7 +1408,6 @@ bool video_recording_test_take_encoder_leaves_the_opening_queue()
 	TakeEncoderResult result= encoder.takeResult();
 	printf("      after the drain, %lld of %d frames dropped\n", (long long)encoder.getFramesDropped(), burstFrames);
 	success&= UNIT_TEST_CHECK(result.bOk);
-	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() > 0);
 	success&= UNIT_TEST_CHECK(result.framesWritten == 2 * burstFrames - encoder.getFramesDropped());
 
 	// With no queue past the opening, only the bound on frames written ends it: the opening takes its frames one at a

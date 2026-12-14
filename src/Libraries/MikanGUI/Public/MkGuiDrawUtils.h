@@ -21,6 +21,9 @@ MIKAN_GUI_FUNC(float) getUiScale();
 
 MIKAN_GUI_FUNC(bool) drawPropertySheetHeader(MkGuiStyleConstPtr style, const std::string headerText);
 MIKAN_GUI_FUNC(void) drawStaticTextProperty(MkGuiStyleConstPtr style, const std::string label, const std::string text);
+// The text wraps at the panel's right edge, its continuation lines starting in the value column
+MIKAN_GUI_FUNC(void) drawStaticWrappedTextProperty(MkGuiStyleConstPtr style, const std::string label,
+												   const std::string text);
 MIKAN_GUI_FUNC(bool) drawCheckBoxProperty(MkGuiStyleConstPtr style, const std::string fieldName,
 										  const std::string label, bool& inout_value);
 MIKAN_GUI_FUNC(bool) drawIntProperty(MkGuiStyleConstPtr style, const std::string fieldName, const std::string label,

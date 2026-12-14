@@ -23,6 +23,7 @@ class GuiPanel_ModelShapeComponent;
 class GuiPanel_ModelStencilComponent;
 class GuiPanel_NetworkVideoSourceComponent;
 class GuiPanel_QuadShapeComponent;
+class GuiPanel_SurfaceShapeComponent;
 class GuiPanel_QuadStencilComponent;
 class GuiPanel_RGBPixelGridComponent;
 class GuiPanel_RGBSpotLightComponent;
@@ -82,6 +83,7 @@ public:
 		return m_networkVideoSourcePanel;
 	}
 	inline GuiPanel_QuadShapeComponent* getQuadShapePanel() const { return m_quadShapePanel; }
+	inline GuiPanel_SurfaceShapeComponent* getSurfaceShapePanel() const { return m_surfaceShapePanel; }
 	inline GuiPanel_QuadStencilComponent* getQuadStencilPanel() const { return m_quadStencilPanel; }
 	inline GuiPanel_RGBPixelGridComponent* getPixelGridPanel() const { return m_pixelGridPanel; }
 	inline GuiPanel_RGBSpotLightComponent* getSpotLightPanel() const { return m_spotLightPanel; }
@@ -137,6 +139,7 @@ private:
 	GuiPanel_ModelStencilComponent* m_modelStencilPanel= nullptr;
 	GuiPanel_NetworkVideoSourceComponent* m_networkVideoSourcePanel= nullptr;
 	GuiPanel_QuadShapeComponent* m_quadShapePanel= nullptr;
+	GuiPanel_SurfaceShapeComponent* m_surfaceShapePanel= nullptr;
 	GuiPanel_QuadStencilComponent* m_quadStencilPanel= nullptr;
 	GuiPanel_RGBPixelGridComponent* m_pixelGridPanel= nullptr;
 	GuiPanel_RGBSpotLightComponent* m_spotLightPanel= nullptr;

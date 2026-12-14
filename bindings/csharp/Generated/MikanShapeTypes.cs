@@ -177,6 +177,7 @@ namespace MikanXR
 	public class MikanShapeComponentValues : MikanTransformComponentValues
 	{
 		public string shape_graph_path = "";
+		public bool casts_shadow;
 
 		public override string RuntimeClassName => "MikanShapeComponentValues";
 
@@ -184,12 +185,14 @@ namespace MikanXR
 		{
 			base.WriteFields(json);
 			json.Add("shape_graph_path", MikanJson.WriteString(this.shape_graph_path));
+			json.Add("casts_shadow", MikanJson.WriteBool(this.casts_shadow));
 		}
 
 		public override void ReadFields(JObject json)
 		{
 			base.ReadFields(json);
 			this.shape_graph_path = MikanJson.ReadString(MikanJson.Field(json, "shape_graph_path"));
+			this.casts_shadow = MikanJson.ReadBool(MikanJson.Field(json, "casts_shadow"));
 		}
 
 		public override bool TryGetField(string fieldName, out object value)
@@ -197,6 +200,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "shape_graph_path": value = this.shape_graph_path; return true;
+				case "casts_shadow": value = this.casts_shadow; return true;
 			}
 			return base.TryGetField(fieldName, out value);
 		}
@@ -206,9 +210,88 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "shape_graph_path": return MikanJson.TryAssign(value, ref this.shape_graph_path);
+				case "casts_shadow": return MikanJson.TryAssign(value, ref this.casts_shadow);
 			}
 			return base.TrySetField(fieldName, value);
 		}
+	};
+
+	public class MikanSurfaceShapeComponentValues : MikanShapeComponentValues
+	{
+		public const string k_componentClassName = "SurfaceShapeComponent";
+		public const string k_ownerSystemName = "SurfaceShapeSystem";
+
+		public MikanVector2f crop_min = new MikanVector2f();
+		public MikanVector2f crop_max = new MikanVector2f() { x = 1f, y = 1f };
+		public float height = 1.6f;
+		public float hip_v = 0.5f;
+		public float knee_v = 0.75f;
+		public float alpha_cutoff = 0.5f;
+		public int texture_source_id = -1;
+
+		public override string RuntimeClassName => "MikanSurfaceShapeComponentValues";
+
+		public override void WriteFields(JObject json)
+		{
+			base.WriteFields(json);
+			json.Add("crop_min", MikanJson.WriteObject(this.crop_min));
+			json.Add("crop_max", MikanJson.WriteObject(this.crop_max));
+			json.Add("height", MikanJson.WriteFloat(this.height));
+			json.Add("hip_v", MikanJson.WriteFloat(this.hip_v));
+			json.Add("knee_v", MikanJson.WriteFloat(this.knee_v));
+			json.Add("alpha_cutoff", MikanJson.WriteFloat(this.alpha_cutoff));
+			json.Add("texture_source_id", MikanJson.WriteInt(this.texture_source_id));
+		}
+
+		public override void ReadFields(JObject json)
+		{
+			base.ReadFields(json);
+			this.crop_min = MikanJson.ReadObject(MikanJson.Field(json, "crop_min"), this.crop_min ?? new MikanVector2f());
+			this.crop_max = MikanJson.ReadObject(MikanJson.Field(json, "crop_max"), this.crop_max ?? new MikanVector2f());
+			this.height = MikanJson.ReadFloat(MikanJson.Field(json, "height"));
+			this.hip_v = MikanJson.ReadFloat(MikanJson.Field(json, "hip_v"));
+			this.knee_v = MikanJson.ReadFloat(MikanJson.Field(json, "knee_v"));
+			this.alpha_cutoff = MikanJson.ReadFloat(MikanJson.Field(json, "alpha_cutoff"));
+			this.texture_source_id = MikanJson.ReadInt(MikanJson.Field(json, "texture_source_id"));
+		}
+
+		public override bool TryGetField(string fieldName, out object value)
+		{
+			switch (fieldName)
+			{
+				case "crop_min": value = this.crop_min; return true;
+				case "crop_max": value = this.crop_max; return true;
+				case "height": value = this.height; return true;
+				case "hip_v": value = this.hip_v; return true;
+				case "knee_v": value = this.knee_v; return true;
+				case "alpha_cutoff": value = this.alpha_cutoff; return true;
+				case "texture_source_id": value = this.texture_source_id; return true;
+			}
+			return base.TryGetField(fieldName, out value);
+		}
+
+		public override bool TrySetField(string fieldName, object value)
+		{
+			switch (fieldName)
+			{
+				case "crop_min": return MikanJson.TryAssign(value, ref this.crop_min);
+				case "crop_max": return MikanJson.TryAssign(value, ref this.crop_max);
+				case "height": return MikanJson.TryAssign(value, ref this.height);
+				case "hip_v": return MikanJson.TryAssign(value, ref this.hip_v);
+				case "knee_v": return MikanJson.TryAssign(value, ref this.knee_v);
+				case "alpha_cutoff": return MikanJson.TryAssign(value, ref this.alpha_cutoff);
+				case "texture_source_id": return MikanJson.TryAssign(value, ref this.texture_source_id);
+			}
+			return base.TrySetField(fieldName, value);
+		}
+	};
+
+	public class MikanSurfaceShapeSystemValues : MikanSystemValues
+	{
+		public const string k_systemName = "SurfaceShapeSystem";
+
+
+		public override string RuntimeClassName => "MikanSurfaceShapeSystemValues";
 	};
 
 }

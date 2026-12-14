@@ -70,6 +70,7 @@ struct EditorSettings
 	bool bDebugRenderQuadShapes= true;
 	bool bDebugRenderBoxShapes= true;
 	bool bDebugRenderModelShapes= true;
+	bool bDebugRenderSurfaceShapes= true;
 	float cameraSpeed= 1.f;
 
 	// Floor grid + measurement snapping (world units are meters)
@@ -156,6 +157,10 @@ public:
 	static const std::string k_renderModelShapesPropertyId;
 	inline bool getRenderModelShapesFlag() const { return m_editorSettings.bDebugRenderModelShapes; }
 	void setRenderModelShapesFlag(bool flag);
+
+	static const std::string k_renderSurfaceShapesPropertyId;
+	inline bool getRenderSurfaceShapesFlag() const { return m_editorSettings.bDebugRenderSurfaceShapes; }
+	void setRenderSurfaceShapesFlag(bool flag);
 
 	static const std::string k_cameraSpeedPropertyId;
 	float getCameraSpeed() const { return m_editorSettings.cameraSpeed; }

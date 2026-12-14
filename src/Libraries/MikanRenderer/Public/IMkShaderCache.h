@@ -26,6 +26,8 @@
 #define INTERNAL_MATERIAL_PNT_TEXTURED "Internal_PNT_Textured"
 #define INTERNAL_MATERIAL_PNT_TEXTURED_LIT_COLORED "Internal_PNT_TexturedLitColored"
 #define INTERNAL_MATERIAL_P_LINEAR_DEPTH "Internal_P_LinearDepth"
+// Internal_P_LinearDepth for a textured mesh, discarding where the texture's alpha is under a cutoff
+#define INTERNAL_MATERIAL_PT_LINEAR_DEPTH_CUTOUT "Internal_PT_LinearDepthCutout"
 #define INTERNAL_MATERIAL_PT_NORMALIZE_DEPTH "Internal_PT_NormalizeDepth"
 // Maps a linear depth texture to a readable color ramp for an editor preview, through a
 // range window, a curve and a palette. Never used in a composite.
@@ -39,6 +41,11 @@
 // a client's depth, then a disc gather of its color out to the dilated reach
 #define INTERNAL_MATERIAL_PT_DEPTH_OF_FIELD_COC "Internal_PT_DepthOfFieldCoC"
 #define INTERNAL_MATERIAL_PT_DEPTH_OF_FIELD_GATHER "Internal_PT_DepthOfFieldGather"
+// The compositor's shape shadow pass: a caster's depth from a light, opaque or cut out under its alpha cutoff, then a
+// full screen lookup of the working buffer's depth in one light's map
+#define INTERNAL_MATERIAL_P_SHADOW_CASTER_DEPTH "Internal_P_ShadowCasterDepth"
+#define INTERNAL_MATERIAL_PT_SHADOW_CASTER_CUTOUT "Internal_PT_ShadowCasterCutout"
+#define INTERNAL_MATERIAL_PT_SHADOW_LOOKUP "Internal_PT_ShadowLookup"
 #define INTERNAL_MATERIAL_PT_PM5544_TEST_CARD "Internal_PT_PM5544TestCard"
 #define INTERNAL_MATERIAL_PT_TEXTURED "Internal_PT_Textured"
 #define INTERNAL_MATERIAL_P_CONE_VOLUME "Internal_P_ConeVolume"

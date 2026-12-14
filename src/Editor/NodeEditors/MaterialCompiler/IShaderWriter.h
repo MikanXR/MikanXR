@@ -60,7 +60,11 @@ enum class eShaderBuiltin : int
 	cross,
 	normalize,
 	length,
-	distance
+	distance,
+	// a / b, and 0 where b is 0
+	safeDivide,
+	// The sRGB transfer function decoded to linear, per component
+	srgbToLinear
 };
 
 struct ShaderFunctionParam
@@ -124,6 +128,9 @@ public:
 	virtual std::string assignProjectedPosition(const std::string& matrixName,
 												const std::string& positionExpr) const= 0;
 	virtual std::string assignFragmentColor(const std::string& expr) const= 0;
+	// Discard the fragment when the float1 mask is below the float1 cutoff. A
+	// cutoff of zero or less tests nothing, so a consumer turns the cutout off at runtime.
+	virtual std::string discardBelowCutoff(const std::string& maskExpr, const std::string& cutoffExpr) const= 0;
 	// The return of a function body, at the same indentation as a main statement
 	virtual std::string returnStatement(const std::string& expr) const= 0;
 };

@@ -11,11 +11,13 @@ const char* g_szShapeTypeStrings[(int)eShapeType::COUNT]= {
 	"quad",
 	"box",
 	"model",
+	"surface",
 };
 const std::string g_shapeTypeStrings[(int)eShapeType::COUNT]= {
 	g_szShapeTypeStrings[0],
 	g_szShapeTypeStrings[1],
 	g_szShapeTypeStrings[2],
+	g_szShapeTypeStrings[3],
 };
 const char** k_szShapeTypeStrings= g_szShapeTypeStrings;
 const std::string* k_shapeTypeStrings= g_shapeTypeStrings;

@@ -170,6 +170,12 @@ int64_t TakeEncoder::getLastTakenArrivalIndex()
 	return m_lastTakenArrivalIndex;
 }
 
+bool TakeEncoder::isOpening()
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	return m_bOpening;
+}
+
 TakeEncoderResult TakeEncoder::takeResult()
 {
 	requestFinish();

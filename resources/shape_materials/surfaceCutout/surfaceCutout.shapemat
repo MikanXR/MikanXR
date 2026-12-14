@@ -1,0 +1,28 @@
+{
+	"materialName":       "surfaceCutout",
+	"vertexShaderPath":   "surfaceCutout.vert",
+	"fragmentShaderPath": "surfaceCutout.frag",
+	"vertexAttributes":   [
+		{
+			"name":     "aPos",
+			"dataType": "vec3",
+			"semantic": "position"
+		},
+		{
+			"name":     "aTexCoords",
+			"dataType": "vec2",
+			"semantic": "texCoord"
+		}
+	],
+	"uniformSemanticMap": {
+		"alphaCutoff": "alphaCutoff",
+		"mvpMatrix":   "modelViewProjectionMatrix",
+		"rgbaTexture": "textureParam"
+	},
+	"domain":             "shape",
+	"vertexPreset":       "PT",
+	"sourceGraphPath":    "surfaceCutout.matgraph",
+	"uniformDefaults":    {
+		"alphaCutoff": 0.5
+	}
+}

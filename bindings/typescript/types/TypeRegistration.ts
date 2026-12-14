@@ -37,7 +37,7 @@ import { MikanSceneComponentValues, MikanSceneSystemValues } from './MikanSceneT
 import { MikanScriptMessagePostedEvent } from './MikanScriptEvents.js';
 import { InvokeScriptTrigger, SendScriptMessage } from './MikanScriptRequest.js';
 import { MikanScriptComponentValues, MikanScriptMessageInfo } from './MikanScriptTypes.js';
-import { MikanBoxShapeComponentValues, MikanBoxShapeSystemValues, MikanModelShapeComponentValues, MikanModelShapeSystemValues, MikanQuadShapeComponentValues, MikanQuadShapeSystemValues, MikanShapeComponentValues } from './MikanShapeTypes.js';
+import { MikanBoxShapeComponentValues, MikanBoxShapeSystemValues, MikanModelShapeComponentValues, MikanModelShapeSystemValues, MikanQuadShapeComponentValues, MikanQuadShapeSystemValues, MikanShapeComponentValues, MikanSurfaceShapeComponentValues, MikanSurfaceShapeSystemValues } from './MikanShapeTypes.js';
 import { MikanStageComponentValues } from './MikanStageTypes.js';
 import { MikanBoxStencilComponentValues, MikanBoxStencilSystemValues, MikanModelStencilComponentValues, MikanModelStencilSystemValues, MikanQuadStencilComponentValues, MikanQuadStencilSystemValues, MikanStencilComponentValues } from './MikanStencilTypes.js';
 import { MikanTextureSourceClosedEvent, MikanTextureSourceOpenedEvent } from './MikanTextureSourceEvents.js';
@@ -183,6 +183,8 @@ export function registerAllTypes(): void {
   TypeRegistry.register('MikanQuadShapeComponentValues', MikanQuadShapeComponentValues);
   TypeRegistry.register('MikanQuadShapeSystemValues', MikanQuadShapeSystemValues);
   TypeRegistry.register('MikanShapeComponentValues', MikanShapeComponentValues);
+  TypeRegistry.register('MikanSurfaceShapeComponentValues', MikanSurfaceShapeComponentValues);
+  TypeRegistry.register('MikanSurfaceShapeSystemValues', MikanSurfaceShapeSystemValues);
   TypeRegistry.register('MikanStageComponentValues', MikanStageComponentValues);
   TypeRegistry.register('MikanBoxStencilComponentValues', MikanBoxStencilComponentValues);
   TypeRegistry.register('MikanBoxStencilSystemValues', MikanBoxStencilSystemValues);

@@ -36,6 +36,7 @@
 #include "ModelShapeSystem.h"
 #include "ModelStencilSystem.h"
 #include "QuadShapeSystem.h"
+#include "SurfaceShapeSystem.h"
 #include "QuadStencilSystem.h"
 #include "RGBSpotLightSystem.h"
 #include "RGBPixelGridSystem.h"
@@ -94,6 +95,7 @@ bool ProjectManager::startup(MainWindow* mainWindow)
 	addSystem<QuadShapeSystem>();
 	addSystem<BoxShapeSystem>();
 	addSystem<ModelShapeSystem>();
+	addSystem<SurfaceShapeSystem>();
 	addSystem<QuadStencilSystem>();
 	addSystem<BoxStencilSystem>();
 	addSystem<ModelStencilSystem>();

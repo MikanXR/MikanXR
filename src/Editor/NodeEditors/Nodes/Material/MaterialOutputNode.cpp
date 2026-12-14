@@ -8,25 +8,31 @@ void MaterialOutputNode::rebuildPinsForDomain(eMaterialDomain domain)
 {
 	// Keep the color pin and its link across a domain change; only the
 	// domain-specific pins come and go
-	ShaderValuePinPtr positionOffsetPin= getPositionOffsetPin();
-	const bool bWantsPositionOffset= (domain == eMaterialDomain::shape);
+	if (!getColorPin())
+	{
+		addShaderInputPin(k_colorPinName, eShaderValueType::float4, {0.f, 0.f, 0.f, 1.f});
+	}
 
-	if (positionOffsetPin && !bWantsPositionOffset)
+	const bool bIsShape= (domain == eMaterialDomain::shape);
+	syncDomainPin(k_positionOffsetPinName, bIsShape, eShaderValueType::float3, {0.f, 0.f, 0.f, 0.f});
+	syncDomainPin(k_opacityMaskPinName, bIsShape, eShaderValueType::float1, {1.f, 0.f, 0.f, 0.f});
+}
+
+void MaterialOutputNode::syncDomainPin(const std::string& pinName, bool bWanted, eShaderValueType type,
+									   const ShaderValueDefault& defaultValue)
+{
+	ShaderValuePinPtr pin= getShaderInputPin(pinName);
+	if (pin && !bWanted)
 	{
 		// The graph deletes the pin's links and detaches it from this node
 		if (m_ownerGraph)
 		{
-			m_ownerGraph->deletePinById(positionOffsetPin->getId());
+			m_ownerGraph->deletePinById(pin->getId());
 		}
 	}
-	else if (!positionOffsetPin && bWantsPositionOffset)
+	else if (!pin && bWanted)
 	{
-		addShaderInputPin(k_positionOffsetPinName, eShaderValueType::float3, {0.f, 0.f, 0.f, 0.f});
-	}
-
-	if (!getColorPin())
-	{
-		addShaderInputPin(k_colorPinName, eShaderValueType::float4, {0.f, 0.f, 0.f, 1.f});
+		addShaderInputPin(pinName, type, defaultValue);
 	}
 }
 
@@ -45,12 +51,7 @@ NodePtr MaterialOutputNodeFactory::createNode(const NodeEditorState& editorState
 	auto materialGraph= std::dynamic_pointer_cast<MaterialNodeGraph>(editorState.nodeGraph);
 	const eMaterialDomain domain= materialGraph ? materialGraph->getDomain() : eMaterialDomain::compositor;
 
-	node->addShaderInputPin(MaterialOutputNode::k_colorPinName, eShaderValueType::float4, {0.f, 0.f, 0.f, 1.f});
-	if (domain == eMaterialDomain::shape)
-	{
-		node->addShaderInputPin(MaterialOutputNode::k_positionOffsetPinName, eShaderValueType::float3,
-								{0.f, 0.f, 0.f, 0.f});
-	}
+	node->rebuildPinsForDomain(domain);
 
 	return node;
 }

@@ -37,6 +37,8 @@ enum class eShaderMathOp : int
 	normalize,
 	length,
 	distance,
+	safeDivide,
+	srgbToLinear,
 
 	COUNT
 };

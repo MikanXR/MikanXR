@@ -34,6 +34,8 @@ The math and coordinate conventions every subsystem assumes, in one place: math 
 
 - Millimeters appear only at physical-measurement boundaries and are suffixed as such: solvePnP object points and translations (`objectPointsMM`, `tvecMM`), marker size (`MarkerDefinition::k_lengthMMPropertyId`), stage bounds (`StageComponentDefinition::getStageBoundsMinMM`), mat-puck offsets. Converters `k_millimeters_to_meters` / `k_meters_to_millimeters` are in `MathTypeConversion.h`.
 
+- A surface shape's mesh lives in a local frame matching a quad shape's: the picture faces +Z with its left edge at -X and UV v=0 at its top, +Y is up, and the origin is the flat strip's bottom center, so a side profile point (x forward, y up) lands at (0, y, x). `surfaceSidePlaneToLocal` in `src/Editor/ECS/Shape/SurfaceProfileMesh.cpp` is the single point where the profile's side plane becomes this frame, for the mesh `buildSurfaceProfileMesh` builds and the line `buildSurfaceProfileLocalLine` draws.
+
 ---
 
 ## Camera and view conventions

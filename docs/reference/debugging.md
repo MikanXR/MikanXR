@@ -193,6 +193,8 @@ Client processes (and the editor's own sender path inside `MikanSharedTexture`) 
 
 The variable wins over the editor setting. When it is set, `SpoutLogRelay` logs one line saying so and stands down, so the two never fight over Spout's log destination.
 
+`MikanSpoutTestSender` ([commands.md](./commands.md)) is a Spout sender with known content to test a Spout texture source or a surface against.
+
 ---
 
 ## PipeWire shared textures

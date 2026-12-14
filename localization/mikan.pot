@@ -2801,6 +2801,11 @@ msgid "Depth Test"
 msgstr ""
 
 #. Section: nodes
+msgctxt "nodes.depthWrite"
+msgid "Depth Write"
+msgstr ""
+
+#. Section: nodes
 msgctxt "nodes.disableBoxes"
 msgid "Disable Boxes"
 msgstr ""
@@ -2841,6 +2846,21 @@ msgid "Draw Shapes Node"
 msgstr ""
 
 #. Section: nodes
+msgctxt "nodes.drawShapesTarget"
+msgid "Target"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.drawShapesTargetLayer"
+msgid "Layer"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.drawShapesTargetWorkingBuffer"
+msgid "Working Buffer"
+msgstr ""
+
+#. Section: nodes
 msgctxt "nodes.drawShapesTitle"
 msgid "Draw Shapes"
 msgstr ""
@@ -2858,6 +2878,11 @@ msgstr ""
 #. Section: nodes
 msgctxt "nodes.enableQuads"
 msgid "Enable Quads"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.enableSurfaces"
+msgid "Enable Surfaces"
 msgstr ""
 
 #. Section: nodes
@@ -3056,6 +3081,11 @@ msgid "Power"
 msgstr ""
 
 #. Section: nodes
+msgctxt "nodes.mathSafeDivideTitle"
+msgid "Safe Divide"
+msgstr ""
+
+#. Section: nodes
 msgctxt "nodes.mathSaturateTitle"
 msgid "Saturate"
 msgstr ""
@@ -3073,6 +3103,11 @@ msgstr ""
 #. Section: nodes
 msgctxt "nodes.mathSqrtTitle"
 msgid "Sqrt"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.mathSrgbToLinearTitle"
+msgid "sRGB to Linear"
 msgstr ""
 
 #. Section: nodes
@@ -3241,6 +3276,11 @@ msgid "Swizzle Node"
 msgstr ""
 
 #. Section: nodes
+msgctxt "nodes.shadowStrength"
+msgid "Shadow Strength"
+msgstr ""
+
+#. Section: nodes
 msgctxt "nodes.shapeSelectHeader"
 msgid "Shape Select Node"
 msgstr ""
@@ -3248,6 +3288,43 @@ msgstr ""
 #. Section: nodes
 msgctxt "nodes.shapeSelectTitle"
 msgid "Shape Select"
+msgstr ""
+
+#. Section: nodes
+#, c-format
+msgctxt "nodes.shapeShadowEstimateFmt"
+msgid "%d caster meshes, lit along the lighting estimate's dominant direction"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.shapeShadowHeader"
+msgid "Shape Shadow Node"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.shapeShadowNoCamera"
+msgid "The camera has no frame size or pose, so nothing is shadowed"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.shapeShadowNoCasters"
+msgid "No selected shape casts a shadow"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.shapeShadowNoLight"
+msgid "No lit spot light on the scene's stage and no directional lighting estimate, so nothing is shadowed"
+msgstr ""
+
+#. Section: nodes
+#, c-format
+msgctxt "nodes.shapeShadowSpotLightsFmt"
+msgid "%d caster meshes, lit by %d spot lights"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.shapeShadowTitle"
+msgid "Shape Shadow"
 msgstr ""
 
 #. Section: nodes
@@ -5052,6 +5129,11 @@ msgid "Add Stage"
 msgstr ""
 
 #. Section: project
+msgctxt "project.outlinerAddSurfaceShape"
+msgid "Add Surface Shape"
+msgstr ""
+
+#. Section: project
 msgctxt "project.outlinerAddTakeRecorderOutput"
 msgid "Add Take Recorder Output"
 msgstr ""
@@ -5588,6 +5670,11 @@ msgid "Scales the editor UI on top of the scale the display already reports. Lea
 msgstr ""
 
 #. Section: properties
+msgctxt "properties.alpha_cutoff"
+msgid "Alpha Cutoff"
+msgstr ""
+
+#. Section: properties
 msgctxt "properties.aperture_diameter_mm"
 msgid "Aperture Diameter (mm)"
 msgstr ""
@@ -5645,6 +5732,11 @@ msgstr ""
 #. Section: properties
 msgctxt "properties.camera_speed"
 msgid "Camera Speed"
+msgstr ""
+
+#. Section: properties
+msgctxt "properties.casts_shadow"
+msgid "Casts Shadow"
 msgstr ""
 
 #. Section: properties
@@ -5735,6 +5827,16 @@ msgstr ""
 #. Section: properties
 msgctxt "properties.content_source"
 msgid "Content Source"
+msgstr ""
+
+#. Section: properties
+msgctxt "properties.crop_max"
+msgid "Crop Max"
+msgstr ""
+
+#. Section: properties
+msgctxt "properties.crop_min"
+msgid "Crop Min"
 msgstr ""
 
 #. Section: properties
@@ -5853,6 +5955,11 @@ msgid "Height"
 msgstr ""
 
 #. Section: properties
+msgctxt "properties.hip_v"
+msgid "Hip Texture V"
+msgstr ""
+
+#. Section: properties
 msgctxt "properties.ip_address"
 msgid "IP Address"
 msgstr ""
@@ -5885,6 +5992,11 @@ msgstr ""
 #. Section: properties
 msgctxt "properties.key_light_direction"
 msgid "Key Light Direction"
+msgstr ""
+
+#. Section: properties
+msgctxt "properties.knee_v"
+msgid "Knee Texture V"
 msgstr ""
 
 #. Section: properties
@@ -7039,6 +7151,101 @@ msgstr ""
 #. Section: stencilAlignment
 msgctxt "stencilAlignment.verifyPointsCapture"
 msgid "Verify the captured alignment points look correct."
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.addPoint"
+msgid "Add Point"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.flatStrip"
+msgid "Fewer than two points: a flat strip. Add a point to start a profile"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.insertPoint"
+msgid "Insert Point After"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.penTool"
+msgid "Pen"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.pictureHint"
+msgid "Drag the hip (orange) and knee (blue) lines to set where the bends land on the picture"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.plotHint"
+msgid "Side view, forward to the right and up. Drag an anchor or a handle, double click an anchor to give it handles, and add anchors at the bottom with the pen. The wheel zooms and the middle button pans"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.profile"
+msgid "Profile"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.profileColumns"
+msgid "Forward, up (m)"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.removePoint"
+msgid "Remove Point"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.selectTool"
+msgid "Select"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.status"
+msgid "Status"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.statusEmptyCrop"
+msgid "Hidden: the crop has no area"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.statusNoPicture"
+msgid "Hidden: the texture source has no picture yet"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.statusNoShapeGraph"
+msgid "Hidden: no shape graph"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.statusNoTextureSource"
+msgid "Hidden: the shape graph does not draw one texture source"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.statusNoTextureSourcePicked"
+msgid "Hidden: pick a texture source in the Texture Source field"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.statusSenderAbsent"
+msgid "Hidden: the Spout sender is not sending"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.statusVisible"
+msgid "Showing the picture"
+msgstr ""
+
+#. Section: surfaceShape
+msgctxt "surfaceShape.textureSource"
+msgid "Texture Source"
 msgstr ""
 
 #. Section: textureSourceSettings
