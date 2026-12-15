@@ -359,8 +359,9 @@ void CmdApp::printUsage() const
 			"               segmented frame's labels, depth and prompts into the folder.\n"
 			"  -occlusionMatte -take=<shot folder or its shot.json> [the options above but -glb, -glb2, -poses]\n"
 			"               Build a take recorder shot's occlusion matte from its plate, its camera\n"
-			"               track and its meshes: the sidecar beside the plate, one label image per\n"
-			"               plate frame in its matte folder, and the matte member of shot.json.\n"
+			"               track and the meshes that held still: the sidecar beside the plate, one\n"
+			"               label image per plate frame in its matte folder, and the matte member of\n"
+			"               shot.json. A mesh that moved during the shot is left out.\n"
 			"  -fetchModels [-model=<name>]\n"
 			"               Download the ML capture models into the per-user model\n"
 			"               directory. Without -model every model is fetched. Passing\n"
@@ -1027,6 +1028,12 @@ int CmdApp::buildOcclusionMatte() const
 		{
 			fprintf(stdout, "mesh   : %s, %zu triangles\n", matteMesh.modelPath.c_str(),
 					matteMesh.mesh->getTriangleCount());
+		}
+		// A mesh is captured from a real object that stands still, so one that moved is virtual and has no outline in
+		// the plate
+		for (const std::string& movedName : shotSources.manifest.movedMeshNames)
+		{
+			fprintf(stdout, "skipped: %s, it moved during the shot\n", movedName.c_str());
 		}
 	}
 	else

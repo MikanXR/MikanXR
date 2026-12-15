@@ -36,6 +36,8 @@ const int64_t k_framePeriodUs= 33333;
 const int k_matteWidth= 8;
 const int k_matteHeight= 4;
 const std::string k_meshFile= "../shared/meshes/0123456789abcdef.glb";
+// Never written: a moved mesh's file is not read
+const std::string k_movedMeshFile= "../shared/meshes/fedcba9876543210.glb";
 
 // A throwaway recording folder with one shot folder, removed on destruction
 struct FixtureDir
@@ -109,8 +111,9 @@ glm::mat4 makeMeshToWorld()
 }
 
 // A shot folder as a take recorder writes it, as far as the matte reads it: the plate (bytes only, nothing decodes
-// it here), the world space camera track, one mesh in the shared folder, and shot.json listing it
-bool writeSyntheticShot(const FixtureDir& fixture, bool bWithMesh)
+// it here), the world space camera track, one mesh in the shared folder, and shot.json listing it. A moved mesh is
+// listed with a track and no file.
+bool writeSyntheticShot(const FixtureDir& fixture, bool bWithStillMesh, bool bWithMovedMesh)
 {
 	std::ofstream(fixture.shotFolder / "plate.mp4", std::ios::binary) << "not a movie";
 
@@ -139,13 +142,23 @@ bool writeSyntheticShot(const FixtureDir& fixture, bool bWithMesh)
 	manifest.frameCount= (int64_t)k_frameCount;
 	manifest.frameRate= 30.0;
 	manifest.plateFileName= "plate.mp4";
-	if (bWithMesh)
+	if (bWithStillMesh)
 	{
 		ShotManifestMesh mesh;
 		mesh.name= "STN_Desk";
 		mesh.file= k_meshFile;
 		mesh.worldTransform= makeMeshToWorld();
 		manifest.meshes.push_back(mesh);
+	}
+	if (bWithMovedMesh)
+	{
+		ShotManifestMesh mesh;
+		mesh.name= "STN_Ball";
+		mesh.file= k_movedMeshFile;
+		mesh.worldTransform= makeMeshToWorld();
+		mesh.trackOffset= 0;
+		manifest.meshes.push_back(mesh);
+		manifest.trackFrameCount= (int64_t)k_frameCount;
 	}
 
 	std::string error;
@@ -174,7 +187,7 @@ bool shot_matte_test_sources()
 	UNIT_TEST_BEGIN("a shot's matte renders its meshes at their manifest transforms from its world space camera track, "
 					"and its sidecar sits beside the plate")
 	FixtureDir fixture;
-	success&= UNIT_TEST_CHECK(writeSyntheticShot(fixture, true));
+	success&= UNIT_TEST_CHECK(writeSyntheticShot(fixture, true, false));
 
 	for (const std::filesystem::path& named : {fixture.shotFolder, fixture.manifestPath()})
 	{
@@ -218,11 +231,46 @@ bool shot_matte_test_sources()
 		success&= UNIT_TEST_CHECK(!ShotMatteExport::loadShotMatteSources(fixture.shotFolder, sources, error));
 		success&= UNIT_TEST_CHECK(error.find("STN_Desk") != std::string::npos);
 	}
-	success&= UNIT_TEST_CHECK(writeSyntheticShot(fixture, false));
+	success&= UNIT_TEST_CHECK(writeSyntheticShot(fixture, false, false));
 	{
 		ShotMatteSources sources;
 		std::string error;
 		success&= UNIT_TEST_CHECK(!ShotMatteExport::loadShotMatteSources(fixture.shotFolder, sources, error));
+		success&= UNIT_TEST_CHECK(error.find("lists no meshes") != std::string::npos);
+	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_matte_test_moved_meshes()
+{
+	using namespace ShotMatteTestsInternal;
+
+	UNIT_TEST_BEGIN("a mesh that moved during the shot is left out of the matte by name, and a shot whose meshes all "
+					"moved is refused")
+	FixtureDir fixture;
+
+	// The still mesh is built against and the moved one is named, its missing file never asked for
+	success&= UNIT_TEST_CHECK(writeSyntheticShot(fixture, true, true));
+	{
+		ShotMatteSources sources;
+		std::string error;
+		success&= UNIT_TEST_CHECK(ShotMatteExport::loadShotMatteSources(fixture.shotFolder, sources, error));
+		success&= UNIT_TEST_CHECK(sources.manifest.meshes.size() == 1 && sources.matteMeshes.size() == 1);
+		if (sources.manifest.meshes.size() == 1 && sources.matteMeshes.size() == 1)
+		{
+			success&= UNIT_TEST_CHECK(sources.manifest.meshes[0].name == "STN_Desk");
+			success&= UNIT_TEST_CHECK(sources.matteMeshes[0].name == "STN_Desk");
+		}
+		success&= UNIT_TEST_CHECK(sources.manifest.movedMeshNames == std::vector<std::string>{"STN_Ball"});
+	}
+
+	// With only the moved mesh there is nothing to correct, and the error says why
+	success&= UNIT_TEST_CHECK(writeSyntheticShot(fixture, false, true));
+	{
+		ShotMatteSources sources;
+		std::string error;
+		success&= UNIT_TEST_CHECK(!ShotMatteExport::loadShotMatteSources(fixture.shotFolder, sources, error));
+		success&= UNIT_TEST_CHECK(error.find("every mesh moved") != std::string::npos);
 	}
 	UNIT_TEST_COMPLETE()
 }
@@ -378,6 +426,7 @@ bool run_shot_matte_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("shot_matte")
 	UNIT_TEST_MODULE_CALL_TEST(shot_matte_test_sources);
+	UNIT_TEST_MODULE_CALL_TEST(shot_matte_test_moved_meshes);
 	UNIT_TEST_MODULE_CALL_TEST(shot_matte_test_label_images);
 	UNIT_TEST_MODULE_CALL_TEST(shot_matte_test_manifest_rewrite);
 	UNIT_TEST_MODULE_END()

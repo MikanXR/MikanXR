@@ -18,8 +18,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Signals that need runtime work: whether a marker volume sees its origin marker, and which writer last held a light group (a script's write is invisible)
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
 - [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
-	- [ ] A shot's occlusion matte is built against its model stencils only, not its quad and box stencils
-	- [ ] The shot matte build places a model stencil at its starting `transform` and ignores its track in `tracks.bin`
 	- [ ] A stage that moves during a shot is not followed: `camera_setup.stage_to_world` and the lighting's stage transform are read once at shot begin
 	- [ ] A shot replay does not move shapes, stencils or lights along their tracks. It plays the plate, the camera and the lens over the live scene
 	- [ ] A derived per frame write (a pose driven transform, a replayed lens key) does not update the transaction recorder's shadow value, so a user edit made during it records the last recorded value as its old value

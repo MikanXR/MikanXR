@@ -37,7 +37,8 @@ struct ShotMatteSources
 	// The shot's camera track: camera to world, a record per plate frame
 	PoseTrack cameraTrack;
 	std::vector<TriangleMesh> meshes;
-	// Each mesh placed in the world by its manifest transform, the world the camera track's poses are in
+	// Each mesh that held still, placed in the world by its manifest transform, the world the camera track's poses
+	// are in
 	std::vector<MatteMesh> matteMeshes;
 	// The sidecar pair the editor plays, beside the plate: plate.matte.json and plate.matte.bin
 	std::filesystem::path sidecarJsonPath;
