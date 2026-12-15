@@ -18,7 +18,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Signals that need runtime work: whether a marker volume sees its origin marker, and which writer last held a light group (a script's write is invisible)
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
 - [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
-	- [ ] The MikanXR_Blender add-on reads version 2: the `../shared/` mesh and model paths, `recording`, `shot_index` and `scene`
 	- [ ] The add-on places the `audio` stems by their anchors, so the device clock's drift against the plate is corrected in Blender
 	- [ ] The occlusion matte for a recording's shots, as a mask sequence with the add-on's compositor nodes for it
 	- [ ] Quad and box stencils
@@ -46,7 +45,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] `AppStage_AlignCameraByUtilityMarker` never applies the camera intrinsics to the viewport camera. Its overlay is drawn through whatever projection the viewport camera happens to hold.
 - [ ] `AMikanLightEnvironmentActor::UpdateKeyLight` sets the key light with `SetWorldRotation` and feeds the skydome its SH parameters globally, but both are in the capturing stage's space now. Correct while no stage carries a rotation. A rotated stage needs the UE side to rotate them by the stage actor's transform first.
 - [ ] `GuiPanel_ShapeComponent`'s parent picker offers scenes, anchors and shapes but not stencils, so a shape cannot be parented to a stencil from the panel even though the hierarchy allows it. The stencil and anchor pickers have the matching gap for shapes.
-- [ ] `TextureSourceNode` hands an 8-bit source to a shape material with no sRGB decode, so a quad showing a browser page draws lighter than the page. The surface cutout material decodes in its own graph.
 - [ ] Tell the user when surfaces exist and the scene's compositor graph has no surface-only depth-tested pass after the client layer, as a Pipeline panel signal ([pipeline.md](./reference/pipeline.md)). Such a graph draws surfaces under the client, so they never hide a performer.
 - [ ] Soft blended edges for surfaces in place of the cutout. A performer's soft edge in front of a surface shows the video under it rather than the surface, since the surface draws after the client layer.
 - [ ] Deleting a texture source leaves a surface's `texture_source_id` naming it. The surface reads it as none and says to pick a source, and nothing clears the id.
