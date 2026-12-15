@@ -7,15 +7,20 @@
 #include "MovieDecoder.h"
 #include "PoseTrack.h"
 #include "FileVideoSourceComponent.h"
+#include "ShotExport.h"
 
 #include "opencv2/opencv.hpp"
 
+#include "glm/ext/matrix_transform.hpp"
 #include "glm/trigonometric.hpp"
 
 #include <configuru.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <thread>
 #include <math.h>
 #include <stdio.h>
 #include <string>
@@ -117,6 +122,95 @@ configuru::Config parsePoseTrackJson(const std::string& json)
 {
 	return configuru::parse_string(json.c_str(), configuru::JSON, "test");
 }
+
+// A file source with no window to show it in: it plays as though a view were
+// watching, and its media path edits arrive as they would from the definition
+class HeadlessFileVideoSource : public FileVideoSourceComponent
+{
+public:
+	HeadlessFileVideoSource()
+		: FileVideoSourceComponent(MikanObjectWeakPtr())
+	{
+	}
+
+	void watchWithoutView() { m_bHasAnyActiveViews= true; }
+	void notifyMediaPathChanged()
+	{
+		onDefinitionMarkedDirty(getFileVideoSourceDefinition(), ConfigPropertyChangeSet().addPropertyName(
+																	FileVideoSourceDefinition::k_mediaPathPropertyId));
+	}
+};
+
+// A stage pose per plate frame, turning and moving so no two frames share one
+glm::mat4 makeShotStagePose(int frameIndex)
+{
+	const glm::mat4 pose= glm::translate(glm::mat4(1.f), glm::vec3(0.05f * frameIndex, 1.1f, -0.6f));
+	return glm::rotate(pose, 0.1f * frameIndex, glm::normalize(glm::vec3(0.1f, 1.f, 0.3f)));
+}
+
+float maxMatrixDifference(const glm::mat4& a, const glm::mat4& b)
+{
+	float difference= 0.f;
+	for (int column= 0; column < 4; ++column)
+	{
+		for (int row= 0; row < 4; ++row)
+		{
+			difference= std::max(difference, std::fabs(a[column][row] - b[column][row]));
+		}
+	}
+	return difference;
+}
+
+// A shot folder as the take recorder writes one: the plate, the camera track
+// carried from the stage into the world, and shot.json
+bool writeShotFixture(const std::filesystem::path& shotFolder, const glm::mat4& stageToWorld)
+{
+	std::filesystem::create_directories(shotFolder);
+	if (!writeMovieFixture(shotFolder / "plate.avi"))
+		return false;
+
+	const int64_t framePeriodUs= (int64_t)std::llround(1000000.0 / k_movieFps);
+	PoseTrackWriter writer("shot-session", k_movieWidth, k_movieHeight);
+	for (int frameIndex= 0; frameIndex < k_movieFrameCount; ++frameIndex)
+	{
+		writer.append(frameIndex * framePeriodUs, 1000000 + frameIndex * framePeriodUs, makeShotStagePose(frameIndex),
+					  60.0, 60.0, 0.5 * k_movieWidth, 0.5 * k_movieHeight);
+	}
+	PoseTrack stageTrack;
+	std::string error;
+	if (!stageTrack.loadFromJSON(writer.toConfig())
+		|| !ShotExport::writeCameraTrack(stageTrack, stageToWorld, shotFolder / ShotExport::k_cameraFileName, error))
+		return false;
+
+	ShotManifest manifest;
+	manifest.sceneName= "Stage";
+	manifest.imageWidth= k_movieWidth;
+	manifest.imageHeight= k_movieHeight;
+	manifest.frameCount= k_movieFrameCount;
+	manifest.frameRate= k_movieFps;
+	manifest.plateFileName= "plate.avi";
+	manifest.lens.focusDistance= 1.75f;
+	manifest.lens.apertureDiameterMM= 2.5f;
+	manifest.camera.bHasCamera= true;
+	manifest.camera.cameraId= 9;
+	manifest.camera.stageToWorld= stageToWorld;
+	return ShotExport::writeJsonFileAtomically(shotFolder / ShotExport::k_shotFileName,
+											   ShotExport::makeShotConfig(manifest), error);
+}
+
+// Ticks the source until it publishes a pose or the time runs out
+bool waitForShotPose(HeadlessFileVideoSource& source, glm::mat4& outPose, uint32_t& outFrameSeq)
+{
+	MikanVideoSourceIntrinsics intrinsics;
+	for (int attempt= 0; attempt < 400; ++attempt)
+	{
+		source.update(0.f);
+		if (source.getLatestFrameCoupledPose(outPose, intrinsics, outFrameSeq))
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	return false;
+}
 } // namespace
 
 bool run_file_video_source_tests()
@@ -129,6 +223,7 @@ bool run_file_video_source_tests()
 	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_still_image);
 	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_definition_round_trip);
 	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_playback_controls);
+	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_shot_replay);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -475,6 +570,84 @@ bool file_video_source_test_still_image()
 	// Seeking a still is accepted and changes nothing
 	success&= UNIT_TEST_CHECK(decoder.seek(5.0));
 	success&= UNIT_TEST_CHECK(decoder.readNext(frame, ptsUs) && ptsUs == 0 && centrePixelMatches(frame, color, 0));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool file_video_source_test_shot_replay()
+{
+	UNIT_TEST_BEGIN("a shot opened through the component plays its plate and publishes its camera in the stage it was "
+					"recorded in, and a failed reopen forgets the shot")
+
+	FileVideoSourceFixtureDir fixtures;
+	const std::filesystem::path shotFolder= fixtures.root / "take_a" / "shot_01_Stage";
+	glm::mat4 stageToWorld= glm::translate(glm::mat4(1.f), glm::vec3(0.75f, -0.2f, 1.5f));
+	stageToWorld= glm::rotate(stageToWorld, glm::radians(40.f), glm::normalize(glm::vec3(0.2f, 1.f, -0.3f)));
+	success&= UNIT_TEST_CHECK(writeShotFixture(shotFolder, stageToWorld));
+
+	auto definition= std::make_shared<FileVideoSourceDefinition>();
+	definition->setMediaPath(shotFolder / ShotExport::k_shotFileName);
+	auto source= std::make_shared<HeadlessFileVideoSource>();
+	source->setDefinition(definition);
+	source->watchWithoutView();
+	success&= UNIT_TEST_CHECK(source->openVideoSource());
+	success&= UNIT_TEST_CHECK(source->isShot());
+
+	// The first frame's pose is the stage pose it was recorded at, with no offset to apply
+	glm::mat4 pose;
+	uint32_t frameSeq= 0;
+	success&= UNIT_TEST_CHECK(waitForShotPose(*source, pose, frameSeq));
+	success&= UNIT_TEST_CHECK(maxMatrixDifference(pose, makeShotStagePose(0)) < 1e-5f);
+	success&= UNIT_TEST_CHECK(source->hasPoseOffset() && source->getPoseOffset() == glm::mat4(1.f));
+	int width= 0, height= 0;
+	success&= UNIT_TEST_CHECK(source->getVideoPixelDimensions(width, height) && width == k_movieWidth
+							  && height == k_movieHeight);
+	success&= UNIT_TEST_CHECK(source->getDurationSeconds() > 0.f);
+
+	// A seek lands on a later frame, which arrives with its own stage pose
+	source->seekTo(5.0 / k_movieFps + 0.001);
+	bool bFoundFrame5= false;
+	for (int attempt= 0; attempt < 400 && !bFoundFrame5; ++attempt)
+	{
+		source->update(0.f);
+		MikanVideoSourceIntrinsics intrinsics;
+		bFoundFrame5= source->getLatestFrameCoupledPose(pose, intrinsics, frameSeq)
+					  && maxMatrixDifference(pose, makeShotStagePose(5)) < 1e-5f;
+		if (!bFoundFrame5)
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	success&= UNIT_TEST_CHECK(bFoundFrame5);
+
+	// The shot's lens is on offer once per open
+	float focusDistance= 0.f, apertureDiameterMM= 0.f;
+	uint32_t lensSerial= 0;
+	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
+	success&= UNIT_TEST_CHECK(focusDistance == 1.75f && apertureDiameterMM == 2.5f && lensSerial != 0);
+
+	// A path that names nothing leaves nothing of the shot behind and reads as failed
+	definition->setMediaPath(shotFolder / "missing.json");
+	source->notifyMediaPathChanged();
+	success&= UNIT_TEST_CHECK(!source->isShot() && source->getDurationSeconds() == 0.f);
+	success&= UNIT_TEST_CHECK(!source->getVideoPixelDimensions(width, height));
+	success&= UNIT_TEST_CHECK(source->getPlaybackState() == eFilePlaybackState::stopped);
+	success&= UNIT_TEST_CHECK(source->getVideoStreamingStatus() == eVideoStreamingStatus::failed);
+	success&= UNIT_TEST_CHECK(!source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
+
+	// JSON that is not a shot's manifest fails the same way
+	definition->setMediaPath(shotFolder / ShotExport::k_cameraFileName);
+	source->notifyMediaPathChanged();
+	success&= UNIT_TEST_CHECK(!source->isShot());
+	success&= UNIT_TEST_CHECK(source->getVideoStreamingStatus() == eVideoStreamingStatus::failed);
+
+	// Reopening the shot offers its lens again under a new serial
+	const uint32_t firstSerial= lensSerial;
+	definition->setMediaPath(shotFolder / ShotExport::k_shotFileName);
+	source->notifyMediaPathChanged();
+	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
+	success&= UNIT_TEST_CHECK(lensSerial != firstSerial);
+	success&= UNIT_TEST_CHECK(waitForShotPose(*source, pose, frameSeq));
+
+	source->closeVideoSource();
 
 	UNIT_TEST_COMPLETE()
 }

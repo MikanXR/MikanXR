@@ -21,6 +21,8 @@
 #include "PoseTrackAssetReference.h"
 #include "ProjectManager.h"
 #include "ScriptAssetReference.h"
+#include "ShotAssetReference.h"
+#include "TakeRecorderOutputComponent.h"
 #include "TextureAssetReference.h"
 
 #include "Graphs/NodeGraphFileTypes.h"
@@ -143,6 +145,20 @@ const std::vector<ProjectAssetFolderDesc>& ProjectAssetCatalog::getFolderDescs()
 		captures.factories= {AssetReferenceFactory::createFactory<CaptureAssetReferenceFactory>(),
 							 AssetReferenceFactory::createFactory<PoseTrackAssetReferenceFactory>()};
 		s_descs.push_back(captures);
+
+		// Every finished shot of every recording the take recorder wrote, each
+		// replayable by a file video source. A shot still being written has no
+		// shot.json yet. The folders belong to the recorder, so nothing is imported
+		// or deleted here.
+		ProjectAssetFolderDesc recordings;
+		recordings.id= "recordings";
+		recordings.locKey= "assets.folderRecordings";
+		recordings.projectSubfolder= TakeRecorderOutputComponent::k_defaultOutputFolderName;
+		recordings.bReadOnly= true;
+		recordings.bPreviewTiles= true;
+		recordings.bShotEntries= true;
+		recordings.factories= {AssetReferenceFactory::createFactory<ShotAssetReferenceFactory>()};
+		s_descs.push_back(recordings);
 
 		ProjectAssetFolderDesc fonts;
 		fonts.id= "fonts";
@@ -447,9 +463,18 @@ void ProjectAssetCatalog::scanDirectory(const ProjectAssetFolderDesc& desc, cons
 		entry.className= className;
 		entry.storedPath= storedPath;
 		entry.absolutePath= filePath.lexically_normal();
-		entry.displayName= desc.bMaterialFolder ? filePath.stem().string() : filename;
+		entry.displayName= filename;
+		if (desc.bMaterialFolder)
+		{
+			entry.displayName= filePath.stem().string();
+		}
+		else if (desc.bShotEntries)
+		{
+			const std::filesystem::path shotFolder= filePath.parent_path();
+			entry.displayName= (shotFolder.parent_path().filename() / shotFolder.filename()).generic_string();
+		}
 		entry.bBundled= bBundled;
-		entry.bReadOnly= bBundled && !m_bBundledEditable;
+		entry.bReadOnly= (bBundled && !m_bBundledEditable) || desc.bShotEntries;
 		outEntries.push_back(entry);
 	}
 }

@@ -9,6 +9,7 @@
 #include "RecordingRequestHandler.h"
 #include "ShotAvatarExport.h"
 #include "ShotExport.h"
+#include "ShotReader.h"
 #include "SphericalHarmonics.h"
 #include "TakeShotWriter.h"
 
@@ -641,6 +642,7 @@ bool shot_export_test_shot_manifest()
 	success&= UNIT_TEST_CHECK(!shot.has_key("textures"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("shapes"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("lights"));
+	success&= UNIT_TEST_CHECK(!shot.has_key(ShotExport::k_cameraSetupKey));
 
 	const auto& meshes= shot["meshes"].as_array();
 	success&= UNIT_TEST_CHECK(meshes.size() == 1);
@@ -702,6 +704,64 @@ bool shot_export_test_shot_manifest()
 		success&= UNIT_TEST_CHECK(std::fabs(entry["frame_rate"].as_double() - 29.97) < 1e-9);
 		success&= UNIT_TEST_CHECK(entry["duration_us"].as_integer<int64_t>() == 3970000);
 	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_shot_reader()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("the shot reader resolves the plate and camera track, and reads the lens, the camera's stage and "
+					"the rate, and refuses a shot without the camera's stage or of another format")
+	FixtureDir fixture;
+	std::string error;
+	const glm::mat4 stageToWorld= makeStageToWorld();
+	success&= UNIT_TEST_CHECK(ShotExport::writeCameraTrack(makeStageTrack(), stageToWorld,
+														   fixture.shotFolder / ShotExport::k_cameraFileName, error));
+	writeBytes(fixture.shotFolder / "plate.mp4", {0, 0, 0, 1});
+
+	ShotManifest manifest= makeManifest();
+	manifest.lens.focusDistance= 2.5f;
+	manifest.lens.apertureDiameterMM= 3.25f;
+	manifest.camera.bHasCamera= true;
+	manifest.camera.cameraId= 77;
+	manifest.camera.stageToWorld= stageToWorld;
+	const std::filesystem::path shotPath= fixture.shotFolder / ShotExport::k_shotFileName;
+	success&=
+		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
+
+	success&= UNIT_TEST_CHECK(ShotReader::isShotManifestPath(shotPath));
+	success&= UNIT_TEST_CHECK(!ShotReader::isShotManifestPath(fixture.shotFolder / ShotExport::k_cameraFileName));
+
+	ShotReplayManifest replay;
+	success&= UNIT_TEST_CHECK(ShotReader::readShotReplayManifest(shotPath, replay, error));
+	success&= UNIT_TEST_CHECK(replay.platePath == (fixture.shotFolder / "plate.mp4").lexically_normal());
+	success&= UNIT_TEST_CHECK(replay.cameraTrackPath
+							  == (fixture.shotFolder / ShotExport::k_cameraFileName).lexically_normal());
+	success&= UNIT_TEST_CHECK(replay.lens.focusDistance == 2.5f && replay.lens.apertureDiameterMM == 3.25f);
+	success&= UNIT_TEST_CHECK(replay.camera.bHasCamera && replay.camera.cameraId == 77);
+	success&= UNIT_TEST_CHECK(maxElementDifference(replay.camera.stageToWorld, stageToWorld) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(replay.frameRate - manifest.frameRate) < 1e-6);
+	success&= UNIT_TEST_CHECK(replay.sceneName == "Stage");
+
+	// A shot written before shot.json carried the camera's stage cannot place its camera
+	manifest.camera= ShotCamera();
+	success&=
+		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
+	error.clear();
+	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(shotPath, replay, error));
+	success&= UNIT_TEST_CHECK(error.find(ShotExport::k_cameraSetupKey) != std::string::npos);
+
+	// Any other JSON, a missing plate, and a missing file are refused
+	success&= UNIT_TEST_CHECK(
+		!ShotReader::readShotReplayManifest(fixture.shotFolder / ShotExport::k_cameraFileName, replay, error));
+	manifest.camera.bHasCamera= true;
+	manifest.camera.stageToWorld= stageToWorld;
+	manifest.plateFileName= "missing.mp4";
+	success&=
+		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
+	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(shotPath, replay, error));
+	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(fixture.shotFolder / "nothing.json", replay, error));
 	UNIT_TEST_COMPLETE()
 }
 
@@ -1093,7 +1153,9 @@ bool shot_export_test_lights()
 	};
 	std::string error;
 	const std::filesystem::path lightsPath= fixture.shotFolder / ShotExport::k_lightsFileName;
-	success&= UNIT_TEST_CHECK(ShotExport::writeLights({key, fill}, frameBytes, lightsPath, error));
+	success&= UNIT_TEST_CHECK(ShotExport::writeLights({key, fill}, {}, frameBytes, fixture.shotFolder, error));
+	// A shot with no pixel grid has no lights folder
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(fixture.shotFolder / ShotExport::k_lightsFolderName));
 
 	configuru::Config lights;
 	success&= UNIT_TEST_CHECK(parseJsonFile(lightsPath, lights));
@@ -1157,7 +1219,7 @@ bool shot_export_test_lights()
 	}
 
 	// A light that never lights still has its key on frame 0
-	const configuru::Config dark= ShotExport::makeLightsConfig({key}, {{0, 0, 0}, {0, 0, 0}});
+	const configuru::Config dark= ShotExport::makeLightsConfig({key}, {}, {{0, 0, 0}, {0, 0, 0}});
 	success&= UNIT_TEST_CHECK(dark["lights"][0]["keys"].array_size() == 1);
 	success&= UNIT_TEST_CHECK(dark["lights"][0]["keys"][0][0].as_integer<int64_t>() == 0);
 
@@ -1168,6 +1230,204 @@ bool shot_export_test_lights()
 	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
 	success&= UNIT_TEST_CHECK(shot.has_key("lights") && shot["lights"].as_string() == "lights.json");
 	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_scene_content_manifest()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("shot.json lists a box and a model shape beside the quads, the quad and box stencils in their own "
+					"block, and a model stencil's cull mode")
+	ShotManifest manifest= makeManifest();
+	success&= UNIT_TEST_CHECK(!ShotExport::makeShotConfig(manifest).has_key("stencils"));
+
+	ShotManifestMesh occluder;
+	occluder.name= "STN_Occluder";
+	occluder.file= "../shared/meshes/" + k_shaA + ".glb";
+	occluder.cullMode= "yAxis";
+	manifest.meshes.push_back(occluder);
+
+	ShotShape box;
+	box.name= "SHP_Box";
+	box.kind= eShotShapeKind::box;
+	box.boxSize= glm::vec3(0.2f, 0.3f, 0.4f);
+	box.bCastsShadow= true;
+	box.worldTransform= glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(-0.5f, 1.f, -1.5f)), glm::radians(30.f),
+									glm::vec3(0.f, 1.f, 0.f));
+	box.materialName= "shapePT";
+	box.samplerName= "rgbaTexture";
+	box.textureName= "SRC_Browser";
+	manifest.shapes.push_back(box);
+
+	ShotShape model;
+	model.name= "SHP_Model";
+	model.kind= eShotShapeKind::model;
+	model.meshFile= "../shared/meshes/" + k_shaB + ".glb";
+	model.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.75f, 0.f, -2.f));
+	manifest.shapes.push_back(model);
+
+	ShotStencil quadStencil;
+	quadStencil.name= "STN_Window";
+	quadStencil.kind= eShotStencilKind::quad;
+	quadStencil.width= 1.2f;
+	quadStencil.height= 0.8f;
+	quadStencil.bDoubleSided= true;
+	quadStencil.cullMode= "zAxis";
+	quadStencil.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 1.5f, -3.f));
+	manifest.stencils.push_back(quadStencil);
+
+	ShotStencil boxStencil;
+	boxStencil.name= "STN_Desk";
+	boxStencil.kind= eShotStencilKind::box;
+	boxStencil.boxSize= glm::vec3(1.5f, 0.75f, 0.6f);
+	boxStencil.worldTransform= glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.375f, -1.f)),
+										   glm::radians(-15.f), glm::vec3(0.f, 1.f, 0.f));
+	manifest.stencils.push_back(boxStencil);
+
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
+	success&= UNIT_TEST_CHECK(shot["meshes"].array_size() == 1 && shot["shapes"].array_size() == 2);
+	success&= UNIT_TEST_CHECK(shot["stencils"].is_array() && shot["stencils"].array_size() == 2);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	success&= UNIT_TEST_CHECK(shot["meshes"][0]["cull_mode"].as_string() == "yAxis");
+
+	const configuru::Config& boxConfig= shot["shapes"][0];
+	success&= UNIT_TEST_CHECK(boxConfig.object_size() == 10);
+	success&= UNIT_TEST_CHECK(boxConfig["kind"].as_string() == "box");
+	success&= UNIT_TEST_CHECK(std::fabs(boxConfig["size_x"].as_float() - 0.2f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(boxConfig["size_y"].as_float() - 0.3f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(boxConfig["size_z"].as_float() - 0.4f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(boxConfig["casts_shadow"].as_bool());
+	success&= UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(boxConfig["transform"]), box.worldTransform)
+							  < 1e-6f);
+	success&= UNIT_TEST_CHECK(boxConfig["material"].as_string() == "shapePT");
+	success&= UNIT_TEST_CHECK(boxConfig["sampler"].as_string() == "rgbaTexture");
+	success&= UNIT_TEST_CHECK(boxConfig["texture"].as_string() == "SRC_Browser");
+	success&= UNIT_TEST_CHECK(!boxConfig.has_key("width") && !boxConfig.has_key("double_sided"));
+
+	// A model with no texture source bound carries no binding
+	const configuru::Config& modelConfig= shot["shapes"][1];
+	success&= UNIT_TEST_CHECK(modelConfig.object_size() == 5);
+	success&= UNIT_TEST_CHECK(modelConfig["kind"].as_string() == "model");
+	success&= UNIT_TEST_CHECK(modelConfig["mesh"].as_string() == model.meshFile);
+	success&= UNIT_TEST_CHECK(!modelConfig["casts_shadow"].as_bool());
+	success&= UNIT_TEST_CHECK(
+		maxElementDifference(rowMajorConfigToMatrix(modelConfig["transform"]), model.worldTransform) < 1e-6f);
+	success&= UNIT_TEST_CHECK(!modelConfig.has_key("material") && !modelConfig.has_key("texture"));
+
+	const configuru::Config& quadConfig= shot["stencils"][0];
+	success&= UNIT_TEST_CHECK(quadConfig.object_size() == 7);
+	success&= UNIT_TEST_CHECK(quadConfig["name"].as_string() == "STN_Window");
+	success&= UNIT_TEST_CHECK(quadConfig["kind"].as_string() == "quad");
+	success&= UNIT_TEST_CHECK(std::fabs(quadConfig["width"].as_float() - 1.2f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(quadConfig["height"].as_float() - 0.8f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(quadConfig["double_sided"].as_bool());
+	success&= UNIT_TEST_CHECK(quadConfig["cull_mode"].as_string() == "zAxis");
+	success&= UNIT_TEST_CHECK(
+		maxElementDifference(rowMajorConfigToMatrix(quadConfig["transform"]), quadStencil.worldTransform) < 1e-6f);
+
+	const configuru::Config& boxStencilConfig= shot["stencils"][1];
+	success&= UNIT_TEST_CHECK(boxStencilConfig.object_size() == 7);
+	success&= UNIT_TEST_CHECK(boxStencilConfig["kind"].as_string() == "box");
+	success&= UNIT_TEST_CHECK(std::fabs(boxStencilConfig["size_x"].as_float() - 1.5f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(boxStencilConfig["size_y"].as_float() - 0.75f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(boxStencilConfig["size_z"].as_float() - 0.6f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(!boxStencilConfig.has_key("double_sided"));
+	success&= UNIT_TEST_CHECK(boxStencilConfig["cull_mode"].as_string() == "none");
+	success&= UNIT_TEST_CHECK(
+		maxElementDifference(rowMajorConfigToMatrix(boxStencilConfig["transform"]), boxStencil.worldTransform) < 1e-6f);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_pixel_grids()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN(
+		"lights.json lists each pixel grid after the spot lights with its layout and image, the image holds "
+		"a column per pixel and a row per frame from the bytes after the spot lights', and two grids whose "
+		"names sanitize alike get their own images")
+	FixtureDir fixture;
+
+	ShotLight key;
+	key.name= "LIGHT_Key";
+	key.maxWattage= 0.3f;
+	key.lumensPerWatt= 83.f;
+
+	ShotPixelGrid panel;
+	panel.name= "Panel A";
+	panel.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 2.f, -1.f));
+	panel.columns= 2;
+	panel.rows= 2;
+	panel.pixelSizeMM= glm::vec3(30.f, 30.f, 10.f);
+	panel.pixelSeparationMM= glm::vec2(40.f, 45.f);
+	panel.maxWattage= 0.3f;
+	panel.lumensPerWatt= 83.f;
+
+	ShotPixelGrid strip= panel;
+	strip.name= "Panel_A";
+	strip.columns= 3;
+	strip.rows= 1;
+
+	// Frame 0 has every byte, frame 1 lacks the strip's
+	const std::vector<std::vector<uint8_t>> frameBytes= {
+		{1, 2, 3, 10, 11, 12, 20, 21, 22, 30, 31, 32, 40, 41, 42, 50, 51, 52, 60, 61, 62, 70, 71, 72},
+		{1, 2, 3, 110, 111, 112, 120, 121, 122, 130, 131, 132, 140, 141, 142},
+	};
+	std::string error;
+	success&= UNIT_TEST_CHECK(ShotExport::writeLights({key}, {panel, strip}, frameBytes, fixture.shotFolder, error));
+
+	configuru::Config lights;
+	success&= UNIT_TEST_CHECK(parseJsonFile(fixture.shotFolder / ShotExport::k_lightsFileName, lights));
+	success&= UNIT_TEST_CHECK(lights["lights"].is_array() && lights["lights"].array_size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	success&= UNIT_TEST_CHECK(lights["lights"][0]["kind"].as_string() == "spot");
+	const configuru::Config& panelConfig= lights["lights"][1];
+	success&= UNIT_TEST_CHECK(panelConfig.object_size() == 10);
+	success&= UNIT_TEST_CHECK(panelConfig["name"].as_string() == "Panel A");
+	success&= UNIT_TEST_CHECK(panelConfig["kind"].as_string() == "pixel_grid");
+	success&= UNIT_TEST_CHECK(
+		maxElementDifference(rowMajorConfigToMatrix(panelConfig["transform"]), panel.worldTransform) < 1e-6f);
+	success&=
+		UNIT_TEST_CHECK(panelConfig["columns"].as_integer<int>() == 2 && panelConfig["rows"].as_integer<int>() == 2);
+	success&= UNIT_TEST_CHECK(panelConfig["pixel_size_mm"].array_size() == 3);
+	success&= UNIT_TEST_CHECK(std::fabs(panelConfig["pixel_size_mm"][2].as_float() - 10.f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(panelConfig["pixel_separation_mm"].array_size() == 2);
+	success&= UNIT_TEST_CHECK(std::fabs(panelConfig["pixel_separation_mm"][1].as_float() - 45.f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(panelConfig["max_wattage"].as_float() - 0.3f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(panelConfig["lumens_per_watt"].as_float() - 83.f) < 1e-6f);
+	success&= UNIT_TEST_CHECK(!panelConfig.has_key("keys"));
+	success&= UNIT_TEST_CHECK(panelConfig["pixels"].as_string() == "lights/Panel_A.png");
+	success&= UNIT_TEST_CHECK(lights["lights"][2]["pixels"].as_string() == "lights/Panel_A_2.png");
+
+	const std::vector<uint8_t> panelBytes= readBytes(fixture.shotFolder / "lights" / "Panel_A.png");
+	const std::vector<uint8_t> stripBytes= readBytes(fixture.shotFolder / "lights" / "Panel_A_2.png");
+	const cv::Mat panelImage= cv::imdecode(panelBytes, cv::IMREAD_UNCHANGED);
+	const cv::Mat stripImage= cv::imdecode(stripBytes, cv::IMREAD_UNCHANGED);
+	success&= UNIT_TEST_CHECK(panelImage.type() == CV_8UC3 && panelImage.cols == 4 && panelImage.rows == 2);
+	success&= UNIT_TEST_CHECK(stripImage.type() == CV_8UC3 && stripImage.cols == 3 && stripImage.rows == 2);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// OpenCV hands the pixels back BGR
+	success&= UNIT_TEST_CHECK(panelImage.at<cv::Vec3b>(0, 0) == cv::Vec3b(12, 11, 10));
+	success&= UNIT_TEST_CHECK(panelImage.at<cv::Vec3b>(0, 3) == cv::Vec3b(42, 41, 40));
+	success&= UNIT_TEST_CHECK(panelImage.at<cv::Vec3b>(1, 2) == cv::Vec3b(132, 131, 130));
+	success&= UNIT_TEST_CHECK(stripImage.at<cv::Vec3b>(0, 0) == cv::Vec3b(52, 51, 50));
+	success&= UNIT_TEST_CHECK(stripImage.at<cv::Vec3b>(0, 2) == cv::Vec3b(72, 71, 70));
+	// A frame short of a grid's bytes is black in its image
+	success&= UNIT_TEST_CHECK(stripImage.at<cv::Vec3b>(1, 0) == cv::Vec3b(0, 0, 0));
 	UNIT_TEST_COMPLETE()
 }
 
@@ -1756,11 +2016,14 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_folder_names);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_camera_track);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_reader);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shapes_and_textures);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_surfaces_and_color_alpha);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_color_alpha_packing);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_surface_mesh_placed);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lights);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_scene_content_manifest);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_pixel_grids);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_file_stems);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_names);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shared_meshes);

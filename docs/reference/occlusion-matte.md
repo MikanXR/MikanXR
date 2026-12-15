@@ -1,6 +1,6 @@
 # Occlusion matte
 
-The occlusion matte corrects the silhouettes the occlusion mesh gives a composited character. The mesh ([occlusion-mesh.md](./occlusion-mesh.md)) is a coarse prior: its edges sit off the picture's by a per-frame pose shift, by LiDAR smear, and by surfaces the LiDAR never returned. The matte is a per-frame label map, built once per recorded take by an image segmenter prompted from the mesh, that says where the true silhouette differs from the mesh inside a band around each occluding contour. The compositor refines the mesh's depth mask with it and decides occlusion per pixel against the client's depth, which is why a client gives up its holdout for the stencil. This doc covers the matte's definition, the prompt design and the measurements behind it, the builder, the sidecar, the headless command, the playback path, the compositor node, and the client flag. The measurements live in the experiments repo's `NOTES.md` ("SAM2 prompted from the mesh silhouette").
+The occlusion matte corrects the silhouettes the occlusion mesh gives a composited character. The mesh ([occlusion-mesh.md](./occlusion-mesh.md)) is a coarse prior: its edges sit off the picture's by a per-frame pose shift, by LiDAR smear, and by surfaces the LiDAR never returned. The matte is a per-frame label map, built once per recorded take by an image segmenter prompted from the mesh, that says where the true silhouette differs from the mesh inside a band around each occluding contour. The compositor refines the mesh's depth mask with it and decides occlusion per pixel against the client's depth, which is why a client gives up its holdout for the stencil. This doc covers the matte's definition, the prompt design and the measurements behind it, the builder, the sidecar, the headless command, the matte of a take recorder shot, the playback path, the compositor node, and the client flag. The measurements live in the experiments repo's `NOTES.md` ("SAM2 prompted from the mesh silhouette").
 
 ## The matte
 
@@ -57,6 +57,20 @@ MikanCmd.exe -occlusionMatte -take=<take.trackcamera> -glb=<mesh.glb> [-glb2=<me
 
 The glb is in the take's ARKit world as `-occlusionMesh` writes it, read by `GlbMeshReader` with no GL. `-poses` renders at another track of the same session, which is how a mesh fused at refined poses is rendered at them. `-dump` writes each segmented frame's labels (`<fileIndex>_labels.png`, 0, 128 and 255), depth (a flat float32 `.npy` of matte height times width), prompts with each run's contour and scores (`<fileIndex>_prompts.json`) and each run's chosen mask (`<fileIndex>_run<n>_mask.png`), which is the parity check against the Python harness and the way a wrong label is traced to the run that set it (the run of a pixel's nearest contour point, from the dumped contours): `tools/score_mikan_matte.py` in the experiments repo applies the dumped labels to a marked frame's prior and scores them beside the Python result. At the shipped defaults the C++ matte scores level with the Python crop prompt on the marked frames, with the numbers in the experiments repo's notes.
 
+## A take recorder shot
+
+`-take` also names a take recorder shot ([shot-export.md](./shot-export.md)) by its folder or its `shot.json`, which carries its own meshes, so `-glb`, `-glb2` and `-poses` are refused with it. `ShotMatteExport::loadShotMatteSources` (`src/Editor/Export/ShotMatteExport.h`) reads the manifest through `ShotReader::readShotMatteManifest`: `camera.json` is the pose track, the plate opens through `MovieDecoder::open`, and each `meshes` entry is read by `GlbMeshReader` and placed by its manifest `transform`. The camera track is camera-to-world in the editor's world and each transform places its mesh in that same world, so the builder takes the two as it takes a capture's track and meshes in the take's ARKit world, through `OcclusionMeshBuilder::toOpenCvCameraToWorld` and no other conversion. Each camera record carries its own intrinsics, as a capture's records do.
+
+The command writes into the shot folder:
+
+- `plate.matte.json` and `plate.matte.bin`, the sidecar above beside the plate, its session the recording id
+
+- `matte/label_<frame>.png`, one per camera record, the frame zero padded to six digits and 0 for the plate's first frame: 8-bit single channel at the matte's size, 0 where removed, 128 where kept and 255 where added. The images are written into a hidden `.matte_working/` folder that then replaces the earlier `matte/` whole, so a second run leaves no image of the first.
+
+- the `matte` member of `shot.json`, which names the images ([shot-export.md](./shot-export.md)). The manifest is parsed, given the member, and written back, every other member in its place and a number the shot writer wrote from a float in its own digits.
+
+What a shot lacks against a capture changes nothing in the matte's rule. A shot carries no LiDAR depth, and the builder reads none for a capture either: the labels come from the meshes rendered at the recorded pose and the segmenter alone. The matte of a shot is built against its model stencils only, the `meshes` entries, and not against its quad and box stencils.
+
 ## Playback
 
 `FileVideoSourceComponent` looks for `<stem>.matte.json` beside the capture when it loads a trackcamera take, by stem and with no property, and keeps the track loaded while the session and record count match the track's. The reader holds no file, so a build writes over the sidecar while the old matte keeps playing, and the build stage reloads whichever sidecar is there when the build ends, whether it finished, failed, or was cancelled. The source records the matched track frame's `fileIndex` with the latest pose, and answers `IOcclusionMatteSource::tryGetLatestFrameMatte` with that frame's record and the frame sequence as the key. `CompositorComponent::tryEnqueueNewFrame` asks the camera's video source for the matte of the frame it just queued and uploads it into a ring of 8-bit red textures stamped with the compositor's frame index (the record decoded straight to 0, 128 and 255 for the labels), one slot more than the frame queue holds, and `getOcclusionMatteTexture` finds a queued frame's matte by that index. The compositor's frame index is the video view's write counter and not the take's frame, which is why the key is captured at enqueue rather than derived at composite.
@@ -72,6 +86,7 @@ The glb is in the take's ARKit world as `-occlusionMesh` writes it, read by `Glb
 ## Known limits
 
 - A segmenter prompted by the mesh cannot find what the mesh never had: a plant whose leaves have no mesh at all gives no run and no prompt.
+- A shot's matte leaves out its quad and box stencils, and the editor's replay of a shot does not play the shot's sidecar.
 - One binary mask per frame: edges are hard, and a soft matte is in `plan.md`.
 - Several occluders at different depths in one frame are segmented per run, each run judging its own band by its own mask. The measurement scored one occluder per frame.
 - A removed pixel takes the window's farthest depth. Beside an object's base, on the surface it stands on, that can be a surface behind both, so a character overlapping that strip of the band would show through it. The strip is below the object's silhouette, where a character behind the object rarely projects.

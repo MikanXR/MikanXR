@@ -16,6 +16,31 @@ RGBPixelGridSystem::RGBPixelGridSystem(ProjectManagerPtr ownerProjectManager)
 {
 }
 
+void RGBPixelGridSystem::getEnabledStageGrids(MikanStageID stageId,
+											  std::vector<RGBPixelGridComponentPtr>& outGrids) const
+{
+	outGrids.clear();
+	if (stageId == INVALID_MIKAN_ID)
+		return;
+
+	for (const auto& gridPair : getComponentMap())
+	{
+		RGBPixelGridComponentPtr grid= gridPair.second.lock();
+		if (!grid)
+			continue;
+
+		if (isEnabledStageGrid(*grid->getRGBPixelGridDefinition(), stageId))
+		{
+			outGrids.push_back(grid);
+		}
+	}
+}
+
+bool RGBPixelGridSystem::isEnabledStageGrid(const RGBPixelGridDefinition& definition, MikanStageID stageId)
+{
+	return stageId != INVALID_MIKAN_ID && !definition.getIsDisabled() && definition.getOwnerStageId() == stageId;
+}
+
 void RGBPixelGridSystem::additionalComponentFactory(MikanObjectPtr ownerComponentObject,
 													ComponentDefinitionPtr componentDefinition)
 {

@@ -49,4 +49,14 @@ public:
 	virtual void setPoseOffset(const glm::mat4& worldToStageXform)= 0;
 	virtual glm::mat4 getPoseOffset() const= 0;
 	virtual bool hasPoseOffset() const= 0;
+
+	// The lens the media was recorded with, for a source whose media carries one.
+	// outLensSerial changes only when the media does, and is never reused across
+	// sources, so a camera applies each offered lens once and an edit made after it
+	// stands.
+	virtual bool getFrameCoupledLens(float& outFocusDistance, float& outApertureDiameterMM,
+									 uint32_t& outLensSerial) const
+	{
+		return false;
+	}
 };

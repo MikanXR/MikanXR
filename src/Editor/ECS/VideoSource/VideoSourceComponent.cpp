@@ -320,6 +320,8 @@ void VideoSourceComponent::recomputeCameraProjectionMatrix()
 		break;
 		}
 	}
+
+	++m_intrinsicsRevision;
 }
 
 // The set stays locked while the views are written, rather than copying the

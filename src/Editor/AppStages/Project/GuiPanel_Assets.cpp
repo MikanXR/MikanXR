@@ -199,7 +199,11 @@ void GuiPanel_Assets::renderFolderList()
 
 void GuiPanel_Assets::renderToolbar(const ProjectAssetFolderDesc& desc)
 {
-	if (desc.bReadOnly)
+	if (desc.bShotEntries)
+	{
+		ImGui::TextDisabled("%s", locText("assets.recordedShot"));
+	}
+	else if (desc.bReadOnly)
 	{
 		ImGui::TextDisabled("%s", locText("assets.readOnlyFolder"));
 	}
@@ -353,7 +357,11 @@ void GuiPanel_Assets::handleEntryInteraction(const ProjectAssetFolderDesc& desc,
 				requestDeleteEntry(entry);
 			}
 
-			if (entry.bReadOnly)
+			if (desc.bShotEntries)
+			{
+				ImGui::TextDisabled("%s", locText("assets.recordedShot"));
+			}
+			else if (entry.bReadOnly)
 			{
 				ImGui::TextDisabled("%s", locText("assets.bundledAsset"));
 			}

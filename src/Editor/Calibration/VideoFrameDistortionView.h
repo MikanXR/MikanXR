@@ -82,6 +82,8 @@ protected:
 	// false when there is no direct texture, no new frame, or the read failed.
 	bool readbackDirectColorTexture();
 	void ensureFrameBufferSize(int width, int height);
+	// Copies the source's intrinsics, or estimated ones for the frame size when it has none
+	void readSourceIntrinsics();
 	void rebuildDistortionMap();
 
 	static void copyOpenCVMatIntoGLTexture(const cv::Mat& mat, IMkTexturePtr texture);
@@ -94,6 +96,8 @@ protected:
 	eVideoFrameProcessorMode m_processorMode;
 	int m_frameWidth;
 	int m_frameHeight;
+	// The source's intrinsics revision the distortion map was built from
+	uint32_t m_intrinsicsRevision= 0;
 	float m_fps;
 	// Smoothed inter-frame interval backing m_fps (see updateFrameRateStatistic)
 	float m_frameIntervalSeconds= 0.f;

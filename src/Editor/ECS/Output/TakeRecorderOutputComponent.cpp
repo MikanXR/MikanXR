@@ -1,4 +1,8 @@
 #include "TakeRecorderOutputComponent.h"
+#include "BoxShapeComponent.h"
+#include "BoxShapeSystem.h"
+#include "BoxStencilComponent.h"
+#include "BoxStencilSystem.h"
 #include "CameraComponent.h"
 #include "CaptureManifest.h"
 #include "CompositorComponent.h"
@@ -14,6 +18,8 @@
 #include "MikanRenderModelResource.h"
 #include "MikanVariantTypes.h"
 #include "MikanVideoSourceTypes.h"
+#include "ModelShapeComponent.h"
+#include "ModelShapeSystem.h"
 #include "ModelStencilComponent.h"
 #include "ModelStencilSystem.h"
 #include "OutputFrameReadback.h"
@@ -22,6 +28,10 @@
 #include "PropertyInterface.h"
 #include "QuadShapeComponent.h"
 #include "QuadShapeSystem.h"
+#include "QuadStencilComponent.h"
+#include "QuadStencilSystem.h"
+#include "RGBPixelGridComponent.h"
+#include "RGBPixelGridSystem.h"
 #include "RGBSpotLightComponent.h"
 #include "RGBSpotLightSystem.h"
 #include "SceneComponent.h"
@@ -114,6 +124,14 @@ std::vector<TakeAudioSource> readAudioSourcesFromJSON(const configuru::Config& r
 	return sources;
 }
 
+// The cull mode's project name, none for a value out of range
+std::string getStencilCullModeName(eStencilCullMode cullMode)
+{
+	const int modeIndex= static_cast<int>(cullMode);
+	return modeIndex >= 0 && modeIndex < static_cast<int>(eStencilCullMode::COUNT) ? k_stencilCullModeStrings[modeIndex]
+																				   : k_stencilCullModeStrings[0];
+}
+
 // The enabled model stencils the scene owns, each with the bytes the geometry route serves for its model
 void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMeshes)
 {
@@ -148,13 +166,67 @@ void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMe
 		mesh.glbBytes= glbBytes;
 		mesh.worldTransform= stencil->getWorldTransform();
 		mesh.bClientHoldout= definition->getClientHoldout();
+		mesh.cullMode= getStencilCullModeName(definition->getCullMode());
 		outMeshes.push_back(std::move(mesh));
 	}
 }
 
-// The scene's quad and surface shapes the compositor's graph pulls, quads first, and the texture sources those shapes
-// draw, the surfaces' first. A quad draws what its saved graph binds when that is one draw node sampling one texture
-// source. A surface draws what the surface's own rule finds over its saved graph, and carries its mesh as it stands.
+// The enabled quad and box stencils the scene owns, quads first, each as it stands now
+void gatherSceneStencils(const SceneComponent& scene, std::vector<ShotStencil>& outStencils)
+{
+	if (QuadStencilSystemPtr quadSystem= scene.getObjectSystemOfType<QuadStencilSystem>())
+	{
+		for (const auto& stencilPair : quadSystem->getComponentMap())
+		{
+			QuadStencilComponentPtr stencil= stencilPair.second.lock();
+			if (!stencil)
+				continue;
+
+			QuadStencilDefinitionPtr definition= stencil->getQuadStencilDefinition();
+			if (definition->getIsDisabled() || findOwnerSceneId(stencil->getOwnerObject()) != scene.getSceneId())
+				continue;
+
+			ShotStencil shotStencil;
+			shotStencil.name= definition->getComponentName();
+			shotStencil.kind= eShotStencilKind::quad;
+			shotStencil.width= definition->getQuadWidth();
+			shotStencil.height= definition->getQuadHeight();
+			shotStencil.bDoubleSided= definition->getIsDoubleSided();
+			shotStencil.cullMode= getStencilCullModeName(definition->getCullMode());
+			// The stencil draws its unit quad scaled by the size, which the manifest carries apart
+			shotStencil.worldTransform= stencil->getWorldTransform();
+			outStencils.push_back(shotStencil);
+		}
+	}
+
+	if (BoxStencilSystemPtr boxSystem= scene.getObjectSystemOfType<BoxStencilSystem>())
+	{
+		for (const auto& stencilPair : boxSystem->getComponentMap())
+		{
+			BoxStencilComponentPtr stencil= stencilPair.second.lock();
+			if (!stencil)
+				continue;
+
+			BoxStencilDefinitionPtr definition= stencil->getBoxStencilDefinition();
+			if (definition->getIsDisabled() || findOwnerSceneId(stencil->getOwnerObject()) != scene.getSceneId())
+				continue;
+
+			ShotStencil shotStencil;
+			shotStencil.name= definition->getComponentName();
+			shotStencil.kind= eShotStencilKind::box;
+			shotStencil.boxSize=
+				glm::vec3(definition->getBoxXSize(), definition->getBoxYSize(), definition->getBoxZSize());
+			shotStencil.cullMode= getStencilCullModeName(definition->getCullMode());
+			shotStencil.worldTransform= stencil->getWorldTransform();
+			outStencils.push_back(shotStencil);
+		}
+	}
+}
+
+// The scene's quad, box, model and surface shapes the compositor's graph pulls, in that order, and the texture sources
+// those shapes draw, the surfaces' first. A quad, box or model draws what its saved graph binds when that is one draw
+// node sampling one texture source, and a model carries its model's GLB. A surface draws what the surface's own rule
+// finds over its saved graph, and carries its mesh as it stands.
 void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledShapeIds,
 					   std::vector<ShotShape>& outShapes, std::vector<TakeShotTextureSource>& outTextureSources,
 					   std::vector<TextureSourceComponentWeakPtr>& outTextureSourceComponents)
@@ -257,6 +329,48 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 		}
 	}
 
+	// A quad, box or model draws what its saved graph binds when that is one draw node sampling one texture source.
+	// Adds the shape and the index of the texture source it draws, or -1.
+	auto addGraphBoundShape= [&](const ShapeComponent& shapeComponent, ShotShape& shape)
+	{
+		int sourceIndex= -1;
+		ShapeDrawBinding binding;
+		std::string reason;
+		ShapeNodeGraphPtr shapeGraph= shapeComponent.getSavedShapeNodeGraph();
+		if (!shapeGraph)
+		{
+			reason= "it has no shape graph";
+		}
+		else
+		{
+			std::vector<ShapeDrawBinding> bindings;
+			shapeGraph->gatherDrawBindings(bindings);
+			ShapeNodeGraph::findSingleTextureSourceBinding(bindings, binding, reason);
+		}
+
+		if (reason.empty())
+		{
+			TextureSourceComponentPtr textureSource= binding.textures.front().textureSource;
+			sourceIndex= TakeRecorderOutputComponent::addShotTextureSource(textureSource, nullptr, outTextureSources,
+																		   outTextureSourceComponents);
+			if (sourceIndex >= 0)
+			{
+				shape.materialName= binding.materialName;
+				shape.samplerName= binding.textures.front().uniformName;
+			}
+			else
+			{
+				reason=
+					"its texture source " + textureSource->getDefinition()->getComponentName() + " has no known size";
+			}
+		}
+
+		if (!reason.empty())
+			warnWithoutTexture(shape.name, reason);
+		outShapes.push_back(shape);
+		shapeSourceIndices.push_back(sourceIndex);
+	};
+
 	if (QuadShapeSystemPtr quadSystem= scene.getObjectSystemOfType<QuadShapeSystem>())
 	{
 		for (const auto& shapePair : quadSystem->getComponentMap())
@@ -274,7 +388,6 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 				continue;
 			}
 
-			int sourceIndex= -1;
 			ShotShape shape;
 			shape.name= definition->getComponentName();
 			shape.kind= eShotShapeKind::quad;
@@ -284,42 +397,66 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 			shape.bCastsShadow= definition->getCastsShadow();
 			// The renderable scales by the size, which the manifest carries apart
 			shape.worldTransform= quad->getWorldTransform();
+			addGraphBoundShape(*quad, shape);
+		}
+	}
 
-			ShapeDrawBinding binding;
-			std::string reason;
-			ShapeNodeGraphPtr shapeGraph= quad->getSavedShapeNodeGraph();
-			if (!shapeGraph)
-			{
-				reason= "it has no shape graph";
-			}
-			else
-			{
-				std::vector<ShapeDrawBinding> bindings;
-				shapeGraph->gatherDrawBindings(bindings);
-				ShapeNodeGraph::findSingleTextureSourceBinding(bindings, binding, reason);
-			}
+	if (BoxShapeSystemPtr boxSystem= scene.getObjectSystemOfType<BoxShapeSystem>())
+	{
+		for (const auto& shapePair : boxSystem->getComponentMap())
+		{
+			BoxShapeComponentPtr box= shapePair.second.lock();
+			if (!box || !isPulled(*box))
+				continue;
 
-			if (reason.empty())
+			BoxShapeDefinitionPtr definition= box->getBoxShapeDefinition();
+			const glm::vec3 boxSize(definition->getBoxXSize(), definition->getBoxYSize(), definition->getBoxZSize());
+			if (boxSize.x <= 0.f || boxSize.y <= 0.f || boxSize.z <= 0.f)
 			{
-				TextureSourceComponentPtr textureSource= binding.textures.front().textureSource;
-				sourceIndex= TakeRecorderOutputComponent::addShotTextureSource(
-					textureSource, nullptr, outTextureSources, outTextureSourceComponents);
-				if (sourceIndex >= 0)
-				{
-					shape.materialName= binding.materialName;
-					shape.samplerName= binding.textures.front().uniformName;
-				}
-				else
-				{
-					reason= "its texture source " + textureSource->getDefinition()->getComponentName()
-							+ " has no known size";
-				}
+				MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+					<< "Left the shape " << definition->getComponentName()
+					<< " out of the shot: a size of its box is not positive";
+				continue;
 			}
 
-			if (!reason.empty())
-				warnWithoutTexture(shape.name, reason);
-			outShapes.push_back(shape);
-			shapeSourceIndices.push_back(sourceIndex);
+			ShotShape shape;
+			shape.name= definition->getComponentName();
+			shape.kind= eShotShapeKind::box;
+			shape.boxSize= boxSize;
+			shape.bCastsShadow= definition->getCastsShadow();
+			// The renderable scales by the size, which the manifest carries apart
+			shape.worldTransform= box->getWorldTransform();
+			addGraphBoundShape(*box, shape);
+		}
+	}
+
+	if (ModelShapeSystemPtr modelSystem= scene.getObjectSystemOfType<ModelShapeSystem>())
+	{
+		for (const auto& shapePair : modelSystem->getComponentMap())
+		{
+			ModelShapeComponentPtr model= shapePair.second.lock();
+			if (!model || !isPulled(*model))
+				continue;
+
+			ModelShapeDefinitionPtr definition= model->getModelShapeDefinition();
+			MikanRenderModelResourcePtr modelResource= model->getRenderModelResource();
+			std::shared_ptr<const std::vector<uint8_t>> glbBytes=
+				modelResource ? modelResource->getOrBuildGlbPayload() : nullptr;
+			if (!glbBytes)
+			{
+				MIKAN_LOG_WARNING("TakeRecorderOutputComponent")
+					<< "Left the shape " << definition->getComponentName()
+					<< " out of the shot: " << (modelResource ? "its model has no geometry" : "it has no model loaded");
+				continue;
+			}
+
+			ShotShape shape;
+			shape.name= definition->getComponentName();
+			shape.kind= eShotShapeKind::model;
+			shape.bCastsShadow= definition->getCastsShadow();
+			shape.glbBytes= glbBytes;
+			shape.worldTransform= model->getWorldTransform();
+			addGraphBoundShape(*model, shape);
 		}
 	}
 
@@ -344,17 +481,24 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 	}
 }
 
-// The enabled spot lights of the scene's stage, each with its place, cone and emitter spec as they stand now, and the
-// components in the same order. Names are made unique across the list.
-void gatherStageSpotLights(const SceneComponent& scene, std::vector<ShotLight>& outLights,
-						   std::vector<RGBSpotLightComponentWeakPtr>& outLightComponents)
+// The enabled spot lights and pixel grids of the scene's stage, each with its place, shape and emitter spec as they
+// stand now, and the components in the same order. Names are made unique across both lists, since they share a file.
+void gatherStageLights(const SceneComponent& scene, std::vector<ShotLight>& outLights,
+					   std::vector<RGBSpotLightComponentWeakPtr>& outLightComponents,
+					   std::vector<ShotPixelGrid>& outGrids,
+					   std::vector<RGBPixelGridComponentWeakPtr>& outGridComponents)
 {
-	RGBSpotLightSystemPtr lightSystem= scene.getObjectSystemOfType<RGBSpotLightSystem>();
-	if (!lightSystem)
-		return;
-
 	std::vector<RGBSpotLightComponentPtr> stageLights;
-	lightSystem->getEnabledStageLights(scene.getParentStageId(), stageLights);
+	if (RGBSpotLightSystemPtr lightSystem= scene.getObjectSystemOfType<RGBSpotLightSystem>())
+	{
+		lightSystem->getEnabledStageLights(scene.getParentStageId(), stageLights);
+	}
+
+	std::vector<RGBPixelGridComponentPtr> stageGrids;
+	if (RGBPixelGridSystemPtr gridSystem= scene.getObjectSystemOfType<RGBPixelGridSystem>())
+	{
+		gridSystem->getEnabledStageGrids(scene.getParentStageId(), stageGrids);
+	}
 
 	const size_t firstLightIndex= outLights.size();
 	for (const RGBSpotLightComponentPtr& light : stageLights)
@@ -372,15 +516,44 @@ void gatherStageSpotLights(const SceneComponent& scene, std::vector<ShotLight>& 
 		outLightComponents.push_back(light);
 	}
 
+	const size_t firstGridIndex= outGrids.size();
+	for (const RGBPixelGridComponentPtr& grid : stageGrids)
+	{
+		RGBPixelGridDefinitionPtr definition= grid->getRGBPixelGridDefinition();
+		const MikanVector3f& pixelSizeMM= definition->getPixelSizeMM();
+		const MikanVector2f& pixelSeparationMM= definition->getPixelSeparationMM();
+
+		ShotPixelGrid shotGrid;
+		shotGrid.name= definition->getComponentName();
+		shotGrid.worldTransform= grid->getWorldTransform();
+		shotGrid.columns= definition->getColumns();
+		shotGrid.rows= definition->getRows();
+		shotGrid.pixelSizeMM= glm::vec3(pixelSizeMM.x, pixelSizeMM.y, pixelSizeMM.z);
+		shotGrid.pixelSeparationMM= glm::vec2(pixelSeparationMM.x, pixelSeparationMM.y);
+		shotGrid.maxWattage= definition->getMaxWattage();
+		shotGrid.lumensPerWatt= definition->getLumensPerWatt();
+		shotGrid.wireIndices= TakeRecorderOutputComponent::makePixelGridWireIndices(*definition);
+		outGrids.push_back(shotGrid);
+		outGridComponents.push_back(grid);
+	}
+
 	std::vector<std::string> names;
 	for (size_t lightIndex= firstLightIndex; lightIndex < outLights.size(); ++lightIndex)
 	{
 		names.push_back(outLights[lightIndex].name);
 	}
+	for (size_t gridIndex= firstGridIndex; gridIndex < outGrids.size(); ++gridIndex)
+	{
+		names.push_back(outGrids[gridIndex].name);
+	}
 	const std::vector<std::string> uniqueNames= ShotExport::makeUniqueNames(names);
+	const size_t lightCount= outLights.size() - firstLightIndex;
 	for (size_t nameIndex= 0; nameIndex < uniqueNames.size(); ++nameIndex)
 	{
-		outLights[firstLightIndex + nameIndex].name= uniqueNames[nameIndex];
+		if (nameIndex < lightCount)
+			outLights[firstLightIndex + nameIndex].name= uniqueNames[nameIndex];
+		else
+			outGrids[firstGridIndex + nameIndex - lightCount].name= uniqueNames[nameIndex];
 	}
 }
 
@@ -542,6 +715,7 @@ void TakeRecorderOutputComponent::dispose()
 	m_readback.reset();
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
+	m_shotPixelGrids.clear();
 
 	OutputComponent::dispose();
 }
@@ -755,6 +929,7 @@ void TakeRecorderOutputComponent::closeOutput()
 	m_readback.reset();
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
+	m_shotPixelGrids.clear();
 	m_pendingFrame= PendingFrame();
 }
 
@@ -857,6 +1032,7 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSet
 	m_readback= std::move(readback);
 	m_sourceReadbacks= std::move(sourceReadbacks);
 	m_shotLights= components.lights;
+	m_shotPixelGrids= components.pixelGrids;
 	m_pendingFrame= PendingFrame();
 	m_currentShot= shot;
 	m_shots.push_back(shot);
@@ -953,8 +1129,9 @@ bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, Tak
 		outSetup.sceneId= scene->getSceneId();
 		outSetup.sceneName= scene->getDefinition()->getComponentName();
 		gatherSceneMeshes(*scene, outSetup.meshes);
+		gatherSceneStencils(*scene, outSetup.stencils);
 		gatherSceneLighting(*scene, outSetup.lighting);
-		gatherStageSpotLights(*scene, outSetup.lights, outComponents.lights);
+		gatherStageLights(*scene, outSetup.lights, outComponents.lights, outSetup.pixelGrids, outComponents.pixelGrids);
 
 		// Only the shapes the composite draws are in the shot
 		if (CompositorNodeGraphPtr compositorGraph= compositor->getActiveCompositorNodeGraph())
@@ -1091,7 +1268,58 @@ std::vector<uint8_t> TakeRecorderOutputComponent::sampleLightBytes(const OutputF
 		bytes[index * 3 + 1]= rgb[1];
 		bytes[index * 3 + 2]= rgb[2];
 	}
+
+	// Each grid's pixels follow, carried from the fixture's wire order into grid order here, so the bytes the shot
+	// keeps are the rows of the grid's image
+	std::vector<uint8_t> wireBytes;
+	const std::vector<ShotPixelGrid>& grids= m_currentShot->getPixelGrids();
+	for (size_t index= 0; index < grids.size(); ++index)
+	{
+		const ShotPixelGrid& grid= grids[index];
+		const size_t firstByte= bytes.size();
+		bytes.resize(firstByte + static_cast<size_t>(grid.getPixelCount()) * 3, 0);
+
+		wireBytes.clear();
+		if (m_pixelGridByteReader)
+		{
+			if (!m_pixelGridByteReader(index, grid.name, frame, wireBytes))
+			{
+				wireBytes.clear();
+			}
+		}
+		else if (RGBPixelGridComponentPtr gridComponent=
+					 index < m_shotPixelGrids.size() ? m_shotPixelGrids[index].lock() : nullptr)
+		{
+			wireBytes= gridComponent->getPixelData();
+		}
+
+		for (size_t pixel= 0; pixel < grid.wireIndices.size(); ++pixel)
+		{
+			const size_t wireByte= static_cast<size_t>(grid.wireIndices[pixel]) * 3;
+			if (grid.wireIndices[pixel] < 0 || wireByte + 3 > wireBytes.size())
+				continue;
+
+			bytes[firstByte + pixel * 3]= wireBytes[wireByte];
+			bytes[firstByte + pixel * 3 + 1]= wireBytes[wireByte + 1];
+			bytes[firstByte + pixel * 3 + 2]= wireBytes[wireByte + 2];
+		}
+	}
 	return bytes;
+}
+
+std::vector<int> TakeRecorderOutputComponent::makePixelGridWireIndices(const RGBPixelGridDefinition& definition)
+{
+	// Row 0 is the top row and column 0 the left column, the order getPixelLocalCenter lays the panel out in
+	std::vector<int> wireIndices;
+	wireIndices.reserve(static_cast<size_t>(std::max(0, definition.getPixelCount())));
+	for (int row= 0; row < definition.getRows(); ++row)
+	{
+		for (int column= 0; column < definition.getColumns(); ++column)
+		{
+			wireIndices.push_back(definition.getPixelWireIndex(column, row));
+		}
+	}
+	return wireIndices;
 }
 
 // Every readback copies once a frame, blitted or not, so each hands back the picture blitted one copy before, as the
@@ -1191,6 +1419,7 @@ void TakeRecorderOutputComponent::drainReadback()
 	m_readback.reset();
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
+	m_shotPixelGrids.clear();
 }
 
 void TakeRecorderOutputComponent::endShot()
@@ -1338,6 +1567,7 @@ void TakeRecorderOutputComponent::completeRecording()
 	m_readback.reset();
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
+	m_shotPixelGrids.clear();
 	m_pendingFrame= PendingFrame();
 	m_state= eTakeRecorderState::idle;
 }

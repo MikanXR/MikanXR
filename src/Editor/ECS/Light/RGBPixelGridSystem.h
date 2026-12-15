@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 class IDMXManager;
 
@@ -43,6 +44,12 @@ public:
 	{
 		return Super::getTypedComponentByName(name);
 	}
+
+	// The enabled grids of a stage, in grid id order, the set a scene on that stage is lit by. Empty for an invalid
+	// stage id.
+	void getEnabledStageGrids(MikanStageID stageId, std::vector<RGBPixelGridComponentPtr>& outGrids) const;
+	// Whether a grid belongs to that set: not disabled, and owned by that stage, which is a valid id
+	static bool isEnabledStageGrid(const RGBPixelGridDefinition& definition, MikanStageID stageId);
 
 protected:
 	virtual void additionalComponentFactory(MikanObjectPtr ownerComponentObject,

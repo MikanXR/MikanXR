@@ -249,6 +249,7 @@ bool ShotExport::writeEnvironmentMap(const ShotLighting& lighting, const std::fi
 }
 
 configuru::Config ShotExport::makeLightsConfig(const std::vector<ShotLight>& lights,
+											   const std::vector<ShotPixelGrid>& grids,
 											   const std::vector<std::vector<uint8_t>>& frameBytes)
 {
 	configuru::Config lightList= configuru::Config::array();
@@ -292,6 +293,33 @@ configuru::Config ShotExport::makeLightsConfig(const std::vector<ShotLight>& lig
 		lightList.push_back(lightConfig);
 	}
 
+	const std::vector<std::string> gridFiles= makePixelGridFiles(grids);
+	for (size_t gridIndex= 0; gridIndex < grids.size(); ++gridIndex)
+	{
+		const ShotPixelGrid& grid= grids[gridIndex];
+
+		configuru::Config pixelSize= configuru::Config::array();
+		pixelSize.push_back(static_cast<double>(grid.pixelSizeMM.x));
+		pixelSize.push_back(static_cast<double>(grid.pixelSizeMM.y));
+		pixelSize.push_back(static_cast<double>(grid.pixelSizeMM.z));
+		configuru::Config pixelSeparation= configuru::Config::array();
+		pixelSeparation.push_back(static_cast<double>(grid.pixelSeparationMM.x));
+		pixelSeparation.push_back(static_cast<double>(grid.pixelSeparationMM.y));
+
+		configuru::Config gridConfig= configuru::Config::object();
+		gridConfig["name"]= grid.name;
+		gridConfig["kind"]= "pixel_grid";
+		gridConfig["transform"]= matrixToRowMajorConfig(grid.worldTransform);
+		gridConfig["columns"]= static_cast<int64_t>(grid.columns);
+		gridConfig["rows"]= static_cast<int64_t>(grid.rows);
+		gridConfig["pixel_size_mm"]= pixelSize;
+		gridConfig["pixel_separation_mm"]= pixelSeparation;
+		gridConfig["max_wattage"]= static_cast<double>(grid.maxWattage);
+		gridConfig["lumens_per_watt"]= static_cast<double>(grid.lumensPerWatt);
+		gridConfig["pixels"]= gridFiles[gridIndex];
+		lightList.push_back(gridConfig);
+	}
+
 	configuru::Config pt= configuru::Config::object();
 	pt["format"]= k_lightsFormatName;
 	pt["version"]= static_cast<int64_t>(k_lightsVersion);
@@ -300,10 +328,94 @@ configuru::Config ShotExport::makeLightsConfig(const std::vector<ShotLight>& lig
 	return pt;
 }
 
-bool ShotExport::writeLights(const std::vector<ShotLight>& lights, const std::vector<std::vector<uint8_t>>& frameBytes,
-							 const std::filesystem::path& path, std::string& outError)
+bool ShotExport::writeLights(const std::vector<ShotLight>& lights, const std::vector<ShotPixelGrid>& grids,
+							 const std::vector<std::vector<uint8_t>>& frameBytes,
+							 const std::filesystem::path& shotFolder, std::string& outError)
 {
-	return writeJsonFileAtomically(path, makeLightsConfig(lights, frameBytes), outError);
+	// The grids' bytes follow the spot lights' in each frame
+	const std::vector<std::string> gridFiles= makePixelGridFiles(grids);
+	size_t firstByte= lights.size() * 3;
+	for (size_t gridIndex= 0; gridIndex < grids.size(); ++gridIndex)
+	{
+		const ShotPixelGrid& grid= grids[gridIndex];
+		cv::Mat image;
+		makePixelGridImage(grid, firstByte, frameBytes, image);
+		firstByte+= static_cast<size_t>(grid.getPixelCount()) * 3;
+		if (image.empty())
+		{
+			outError= "The pixel grid " + grid.name + " has no pixel or no frame to write";
+			return false;
+		}
+
+		// The stem is ASCII, so it converts to a path as it stands
+		const std::filesystem::path imagePath= shotFolder / gridFiles[gridIndex];
+		std::error_code ec;
+		std::filesystem::create_directories(imagePath.parent_path(), ec);
+		if (ec)
+		{
+			outError= "Could not create " + imagePath.parent_path().string() + ": " + ec.message();
+			return false;
+		}
+
+		// Encoded to memory so a folder path outside the ANSI code page still works
+		std::vector<uint8_t> bytes;
+		if (!cv::imencode(".png", image, bytes))
+		{
+			outError= "Could not encode the image of the pixel grid " + grid.name;
+			return false;
+		}
+		if (!writeFileAtomically(imagePath, bytes.data(), bytes.size(), outError))
+			return false;
+	}
+
+	return writeJsonFileAtomically(shotFolder / k_lightsFileName, makeLightsConfig(lights, grids, frameBytes),
+								   outError);
+}
+
+std::vector<std::string> ShotExport::makePixelGridFiles(const std::vector<ShotPixelGrid>& grids)
+{
+	std::vector<std::string> names;
+	names.reserve(grids.size());
+	for (const ShotPixelGrid& grid : grids)
+	{
+		names.push_back(grid.name);
+	}
+
+	std::vector<std::string> files;
+	for (const std::string& stem : makeUniqueFileStems(names, "pixel_grid"))
+	{
+		files.push_back(k_lightsFolderName + "/" + stem + ".png");
+	}
+	return files;
+}
+
+void ShotExport::makePixelGridImage(const ShotPixelGrid& grid, size_t firstByte,
+									const std::vector<std::vector<uint8_t>>& frameBytes, cv::Mat& outBgr)
+{
+	const int pixelCount= grid.getPixelCount();
+	if (pixelCount <= 0 || frameBytes.empty())
+	{
+		outBgr= cv::Mat();
+		return;
+	}
+
+	outBgr= cv::Mat::zeros(static_cast<int>(frameBytes.size()), pixelCount, CV_8UC3);
+	for (size_t frameIndex= 0; frameIndex < frameBytes.size(); ++frameIndex)
+	{
+		const std::vector<uint8_t>& bytes= frameBytes[frameIndex];
+		uint8_t* row= outBgr.ptr<uint8_t>(static_cast<int>(frameIndex));
+		for (int pixel= 0; pixel < pixelCount; ++pixel)
+		{
+			const size_t byte= firstByte + static_cast<size_t>(pixel) * 3;
+			if (byte + 3 > bytes.size())
+				break;
+
+			// RGB in, BGR out
+			row[pixel * 3]= bytes[byte + 2];
+			row[pixel * 3 + 1]= bytes[byte + 1];
+			row[pixel * 3 + 2]= bytes[byte];
+		}
+	}
 }
 
 bool ShotExport::writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
@@ -461,6 +573,7 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 		meshConfig["file"]= mesh.file;
 		meshConfig["transform"]= matrixToRowMajorConfig(mesh.worldTransform);
 		meshConfig["client_holdout"]= mesh.bClientHoldout;
+		meshConfig["cull_mode"]= mesh.cullMode;
 		meshes.push_back(meshConfig);
 	}
 
@@ -487,7 +600,43 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	lens["aperture_diameter_mm"]= static_cast<double>(manifest.lens.apertureDiameterMM);
 	pt["lens"]= lens;
 
+	if (manifest.camera.bHasCamera)
+	{
+		configuru::Config cameraSetup= configuru::Config::object();
+		cameraSetup["id"]= static_cast<int64_t>(manifest.camera.cameraId);
+		cameraSetup["stage_to_world"]= matrixToRowMajorConfig(manifest.camera.stageToWorld);
+		pt[k_cameraSetupKey]= cameraSetup;
+	}
+
 	pt["meshes"]= meshes;
+
+	if (!manifest.stencils.empty())
+	{
+		configuru::Config stencils= configuru::Config::array();
+		for (const ShotStencil& stencil : manifest.stencils)
+		{
+			configuru::Config stencilConfig= configuru::Config::object();
+			stencilConfig["name"]= stencil.name;
+			if (stencil.kind == eShotStencilKind::box)
+			{
+				stencilConfig["kind"]= "box";
+				stencilConfig["size_x"]= static_cast<double>(stencil.boxSize.x);
+				stencilConfig["size_y"]= static_cast<double>(stencil.boxSize.y);
+				stencilConfig["size_z"]= static_cast<double>(stencil.boxSize.z);
+			}
+			else
+			{
+				stencilConfig["kind"]= "quad";
+				stencilConfig["width"]= static_cast<double>(stencil.width);
+				stencilConfig["height"]= static_cast<double>(stencil.height);
+				stencilConfig["double_sided"]= stencil.bDoubleSided;
+			}
+			stencilConfig["transform"]= matrixToRowMajorConfig(stencil.worldTransform);
+			stencilConfig["cull_mode"]= stencil.cullMode;
+			stencils.push_back(stencilConfig);
+		}
+		pt["stencils"]= stencils;
+	}
 
 	if (manifest.bHasLighting)
 	{
@@ -557,6 +706,25 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 				shapeConfig["alpha_cutoff"]= static_cast<double>(shape.alphaCutoff);
 				shapeConfig["casts_shadow"]= shape.bCastsShadow;
 				shapeConfig["double_sided"]= shape.bDoubleSided;
+			}
+			else if (shape.kind == eShotShapeKind::box)
+			{
+				shapeConfig["kind"]= "box";
+				shapeConfig["size_x"]= static_cast<double>(shape.boxSize.x);
+				shapeConfig["size_y"]= static_cast<double>(shape.boxSize.y);
+				shapeConfig["size_z"]= static_cast<double>(shape.boxSize.z);
+				shapeConfig["casts_shadow"]= shape.bCastsShadow;
+				shapeConfig["transform"]= matrixToRowMajorConfig(shape.worldTransform);
+			}
+			else if (shape.kind == eShotShapeKind::model)
+			{
+				shapeConfig["kind"]= "model";
+				if (!shape.meshFile.empty())
+				{
+					shapeConfig["mesh"]= shape.meshFile;
+				}
+				shapeConfig["transform"]= matrixToRowMajorConfig(shape.worldTransform);
+				shapeConfig["casts_shadow"]= shape.bCastsShadow;
 			}
 			else
 			{
