@@ -28,7 +28,8 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
 	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
-	- [ ] MikanXR_Unity records its avatars over `MikanManagedAvatarDataWriter`, and MikanXR_VNyan and MikanXR_Warudo follow through the Unity package's runtime
+	- [ ] No VRM 1.0 avatar has been recorded from any host. Warudo loads a normalized copy of a 1.0 file whose humanoid bones are rotated at rest, so its recorded skeleton would differ from the uploaded model
+	- [ ] Avatar recording from MikanXR_Warudo has not run in its URP mode, and no host has recorded morph weights driven by face tracking
 	- [ ] `MikanXR_UE` has recorded no morph weight other than zero: nothing drove the morphs of the VRM 0.x character checked on Unreal 5.5, and the VRM4U copy in its test project imports no morph targets on Unreal 5.8
 	- [ ] `MikanXR_UE`'s Linux and macOS client SDK binaries are per machine and older than its refreshed headers until rebuilt and fetched there
 	- [ ] `MikanXR_UE`'s frame capture actor now ticks after animation, with no before and after picture taken. Its test project's demo character makes that check possible
