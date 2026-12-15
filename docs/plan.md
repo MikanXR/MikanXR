@@ -29,7 +29,9 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
 	- [ ] MikanXR_Unity records its avatars over `MikanManagedAvatarDataWriter`, and MikanXR_VNyan and MikanXR_Warudo follow through the Unity package's runtime
-	- [ ] MikanXR_UE follows the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses, and what an Unreal avatar's model file is
+	- [ ] `MikanXR_UE` has recorded no morph weight other than zero: nothing drove the morphs of the VRM 0.x character checked on Unreal 5.5, and the VRM4U copy in its test project imports no morph targets on Unreal 5.8
+	- [ ] `MikanXR_UE`'s Linux and macOS client SDK binaries are per machine and older than its refreshed headers until rebuilt and fetched there
+	- [ ] `MikanXR_UE`'s frame capture actor now ticks after animation, with no before and after picture taken. Its test project's demo character makes that check possible
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing
@@ -221,7 +223,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The libc++ flavor of the client SDK builds against the host's glibc. A packaged Unreal game meant for an older distro needs it built in the engine's own sysroot, which carries no PipeWire, GBM, or EGL headers.
 	- [ ] CI builds the libc++ flavor with Ubuntu's clang and shared libc++, not with Unreal's toolchain and its static one, so the version script that keeps each static runtime private is exercised on the dev machine only.
 	- [ ] The Unreal plugin's layer has not been looked at in a composite on Linux. `MikanXR_UE` on Unreal 5.8.4 publishes color, depth, and shadow as DMA-BUFs at the video frame rate with no ring misses, read from `client stats` and both logs.
-	- [ ] `MikanXR_UE`'s Windows build has not been rebuilt since its Linux changes: events matched by `eventTypeName` in place of `typeid`, `tracking_delay_seconds` in place of `tracking_frame_delay`, and vendored headers newer than its committed Windows libraries. It needs a fresh `dist/ClientSDK/Win64` fetched and a build on Windows.
 	- [ ] `MikanXR_UE` connects only when asked, from the `MikanClient` details panel or its debug library. A packaged game has neither, so decide whether the client actor gets a connect-on-begin-play option.
 	- [ ] The C# client's layer has not been seen in a composite on Linux. `client stats` shows the editor matching every frame it publishes, with both streams on DMA-BUFs.
 	- [ ] `MikanLongValue.value` in the TypeScript bindings is now `bigint` where it was `any`. The serializer already read and wrote it as a 64-bit integer. A TypeScript client that assigned it a plain number needs a look.
@@ -243,7 +244,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] The Unreal plugin's depth and shadow layers have not been looked at in a composite on macOS. They publish and the editor links their Syphon servers. Its half float color arrives as 8-bit, clamped above 1, since Syphon carries 8-bit buffers.
 	- [ ] `MikanXR_Unity` on macOS has run as a gamma color space player only. The linear path was measured byte for byte in a scratch project, not through the package. Its play mode tests have not run on macOS, and its shadow buffer was published with no stencil to catch a shadow.
 	- [ ] `MikanXR_UE` was not rebuilt on Linux after its macOS change, which moved the Linux build branch into a helper shared with macOS and makes a new GPU fence for each capture.
-	- [ ] `MikanXR_UE` commits Windows client SDK libraries older than the editor, which answers `MalformedResponse` for every camera until `FetchMikan.bat` refreshes them. Its `MikanTest` map has no actor with a `MikanRenderableComponent`, so a fresh connect publishes an empty color layer.
 	- [ ] MoGe-2 and the Marigold UNet run on the CPU on macOS. The UNet builds whole on CoreML but loads slowly from the compiled cache, which holding its session between estimates would pay once. MoGe-2 needs an export with a fixed token count before CoreML can take it.
 	- [ ] `compiled_graphs` is never trimmed. Each frame size the lighting estimator sees adds an entry ([scene-lighting.md](./reference/scene-lighting.md)), and a replaced model file leaves its old entries behind.
 	- [ ] Windows and Linux stay on ONNX Runtime 1.20.1 while macOS is on 1.32.0. Undecided: whether the other two move.
