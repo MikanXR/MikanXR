@@ -144,11 +144,29 @@ namespace MikanXR
 			JObject parameters= JsonSerializer.serializeToJson(request);
 			string requestFrame= MikanJsonRpc.FormatRequest(request.requestTypeName, parameters, request.requestId);
 
-			// Send the request frame to Mikan
-			MikanAPIResult result = _transport.SendRequestJson(requestFrame);
+			// The request is pending before its frame is sent, since the response can arrive on the
+			// transport's thread before the send returns
+			TaskCompletionSource<MikanResponse> promise= new TaskCompletionSource<MikanResponse>();
+			InsertPendingRequest(new PendingRequest()
+			{
+				requestId= request.requestId,
+				responseTypeName= request.ResponseTypeName,
+				promise= promise
+			});
 
-			// Create a request handler
-			return AddResponseHandler(request.requestId, result, request.ResponseTypeName);
+			// Send the request frame to Mikan
+			MikanAPIResult result= _transport.SendRequestJson(requestFrame);
+			if (result != MikanAPIResult.Success && RemovePendingRequest(request.requestId) != null)
+			{
+				promise.SetResult(new MikanResponse()
+				{
+					responseTypeName= nameof(MikanResponse),
+					requestId= request.requestId,
+					resultCode= result
+				});
+			}
+
+			return new MikanResponseFuture(this, request.requestId, promise);
 		}
 
 		private void InternalTextResponseCallback(string utf8ResponseString)

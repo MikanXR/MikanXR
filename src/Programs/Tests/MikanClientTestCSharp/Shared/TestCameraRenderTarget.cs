@@ -138,6 +138,12 @@ namespace Mikan
                     _ownerContext.OwnerApp.AvatarExercise?.WritePoses(mikanAPI, _cameraId, newFrameEvent.frame);
                 }
             }
+            else if (_cameraId != -1)
+            {
+                // Nothing is published, so the take has no frame of this client to join the poses
+                // to, but they are written under the index a publish would carry all the same
+                _ownerContext.OwnerApp.AvatarExercise?.WritePoses(mikanAPI, _cameraId, newFrameEvent.frame);
+            }
 
             return true;
 		}

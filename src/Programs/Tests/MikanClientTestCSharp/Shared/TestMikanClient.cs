@@ -39,6 +39,14 @@ namespace Mikan
 				return false;
 			}
 
+			// The managed transport comes without an avatar data writer, so it gets the managed
+			// one, which uploads through this client's HttpClient
+			if (_mikanAPI.AvatarDataWriter == null)
+			{
+				_mikanAPI.AvatarDataWriter = new MikanManagedAvatarDataWriter(
+					clientName, new TestHttpAvatarUploadTransport(_httpClient));
+			}
+
 			// Only a writer that owns the shared texture library wants the device
 			if (_mikanAPI.RenderTargetWriter != null &&
 				_mikanAPI.SetGraphicsDeviceInterface(

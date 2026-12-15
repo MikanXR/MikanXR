@@ -53,8 +53,10 @@ namespace MikanXR
 			set { _renderTargetAPI.Writer= value; }
 		}
 
-		// The writer the avatar requests go to. The native client installs its own, and a host
-		// without one answers them with RequestFailed.
+		// The writer the avatar requests go to. The native client installs its own. A managed
+		// client installs MikanManagedAvatarDataWriter after Initialize, with the client name and
+		// its own upload transport, and without a writer every avatar request answers
+		// RequestFailed.
 		public IMikanAvatarDataWriter AvatarDataWriter
 		{
 			get { return _avatarAPI.Writer; }

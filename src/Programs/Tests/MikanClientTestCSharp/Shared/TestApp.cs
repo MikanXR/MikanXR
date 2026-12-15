@@ -45,7 +45,8 @@ namespace Mikan
 
 		// --managed runs the client over MikanWebSocketTransport instead of MikanClientCore.dll,
 		// which exercises the managed transport against a live editor. That transport carries
-		// no shared texture writer, so the run renders locally and publishes nothing.
+		// no shared texture writer, so the run renders locally and publishes nothing. Its avatar
+		// requests go to MikanManagedAvatarDataWriter.
 		private bool _useManagedTransport = false;
 
 		// -dx and -gl pick the graphics backend. Direct3D exists on Windows only, where it is the
@@ -60,6 +61,7 @@ namespace Mikan
 		{
 			_clock = new Stopwatch();
 
+			bool useAvatarExercise = false;
 			foreach (string arg in args)
 			{
 				if (arg == "--managed")
@@ -76,8 +78,13 @@ namespace Mikan
 				}
 				else if (arg == "-avatar")
 				{
-					_avatarExercise = new TestAvatarExercise();
+					useAvatarExercise = true;
 				}
+			}
+
+			if (useAvatarExercise)
+			{
+				_avatarExercise = new TestAvatarExercise(_useManagedTransport);
 			}
 		}
 

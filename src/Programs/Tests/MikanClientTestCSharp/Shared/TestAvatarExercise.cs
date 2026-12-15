@@ -14,7 +14,8 @@ namespace Mikan
 	// the shot's stop closes the buffer. The recording's stop uploads every shot's buffer in one
 	// request and both models once, one from memory and one from a file. Every pose is a pure
 	// function of the frame index, so a reader of the take can recompute what was written. The
-	// data is the C++ test client's, so both clients write the same take.
+	// data is the C++ test client's, so both clients write the same take. Under --managed the
+	// managed writer takes no model from memory, so both models upload from files.
 	public class TestAvatarExercise
 	{
 		// The roots go round a circle in stage space once every CircleFrames frames. Joint 1 of
@@ -90,13 +91,16 @@ namespace Mikan
 		// Each avatar's model bytes and their SHA-256, made once
 		private readonly byte[][] _modelPayloads;
 		private readonly string[] _modelSha256s;
-		// The second avatar's model, written to the temp directory so it uploads from a file
-		private readonly string _modelFilePath;
+		// Where each model is written in the temp directory when it uploads from a file
+		private readonly string[] _modelFilePaths;
+		// The managed writer reads a model from its file alone
+		private readonly bool _modelsFromFiles;
 
 		private readonly List<PendingUpload> _pendingUploads = new List<PendingUpload>();
 
-		public TestAvatarExercise()
+		public TestAvatarExercise(bool modelsFromFiles)
 		{
+			_modelsFromFiles = modelsFromFiles;
 			_modelPayloads = new byte[s_avatars.Length][];
 			_modelSha256s = new string[s_avatars.Length];
 			using (SHA256 sha256 = SHA256.Create())
@@ -110,7 +114,12 @@ namespace Mikan
 				}
 			}
 
-			_modelFilePath = Path.Combine(Path.GetTempPath(), "MikanClientTestCSharp_avatar_model.vrm");
+			_modelFilePaths = new string[s_avatars.Length];
+			for (int avatarIndex = 0; avatarIndex < s_avatars.Length; ++avatarIndex)
+			{
+				string fileName = "MikanClientTestCSharp_avatar_model_" + s_avatars[avatarIndex].Name + ".vrm";
+				_modelFilePaths[avatarIndex] = Path.Combine(Path.GetTempPath(), fileName);
+			}
 		}
 
 		public void HandleRecordingStarted(MikanAPI mikanAPI, MikanRecordingStartedEvent startedEvent)
@@ -307,12 +316,17 @@ namespace Mikan
 
 			string label = "model of " + avatar.Name;
 			MikanResponseFuture future;
-			if (avatar.ModelFromFile)
+			if (avatar.ModelFromFile || _modelsFromFiles)
 			{
-				File.WriteAllBytes(_modelFilePath, payload);
+				string modelFilePath = _modelFilePaths[avatarIndex];
+				File.WriteAllBytes(modelFilePath, payload);
 
-				uploadRequest.model_path = _modelFilePath;
-				label += " from " + _modelFilePath;
+				uploadRequest.model_path = modelFilePath;
+				label += " from " + modelFilePath;
+				if (!avatar.ModelFromFile)
+				{
+					Console.WriteLine($"INFO: The model of {avatar.Name} uploads from a file, since the managed writer takes no model from memory");
+				}
 				future = mikanAPI.SendRequest(uploadRequest);
 			}
 			else
@@ -392,13 +406,16 @@ namespace Mikan
 				_pendingUploads.Clear();
 			}
 
-			try
+			foreach (string modelFilePath in _modelFilePaths)
 			{
-				File.Delete(_modelFilePath);
-			}
-			catch (IOException)
-			{
-				// Left for the temp directory's own cleanup
+				try
+				{
+					File.Delete(modelFilePath);
+				}
+				catch (IOException)
+				{
+					// Left for the temp directory's own cleanup
+				}
 			}
 		}
 

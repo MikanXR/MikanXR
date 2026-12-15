@@ -22,4 +22,9 @@
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<!-- The suite reads a closed avatar track's bytes through an internal member -->
+		<InternalsVisibleTo Include="unit_test_suite_csharp" />
+	</ItemGroup>
+
 </Project>

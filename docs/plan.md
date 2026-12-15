@@ -18,7 +18,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Signals that need runtime work: whether a marker volume sees its origin marker, and which writer last held a light group (a script's write is invisible)
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
 - [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
-	- [ ] The MikanXR_Blender add-on reads version 2: the `../shared/` mesh and model paths, `recording`, `shot_index` and `scene`
 	- [ ] The add-on places the `audio` stems by their anchors, so the device clock's drift against the plate is corrected in Blender
 	- [ ] The occlusion matte for a recording's shots, as a mask sequence with the add-on's compositor nodes for it
 	- [ ] Quad and box stencils
@@ -29,7 +28,8 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
 	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
-	- [ ] MikanXR_UE and the other integrations follow the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses
+	- [ ] MikanXR_Unity records its avatars over `MikanManagedAvatarDataWriter`, and MikanXR_VNyan and MikanXR_Warudo follow through the Unity package's runtime
+	- [ ] MikanXR_UE follows the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses, and what an Unreal avatar's model file is
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing
@@ -46,7 +46,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] `AppStage_AlignCameraByUtilityMarker` never applies the camera intrinsics to the viewport camera. Its overlay is drawn through whatever projection the viewport camera happens to hold.
 - [ ] `AMikanLightEnvironmentActor::UpdateKeyLight` sets the key light with `SetWorldRotation` and feeds the skydome its SH parameters globally, but both are in the capturing stage's space now. Correct while no stage carries a rotation. A rotated stage needs the UE side to rotate them by the stage actor's transform first.
 - [ ] `GuiPanel_ShapeComponent`'s parent picker offers scenes, anchors and shapes but not stencils, so a shape cannot be parented to a stencil from the panel even though the hierarchy allows it. The stencil and anchor pickers have the matching gap for shapes.
-- [ ] `TextureSourceNode` hands an 8-bit source to a shape material with no sRGB decode, so a quad showing a browser page draws lighter than the page. The surface cutout material decodes in its own graph.
 - [ ] Tell the user when surfaces exist and the scene's compositor graph has no surface-only depth-tested pass after the client layer, as a Pipeline panel signal ([pipeline.md](./reference/pipeline.md)). Such a graph draws surfaces under the client, so they never hide a performer.
 - [ ] Soft blended edges for surfaces in place of the cutout. A performer's soft edge in front of a surface shows the video under it rather than the surface, since the surface draws after the client layer.
 - [ ] Deleting a texture source leaves a surface's `texture_source_id` naming it. The surface reads it as none and says to pick a source, and nothing clears the id.
