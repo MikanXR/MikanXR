@@ -315,7 +315,7 @@ bool TakeShotWriter::writeMembers()
 	// The texture movies and the shapes that show them. A movie that failed costs its shapes their binding, not the
 	// shot.
 	placeTextures();
-	placeSurfaceMeshes();
+	placeShapeMeshes();
 
 	// The camera track, carried from the stage into the world
 	const std::filesystem::path stageTrackPath= workingFolder / (k_movieStem + ".pose.json");
@@ -345,6 +345,7 @@ bool TakeShotWriter::writeMembers()
 		manifestMesh.name= mesh.name;
 		manifestMesh.worldTransform= mesh.worldTransform;
 		manifestMesh.bClientHoldout= mesh.bClientHoldout;
+		manifestMesh.cullMode= mesh.cullMode;
 		if (!mesh.glbBytes
 			|| !ShotExport::writeSharedMesh(*mesh.glbBytes, m_recording.getSharedFolder(), manifestMesh.file, m_error))
 		{
@@ -353,6 +354,7 @@ bool TakeShotWriter::writeMembers()
 		}
 		m_manifest.meshes.push_back(manifestMesh);
 	}
+	m_manifest.stencils= m_setup.stencils;
 
 	// The scene's lighting
 	m_manifest.bHasLighting= m_setup.lighting.bHasLighting;
@@ -365,8 +367,9 @@ bool TakeShotWriter::writeMembers()
 		return false;
 	}
 
-	// The spot lights, keyed on the plate frames their bytes rode with
-	m_manifest.bHasLights= !m_setup.lights.empty();
+	// The spot lights, keyed on the plate frames their bytes rode with, and the pixel grids, a row of their image per
+	// plate frame
+	m_manifest.bHasLights= !m_setup.lights.empty() || !m_setup.pixelGrids.empty();
 	if (m_manifest.bHasLights)
 	{
 		std::vector<std::vector<uint8_t>> frameBytes;
@@ -375,7 +378,7 @@ bool TakeShotWriter::writeMembers()
 		{
 			frameBytes.push_back(writtenFrame.lightBytes);
 		}
-		if (!ShotExport::writeLights(m_setup.lights, frameBytes, m_shotFolder / ShotExport::k_lightsFileName, m_error))
+		if (!ShotExport::writeLights(m_setup.lights, m_setup.pixelGrids, frameBytes, m_shotFolder, m_error))
 		{
 			MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
 			return false;
@@ -484,18 +487,18 @@ void TakeShotWriter::placeTextures()
 	}
 }
 
-void TakeShotWriter::placeSurfaceMeshes()
+void TakeShotWriter::placeShapeMeshes()
 {
 	for (ShotShape& shape : m_manifest.shapes)
 	{
-		if (shape.kind != eShotShapeKind::surface || !shape.glbBytes)
+		if ((shape.kind != eShotShapeKind::surface && shape.kind != eShotShapeKind::model) || !shape.glbBytes)
 			continue;
 
 		std::string error;
 		if (!ShotExport::writeSharedMesh(*shape.glbBytes, m_recording.getSharedFolder(), shape.meshFile, error))
 		{
 			MIKAN_MT_LOG_WARNING("TakeShotWriter")
-				<< "The surface " << shape.name << " in " << m_shotFolder.filename().string()
+				<< "The shape " << shape.name << " in " << m_shotFolder.filename().string()
 				<< " carries no mesh: it could not be written: " << error;
 			shape.meshFile.clear();
 		}
@@ -545,10 +548,11 @@ bool TakeShotWriter::writeManifest()
 
 	MIKAN_MT_LOG_INFO("TakeShotWriter") << "Wrote " << m_shotFolder.string() << ": " << m_manifest.frameCount
 										<< " frames at " << m_manifest.frameRate << " fps, " << m_manifest.meshes.size()
-										<< " meshes, " << m_manifest.shapes.size() << " shapes, "
-										<< m_manifest.textures.size() << " texture movies, " << m_setup.lights.size()
-										<< " spot lights, " << m_manifest.audioStems.size() << " audio stems"
-										<< (m_manifest.bHasAvatars ? ", avatars" : "");
+										<< " meshes, " << m_manifest.stencils.size() << " stencils, "
+										<< m_manifest.shapes.size() << " shapes, " << m_manifest.textures.size()
+										<< " texture movies, " << m_setup.lights.size() << " spot lights, "
+										<< m_setup.pixelGrids.size() << " pixel grids, " << m_manifest.audioStems.size()
+										<< " audio stems" << (m_manifest.bHasAvatars ? ", avatars" : "");
 	return true;
 }
 

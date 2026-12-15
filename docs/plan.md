@@ -20,14 +20,13 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
 	- [ ] The add-on places the `audio` stems by their anchors, so the device clock's drift against the plate is corrected in Blender
 	- [ ] The occlusion matte for a recording's shots, as a mask sequence with the add-on's compositor nodes for it
-	- [ ] Quad and box stencils
-	- [ ] Box and model shapes in a shot's `shapes` block, beside the quads
 	- [ ] A shape that moves during a shot: a transform track per shape in place of the pose taken at shot begin
 	- [ ] The take encoder's wait queue is capped in frames, and a surface source's double-width picture about doubles its memory per frame. Cap it in bytes if large senders show it
-	- [ ] Pixel grids in a shot, beside the spot lights in `lights.json`
 	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
 	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
+	- [ ] `component create` of a DMX fixture through automation leaves it with no owner stage, and `stage_id` is read only, so a usable pixel grid or spot light needs the outliner
+	- [ ] The outliner's Add Pixel Grid places the new grid on universe 1 channel 1 even when other fixtures hold those channels
 	- [ ] No VRM 1.0 avatar has been recorded from any host. Warudo loads a normalized copy of a 1.0 file whose humanoid bones are rotated at rest, so its recorded skeleton would differ from the uploaded model
 	- [ ] Avatar recording from MikanXR_Warudo has not run in its URP mode, and no host has recorded morph weights driven by face tracking
 	- [ ] `MikanXR_UE` has recorded no morph weight other than zero: nothing drove the morphs of the VRM 0.x character checked on Unreal 5.5, and the VRM4U copy in its test project imports no morph targets on Unreal 5.8

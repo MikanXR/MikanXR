@@ -51,15 +51,18 @@ struct TakeShotSetup
 	glm::mat4 stageToWorld= glm::mat4(1.f);
 	// The camera's focus and aperture at the shot's start
 	ShotLens lens;
-	// The scene's enabled model stencils and its lighting
+	// The scene's enabled model stencils, its enabled quad and box stencils, and its lighting
 	std::vector<ShotMesh> meshes;
+	std::vector<ShotStencil> stencils;
 	ShotLighting lighting;
-	// The scene's quad and surface shapes the compositor draws, and the texture sources they draw, in the order of
-	// each frame's pictures
+	// The scene's quad, box, model and surface shapes the compositor draws, and the texture sources they draw, in the
+	// order of each frame's pictures
 	std::vector<ShotShape> shapes;
 	std::vector<TakeShotTextureSource> textureSources;
 	// The enabled spot lights of the scene's stage, in the order of each frame's light bytes
 	std::vector<ShotLight> lights;
+	// The enabled pixel grids of the scene's stage, whose pixels follow the spot lights' bytes in each frame, in order
+	std::vector<ShotPixelGrid> pixelGrids;
 };
 
 // The recording a shot belongs to, which its shots share
@@ -149,6 +152,8 @@ public:
 	const std::vector<TakeShotTextureSource>& getTextureSources() const { return m_setup.textureSources; }
 	// The lights whose bytes each frame carries, in order
 	const std::vector<ShotLight>& getLights() const { return m_setup.lights; }
+	// The pixel grids whose pixels each frame carries after the lights' bytes, in order
+	const std::vector<ShotPixelGrid>& getPixelGrids() const { return m_setup.pixelGrids; }
 
 	// The audio segment the shot's stems are in, held for the owner
 	int audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;
@@ -171,9 +176,9 @@ private:
 	// Worker. Moves each whole texture movie into the textures folder, and leaves a shape whose movie is missing
 	// without its binding.
 	void placeTextures();
-	// Worker. Writes each surface's mesh into the recording's shared folder, and leaves a surface whose mesh cannot
-	// be written without one.
-	void placeSurfaceMeshes();
+	// Worker. Writes each surface's and model's mesh into the recording's shared folder, and leaves a shape whose
+	// mesh cannot be written without one.
+	void placeShapeMeshes();
 	void removeShotFolder();
 
 	TakeRecordingContext m_recording;

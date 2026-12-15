@@ -6,6 +6,7 @@
 #include "MikanVariantTypes.h"
 #include "MovieDecoder.h"
 #include "PathUtils.h"
+#include "RGBPixelGridComponent.h"
 #include "ShotExport.h"
 #include "SurfaceShapeComponent.h"
 #include "TakeAudioStems.h"
@@ -14,6 +15,7 @@
 #include "TextureSourceComponent.h"
 
 #include "opencv2/core.hpp"
+#include "opencv2/imgcodecs.hpp"
 
 #include "glm/ext/matrix_transform.hpp"
 
@@ -1252,6 +1254,195 @@ bool take_recorder_test_light_keys_per_shot()
 
 namespace
 {
+constexpr int k_testGridColumns= 4;
+constexpr int k_testGridRows= 3;
+
+// As resolveTestShotSetupWithLights, with a box shape showing SRC_Browser, a model shape, a model stencil culled along
+// its local Z, a quad and a box stencil, and a 4 by 3 pixel grid wired from its lower right corner in a zig-zag
+bool resolveTestShotSetupWithSceneContent(const OutputFrame& frame, TakeShotSetup& outSetup,
+										  eTakeRecorderError& outError)
+{
+	resolveTestShotSetupWithLights(frame, outSetup, outError);
+
+	// Any GLB serves as the model's and the stencil's bytes
+	auto glbBytes= std::make_shared<std::vector<uint8_t>>();
+	ShotExport::makeSurfaceMeshGlb("mesh", {glm::vec3(0.f), glm::vec3(1.f, 0.f, 0.f), glm::vec3(0.f, 1.f, 0.f)},
+								   {glm::vec3(0.f, 0.f, 1.f), glm::vec3(0.f, 0.f, 1.f), glm::vec3(0.f, 0.f, 1.f)},
+								   {glm::vec2(0.f, 1.f), glm::vec2(1.f, 1.f), glm::vec2(0.f, 0.f)}, {0, 1, 2},
+								   *glbBytes);
+
+	TakeShotTextureSource textureSource;
+	textureSource.name= "SRC_Browser";
+	textureSource.width= k_testSourceWidth;
+	textureSource.height= k_testSourceHeight;
+	outSetup.textureSources.push_back(textureSource);
+
+	ShotShape box;
+	box.name= "SHP_Box";
+	box.kind= eShotShapeKind::box;
+	box.boxSize= glm::vec3(0.2f, 0.3f, 0.4f);
+	box.bCastsShadow= true;
+	box.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 1.f, -2.f));
+	box.materialName= "shapePT";
+	box.samplerName= "rgbaTexture";
+	box.textureName= "SRC_Browser";
+	outSetup.shapes.push_back(box);
+
+	ShotShape model;
+	model.name= "SHP_Model";
+	model.kind= eShotShapeKind::model;
+	model.glbBytes= glbBytes;
+	model.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(1.f, 0.f, -2.f));
+	outSetup.shapes.push_back(model);
+
+	ShotMesh occluder;
+	occluder.name= "STN_Occluder";
+	occluder.glbBytes= glbBytes;
+	occluder.cullMode= "zAxis";
+	outSetup.meshes.push_back(occluder);
+
+	ShotStencil window;
+	window.name= "STN_Window";
+	window.kind= eShotStencilKind::quad;
+	window.width= 1.2f;
+	window.height= 0.8f;
+	window.bDoubleSided= true;
+	outSetup.stencils.push_back(window);
+
+	ShotStencil desk;
+	desk.name= "STN_Desk";
+	desk.kind= eShotStencilKind::box;
+	desk.boxSize= glm::vec3(1.5f, 0.75f, 0.6f);
+	desk.cullMode= "xAxis";
+	outSetup.stencils.push_back(desk);
+
+	RGBPixelGridDefinition gridDefinition;
+	gridDefinition.resizeGrid(k_testGridColumns, k_testGridRows);
+	gridDefinition.setOriginPixel(eDMXPixelGridOrigin::lowerRight);
+	gridDefinition.setZigZag(true);
+
+	ShotPixelGrid grid;
+	grid.name= "GRID_Panel";
+	grid.worldTransform= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 2.f, -1.f));
+	grid.columns= k_testGridColumns;
+	grid.rows= k_testGridRows;
+	grid.pixelSizeMM= glm::vec3(30.f, 30.f, 10.f);
+	grid.pixelSeparationMM= glm::vec2(40.f, 40.f);
+	grid.maxWattage= 0.3f;
+	grid.lumensPerWatt= 83.f;
+	grid.wireIndices= TakeRecorderOutputComponent::makePixelGridWireIndices(gridDefinition);
+	outSetup.pixelGrids.push_back(grid);
+	return true;
+}
+
+// Each pixel's red is ten times its wire index and its blue 7, and its green is 0 until the key light's change and 200
+// after it
+bool readTestGridBytes(size_t gridIndex, const std::string& gridName, const OutputFrame& frame,
+					   std::vector<uint8_t>& outWireBytes)
+{
+	outWireBytes.clear();
+	for (int wireIndex= 0; wireIndex < k_testGridColumns * k_testGridRows; ++wireIndex)
+	{
+		outWireBytes.push_back(static_cast<uint8_t>(10 * wireIndex));
+		outWireBytes.push_back(frame.frameIndex < k_testLightChangeFrameIndex ? 0 : 200);
+		outWireBytes.push_back(7);
+	}
+	return true;
+}
+} // namespace
+
+bool take_recorder_test_scene_content_per_shot()
+{
+	UNIT_TEST_BEGIN(
+		"a shot carries its box and model shapes, its quad and box stencils, its model stencil's cull mode, "
+		"and a pixel grid's image in grid order with a row per plate frame")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+	recorder->setShotSetupResolver(&resolveTestShotSetupWithSceneContent);
+	recorder->setSourcePixelReader(&readTestSourcePixels);
+	recorder->setLightByteReader(&readTestLightBytes);
+	recorder->setPixelGridByteReader(&readTestGridBytes);
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	writeTestShot(*recorder, 1, 100, getTestSteadyClockUs());
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	success&= UNIT_TEST_CHECK(recorder->getFramesDropped() == 0);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot["shapes"].array_size() == 2 && shot["stencils"].array_size() == 2
+							  && shot["meshes"].array_size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const configuru::Config& box= shot["shapes"][0];
+	success&= UNIT_TEST_CHECK(box["kind"].as_string() == "box" && box["texture"].as_string() == "SRC_Browser");
+	success&= UNIT_TEST_CHECK(std::fabs(box["size_z"].as_float() - 0.4f) < 1e-6f && box["casts_shadow"].as_bool());
+	// The model's GLB lands in the shared folder, which its entry names
+	const configuru::Config& model= shot["shapes"][1];
+	success&= UNIT_TEST_CHECK(model["kind"].as_string() == "model" && model.has_key("mesh"));
+	const std::string modelMesh= model.has_key("mesh") ? model["mesh"].as_string() : std::string();
+	success&= UNIT_TEST_CHECK(modelMesh.rfind("../shared/meshes/", 0) == 0
+							  && std::filesystem::exists((shotFolder / modelMesh).lexically_normal()));
+	success&= UNIT_TEST_CHECK(shot["meshes"][0]["cull_mode"].as_string() == "zAxis");
+	success&= UNIT_TEST_CHECK(shot["stencils"][0]["kind"].as_string() == "quad"
+							  && shot["stencils"][0]["cull_mode"].as_string() == "none");
+	success&= UNIT_TEST_CHECK(shot["stencils"][1]["kind"].as_string() == "box"
+							  && shot["stencils"][1]["cull_mode"].as_string() == "xAxis");
+
+	const configuru::Config lights= parseTakeRecorderJsonFile(shotFolder / "lights.json");
+	success&= UNIT_TEST_CHECK(lights.is_object() && lights["lights"].array_size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	// The grid's bytes follow the spot lights' without disturbing their keys
+	const std::vector<std::vector<int64_t>> expectedKeyKeys= {{0, 255, 180, 120},
+															  {k_testLightChangeFrameIndex - 100, 0, 40, 255}};
+	success&= UNIT_TEST_CHECK(readTestLightKeys(lights, "LIGHT_Key") == expectedKeyKeys);
+	const configuru::Config& gridConfig= lights["lights"][2];
+	success&= UNIT_TEST_CHECK(gridConfig["kind"].as_string() == "pixel_grid");
+	success&= UNIT_TEST_CHECK(gridConfig["pixels"].as_string() == "lights/GRID_Panel.png");
+
+	std::ifstream imageFile(shotFolder / "lights" / "GRID_Panel.png", std::ios::binary);
+	const std::vector<uint8_t> imageBytes((std::istreambuf_iterator<char>(imageFile)),
+										  std::istreambuf_iterator<char>());
+	const cv::Mat image= cv::imdecode(imageBytes, cv::IMREAD_UNCHANGED);
+	success&= UNIT_TEST_CHECK(image.type() == CV_8UC3 && image.cols == k_testGridColumns * k_testGridRows
+							  && image.rows == k_testShotFrames);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// From the lower right corner in a zig-zag, the top row's wires run 11 to 8 from the left, the middle row's 4 to 7,
+	// and the bottom row's 3 to 0. Pixel x is row * columns + column, and OpenCV hands the pixels back BGR.
+	const int expectedWireIndices[k_testGridColumns * k_testGridRows]= {11, 10, 9, 8, 4, 5, 6, 7, 3, 2, 1, 0};
+	for (int pixel= 0; pixel < k_testGridColumns * k_testGridRows; ++pixel)
+	{
+		const uint8_t red= static_cast<uint8_t>(10 * expectedWireIndices[pixel]);
+		success&= UNIT_TEST_CHECK(image.at<cv::Vec3b>(0, pixel) == cv::Vec3b(7, 0, red));
+		// Row 6 is the plate frame the change was composited on
+		success&=
+			UNIT_TEST_CHECK(image.at<cv::Vec3b>(k_testLightChangeFrameIndex - 101, pixel) == cv::Vec3b(7, 0, red));
+		success&=
+			UNIT_TEST_CHECK(image.at<cv::Vec3b>(k_testLightChangeFrameIndex - 100, pixel) == cv::Vec3b(7, 200, red));
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
 // As resolveTestShotSetup, with a surface drawing SRC_Character, which has a picture, and one drawing SRC_Absent,
 // whose sender is gone, both kept with their alpha
 bool resolveTestShotSetupWithSurfaces(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
@@ -1515,6 +1706,7 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_without_pictures_is_black);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_that_fails_costs_only_its_binding);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_light_keys_per_shot);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_scene_content_per_shot);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_size_rule);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_source_layout_rule);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_color_alpha_movies);

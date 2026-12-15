@@ -35,6 +35,8 @@ struct ShotMesh
 	// Mesh local to the editor's world
 	glm::mat4 worldTransform= glm::mat4(1.f);
 	bool bClientHoldout= true;
+	// The stencil's cull mode by its project name: none, zAxis, yAxis or xAxis
+	std::string cullMode= "none";
 };
 
 // The scene's lighting probe. The environment and the key light direction are in
@@ -56,15 +58,18 @@ struct ShotManifestMesh
 	std::string file;
 	glm::mat4 worldTransform= glm::mat4(1.f);
 	bool bClientHoldout= true;
+	std::string cullMode= "none";
 };
 
 enum class eShotShapeKind : int
 {
 	quad,
 	surface,
+	box,
+	model,
 };
 
-// A quad or surface shape of the shot's scene
+// A quad, box, model or surface shape of the shot's scene
 struct ShotShape
 {
 	std::string name;
@@ -73,15 +78,18 @@ struct ShotShape
 	// picture's top row at local +Y
 	float width= 1.f;
 	float height= 1.f;
+	// A box's size along its local axes, the box centred on the origin
+	glm::vec3 boxSize= glm::vec3(1.f);
 	bool bDoubleSided= true;
 	bool bCastsShadow= false;
 	// A surface's cutout threshold on the picture's alpha
 	float alphaCutoff= 0.f;
-	// A surface's bent mesh as it stood when the shot began, in the shape's local frame, null when it had none
+	// A surface's bent mesh as it stood when the shot began, in the shape's local frame, or a model's GLB, null when it
+	// had none
 	std::shared_ptr<const std::vector<uint8_t>> glbBytes;
 	// Relative to the shot folder, ../shared/meshes/<sha256>.glb once the mesh is written, empty without one
 	std::string meshFile;
-	// Shape local to the editor's world, without a quad's size
+	// Shape local to the editor's world, without a quad's or a box's size
 	glm::mat4 worldTransform= glm::mat4(1.f);
 	// The material the shape draws with, the texture uniform it samples, and the texture movie that uniform shows,
 	// all empty when the shape's graph is not the one pattern understood or its picture was not written
@@ -102,6 +110,51 @@ struct ShotLight
 	// A light at full output emits maxWattage * lumensPerWatt lumens
 	float maxWattage= 0.f;
 	float lumensPerWatt= 0.f;
+};
+
+// An RGB pixel grid of the shot's scene's stage, as it stood when the shot began
+struct ShotPixelGrid
+{
+	std::string name;
+	// Grid local to the editor's world. Columns run along local +X and rows along local -Y, centred on the origin, and
+	// the panel faces +Z.
+	glm::mat4 worldTransform= glm::mat4(1.f);
+	int columns= 0;
+	int rows= 0;
+	// One pixel's box, Z the panel's depth, and the centre to centre spacing of neighbouring pixels
+	glm::vec3 pixelSizeMM= glm::vec3(0.f);
+	glm::vec2 pixelSeparationMM= glm::vec2(0.f);
+	// The fixture's one emitter spec
+	float maxWattage= 0.f;
+	float lumensPerWatt= 0.f;
+	// For each pixel in grid order, row by row from the top row and each row from the left column as the panel is seen
+	// from its front, the pixel's index in the fixture's wire order
+	std::vector<int> wireIndices;
+
+	int getPixelCount() const { return columns * rows; }
+};
+
+enum class eShotStencilKind : int
+{
+	quad,
+	box,
+};
+
+// A quad or box stencil of the shot's scene, as it stood when the shot began
+struct ShotStencil
+{
+	std::string name;
+	eShotStencilKind kind= eShotStencilKind::quad;
+	// A quad's size in its local XY plane, centred on the origin
+	float width= 1.f;
+	float height= 1.f;
+	// A box's size along its local axes, centred on the origin
+	glm::vec3 boxSize= glm::vec3(1.f);
+	bool bDoubleSided= false;
+	// The stencil's cull mode by its project name: none, zAxis, yAxis or xAxis
+	std::string cullMode= "none";
+	// Stencil local to the editor's world, without its size
+	glm::mat4 worldTransform= glm::mat4(1.f);
 };
 
 // The shot camera's lens as it stood when the shot began
@@ -158,6 +211,7 @@ struct ShotManifest
 	std::string plateFileName;
 	ShotLens lens;
 	std::vector<ShotManifestMesh> meshes;
+	std::vector<ShotStencil> stencils;
 	bool bHasLighting= false;
 	bool bHasLights= false;
 	bool bHasAvatars= false;
@@ -179,7 +233,7 @@ struct RecordingManifestShot
 };
 
 // The writers of a recording folder's members: recording.json, the shared meshes, and
-// each shot's camera track, lighting, environment map, spot lights and shot.json. They run on the
+// each shot's camera track, lighting, environment map, spot lights, pixel grid images and shot.json. They run on the
 // take recorder's workers, so they log through the thread safe macros and touch no
 // editor state.
 namespace ShotExport
@@ -205,6 +259,7 @@ inline const std::string k_framesFileName= "frames.json";
 inline const std::string k_lightingFileName= "lighting.json";
 inline const std::string k_environmentFileName= "environment.hdr";
 inline const std::string k_lightsFileName= "lights.json";
+inline const std::string k_lightsFolderName= "lights";
 inline const std::string k_avatarTableFileName= "avatars.json";
 inline const std::string k_avatarRecordsFileName= "avatars.bin";
 constexpr int k_environmentWidth= 128;
@@ -228,13 +283,22 @@ bool writeCameraTrack(const PoseTrack& stageTrack, const glm::mat4& stageToWorld
 					  std::string& outError);
 bool writeLighting(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
 bool writeEnvironmentMap(const ShotLighting& lighting, const std::filesystem::path& path, std::string& outError);
-// The spot lights and the track of their channel bytes, from frameBytes holding each plate frame's bytes in frame
-// order, three per light in light order. A frame short of bytes reads zeros for the lights it lacks. Each light's
-// keys are [frame, red, green, blue] on frame 0 and on every frame its bytes change.
-configuru::Config makeLightsConfig(const std::vector<ShotLight>& lights,
+// The spot lights with the track of their channel bytes, and the pixel grids naming their images, from frameBytes
+// holding each plate frame's bytes in frame order: three per spot light in light order, then each grid's pixels in
+// grid order, three per pixel. A frame short of bytes reads zeros for the lights it lacks. Each spot light's keys are
+// [frame, red, green, blue] on frame 0 and on every frame its bytes change.
+configuru::Config makeLightsConfig(const std::vector<ShotLight>& lights, const std::vector<ShotPixelGrid>& grids,
 								   const std::vector<std::vector<uint8_t>>& frameBytes);
-bool writeLights(const std::vector<ShotLight>& lights, const std::vector<std::vector<uint8_t>>& frameBytes,
-				 const std::filesystem::path& path, std::string& outError);
+// lights.json in the shot folder, and each grid's image in its lights folder
+bool writeLights(const std::vector<ShotLight>& lights, const std::vector<ShotPixelGrid>& grids,
+				 const std::vector<std::vector<uint8_t>>& frameBytes, const std::filesystem::path& shotFolder,
+				 std::string& outError);
+// Each grid's image as the shot names it, lights/<stem>.png, the stems unique within the shot ignoring case
+std::vector<std::string> makePixelGridFiles(const std::vector<ShotPixelGrid>& grids);
+// A grid's image as an 8-bit BGR picture: a column per pixel in grid order and a row per plate frame, read from each
+// frame's bytes at firstByte. A frame short of bytes reads zeros. Empty with no frame or no pixel.
+void makePixelGridImage(const ShotPixelGrid& grid, size_t firstByte,
+						const std::vector<std::vector<uint8_t>>& frameBytes, cv::Mat& outBgr);
 // Writes the GLB to <sharedFolder>/meshes/<sha256>.glb unless that file is there, and
 // hands back the file as a shot lists it
 bool writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
