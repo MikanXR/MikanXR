@@ -28,7 +28,8 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
 	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a recording in the editor: a file video source that opens a shot folder
-	- [ ] MikanXR_UE and the other integrations follow the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses
+	- [ ] MikanXR_Unity records its avatars over `MikanManagedAvatarDataWriter`, and MikanXR_VNyan and MikanXR_Warudo follow through the Unity package's runtime
+	- [ ] MikanXR_UE follows the avatar and recording API: shot events, a buffer per shot, the shot index on uploads, `client_frame_index` on the publish and the poses, and what an Unreal avatar's model file is
 	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing

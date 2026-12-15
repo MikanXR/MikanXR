@@ -15,6 +15,8 @@ namespace MikanXR
 			success &= mikanAPITests.RunAllTests();
 			MikanAvatarAPIUnitTests mikanAvatarAPITests = new MikanAvatarAPIUnitTests();
 			success &= mikanAvatarAPITests.RunAllTests();
+			MikanManagedAvatarDataWriterUnitTests managedAvatarWriterTests = new MikanManagedAvatarDataWriterUnitTests();
+			success &= managedAvatarWriterTests.RunAllTests();
 
 			if (success)
 			{

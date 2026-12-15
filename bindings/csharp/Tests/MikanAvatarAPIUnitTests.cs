@@ -6,9 +6,8 @@ using System.Threading;
 
 namespace MikanXR
 {
-	// The avatar requests are answered in the client and never reach the wire. The suite loads no
-	// native library, so these drive MikanAPI's routing over a fake transport and a writer that
-	// records what it is handed.
+	// The avatar requests are answered in the client and never reach the wire. These drive
+	// MikanAPI's routing over a fake transport and a writer that records what it is handed.
 	public class MikanAvatarAPIUnitTests
 	{
 		public bool RunAllTests()
@@ -419,7 +418,7 @@ namespace MikanXR
 			return success;
 		}
 
-		private static MikanAPI MakeApi(MikanAPIUnitTests.FakeTransport transport, IMikanAvatarDataWriter writer)
+		internal static MikanAPI MakeApi(MikanAPIUnitTests.FakeTransport transport, IMikanAvatarDataWriter writer)
 		{
 			var api = new MikanAPI(transport, null);
 			api.Initialize("AvatarTest", MikanLogLevel.Error);
@@ -429,7 +428,7 @@ namespace MikanXR
 		}
 
 		// The HTTP base url comes from the editor's connected event
-		private static void ConnectWithHttpPort(MikanAPI api, MikanAPIUnitTests.FakeTransport transport, int httpPort)
+		internal static void ConnectWithHttpPort(MikanAPI api, MikanAPIUnitTests.FakeTransport transport, int httpPort)
 		{
 			var connectedEvent = new MikanConnectedEvent()
 			{
