@@ -685,6 +685,11 @@ msgid "Movies"
 msgstr ""
 
 #. Section: assets
+msgctxt "assets.folderRecordings"
+msgid "Recordings"
+msgstr ""
+
+#. Section: assets
 #, fuzzy
 msgctxt "assets.folderScripts"
 msgid "Scripts"
@@ -807,6 +812,11 @@ msgid "Load Shape Material"
 msgstr "シェイプマテリアルを読み込む"
 
 #. Section: assets
+msgctxt "assets.loadShotDialogTitle"
+msgid "Load Shot"
+msgstr ""
+
+#. Section: assets
 #, fuzzy
 msgctxt "assets.loadTextureDialogTitle"
 msgid "Load Texture"
@@ -826,7 +836,7 @@ msgstr "マテリアルアセット"
 
 #. Section: assets
 msgctxt "assets.mediaFilterDescription"
-msgid "Capture, Movie, or Image Files (*.stillphoto;*.stillcamera;*.trackcamera;*.mp4;*.mov;*.m4v;*.mkv;*.avi;*.jpg;*.jpeg;*.png;*.bmp;*.tga)"
+msgid "Capture, Shot, Movie, or Image Files (*.stillphoto;*.stillcamera;*.trackcamera;shot.json;*.mp4;*.mov;*.m4v;*.mkv;*.avi;*.jpg;*.jpeg;*.png;*.bmp;*.tga)"
 msgstr ""
 
 #. Section: assets
@@ -869,6 +879,11 @@ msgid "Bundled with the application (read only)"
 msgstr "アプリケーション付属 (読み取り専用)"
 
 #. Section: assets
+msgctxt "assets.recordedShot"
+msgid "Written by the take recorder. Drag a shot onto a file video source's Media Path to replay it."
+msgstr ""
+
+#. Section: assets
 #, fuzzy, c-format
 msgctxt "assets.referrerComponentFmt"
 msgid "Component '%s' (%s)"
@@ -909,6 +924,11 @@ msgstr "シェイプグラフファイル (*.shapegraph)"
 msgctxt "assets.shapeMaterialFilterDescription"
 msgid "Shape Material Files (*.shapemat)"
 msgstr "シェイプマテリアルファイル (*.shapemat)"
+
+#. Section: assets
+msgctxt "assets.shotFilterDescription"
+msgid "Shot Manifests (shot.json)"
+msgstr ""
 
 #. Section: assets
 #, fuzzy

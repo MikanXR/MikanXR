@@ -166,6 +166,14 @@ struct ShotLens
 	float apertureDiameterMM= 0.f;
 };
 
+// The camera the shot was recorded from, and the stage its camera track was carried out of into the world
+struct ShotCamera
+{
+	bool bHasCamera= false;
+	MikanCameraID cameraId= INVALID_MIKAN_ID;
+	glm::mat4 stageToWorld= glm::mat4(1.f);
+};
+
 // A texture movie as shot.json lists it, one per texture source the shot's shapes draw
 struct ShotManifestTexture
 {
@@ -210,6 +218,7 @@ struct ShotManifest
 	int64_t durationUs= 0;
 	std::string plateFileName;
 	ShotLens lens;
+	ShotCamera camera;
 	std::vector<ShotManifestMesh> meshes;
 	std::vector<ShotStencil> stencils;
 	bool bHasLighting= false;
@@ -265,6 +274,8 @@ inline const std::string k_avatarRecordsFileName= "avatars.bin";
 constexpr int k_environmentWidth= 128;
 constexpr int k_environmentHeight= 64;
 inline const std::string k_colorAlphaLayoutName= "color_alpha";
+// The shot.json member holding ShotCamera, since "camera" already names the camera track file
+inline const std::string k_cameraSetupKey= "camera_setup";
 
 // shot_01_<scene>: the 1-based shot number in two digits and the scene name made file safe
 std::string makeShotFolderName(int32_t shotIndex, const std::string& sceneName);

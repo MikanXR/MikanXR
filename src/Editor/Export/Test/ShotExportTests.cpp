@@ -9,6 +9,7 @@
 #include "RecordingRequestHandler.h"
 #include "ShotAvatarExport.h"
 #include "ShotExport.h"
+#include "ShotReader.h"
 #include "SphericalHarmonics.h"
 #include "TakeShotWriter.h"
 
@@ -641,6 +642,7 @@ bool shot_export_test_shot_manifest()
 	success&= UNIT_TEST_CHECK(!shot.has_key("textures"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("shapes"));
 	success&= UNIT_TEST_CHECK(!shot.has_key("lights"));
+	success&= UNIT_TEST_CHECK(!shot.has_key(ShotExport::k_cameraSetupKey));
 
 	const auto& meshes= shot["meshes"].as_array();
 	success&= UNIT_TEST_CHECK(meshes.size() == 1);
@@ -702,6 +704,64 @@ bool shot_export_test_shot_manifest()
 		success&= UNIT_TEST_CHECK(std::fabs(entry["frame_rate"].as_double() - 29.97) < 1e-9);
 		success&= UNIT_TEST_CHECK(entry["duration_us"].as_integer<int64_t>() == 3970000);
 	}
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_shot_reader()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("the shot reader resolves the plate and camera track, and reads the lens, the camera's stage and "
+					"the rate, and refuses a shot without the camera's stage or of another format")
+	FixtureDir fixture;
+	std::string error;
+	const glm::mat4 stageToWorld= makeStageToWorld();
+	success&= UNIT_TEST_CHECK(ShotExport::writeCameraTrack(makeStageTrack(), stageToWorld,
+														   fixture.shotFolder / ShotExport::k_cameraFileName, error));
+	writeBytes(fixture.shotFolder / "plate.mp4", {0, 0, 0, 1});
+
+	ShotManifest manifest= makeManifest();
+	manifest.lens.focusDistance= 2.5f;
+	manifest.lens.apertureDiameterMM= 3.25f;
+	manifest.camera.bHasCamera= true;
+	manifest.camera.cameraId= 77;
+	manifest.camera.stageToWorld= stageToWorld;
+	const std::filesystem::path shotPath= fixture.shotFolder / ShotExport::k_shotFileName;
+	success&=
+		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
+
+	success&= UNIT_TEST_CHECK(ShotReader::isShotManifestPath(shotPath));
+	success&= UNIT_TEST_CHECK(!ShotReader::isShotManifestPath(fixture.shotFolder / ShotExport::k_cameraFileName));
+
+	ShotReplayManifest replay;
+	success&= UNIT_TEST_CHECK(ShotReader::readShotReplayManifest(shotPath, replay, error));
+	success&= UNIT_TEST_CHECK(replay.platePath == (fixture.shotFolder / "plate.mp4").lexically_normal());
+	success&= UNIT_TEST_CHECK(replay.cameraTrackPath
+							  == (fixture.shotFolder / ShotExport::k_cameraFileName).lexically_normal());
+	success&= UNIT_TEST_CHECK(replay.lens.focusDistance == 2.5f && replay.lens.apertureDiameterMM == 3.25f);
+	success&= UNIT_TEST_CHECK(replay.camera.bHasCamera && replay.camera.cameraId == 77);
+	success&= UNIT_TEST_CHECK(maxElementDifference(replay.camera.stageToWorld, stageToWorld) < 1e-6f);
+	success&= UNIT_TEST_CHECK(std::fabs(replay.frameRate - manifest.frameRate) < 1e-6);
+	success&= UNIT_TEST_CHECK(replay.sceneName == "Stage");
+
+	// A shot written before shot.json carried the camera's stage cannot place its camera
+	manifest.camera= ShotCamera();
+	success&=
+		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
+	error.clear();
+	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(shotPath, replay, error));
+	success&= UNIT_TEST_CHECK(error.find(ShotExport::k_cameraSetupKey) != std::string::npos);
+
+	// Any other JSON, a missing plate, and a missing file are refused
+	success&= UNIT_TEST_CHECK(
+		!ShotReader::readShotReplayManifest(fixture.shotFolder / ShotExport::k_cameraFileName, replay, error));
+	manifest.camera.bHasCamera= true;
+	manifest.camera.stageToWorld= stageToWorld;
+	manifest.plateFileName= "missing.mp4";
+	success&=
+		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
+	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(shotPath, replay, error));
+	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(fixture.shotFolder / "nothing.json", replay, error));
 	UNIT_TEST_COMPLETE()
 }
 
@@ -1956,6 +2016,7 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_folder_names);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_camera_track);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_manifest);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_reader);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shapes_and_textures);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_surfaces_and_color_alpha);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_color_alpha_packing);

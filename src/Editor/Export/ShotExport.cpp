@@ -600,6 +600,14 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	lens["aperture_diameter_mm"]= static_cast<double>(manifest.lens.apertureDiameterMM);
 	pt["lens"]= lens;
 
+	if (manifest.camera.bHasCamera)
+	{
+		configuru::Config cameraSetup= configuru::Config::object();
+		cameraSetup["id"]= static_cast<int64_t>(manifest.camera.cameraId);
+		cameraSetup["stage_to_world"]= matrixToRowMajorConfig(manifest.camera.stageToWorld);
+		pt[k_cameraSetupKey]= cameraSetup;
+	}
+
 	pt["meshes"]= meshes;
 
 	if (!manifest.stencils.empty())

@@ -15,4 +15,7 @@
 //     and a solved pose offset, and an absent offset stays absent
 //   - play, pause, stop, and seek move the playback state on a component with
 //     no media open, and a trackless component offers no pose
+//   - a shot opened through the component publishes each frame's recorded stage
+//     pose with an identity offset, offers its lens, and a reopen on a missing
+//     path or on JSON that is no shot forgets the shot and reads as failed
 bool run_file_video_source_tests();

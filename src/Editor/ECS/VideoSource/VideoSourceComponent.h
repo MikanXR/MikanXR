@@ -136,6 +136,9 @@ public:
 	virtual bool getCameraIntrinsics(MikanVideoSourceIntrinsics& out_camera_intrinsics) const;
 	virtual bool setCameraIntrinsics(const MikanVideoSourceIntrinsics& camera_intrinsics);
 	virtual glm::mat4 getProjectionMatrix() const;
+	// Moves on whenever the intrinsics may have changed, so a view that undistorts
+	// with a copy of them knows to read them again
+	inline uint32_t getIntrinsicsRevision() const { return m_intrinsicsRevision; }
 
 	virtual bool isVideoSettingSupported(const eVideoSettingType property_type) const;
 	virtual bool setVideoSetting(const eVideoSettingType property_type, float desiredFraction);
@@ -188,4 +191,5 @@ protected:
 	std::atomic_bool m_bHasAnyActiveViews{false};
 
 	glm::mat4 m_projectionMatrix;
+	std::atomic<uint32_t> m_intrinsicsRevision{0};
 };

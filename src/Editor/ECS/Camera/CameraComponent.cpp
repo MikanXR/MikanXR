@@ -502,8 +502,10 @@ void CameraComponent::update(float deltaSeconds)
 	// source, or an ARKit source that hasn't received a pose yet) - see
 	// IFrameCoupledPoseProvider.h for the full backward-compatibility argument.
 	VideoSourceComponentPtr videoSourceComponent= getVideoSourceComponent();
-	if (auto poseProvider= std::dynamic_pointer_cast<IFrameCoupledPoseProvider>(videoSourceComponent))
+	if (auto poseProvider= getFrameCoupledPoseProvider())
 	{
+		maybeApplyFrameCoupledLens(*poseProvider);
+
 		glm::mat4 transform;
 		MikanVideoSourceIntrinsics intrinsics;
 		uint32_t frameSeq;
@@ -568,6 +570,28 @@ void CameraComponent::maybeUpdateFrameCoupledIntrinsics(VideoSourceComponentPtr 
 	}
 
 	videoSourceComponent->setCameraIntrinsics(newIntrinsics);
+}
+
+std::shared_ptr<IFrameCoupledPoseProvider> CameraComponent::getFrameCoupledPoseProvider() const
+{
+	return std::dynamic_pointer_cast<IFrameCoupledPoseProvider>(getVideoSourceComponent());
+}
+
+void CameraComponent::maybeApplyFrameCoupledLens(const IFrameCoupledPoseProvider& poseProvider)
+{
+	float focusDistance= 0.f;
+	float apertureDiameterMM= 0.f;
+	uint32_t lensSerial= 0;
+	if (!poseProvider.getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial)
+		|| lensSerial == m_appliedFrameCoupledLensSerial)
+	{
+		return;
+	}
+
+	m_appliedFrameCoupledLensSerial= lensSerial;
+	CameraDefinitionPtr cameraDefinition= getCameraDefinition();
+	cameraDefinition->setFocusDistance(focusDistance);
+	cameraDefinition->setApertureDiameterMM(apertureDiameterMM);
 }
 
 void CameraComponent::updateAperturePoseFromTrackingMount()
@@ -799,6 +823,16 @@ bool CameraComponent::getStageSpaceAperturePose(glm::mat4& outCameraPose) const
 	{
 		outCameraPose= m_compositedFramePose_StageSpace;
 		return true;
+	}
+
+	// A frame-coupled source drives the camera ahead of any tracking mount, as
+	// update() does, so the readers of this pose see the pose of the frame
+	if (auto poseProvider= getFrameCoupledPoseProvider())
+	{
+		MikanVideoSourceIntrinsics intrinsics;
+		uint32_t frameSeq= 0;
+		if (poseProvider->getLatestFrameCoupledPose(outCameraPose, intrinsics, frameSeq))
+			return true;
 	}
 
 	// Compute the aperture pose in stage space

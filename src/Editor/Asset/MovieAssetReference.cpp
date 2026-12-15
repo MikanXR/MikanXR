@@ -3,6 +3,7 @@
 #include "CaptureAssetReference.h"
 #include "MovieDecoder.h"
 #include "PathUtils.h"
+#include "ShotAssetReference.h"
 #include "TextureAssetReference.h"
 
 #include "opencv2/opencv.hpp"
@@ -49,6 +50,10 @@ MediaAssetReferenceFactory::MediaAssetReferenceFactory()
 	char const* const* capturePatterns= CaptureAssetReferenceFactory::getCaptureFilterPatterns();
 	for (int i= 0; i < CaptureAssetReferenceFactory::getCaptureFilterPatternCount(); ++i)
 		m_filterPatterns.push_back(capturePatterns[i]);
+
+	char const* const* shotPatterns= ShotAssetReferenceFactory::getShotFilterPatterns();
+	for (int i= 0; i < ShotAssetReferenceFactory::getShotFilterPatternCount(); ++i)
+		m_filterPatterns.push_back(shotPatterns[i]);
 
 	char const* const* moviePatterns= MovieAssetReferenceFactory::getMovieFilterPatterns();
 	for (int i= 0; i < MovieAssetReferenceFactory::getMovieFilterPatternCount(); ++i)

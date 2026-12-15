@@ -305,6 +305,14 @@ protected:
 	void maybeUpdateFrameCoupledIntrinsics(VideoSourceComponentPtr videoSourceComponent,
 										   const struct MikanVideoSourceIntrinsics& newIntrinsics);
 
+	// The video source as a frame-coupled pose provider, null when the camera has no
+	// source or its source delivers no pose with its frames
+	virtual std::shared_ptr<IFrameCoupledPoseProvider> getFrameCoupledPoseProvider() const;
+
+	// Writes a lens the provider offers into the focus and aperture once per offer,
+	// so the write is a recorded edit an undo reverts and later edits stand
+	void maybeApplyFrameCoupledLens(const IFrameCoupledPoseProvider& poseProvider);
+
 	// Turns an event holding the video resolution and its matching intrinsics into one
 	// holding the sizes a client should actually render at
 	void applyClientRenderScales(struct MikanCameraNewPropertiesEvent& inOutPropertiesEvent) const;
@@ -314,4 +322,5 @@ private:
 	VRDevicePoseViewPtr m_trackingMountPoseView_StageSpace;
 	bool m_bCompositedFramePosePinned= false;
 	glm::mat4 m_compositedFramePose_StageSpace= glm::mat4(1.f);
+	uint32_t m_appliedFrameCoupledLensSerial= 0;
 };

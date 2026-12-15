@@ -43,8 +43,9 @@ public:
 	static int getMovieFilterPatternCount() { return 5; }
 };
 
-// Row metadata for a property that accepts a capture, a raw movie, or a raw
-// image, since a file video source plays all three through one path. It only
+// Row metadata for a property that accepts a capture, a take recorder shot's
+// shot.json, a raw movie, or a raw image, since a file video source plays all
+// four through one path. It only
 // ever filters drops, so the movie reference stands in as the prototype.
 class MediaAssetReferenceFactory : public TypedAssetReferenceFactory<MovieAssetReference, AssetReferenceConfig>
 {

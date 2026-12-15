@@ -227,9 +227,15 @@ void VideoFrameDistortionView::setGrayscaleUndistortDisabled(bool bDisabled)
 
 void VideoFrameDistortionView::ensureFrameBufferSize(int width, int height)
 {
-	// If the frame size hasn't changed, then bail
+	// The same size keeps the buffers, and new intrinsics, from a media swap or a
+	// calibration, only rebuild the map
 	if (m_frameWidth == width && m_frameHeight == height)
 	{
+		if (m_intrinsicsRevision != m_videoSourceComponent->getIntrinsicsRevision())
+		{
+			readSourceIntrinsics();
+			rebuildDistortionMap();
+		}
 		return;
 	}
 
@@ -238,26 +244,7 @@ void VideoFrameDistortionView::ensureFrameBufferSize(int width, int height)
 	m_frameHeight= height;
 
 	// Update intrinsics first in case the resolution changed
-	MikanVideoSourceIntrinsics mikanIntrinsics;
-	if (m_videoSourceComponent->getCameraIntrinsics(mikanIntrinsics))
-	{
-		if (mikanIntrinsics.intrinsics_type == MikanIntrinsicsType::MONO_CAMERA_INTRINSICS)
-		{
-			m_intrinsics->init(mikanIntrinsics.getMonoIntrinsics());
-		}
-		else
-		{
-			// TODO: Handle stereo intrinsics
-			assert(false && "Unsupported Intrinsics type");
-		}
-	}
-	else
-	{
-		m_intrinsics->init(width, height);
-		MIKAN_LOG_WARNING("VideoFrameDistortionView")
-			<< "VideoSource " << m_videoSourceComponent->getDevicePath()
-			<< " is not distortion calibrated. Using estimated focal length and no distortion.";
-	}
+	readSourceIntrinsics();
 
 	// Both modes require distortion maps (CALIBRATION: for cv::remap, COMPOSITOR: for shader)
 	if (m_distortionMapX != nullptr)
@@ -318,6 +305,32 @@ void VideoFrameDistortionView::ensureFrameBufferSize(int width, int height)
 
 	// Generate the distortion map for the new frame size
 	rebuildDistortionMap();
+}
+
+void VideoFrameDistortionView::readSourceIntrinsics()
+{
+	m_intrinsicsRevision= m_videoSourceComponent->getIntrinsicsRevision();
+
+	MikanVideoSourceIntrinsics mikanIntrinsics;
+	if (m_videoSourceComponent->getCameraIntrinsics(mikanIntrinsics))
+	{
+		if (mikanIntrinsics.intrinsics_type == MikanIntrinsicsType::MONO_CAMERA_INTRINSICS)
+		{
+			m_intrinsics->init(mikanIntrinsics.getMonoIntrinsics());
+		}
+		else
+		{
+			// TODO: Handle stereo intrinsics
+			assert(false && "Unsupported Intrinsics type");
+		}
+	}
+	else
+	{
+		m_intrinsics->init(m_frameWidth, m_frameHeight);
+		MIKAN_LOG_WARNING("VideoFrameDistortionView")
+			<< "VideoSource " << m_videoSourceComponent->getDevicePath()
+			<< " is not distortion calibrated. Using estimated focal length and no distortion.";
+	}
 }
 
 IMkGraphicsContext* VideoFrameDistortionView::getGraphicsContext() const

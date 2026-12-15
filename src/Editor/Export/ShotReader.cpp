@@ -1,0 +1,146 @@
+#include "ShotReader.h"
+#include "PathUtils.h"
+
+#include <configuru.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <system_error>
+
+namespace
+{
+// The inverse of the writer's row major layout: 16 numbers, row by row
+bool readRowMajorMatrix(const configuru::Config& values, glm::mat4& outMatrix)
+{
+	if (!values.is_array() || values.array_size() != 16)
+		return false;
+
+	for (int row= 0; row < 4; ++row)
+	{
+		for (int column= 0; column < 4; ++column)
+		{
+			const configuru::Config& value= values[row * 4 + column];
+			if (!value.is_number())
+				return false;
+			outMatrix[column][row]= static_cast<float>(value.as_double());
+		}
+	}
+
+	return true;
+}
+
+// A member file the manifest names, resolved against the shot folder and required to exist
+bool readMemberPath(const configuru::Config& pt, const std::string& key, const std::filesystem::path& shotFolder,
+					std::filesystem::path& outPath, std::string& outError)
+{
+	if (!pt.has_key(key) || !pt[key].is_string() || pt[key].as_string().empty())
+	{
+		outError= "shot.json names no " + key;
+		return false;
+	}
+
+	outPath= (shotFolder / PathUtils::utf8ToPath(pt[key].as_string())).lexically_normal();
+	std::error_code ec;
+	if (!std::filesystem::is_regular_file(outPath, ec))
+	{
+		outError= "the shot's " + key + " file " + outPath.string() + " does not exist";
+		return false;
+	}
+
+	return true;
+}
+} // namespace
+
+bool ShotReader::parseShotManifest(const std::filesystem::path& shotManifestPath, configuru::Config& outConfig,
+								   std::string& outError)
+{
+	std::error_code ec;
+	if (!std::filesystem::is_regular_file(shotManifestPath, ec))
+	{
+		outError= shotManifestPath.string() + " does not exist";
+		return false;
+	}
+
+	try
+	{
+		outConfig= configuru::parse_file(shotManifestPath.string(), configuru::JSON);
+	}
+	catch (std::exception& e)
+	{
+		outError= shotManifestPath.string() + " is not readable JSON: " + e.what();
+		return false;
+	}
+
+	if (!outConfig.is_object() || !outConfig.has_key("format") || !outConfig["format"].is_string()
+		|| outConfig["format"].as_string() != ShotExport::k_formatName)
+	{
+		outError= shotManifestPath.string() + " is not a " + ShotExport::k_formatName + " manifest";
+		return false;
+	}
+	if (!outConfig.has_key("version") || !outConfig["version"].is_int()
+		|| outConfig["version"].as_integer<int>() != ShotExport::k_version)
+	{
+		outError= shotManifestPath.string() + " is not " + ShotExport::k_formatName + " version "
+				  + std::to_string(ShotExport::k_version);
+		return false;
+	}
+
+	return true;
+}
+
+bool ShotReader::isShotManifestPath(const std::filesystem::path& path)
+{
+	std::string filename= path.filename().string();
+	std::transform(filename.begin(), filename.end(), filename.begin(),
+				   [](unsigned char c) { return (char)std::tolower(c); });
+	return filename == ShotExport::k_shotFileName;
+}
+
+bool ShotReader::readShotReplayManifest(const std::filesystem::path& shotManifestPath, ShotReplayManifest& outManifest,
+										std::string& outError)
+{
+	outManifest= ShotReplayManifest();
+
+	configuru::Config pt;
+	if (!parseShotManifest(shotManifestPath, pt, outError))
+		return false;
+
+	// The camera track is in world space, and replay needs the stage it was carried out of to bring it back
+	const configuru::Config* cameraSetup= nullptr;
+	if (pt.has_key(ShotExport::k_cameraSetupKey) && pt[ShotExport::k_cameraSetupKey].is_object())
+		cameraSetup= &pt[ShotExport::k_cameraSetupKey];
+	if (cameraSetup == nullptr || !cameraSetup->has_key("stage_to_world")
+		|| !readRowMajorMatrix((*cameraSetup)["stage_to_world"], outManifest.camera.stageToWorld))
+	{
+		outError= shotManifestPath.string() + " was recorded before shots carried the camera's stage ("
+				  + ShotExport::k_cameraSetupKey
+				  + ".stage_to_world), so its camera cannot be replayed. Record the take again.";
+		return false;
+	}
+	outManifest.camera.bHasCamera= true;
+	if (cameraSetup->has_key("id") && (*cameraSetup)["id"].is_int())
+		outManifest.camera.cameraId= (*cameraSetup)["id"].as_integer<MikanCameraID>();
+
+	outManifest.shotFolder= shotManifestPath.parent_path();
+	if (!readMemberPath(pt, "plate", outManifest.shotFolder, outManifest.platePath, outError)
+		|| !readMemberPath(pt, "camera", outManifest.shotFolder, outManifest.cameraTrackPath, outError))
+	{
+		outError= shotManifestPath.string() + ": " + outError;
+		return false;
+	}
+
+	if (pt.has_key("lens") && pt["lens"].is_object())
+	{
+		const configuru::Config& lens= pt["lens"];
+		outManifest.lens.focusDistance=
+			static_cast<float>(lens.get_or<double>("focus_distance", outManifest.lens.focusDistance));
+		outManifest.lens.apertureDiameterMM=
+			static_cast<float>(lens.get_or<double>("aperture_diameter_mm", outManifest.lens.apertureDiameterMM));
+	}
+
+	outManifest.frameRate= pt.get_or<double>("frame_rate", 0.0);
+	if (pt.has_key("scene") && pt["scene"].is_object())
+		outManifest.sceneName= pt["scene"].get_or<std::string>("name", std::string());
+
+	return true;
+}

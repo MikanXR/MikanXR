@@ -10,6 +10,7 @@
 #include "MikanVideoSourceTypes.h"
 #include "PoseTrack.h"
 #include "ProjectConfigConstants.h"
+#include "ShotReader.h"
 #include "VideoSourceComponent.h"
 
 #include "opencv2/core.hpp"
@@ -32,7 +33,8 @@ enum class eFilePlaybackState : int
 // -- FileVideoSourceDefinition -----
 // A recorded shot standing in for a live camera. The media is a capture
 // archive, which carries the shot's movie or plate image, its marker reference,
-// and its pose tracks, or a raw movie or image with none of those. The pose
+// and its pose tracks, a take recorder shot named by its shot.json, or a raw
+// movie or image with none of those. The pose
 // track path is an override for a trackcamera capture, the refined track the
 // occlusion mesh build writes, and is empty otherwise.
 class FileVideoSourceDefinition : public VideoSourceDefinition
@@ -97,7 +99,9 @@ private:
 // A capture plays by its kind: a stillphoto shows its plate image, a
 // stillcamera plays its movie with the camera fixed, and a trackcamera plays
 // its movie with the per-frame poses of its track or of the override. The
-// marker image is the alignment reference for all three.
+// marker image is the alignment reference for all three. A take recorder shot
+// plays its plate with the poses of its camera track, carried back into the
+// stage the shot was recorded in.
 class FileVideoSourceComponent : public VideoSourceComponent,
 								 public IFrameCoupledPoseProvider,
 								 public IAlignmentReferenceSource,
@@ -140,6 +144,8 @@ public:
 	// The capture the media path names, not open when the media is a raw file
 	// or nothing is loaded
 	inline const Capture& getCapture() const { return m_capture; }
+	// Whether the media path names a take recorder shot that opened
+	inline bool isShot() const { return m_bIsShot; }
 	// From stopped, start at zero; from paused, resume
 	void play();
 	void pause();
@@ -158,6 +164,9 @@ public:
 	virtual bool getLatestFrameCoupledPose(glm::mat4& outTransform, MikanVideoSourceIntrinsics& outIntrinsics,
 										   uint32_t& outFrameSeq) const override;
 	virtual bool getLatestSourceWorldPose(glm::mat4& outTransform, uint32_t& outFrameSeq) const override;
+	// A shot's lens, offered once per open of the shot
+	virtual bool getFrameCoupledLens(float& outFocusDistance, float& outApertureDiameterMM,
+									 uint32_t& outLensSerial) const override;
 	// The ARKit session the media's poses were recorded in: the capture's, else
 	// the override track's for a raw movie, empty when neither names one
 	std::string getPoseSessionId() const;
@@ -314,6 +323,13 @@ private:
 	void openOcclusionMatte(const std::filesystem::path& mediaPath);
 	bool dropStaleOverride();
 	void clearRuntimeState();
+	// Forgets what the last open learned of the media: its size, rate, duration and
+	// playback position
+	void clearOpenedMediaInfo();
+	// Forgets the shot the media was, so nothing of it outlives a reopen
+	void clearShot();
+	// The media's poses are already in stage space: a stage-space capture or a shot
+	bool isStageSpaceMedia() const;
 
 	// -- main-thread playback state --
 	eActiveMedia m_activeMedia= eActiveMedia::main;
@@ -349,6 +365,14 @@ private:
 	bool m_bHasAlignmentReference= false;
 	bool m_bDropStaleOverride= false; // loadMedia found the override belongs to another take
 	bool m_bMarkerShotAlignmentTried= false;
+
+	// -- the shot, loaded on the main thread at open --
+	bool m_bIsShot= false;
+	ShotReplayManifest m_shot;
+	PoseTrack m_shotCameraTrack;
+	// Carries the shot's world-space camera track back into its stage
+	glm::mat4 m_shotWorldToStage= glm::mat4(1.f);
+	uint32_t m_shotLensSerial= 0;
 
 	// -- height snap job, polled from update --
 	struct HeightSnapJob;
