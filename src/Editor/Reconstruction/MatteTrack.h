@@ -38,7 +38,7 @@ struct MatteTrackHeader
 	// The size of one record
 	int matteWidth= 0;
 	int matteHeight= 0;
-	// Width in matte pixels of the band around a stencil edge the labels cover
+	// Width in video pixels of the band around a stencil edge the labels cover
 	int bandPx= 0;
 	// Frames between records built from a new frame
 	int frameStep= 1;

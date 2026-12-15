@@ -23,6 +23,9 @@ take_20261213_143334/
   shot_01_Living_Room/
     shot.json
     plate.mp4
+    plate.matte.json
+    plate.matte.bin
+    matte/label_<frame>.png
     camera.json
     frames.json
     lighting.json
@@ -79,8 +82,10 @@ take_20261213_143334/
 | `avatars/*.mkavtrk` | the avatar tracks clients uploaded for this shot |
 | `audio/<label>.wav` | one per audio stem the recording held |
 | `textures/<source>.<ext>` | one movie per texture source the shot's shapes show, frame for frame with the plate |
+| `matte/label_<frame>.png` | the occlusion matte's labels, one image per plate frame |
+| `plate.matte.json`, `plate.matte.bin` | the occlusion matte's sidecar, for the editor |
 
-`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. `lights.json` is written only when the scene's stage has at least one enabled spot light or pixel grid, and the manifest then names it as `lights`. The avatar members are written only when at least one avatar has a record on a frame the shot holds, and the manifest then names `avatars.json` as `avatars`. The audio members are written only when at least one stem finished whole, and the manifest then carries the `audio` block. The `shapes` block is written only when the compositor draws at least one quad, box, model or surface shape of the scene, the `stencils` block only when the scene has at least one enabled quad or box stencil, and the `textures` block only when at least one texture movie was written whole.
+`lighting.json` and `environment.hdr` are written only when the scene has a captured light probe, and the manifest then names them. `lights.json` is written only when the scene's stage has at least one enabled spot light or pixel grid, and the manifest then names it as `lights`. The avatar members are written only when at least one avatar has a record on a frame the shot holds, and the manifest then names `avatars.json` as `avatars`. The audio members are written only when at least one stem finished whole, and the manifest then carries the `audio` block. The `shapes` block is written only when the compositor draws at least one quad, box, model or surface shape of the scene, the `stencils` block only when the scene has at least one enabled quad or box stencil, and the `textures` block only when at least one texture movie was written whole. The recorder writes no matte member: `MikanCmd -occlusionMatte` builds them from a finished shot and adds the `matte` block to its manifest ([occlusion-matte.md](./occlusion-matte.md)).
 
 ```
 {
@@ -138,7 +143,9 @@ take_20261213_143334/
      "transform": [16 floats, row-major, shape local to world],
      "alpha_cutoff": 0.5, "casts_shadow": true, "double_sided": true,
      "material": "surfaceCutout", "sampler": "rgbaTexture", "texture": "SRC_Character"}
-  ]
+  ],
+  "matte": {"folder": "matte", "pattern": "label_%06d.png", "width": 1920, "height": 1080,
+            "frame_count": 900, "band_px": 64}
 }
 ```
 
@@ -149,7 +156,7 @@ Version 2 differs from version 1 in four places:
 - a mesh `file` and an avatar `model` name the recording's shared folder, `../shared/meshes/<sha256>.glb` and `../shared/avatars/<sha256>.vrm`, where version 1 named `meshes/<name>.glb` and `avatars/<sha256>.vrm` in the shot folder
 - the plate is the encoder's own movie, not a capture member
 
-The `textures`, `shapes` and `stencils` blocks and the `lights` member came later within version 2, and so did a texture's `layout`, a shape's `casts_shadow`, the `surface`, `box` and `model` shape kinds, a mesh's `cull_mode`, and the `pixel_grid` light kind with its `lights/` images. They are optional, so a reader that does not know them reads the rest unchanged. A reader skips a shape of a kind it does not know, a light of a kind it does not know, and a texture of a layout it does not know. The `lens` member also came later within version 2. The editor always writes it, and a reader that finds none takes a focus distance of 1 meter and an aperture of 0. The `camera_setup` member came later still. The editor always writes it, and a shot without it cannot be replayed in the editor.
+The `textures`, `shapes` and `stencils` blocks and the `lights` member came later within version 2, and so did a texture's `layout`, a shape's `casts_shadow`, the `surface`, `box` and `model` shape kinds, a mesh's `cull_mode`, and the `pixel_grid` light kind with its `lights/` images. They are optional, so a reader that does not know them reads the rest unchanged. A reader skips a shape of a kind it does not know, a light of a kind it does not know, and a texture of a layout it does not know. The `lens` member also came later within version 2. The editor always writes it, and a reader that finds none takes a focus distance of 1 meter and an aperture of 0. The `camera_setup` member came later still. The editor always writes it, and a shot without it cannot be replayed in the editor. The `matte` member came last, written only by the matte command.
 
 The members read as follows:
 
@@ -162,6 +169,8 @@ The members read as follows:
 - **`lens` is the shot camera's focus and aperture.** `focus_distance` is the distance in meters from the aperture to the plane the lens is focused on, and `aperture_diameter_mm` is the diameter of the lens's entrance pupil in millimeters, 0 when depth of field is off. Both are read once when the shot begins, so a focus pull during a shot is not followed. A renderer matches the live Depth of Field node's blur in pixels with an entrance pupil of this diameter, whatever sensor size it assumes: the blur diameter in pixels is the focal length in pixels times the aperture in meters times `|1/focus - 1/depth|`.
 
 - **`camera_setup` is the shot camera's id and its stage's `stage_to_world`** when the shot began, the transform the camera track was carried into world by. It is named `camera_setup` because `camera` already names the camera track. The editor's replay reads it to bring the camera track back into stage space.
+
+- **`matte` names the occlusion matte's label images.** Plate frame N's labels are `<folder>/<pattern>` with N put into the printf `pattern`, `matte/label_000000.png` for the first frame, one per plate frame up to `frame_count`. Each is an 8-bit single channel PNG of `width` by `height`, the plate's size or a fraction of it, holding 0 where the matte removes a pixel the meshes cover, 128 where it keeps the meshes' answer and 255 where it adds a pixel they miss. `band_px` is the half width in plate pixels of the band around each occluding contour the labels may change. A second run of the command replaces the images and the member whole.
 
 - **Every matrix on disk is row-major**, as the pose track's is.
 
@@ -365,7 +374,9 @@ A consumer applies one axis conversion of its own. Blender's is in the add-on's 
 
 - `ShotExport` (`src/Editor/Export/ShotExport.h`) holds the member writers, which name no ECS, GL, or window type: `writeCameraTrack`, `writeSharedMesh`, `writeLighting`, `writeEnvironmentMap`, `writeLights` with `makePixelGridImage` and `makePixelGridFiles`, `packColorAlphaPicture`, `makeSurfaceMeshGlb`, `makeShotConfig`, `makeRecordingConfig`, `makeShotFolderName`, and the atomic file writes every member goes through.
 
-- `ShotReader` (`src/Editor/Export/ShotReader.h`) reads what a replay needs from a shot folder: the plate and camera track paths, the lens, `camera_setup` and the frame rate. It refuses a manifest of another format or version, one without `camera_setup.stage_to_world`, and one whose plate or camera track is missing. `FileVideoSourceComponent` plays a shot through it ([videosources.md](./videosources.md)).
+- `ShotReader` (`src/Editor/Export/ShotReader.h`) reads what a replay needs from a shot folder: the plate and camera track paths, the lens, `camera_setup` and the frame rate. It refuses a manifest of another format or version, one without `camera_setup.stage_to_world`, and one whose plate or camera track is missing. `FileVideoSourceComponent` plays a shot through it ([videosources.md](./videosources.md)). `readShotMatteManifest` reads what the occlusion matte needs, the plate, the camera track and each mesh with its transform, through the same parse.
+
+- `ShotMatteExport` (`src/Editor/Export/ShotMatteExport.h`) gathers a shot's matte inputs, writes the label images from the matte sidecar, and adds the `matte` member to `shot.json` ([occlusion-matte.md](./occlusion-matte.md)).
 
 - `ShotAvatarExport` (`src/Editor/Export/ShotAvatarExport.h`) finds a shot's avatar tracks, joins their records through the frame map, and writes the avatar members. It reads the track bytes itself rather than through `AvatarTrack::loadFromFile`, which resolves the path through the project.
 
@@ -390,6 +401,8 @@ The `shot_export` module of `MikanCmd -runTests` (`src/Editor/Export/Test/ShotEx
 
 The `take_recorder` module drives a recorder through scripted frames of two compositors and a scripted audio stream, and checks the two shot folders, their entries in `recording.json`, the recording events in order, the per-shot stems split at the second shot's plate zero with no gap, that a shot with no frame leaves nothing, that a texture source's movie lands in each shot's `textures/` under the source's name with the plate's frame count, that a source with no picture records that many black frames, and that a source whose movie cannot be written leaves the shot whole, out of `textures` and its shape without a binding, with the other source's movie intact. It checks the movie size rule (the picture's size, the source's own, then the surface's last known), that a source a surface draws keeps its alpha whether a quad or the surface adds it first, and that a source a surface draws records a movie twice as wide with its straight color and alpha while one with no picture records black with alpha 0. The GL readback that keeps a source's alpha is checked by a live drive only. With scripted light bytes it checks that a spot light whose color changes mid-shot is keyed on the plate frame it changed on, that the next shot keys it again on its own frame 0, that a light whose bytes never read is keyed dark on frame 0 only, and that a shot without lights has no `lights.json`. With a scripted scene it checks that a shot carries its box shape's binding, its model shape's mesh in the shared folder, its quad and box stencils and its model stencil's `cull_mode`, and that a grid wired from its lower right corner in a zig-zag lands in its image in grid order, with the frame its color changed on in the matching row. It checks that each shot's `lens` carries the focus and aperture its own setup read, and the defaults for a setup that sets none.
 
+The `shot_matte` module (`src/Editor/Export/Test/ShotMatteTests.cpp`) gathers a synthetic shot's matte inputs by its folder and by its `shot.json` and checks the camera track, the mesh, its transform and the sidecar path, and the refusal of a path that is no shot, a missing mesh file and a shot with no meshes. It writes label images from a matte track and checks their values, their names and that a second, shorter run replaces the first, and it checks that adding the `matte` member leaves every other member of a writer's `shot.json` as it was, a member it does not know included, and that a second write replaces the member in place. The segmenter is not run.
+
 The `video_recording` module checks that a frame the encoder queue drops leaves the plate and its extra movie with equal frame counts and each extra frame and each written frame's light bytes paired with its plate frame, that a packet missing its picture writes a black frame, that an extra movie is stamped with the plate's measured rate, that a burst of frames pushed while the movies open is all taken, and that the deeper queue ends once the burst has drained or once that many frames are written. The `shape_graph_bindings` module checks the draw binding walk on shape graphs built in memory: one draw node sampling one texture source, two draw nodes and their two materials, and a texture asset in place of a source. Without a window a material loads no uniforms, so those tests add the draw node's texture pin themselves.
 
 The add-on's own checks import a folder into headless Blender and compare each mesh vertex's projection through Blender's camera against the pinhole projection from `camera.json`.
@@ -407,7 +420,7 @@ The add-on's own checks import a folder into headless Blender and compare each m
 - A spot light's transform, cone and emitter spec are taken when the shot begins, so a light that moves during the shot is written where it began. Only its color is a track. The same holds for a pixel grid's transform and layout, whose pixels are its track.
 - A pixel grid's image is written once the shot ends, so its frames' bytes are held in memory until then.
 - The light probe was captured from the real set, which the physical fixtures already light, so a renderer that adds the environment and the spot lights can count that light twice. The add-on's `LIGHT_STRENGTH_SCALE` and the world strength are the knobs that balance them.
-- The occlusion matte is not built for a recording, so a consumer gets the mesh's silhouettes uncorrected ([occlusion-matte.md](./occlusion-matte.md)).
+- The occlusion matte is built per shot by hand after recording, against the shot's model stencils only, so a shot without a `matte` member gives a consumer the mesh's silhouettes uncorrected ([occlusion-matte.md](./occlusion-matte.md)).
 - The meshes, stencils, lighting and stage-to-world transform are taken when the shot begins, so an edit during the shot is not in it.
 - The lighting is order-2 spherical harmonics, which lights a matte surface and gives a glossy one nothing to reflect.
 - The composited output is not recorded.

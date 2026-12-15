@@ -96,6 +96,63 @@ bool ShotReader::isShotManifestPath(const std::filesystem::path& path)
 	return filename == ShotExport::k_shotFileName;
 }
 
+std::filesystem::path ShotReader::findShotManifestPath(const std::filesystem::path& shotFolderOrManifest)
+{
+	std::error_code ec;
+	if (std::filesystem::is_directory(shotFolderOrManifest, ec))
+		return shotFolderOrManifest / ShotExport::k_shotFileName;
+	if (isShotManifestPath(shotFolderOrManifest))
+		return shotFolderOrManifest;
+
+	return std::filesystem::path();
+}
+
+bool ShotReader::readShotMatteManifest(const std::filesystem::path& shotManifestPath, ShotMatteManifest& outManifest,
+									   std::string& outError)
+{
+	outManifest= ShotMatteManifest();
+
+	configuru::Config pt;
+	if (!parseShotManifest(shotManifestPath, pt, outError))
+		return false;
+
+	outManifest.shotFolder= shotManifestPath.parent_path();
+	if (!readMemberPath(pt, "plate", outManifest.shotFolder, outManifest.platePath, outError)
+		|| !readMemberPath(pt, "camera", outManifest.shotFolder, outManifest.cameraTrackPath, outError))
+	{
+		outError= shotManifestPath.string() + ": " + outError;
+		return false;
+	}
+
+	if (pt.has_key("meshes") && pt["meshes"].is_array())
+	{
+		for (const configuru::Config& entry : pt["meshes"].as_array())
+		{
+			ShotMatteMesh mesh;
+			if (!entry.is_object() || !entry.has_key("transform")
+				|| !readRowMajorMatrix(entry["transform"], mesh.worldTransform))
+			{
+				outError= shotManifestPath.string() + ": a mesh has no transform";
+				return false;
+			}
+			mesh.name= entry.get_or<std::string>("name", std::string());
+			if (!readMemberPath(entry, "file", outManifest.shotFolder, mesh.path, outError))
+			{
+				outError= shotManifestPath.string() + ": mesh '" + mesh.name + "': " + outError;
+				return false;
+			}
+			outManifest.meshes.push_back(mesh);
+		}
+	}
+	if (outManifest.meshes.empty())
+	{
+		outError= shotManifestPath.string() + " lists no meshes, so there is nothing for the matte to correct";
+		return false;
+	}
+
+	return true;
+}
+
 bool ShotReader::readShotReplayManifest(const std::filesystem::path& shotManifestPath, ShotReplayManifest& outManifest,
 										std::string& outError)
 {

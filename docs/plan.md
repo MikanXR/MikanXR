@@ -19,14 +19,16 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
 - [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
 	- [ ] The add-on places the `audio` stems by their anchors, so the device clock's drift against the plate is corrected in Blender
-	- [ ] The occlusion matte for a recording's shots, as a mask sequence with the add-on's compositor nodes for it
+	- [ ] A shot's occlusion matte is built against its model stencils only, not its quad and box stencils
 	- [ ] A shape that moves during a shot: a transform track per shape in place of the pose taken at shot begin
 	- [ ] The take encoder's wait queue is capped in frames, and a surface source's double-width picture about doubles its memory per frame. Cap it in bytes if large senders show it
 	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
 	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a whole recording in the editor in order, following its scene switches from shot to shot, where a file video source replays one shot today
 	- [ ] Audio stem and texture movie playback in a shot replay
+	- [ ] A shot replay does not play the shot's own matte sidecar (`plate.matte.json`): the file source looks for a matte only beside a `.trackcamera` capture
 	- [ ] A shot replay on a camera with a live tracking mount has no test and no live check that the file's pose leads the mount's
+	- [ ] `TakeShotWriter::requestAvatarRefresh` rewrites `shot.json` from memory, so an avatar upload that lands after a matte build drops the `matte` member
 	- [ ] `component create` of a DMX fixture through automation leaves it with no owner stage, and `stage_id` is read only, so a usable pixel grid or spot light needs the outliner
 	- [ ] The outliner's Add Pixel Grid places the new grid on universe 1 channel 1 even when other fixtures hold those channels
 	- [ ] No VRM 1.0 avatar has been recorded from any host. Warudo loads a normalized copy of a 1.0 file whose humanoid bones are rotated at rest, so its recorded skeleton would differ from the uploaded model

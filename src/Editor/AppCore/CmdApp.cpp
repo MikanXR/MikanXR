@@ -22,6 +22,7 @@
 #include "CaptureArchiveTests.h"
 #include "CaptureMarkerAlignmentTests.h"
 #include "ShotExportTests.h"
+#include "ShotMatteTests.h"
 #include "ClientApiPropertySchemaTests.h"
 #include "ClientFrameTimingLogTests.h"
 #include "ClientTextureFrameQueueTests.h"
@@ -95,6 +96,8 @@
 #include "OcclusionMatteBuilder.h"
 #include "OcclusionMeshBuilder.h"
 #include "Sam2Segmenter.h"
+#include "ShotMatteExport.h"
+#include "ShotReader.h"
 #include "PoseTrack.h"
 #include "Capture.h"
 #include "CaptureMarkerAlignment.h"
@@ -133,6 +136,7 @@ bool run_all_editor_unit_tests()
 	success&= run_capture_archive_tests();
 	success&= run_capture_marker_alignment_tests();
 	success&= run_shot_export_tests();
+	success&= run_shot_matte_tests();
 	success&= run_client_api_property_schema_tests();
 	success&= run_client_frame_timing_log_tests();
 	success&= run_client_texture_frame_queue_tests();
@@ -353,6 +357,10 @@ void CmdApp::printUsage() const
 			"               recorded pose, SAM2 is prompted along each occluding contour, and the\n"
 			"               labels are written as the sidecar beside the take. -dump writes each\n"
 			"               segmented frame's labels, depth and prompts into the folder.\n"
+			"  -occlusionMatte -take=<shot folder or its shot.json> [the options above but -glb, -glb2, -poses]\n"
+			"               Build a take recorder shot's occlusion matte from its plate, its camera\n"
+			"               track and its meshes: the sidecar beside the plate, one label image per\n"
+			"               plate frame in its matte folder, and the matte member of shot.json.\n"
 			"  -fetchModels [-model=<name>]\n"
 			"               Download the ML capture models into the per-user model\n"
 			"               directory. Without -model every model is fetched. Passing\n"
@@ -928,48 +936,74 @@ private:
 int CmdApp::buildOcclusionMatte() const
 {
 	const std::string takeArg= getCommandLineStringArg("take");
-	if (takeArg.empty() || getCommandLineStringArg("glb").empty())
+	const std::filesystem::path mediaPath(takeArg);
+	// A take recorder shot, named by its folder or its shot.json, carries its own meshes and camera track
+	const std::filesystem::path shotManifestPath=
+		takeArg.empty() ? std::filesystem::path() : ShotReader::findShotManifestPath(mediaPath);
+	const bool bShot= !shotManifestPath.empty();
+	if (takeArg.empty() || (!bShot && getCommandLineStringArg("glb").empty()))
 	{
-		fprintf(stdout,
-				"error: -occlusionMatte needs -take=<path to the take's .trackcamera capture> and -glb=<mesh>\n");
+		fprintf(stdout, "error: -occlusionMatte needs -take=<path to the take's .trackcamera capture> and "
+						"-glb=<mesh>, or -take=<a shot folder or its shot.json>\n");
+		return EXIT_FAILURE;
+	}
+	if (bShot && (!getCommandLineStringArg("glb").empty() || !getCommandLineStringArg("poses").empty()))
+	{
+		fprintf(stdout, "error: a shot is rendered with its own meshes at its own camera track, so -glb, -glb2 and "
+						"-poses apply to a capture only\n");
 		return EXIT_FAILURE;
 	}
 
-	const std::filesystem::path mediaPath(takeArg);
 	Capture capture;
-	std::string captureError;
-	if (CaptureKindUtils::kindFromExtension(mediaPath) != eCaptureKind::trackcamera)
-	{
-		fprintf(stdout, "error: '%s' is not a .trackcamera capture\n", mediaPath.string().c_str());
-		return EXIT_FAILURE;
-	}
-	if (!capture.open(mediaPath, captureError))
-	{
-		fprintf(stdout, "error: could not open the capture '%s': %s\n", mediaPath.string().c_str(),
-				captureError.c_str());
-		return EXIT_FAILURE;
-	}
-	if (capture.findMember(eCaptureMemberRole::movie) == nullptr)
-	{
-		fprintf(stdout, "error: the capture has no movie\n");
-		return EXIT_FAILURE;
-	}
-	// A pose track of the same session may stand in for the capture's own, which is how a
-	// mesh fused at other poses is rendered at those poses
 	PoseTrack overrideTrack;
-	const std::string posesArg= getCommandLineStringArg("poses");
-	if (!posesArg.empty())
+	ShotMatteSources shotSources;
+	const PoseTrack* trackPointer= nullptr;
+	if (bShot)
 	{
-		const PoseTrack& captureTrack= capture.getPoseTrack(eCaptureMemberRole::movie_pose);
-		if (!overrideTrack.loadFromFile(posesArg) || overrideTrack.getSessionId() != captureTrack.getSessionId()
-			|| overrideTrack.getFrameCount() != captureTrack.getFrameCount())
+		std::string shotError;
+		if (!ShotMatteExport::loadShotMatteSources(shotManifestPath, shotSources, shotError))
 		{
-			fprintf(stdout, "error: '%s' is not a pose track of this capture's session and frame count\n",
-					posesArg.c_str());
+			fprintf(stdout, "error: %s\n", shotError.c_str());
 			return EXIT_FAILURE;
 		}
+		trackPointer= &shotSources.cameraTrack;
 	}
-	const PoseTrack& track= posesArg.empty() ? capture.getPoseTrack(eCaptureMemberRole::movie_pose) : overrideTrack;
+	else
+	{
+		std::string captureError;
+		if (CaptureKindUtils::kindFromExtension(mediaPath) != eCaptureKind::trackcamera)
+		{
+			fprintf(stdout, "error: '%s' is neither a .trackcamera capture nor a shot\n", mediaPath.string().c_str());
+			return EXIT_FAILURE;
+		}
+		if (!capture.open(mediaPath, captureError))
+		{
+			fprintf(stdout, "error: could not open the capture '%s': %s\n", mediaPath.string().c_str(),
+					captureError.c_str());
+			return EXIT_FAILURE;
+		}
+		if (capture.findMember(eCaptureMemberRole::movie) == nullptr)
+		{
+			fprintf(stdout, "error: the capture has no movie\n");
+			return EXIT_FAILURE;
+		}
+		// A pose track of the same session may stand in for the capture's own, which is how a
+		// mesh fused at other poses is rendered at those poses
+		const std::string posesArg= getCommandLineStringArg("poses");
+		if (!posesArg.empty())
+		{
+			const PoseTrack& captureTrack= capture.getPoseTrack(eCaptureMemberRole::movie_pose);
+			if (!overrideTrack.loadFromFile(posesArg) || overrideTrack.getSessionId() != captureTrack.getSessionId()
+				|| overrideTrack.getFrameCount() != captureTrack.getFrameCount())
+			{
+				fprintf(stdout, "error: '%s' is not a pose track of this capture's session and frame count\n",
+						posesArg.c_str());
+				return EXIT_FAILURE;
+			}
+		}
+		trackPointer= posesArg.empty() ? &capture.getPoseTrack(eCaptureMemberRole::movie_pose) : &overrideTrack;
+	}
+	const PoseTrack& track= *trackPointer;
 
 	const std::string modelName= getCommandLineStringArg("model", "sam2_small");
 	const ModelCatalogEntry* modelEntry= ModelCatalog::findEntryByName(modelName);
@@ -982,37 +1016,52 @@ int CmdApp::buildOcclusionMatte() const
 	if (!ensureModelsInstalled({{modelEntry->id, modelOverride}}))
 		return EXIT_FAILURE;
 
-	// The meshes, in the take's ARKit world as -occlusionMesh writes them
+	// A capture's meshes are in the take's ARKit world as -occlusionMesh writes them. A shot's
+	// are placed in the editor's world by their manifest transforms, the world its camera track is in.
 	std::vector<TriangleMesh> meshes;
-	std::vector<std::filesystem::path> meshPaths;
-	for (const char* key : {"glb", "glb2"})
-	{
-		const std::string pathArg= getCommandLineStringArg(key);
-		if (pathArg.empty())
-			continue;
-		TriangleMesh mesh;
-		std::string meshError;
-		if (!GlbMeshReader::read(pathArg, mesh, meshError))
-		{
-			fprintf(stdout, "error: %s\n", meshError.c_str());
-			return EXIT_FAILURE;
-		}
-		fprintf(stdout, "mesh   : %s, %zu triangles\n", pathArg.c_str(), mesh.getTriangleCount());
-		meshes.push_back(std::move(mesh));
-		meshPaths.push_back(pathArg);
-	}
 	std::vector<MatteMesh> matteMeshes;
-	for (size_t i= 0; i < meshes.size(); ++i)
+	if (bShot)
 	{
-		MatteMesh matteMesh;
-		matteMesh.mesh= &meshes[i];
-		matteMesh.name= meshPaths[i].stem().string();
-		matteMesh.modelPath= meshPaths[i].string();
-		matteMeshes.push_back(matteMesh);
+		matteMeshes= shotSources.matteMeshes;
+		for (const MatteMesh& matteMesh : matteMeshes)
+		{
+			fprintf(stdout, "mesh   : %s, %zu triangles\n", matteMesh.modelPath.c_str(),
+					matteMesh.mesh->getTriangleCount());
+		}
+	}
+	else
+	{
+		std::vector<std::filesystem::path> meshPaths;
+		for (const char* key : {"glb", "glb2"})
+		{
+			const std::string pathArg= getCommandLineStringArg(key);
+			if (pathArg.empty())
+				continue;
+			TriangleMesh mesh;
+			std::string meshError;
+			if (!GlbMeshReader::read(pathArg, mesh, meshError))
+			{
+				fprintf(stdout, "error: %s\n", meshError.c_str());
+				return EXIT_FAILURE;
+			}
+			fprintf(stdout, "mesh   : %s, %zu triangles\n", pathArg.c_str(), mesh.getTriangleCount());
+			meshes.push_back(std::move(mesh));
+			meshPaths.push_back(pathArg);
+		}
+		for (size_t i= 0; i < meshes.size(); ++i)
+		{
+			MatteMesh matteMesh;
+			matteMesh.mesh= &meshes[i];
+			matteMesh.name= meshPaths[i].stem().string();
+			matteMesh.modelPath= meshPaths[i].string();
+			matteMeshes.push_back(matteMesh);
+		}
 	}
 
 	MovieDecoder decoder;
-	if (!decoder.openMovieUrl(capture.makeSubfileUrl(eCaptureMemberRole::movie)))
+	const bool bMovieOpen= bShot ? decoder.open(shotSources.manifest.platePath)
+								 : decoder.openMovieUrl(capture.makeSubfileUrl(eCaptureMemberRole::movie));
+	if (!bMovieOpen)
 	{
 		fprintf(stdout, "error: could not open the take's movie (see MikanCmd.log)\n");
 		return EXIT_FAILURE;
@@ -1042,8 +1091,9 @@ int CmdApp::buildOcclusionMatte() const
 	settings.modelName= modelEntry->name;
 
 	const std::string outArg= getCommandLineStringArg("out");
-	const std::filesystem::path jsonPath=
-		outArg.empty() ? MatteTrack::sidecarPathForCapture(mediaPath) : std::filesystem::path(outArg);
+	const std::filesystem::path defaultJsonPath=
+		bShot ? shotSources.sidecarJsonPath : MatteTrack::sidecarPathForCapture(mediaPath);
+	const std::filesystem::path jsonPath= outArg.empty() ? defaultJsonPath : std::filesystem::path(outArg);
 	fprintf(stdout, "frames : %zu in the track, band %d px, scale 1/%d, every %d%s frame\n", track.getFrameCount(),
 			settings.bandPx, settings.matteScale, settings.frameStep, settings.frameStep == 1 ? "" : "th");
 
@@ -1065,6 +1115,35 @@ int CmdApp::buildOcclusionMatte() const
 			stats.segmentSeconds,
 			stats.framesSegmented > 0 ? 1000.f * stats.segmentSeconds / stats.framesSegmented : 0.f);
 	fprintf(stdout, "wrote  : %s\n", result.jsonPath.string().c_str());
+
+	// A shot's renderer reads the labels as an image sequence named by shot.json, not the sidecar
+	if (bShot)
+	{
+		std::string shotError;
+		MatteTrackReader reader;
+		if (!reader.open(result.jsonPath, track.getSessionId(), track.getFrameCount(), shotError)
+			|| !ShotMatteExport::writeLabelImages(reader, shotSources.manifest.shotFolder, shotError))
+		{
+			fprintf(stdout, "error: %s\n", shotError.c_str());
+			return EXIT_FAILURE;
+		}
+
+		const MatteTrackHeader& header= reader.getHeader();
+		ShotMatteInfo info;
+		info.width= header.matteWidth;
+		info.height= header.matteHeight;
+		info.frameCount= (int64_t)header.recordCount;
+		info.bandPx= header.bandPx;
+		if (!ShotMatteExport::writeMatteToShotManifest(shotManifestPath, info, shotError))
+		{
+			fprintf(stdout, "error: %s\n", shotError.c_str());
+			return EXIT_FAILURE;
+		}
+		fprintf(stdout, "wrote  : %zu label images in %s\n", header.recordCount,
+				(shotSources.manifest.shotFolder / ShotMatteExport::k_matteFolderName).string().c_str());
+		fprintf(stdout, "wrote  : the %s member of %s\n", ShotMatteExport::k_matteKey.c_str(),
+				shotManifestPath.string().c_str());
+	}
 	return EXIT_SUCCESS;
 }
 
