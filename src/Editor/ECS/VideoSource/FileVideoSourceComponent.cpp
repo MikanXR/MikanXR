@@ -1250,6 +1250,24 @@ void FileVideoSourceComponent::publishPoseForFrame(int64_t ptsUs)
 									poseFrame.cx, poseFrame.cy, monoIntrinsics);
 	intrinsics.makeMonoIntrinsics()= monoIntrinsics;
 
+	// The lens keys index plate frames. A record's time names its plate frame, and its index in the track does
+	// only while no plate frame lacks a record.
+	float focusDistance= m_shot.lens.focusDistance;
+	float apertureDiameterMM= m_shot.lens.apertureDiameterMM;
+	if (m_bIsShot && !m_shot.lens.keys.empty())
+	{
+		const int64_t plateFrame= (m_shot.frameRate > 0.0)
+									  ? (int64_t)std::llround((double)poseFrame.timeUs * m_shot.frameRate / 1000000.0)
+									  : 0;
+		for (const ShotLensKey& key : m_shot.lens.keys)
+		{
+			if (key.frameIndex > plateFrame)
+				break;
+			focusDistance= key.focusDistance;
+			apertureDiameterMM= key.apertureDiameterMM;
+		}
+	}
+
 	std::lock_guard<std::mutex> lock(m_latestPoseMutex);
 	// A shot's camera track was carried from its stage into the world as it was
 	// written. Carrying it back here makes the shot a stage-space source, whose
@@ -1259,6 +1277,8 @@ void FileVideoSourceComponent::publishPoseForFrame(int64_t ptsUs)
 	m_latestPose.intrinsics= intrinsics;
 	m_latestPose.frameSeq= m_frameSeq;
 	m_latestPose.fileIndex= poseFrame.fileIndex;
+	m_latestPose.focusDistance= focusDistance;
+	m_latestPose.apertureDiameterMM= apertureDiameterMM;
 	m_latestPose.bValid= true;
 }
 
@@ -1475,9 +1495,19 @@ bool FileVideoSourceComponent::getFrameCoupledLens(float& outFocusDistance, floa
 	if (!m_bIsShot)
 		return false;
 
-	outFocusDistance= m_shot.lens.focusDistance;
-	outApertureDiameterMM= m_shot.lens.apertureDiameterMM;
 	outLensSerial= m_shotLensSerial;
+
+	std::lock_guard<std::mutex> lock(m_latestPoseMutex);
+	if (m_latestPose.bValid)
+	{
+		outFocusDistance= m_latestPose.focusDistance;
+		outApertureDiameterMM= m_latestPose.apertureDiameterMM;
+	}
+	else
+	{
+		outFocusDistance= m_shot.lens.focusDistance;
+		outApertureDiameterMM= m_shot.lens.apertureDiameterMM;
+	}
 	return true;
 }
 

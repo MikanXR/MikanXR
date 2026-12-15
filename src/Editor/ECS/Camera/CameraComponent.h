@@ -119,6 +119,11 @@ public:
 	void setApertureDiameterMM(float diameterMM);
 	static const float k_maxApertureDiameterMM;
 
+	/// Writes the focus and aperture as derived per frame state, the lens a replayed
+	/// recording had on the frame shown. Their notifications reach listeners as any
+	/// other does, but neither autosave nor undo takes them.
+	void setDerivedLens(float focusDistance, float apertureDiameterMM);
+
 	static const std::string k_apertureOrientationOffsetPropertyId;
 	static const std::string k_aperturePositionOffsetPropertyId;
 	inline MikanQuatd getApertureOffsetOrientation() const { return m_apertureOrientationOffset; }
@@ -169,6 +174,14 @@ public:
 			return false;
 		}
 
+		// A replayed lens is derived the same way, and is written only inside setDerivedLens
+		if (m_bWritingDerivedLens
+			&& (changedPropertySet.hasPropertyName(k_focusDistancePropertyId)
+				|| changedPropertySet.hasPropertyName(k_apertureDiameterMMPropertyId)))
+		{
+			return false;
+		}
+
 		// The pose-driven flag is runtime state that is never written to the
 		// project file, so its notification exists only to reach clients
 		if (changedPropertySet.getSet().size() == 1
@@ -196,6 +209,7 @@ private:
 	MikanVector3d m_aperturePositionOffset;
 	bool m_bHasValidApertureOffset= false;
 	bool m_bPoseDrivenPerFrame= false;
+	bool m_bWritingDerivedLens= false;
 };
 
 class CameraComponent : public TransformComponent
@@ -309,8 +323,9 @@ protected:
 	// source or its source delivers no pose with its frames
 	virtual std::shared_ptr<IFrameCoupledPoseProvider> getFrameCoupledPoseProvider() const;
 
-	// Writes a lens the provider offers into the focus and aperture once per offer,
-	// so the write is a recorded edit an undo reverts and later edits stand
+	// Writes the lens the provider offers into the focus and aperture: the first under
+	// each serial as a recorded edit an undo reverts, each later change under the same
+	// serial as derived state. An edit stands until the offered lens changes.
 	void maybeApplyFrameCoupledLens(const IFrameCoupledPoseProvider& poseProvider);
 
 	// Turns an event holding the video resolution and its matching intrinsics into one
@@ -323,4 +338,6 @@ private:
 	bool m_bCompositedFramePosePinned= false;
 	glm::mat4 m_compositedFramePose_StageSpace= glm::mat4(1.f);
 	uint32_t m_appliedFrameCoupledLensSerial= 0;
+	float m_appliedFrameCoupledFocusDistance= 0.f;
+	float m_appliedFrameCoupledApertureDiameterMM= 0.f;
 };
