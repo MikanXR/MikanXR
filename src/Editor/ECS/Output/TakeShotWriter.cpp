@@ -5,6 +5,7 @@
 
 #include <configuru.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 #include <system_error>
@@ -31,6 +32,33 @@ bool loadStageTrack(const std::filesystem::path& path, PoseTrack& outTrack, std:
 	return false;
 }
 } // namespace
+
+std::vector<TakeShotItem> TakeShotSetup::getItems() const
+{
+	std::vector<TakeShotItem> items;
+	items.reserve(meshes.size() + stencils.size() + shapes.size() + lights.size() + pixelGrids.size());
+	for (const ShotMesh& mesh : meshes)
+	{
+		items.push_back({mesh.name, mesh.worldTransform});
+	}
+	for (const ShotStencil& stencil : stencils)
+	{
+		items.push_back({stencil.name, stencil.worldTransform});
+	}
+	for (const ShotShape& shape : shapes)
+	{
+		items.push_back({shape.name, shape.worldTransform});
+	}
+	for (const ShotLight& light : lights)
+	{
+		items.push_back({light.name, light.worldTransform});
+	}
+	for (const ShotPixelGrid& grid : pixelGrids)
+	{
+		items.push_back({grid.name, grid.worldTransform});
+	}
+	return items;
+}
 
 TakeShotWriter::TakeShotWriter(const TakeRecordingContext& recording, int32_t shotIndex, TakeShotSetup&& setup)
 	: m_recording(recording)
@@ -356,6 +384,56 @@ bool TakeShotWriter::writeMembers()
 	}
 	m_manifest.stencils= m_setup.stencils;
 
+	// The track of each item that moved during the shot, a record per plate frame, before lights.json and shot.json
+	// name them
+	const std::vector<TakeShotItem> items= m_setup.getItems();
+	std::vector<glm::mat4> beginTransforms;
+	beginTransforms.reserve(items.size());
+	for (const TakeShotItem& item : items)
+	{
+		beginTransforms.push_back(item.worldTransform);
+	}
+	std::vector<std::vector<glm::mat4>> frameTransforms;
+	frameTransforms.reserve(m_encoderResult.writtenFrames.size());
+	for (const TakeWrittenFrame& writtenFrame : m_encoderResult.writtenFrames)
+	{
+		frameTransforms.push_back(writtenFrame.itemTransforms);
+	}
+	std::vector<int64_t> trackOffsets;
+	if (!ShotExport::writeTracks(beginTransforms, frameTransforms, m_shotFolder / ShotExport::k_tracksFileName,
+								 trackOffsets, m_error))
+	{
+		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
+		return false;
+	}
+	const bool bAnyMoved=
+		std::any_of(trackOffsets.begin(), trackOffsets.end(), [](int64_t trackOffset) { return trackOffset >= 0; });
+	m_manifest.trackFrameCount= bAnyMoved ? static_cast<int64_t>(frameTransforms.size()) : 0;
+	// The offsets are in the items' order, which is the order of the lists they are handed to
+	size_t itemIndex= 0;
+	auto takeTrackOffset= [&trackOffsets, &itemIndex]()
+	{ return itemIndex < trackOffsets.size() ? trackOffsets[itemIndex++] : int64_t(-1); };
+	for (ShotManifestMesh& mesh : m_manifest.meshes)
+	{
+		mesh.trackOffset= takeTrackOffset();
+	}
+	for (ShotStencil& stencil : m_manifest.stencils)
+	{
+		stencil.trackOffset= takeTrackOffset();
+	}
+	for (ShotShape& shape : m_manifest.shapes)
+	{
+		shape.trackOffset= takeTrackOffset();
+	}
+	for (ShotLight& light : m_setup.lights)
+	{
+		light.trackOffset= takeTrackOffset();
+	}
+	for (ShotPixelGrid& grid : m_setup.pixelGrids)
+	{
+		grid.trackOffset= takeTrackOffset();
+	}
+
 	// The scene's lighting
 	m_manifest.bHasLighting= m_setup.lighting.bHasLighting;
 	if (m_manifest.bHasLighting
@@ -411,7 +489,18 @@ bool TakeShotWriter::writeMembers()
 	m_manifest.shotIndex= m_shotIndex;
 	m_manifest.sceneName= m_setup.sceneName;
 	m_manifest.sceneId= m_setup.sceneId;
+	// The lens as the shot began, keyed on the plate frames it changed on
 	m_manifest.lens= m_setup.lens;
+	std::vector<float> focusDistances;
+	std::vector<float> apertureDiametersMM;
+	focusDistances.reserve(m_encoderResult.writtenFrames.size());
+	apertureDiametersMM.reserve(m_encoderResult.writtenFrames.size());
+	for (const TakeWrittenFrame& writtenFrame : m_encoderResult.writtenFrames)
+	{
+		focusDistances.push_back(writtenFrame.focusDistance);
+		apertureDiametersMM.push_back(writtenFrame.apertureDiameterMM);
+	}
+	m_manifest.lens.keys= ShotExport::makeLensKeys(focusDistances, apertureDiametersMM);
 	m_manifest.camera.bHasCamera= true;
 	m_manifest.camera.cameraId= m_setup.cameraId;
 	m_manifest.camera.stageToWorld= m_setup.stageToWorld;

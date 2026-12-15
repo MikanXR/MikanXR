@@ -12,7 +12,7 @@ The change set carries property names only, so old values come from a shadow val
 
 Filters applied at capture:
 
-- `wantsConfigSerialization()` and `wantsSaveForPropertyChange(changeSet)` must both pass. These vetoes gate only the autosave timer upstream, so the recorder applies them itself, which drops runtime-driven state such as mount-driven camera transforms and transient VR devices.
+- `wantsConfigSerialization()` and `wantsSaveForPropertyChange(changeSet)` must both pass. These vetoes gate only the autosave timer upstream, so the recorder applies them itself, which drops runtime-driven state such as mount-driven camera transforms, a replayed shot's lens changes after the first (`CameraDefinition::setDerivedLens`), and transient VR devices.
 - Components in the transient id range are skipped (`ProjectConfig::isTransientComponentId`).
 - A notified name with no descriptor in `MikanPropertyDatabase` cannot be recorded or undone: it is skipped with a once-per-name warning. The guard test in `src/Editor/Server/Test/PropertyNotificationGuardTests.cpp` keeps this set from growing.
 - Read-only descriptors are skipped: they cannot be re-applied through `setPropertyValue`, and the typed systems' component id lists notify on every create and destroy.

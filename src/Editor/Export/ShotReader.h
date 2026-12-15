@@ -7,7 +7,7 @@
 #include <vector>
 
 // What the editor replays of one shot: its plate, its camera track and the stage that track was carried out of, and
-// its lens
+// its lens with the keys it changed on
 struct ShotReplayManifest
 {
 	std::filesystem::path shotFolder;
@@ -58,7 +58,8 @@ bool readShotMatteManifest(const std::filesystem::path& shotManifestPath, ShotMa
 						   std::string& outError);
 
 // Reads shot.json, refusing a file of another format or version and a shot recorded before shot.json carried the
-// camera's stage. The plate and camera track paths are resolved against the shot folder and checked to exist.
+// camera's stage. The plate and camera track paths are resolved against the shot folder and checked to exist. Lens
+// keys out of the writer's shape are dropped whole, leaving the lens as the shot began.
 bool readShotReplayManifest(const std::filesystem::path& shotManifestPath, ShotReplayManifest& outManifest,
 							std::string& outError);
 } // namespace ShotReader

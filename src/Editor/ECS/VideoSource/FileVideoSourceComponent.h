@@ -164,7 +164,8 @@ public:
 	virtual bool getLatestFrameCoupledPose(glm::mat4& outTransform, MikanVideoSourceIntrinsics& outIntrinsics,
 										   uint32_t& outFrameSeq) const override;
 	virtual bool getLatestSourceWorldPose(glm::mat4& outTransform, uint32_t& outFrameSeq) const override;
-	// A shot's lens, offered once per open of the shot
+	// A shot's lens under one serial per open of the shot: the lens the shot began with until a frame is shown, then
+	// the lens of the plate frame on screen
 	virtual bool getFrameCoupledLens(float& outFocusDistance, float& outApertureDiameterMM,
 									 uint32_t& outLensSerial) const override;
 	// The ARKit session the media's poses were recorded in: the capture's, else
@@ -388,6 +389,9 @@ private:
 		MikanVideoSourceIntrinsics intrinsics;
 		uint32_t frameSeq= 0;
 		size_t fileIndex= 0; // the track frame's record index, which keys the matte track
+		// A shot's lens on the plate frame this pose belongs to
+		float focusDistance= 1.f;
+		float apertureDiameterMM= 0.f;
 		bool bValid= false;
 	};
 	LatestPose m_latestPose;

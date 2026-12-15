@@ -530,6 +530,28 @@ bool joinIndexedPoses(const std::vector<IndexedPose>& poses, const FrameMap& fra
 	}
 	return true;
 }
+
+// The record of plate frame frameIndex in the track at trackOffset of tracks.bin's bytes, identity when the bytes
+// fall short
+glm::mat4 readTrackRecord(const std::vector<uint8_t>& bytes, int64_t trackOffset, size_t frameIndex)
+{
+	glm::mat4 matrix(1.f);
+	const size_t recordBytes= 16 * sizeof(float);
+	const size_t offset= static_cast<size_t>(trackOffset) + frameIndex * recordBytes;
+	if (trackOffset < 0 || offset + recordBytes > bytes.size())
+		return matrix;
+
+	for (int row= 0; row < 4; ++row)
+	{
+		for (int column= 0; column < 4; ++column)
+		{
+			float value= 0.f;
+			std::memcpy(&value, bytes.data() + offset + (row * 4 + column) * sizeof(float), sizeof(float));
+			matrix[column][row]= value;
+		}
+	}
+	return matrix;
+}
 } // namespace ShotExportTestsInternal
 
 bool shot_export_test_folder_names()
@@ -1230,6 +1252,152 @@ bool shot_export_test_lights()
 	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
 	success&= UNIT_TEST_CHECK(shot.has_key("lights") && shot["lights"].as_string() == "lights.json");
 	success&= UNIT_TEST_CHECK(shot["version"].as_integer<int>() == 2);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_tracks()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("tracks.bin holds a record per plate frame of each item that moved and none of an item that stood "
+					"still, the entries name their offsets, and a shot where nothing moved has no tracks")
+	FixtureDir fixture;
+
+	// The still item holds its place, the first mover steps on frame 2, the second turns on frame 1, and frame 3
+	// carries no transforms, so each item repeats its frame 2 record
+	const glm::mat4 still= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 1.f, -2.f));
+	const glm::mat4 firstBegin= glm::translate(glm::mat4(1.f), glm::vec3(1.f, 0.f, 0.f));
+	const glm::mat4 firstMoved= glm::translate(glm::mat4(1.f), glm::vec3(1.5f, 0.25f, -0.5f));
+	const glm::mat4 secondBegin= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 2.f, 0.f));
+	const glm::mat4 secondMoved= glm::rotate(secondBegin, glm::radians(40.f), glm::vec3(0.f, 1.f, 0.f));
+	const std::vector<glm::mat4> beginTransforms= {still, firstBegin, secondBegin};
+	const std::vector<std::vector<glm::mat4>> frameTransforms= {
+		{still, firstBegin, secondBegin},
+		{still, firstBegin, secondMoved},
+		{still, firstMoved, secondMoved},
+		{},
+	};
+	const std::filesystem::path tracksPath= fixture.shotFolder / ShotExport::k_tracksFileName;
+	std::vector<int64_t> offsets;
+	std::string error;
+	success&= UNIT_TEST_CHECK(ShotExport::writeTracks(beginTransforms, frameTransforms, tracksPath, offsets, error));
+	const int64_t trackBytes= static_cast<int64_t>(frameTransforms.size() * 16 * sizeof(float));
+	success&= UNIT_TEST_CHECK(offsets == std::vector<int64_t>({-1, 0, trackBytes}));
+	const std::vector<uint8_t> bytes= readBytes(tracksPath);
+	success&= UNIT_TEST_CHECK(static_cast<int64_t>(bytes.size()) == 2 * trackBytes);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const glm::mat4 expectedFirst[4]= {firstBegin, firstBegin, firstMoved, firstMoved};
+	const glm::mat4 expectedSecond[4]= {secondBegin, secondMoved, secondMoved, secondMoved};
+	for (size_t frameIndex= 0; frameIndex < frameTransforms.size(); ++frameIndex)
+	{
+		success&= UNIT_TEST_CHECK(readTrackRecord(bytes, offsets[1], frameIndex) == expectedFirst[frameIndex]);
+		success&= UNIT_TEST_CHECK(readTrackRecord(bytes, offsets[2], frameIndex) == expectedSecond[frameIndex]);
+	}
+	// The record is row-major, so its fourth float is the translation's x
+	float translationX= 0.f;
+	std::memcpy(&translationX, bytes.data() + 2 * 16 * sizeof(float) + 3 * sizeof(float), sizeof(float));
+	success&= UNIT_TEST_CHECK(translationX == 1.5f);
+
+	// The manifest names the file and the offsets of the items that moved
+	ShotManifest manifest= makeManifest();
+	ShotShape stillShape;
+	stillShape.name= "SHP_Still";
+	stillShape.worldTransform= still;
+	manifest.shapes.push_back(stillShape);
+	ShotShape movedShape= stillShape;
+	movedShape.name= "SHP_Moved";
+	movedShape.worldTransform= firstBegin;
+	movedShape.trackOffset= offsets[1];
+	manifest.shapes.push_back(movedShape);
+	ShotStencil movedStencil;
+	movedStencil.name= "STN_Moved";
+	movedStencil.trackOffset= offsets[2];
+	manifest.stencils.push_back(movedStencil);
+	manifest.trackFrameCount= static_cast<int64_t>(frameTransforms.size());
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
+	success&= UNIT_TEST_CHECK(shot.has_key("tracks") && shot["tracks"]["file"].as_string() == "tracks.bin");
+	success&= UNIT_TEST_CHECK(shot["tracks"]["frame_count"].as_integer<int64_t>() == 4);
+	success&= UNIT_TEST_CHECK(!shot["shapes"][0].has_key("track"));
+	success&= UNIT_TEST_CHECK(shot["shapes"][1]["track"]["offset"].as_integer<int64_t>() == 0);
+	success&= UNIT_TEST_CHECK(shot["stencils"][0]["track"]["offset"].as_integer<int64_t>() == trackBytes);
+	// The transform stays the one at the shot's start
+	success&= UNIT_TEST_CHECK(maxElementDifference(rowMajorConfigToMatrix(shot["shapes"][1]["transform"]), firstBegin)
+							  < 1e-6f);
+
+	// lights.json names a light's and a grid's offset the same way, and only for those that moved
+	ShotLight movedLight;
+	movedLight.name= "LIGHT_Moved";
+	movedLight.trackOffset= trackBytes;
+	ShotLight stillLight;
+	stillLight.name= "LIGHT_Still";
+	ShotPixelGrid movedGrid;
+	movedGrid.name= "GRID_Moved";
+	movedGrid.columns= 1;
+	movedGrid.rows= 1;
+	movedGrid.wireIndices= {0};
+	movedGrid.trackOffset= 0;
+	const configuru::Config lights=
+		ShotExport::makeLightsConfig({movedLight, stillLight}, {movedGrid}, {{1, 2, 3, 4, 5, 6, 7, 8, 9}});
+	success&= UNIT_TEST_CHECK(lights["lights"][0]["track"]["offset"].as_integer<int64_t>() == trackBytes);
+	success&= UNIT_TEST_CHECK(!lights["lights"][1].has_key("track"));
+	success&= UNIT_TEST_CHECK(lights["lights"][2]["track"]["offset"].as_integer<int64_t>() == 0);
+
+	// A shot where nothing moved writes no file and names no tracks
+	const std::filesystem::path stillPath= fixture.shotFolder / "still" / ShotExport::k_tracksFileName;
+	success&= UNIT_TEST_CHECK(
+		ShotExport::writeTracks(beginTransforms, {beginTransforms, beginTransforms, {}}, stillPath, offsets, error));
+	success&= UNIT_TEST_CHECK(offsets == std::vector<int64_t>({-1, -1, -1}));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(stillPath));
+	success&= UNIT_TEST_CHECK(!ShotExport::makeShotConfig(makeManifest()).has_key("tracks"));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_lens_keys()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("the lens is keyed on frame 0 and on each frame its focus or aperture changes, and a lens that "
+					"never changes has no keys")
+
+	// The focus pulls on frame 2 and the aperture opens on frame 4
+	const std::vector<ShotLensKey> keys=
+		ShotExport::makeLensKeys({1.5f, 1.5f, 2.f, 2.f, 2.f, 2.f}, {4.f, 4.f, 4.f, 4.f, 5.6f, 5.6f});
+	success&= UNIT_TEST_CHECK(keys.size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&=
+		UNIT_TEST_CHECK(keys[0].frameIndex == 0 && keys[0].focusDistance == 1.5f && keys[0].apertureDiameterMM == 4.f);
+	success&=
+		UNIT_TEST_CHECK(keys[1].frameIndex == 2 && keys[1].focusDistance == 2.f && keys[1].apertureDiameterMM == 4.f);
+	success&=
+		UNIT_TEST_CHECK(keys[2].frameIndex == 4 && keys[2].focusDistance == 2.f && keys[2].apertureDiameterMM == 5.6f);
+	success&= UNIT_TEST_CHECK(ShotExport::makeLensKeys({1.5f, 1.5f, 1.5f}, {4.f, 4.f, 4.f}).empty());
+	success&= UNIT_TEST_CHECK(ShotExport::makeLensKeys({}, {}).empty());
+
+	// shot.json carries the keys beside the values taken when the shot began
+	ShotManifest manifest= makeManifest();
+	manifest.lens.focusDistance= 1.5f;
+	manifest.lens.apertureDiameterMM= 4.f;
+	success&= UNIT_TEST_CHECK(!ShotExport::makeShotConfig(manifest)["lens"].has_key("keys"));
+	manifest.lens.keys= keys;
+	const configuru::Config shot= ShotExport::makeShotConfig(manifest);
+	const configuru::Config& lens= shot["lens"];
+	success&= UNIT_TEST_CHECK(std::fabs(lens["focus_distance"].as_double() - 1.5) < 1e-6);
+	success&= UNIT_TEST_CHECK(lens["keys"].is_array() && lens["keys"].array_size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(lens["keys"][1].array_size() == 3);
+	success&= UNIT_TEST_CHECK(lens["keys"][1][0].as_integer<int64_t>() == 2);
+	success&= UNIT_TEST_CHECK(std::fabs(lens["keys"][1][1].as_double() - 2.0) < 1e-6);
+	success&= UNIT_TEST_CHECK(std::fabs(lens["keys"][2][2].as_double() - 5.6) < 1e-6);
 	UNIT_TEST_COMPLETE()
 }
 
@@ -2022,6 +2190,8 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_color_alpha_packing);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_surface_mesh_placed);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lights);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_tracks);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lens_keys);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_scene_content_manifest);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_pixel_grids);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_file_stems);

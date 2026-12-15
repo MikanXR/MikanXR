@@ -19,10 +19,13 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
 - [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
 	- [ ] A shot's occlusion matte is built against its model stencils only, not its quad and box stencils
-	- [ ] A shape that moves during a shot: a transform track per shape in place of the pose taken at shot begin
+	- [ ] The shot matte build places a model stencil at its starting `transform` and ignores its track in `tracks.bin`
+	- [ ] A stage that moves during a shot is not followed: `camera_setup.stage_to_world` and the lighting's stage transform are read once at shot begin
+	- [ ] A shot replay does not move shapes, stencils or lights along their tracks. It plays the plate, the camera and the lens over the live scene
+	- [ ] A derived per frame write (a pose driven transform, a replayed lens key) does not update the transaction recorder's shadow value, so a user edit made during it records the last recorded value as its old value
+	- [ ] `ShotReader`'s malformed `lens.keys` path has no direct test
+	- [ ] `MikanCmd.exe -runTests` has no module filter, so one module's tests cost the whole suite
 	- [ ] The take encoder's wait queue is capped in frames, and a surface source's double-width picture about doubles its memory per frame. Cap it in bytes if large senders show it
-	- [ ] A spot light that moves during a shot: a transform track per light in place of the transform taken at shot begin
-	- [ ] A per frame focus and aperture track, for a focus pull during a shot, in place of the `lens` taken at shot begin
 	- [ ] Replaying a whole recording in the editor in order, following its scene switches from shot to shot, where a file video source replays one shot today
 	- [ ] Audio stem and texture movie playback in a shot replay
 	- [ ] A shot replay does not play the shot's own matte sidecar (`plate.matte.json`): the file source looks for a matte only beside a `.trackcamera` capture

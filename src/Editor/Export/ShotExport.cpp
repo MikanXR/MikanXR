@@ -17,6 +17,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <set>
 #include <system_error>
@@ -37,6 +38,14 @@ configuru::Config matrixToRowMajorConfig(const glm::mat4& matrix)
 		}
 	}
 	return values;
+}
+
+// {"offset": <byte offset into tracks.bin>}
+configuru::Config makeTrackConfig(int64_t trackOffset)
+{
+	configuru::Config track= configuru::Config::object();
+	track["offset"]= trackOffset;
+	return track;
 }
 
 configuru::Config vectorToConfig(const glm::vec3& vector)
@@ -290,6 +299,10 @@ configuru::Config ShotExport::makeLightsConfig(const std::vector<ShotLight>& lig
 		lightConfig["max_wattage"]= static_cast<double>(light.maxWattage);
 		lightConfig["lumens_per_watt"]= static_cast<double>(light.lumensPerWatt);
 		lightConfig["keys"]= keys;
+		if (light.trackOffset >= 0)
+		{
+			lightConfig["track"]= makeTrackConfig(light.trackOffset);
+		}
 		lightList.push_back(lightConfig);
 	}
 
@@ -317,6 +330,10 @@ configuru::Config ShotExport::makeLightsConfig(const std::vector<ShotLight>& lig
 		gridConfig["max_wattage"]= static_cast<double>(grid.maxWattage);
 		gridConfig["lumens_per_watt"]= static_cast<double>(grid.lumensPerWatt);
 		gridConfig["pixels"]= gridFiles[gridIndex];
+		if (grid.trackOffset >= 0)
+		{
+			gridConfig["track"]= makeTrackConfig(grid.trackOffset);
+		}
 		lightList.push_back(gridConfig);
 	}
 
@@ -416,6 +433,94 @@ void ShotExport::makePixelGridImage(const ShotPixelGrid& grid, size_t firstByte,
 			row[pixel * 3 + 2]= bytes[byte];
 		}
 	}
+}
+
+bool ShotExport::writeTracks(const std::vector<glm::mat4>& beginTransforms,
+							 const std::vector<std::vector<glm::mat4>>& frameTransforms,
+							 const std::filesystem::path& path, std::vector<int64_t>& outOffsets, std::string& outError)
+{
+	const size_t itemCount= beginTransforms.size();
+	const size_t frameCount= frameTransforms.size();
+	outOffsets.assign(itemCount, -1);
+
+	// Each item's transform on every frame, a frame short of the item holding the one before
+	std::vector<std::vector<glm::mat4>> itemTracks(itemCount);
+	for (size_t itemIndex= 0; itemIndex < itemCount; ++itemIndex)
+	{
+		std::vector<glm::mat4>& track= itemTracks[itemIndex];
+		track.reserve(frameCount);
+		glm::mat4 transform= beginTransforms[itemIndex];
+		for (const std::vector<glm::mat4>& transforms : frameTransforms)
+		{
+			if (itemIndex < transforms.size())
+			{
+				transform= transforms[itemIndex];
+			}
+			track.push_back(transform);
+		}
+	}
+
+	// The cached world transform changes only when something sets it, so an item that stood still compares equal
+	constexpr size_t k_recordBytes= 16 * sizeof(float);
+	std::vector<uint8_t> bytes;
+	for (size_t itemIndex= 0; itemIndex < itemCount; ++itemIndex)
+	{
+		const std::vector<glm::mat4>& track= itemTracks[itemIndex];
+		const bool bMoved= std::any_of(track.begin(), track.end(),
+									   [&track](const glm::mat4& transform) { return transform != track.front(); });
+		if (!bMoved)
+			continue;
+
+		outOffsets[itemIndex]= static_cast<int64_t>(bytes.size());
+		bytes.resize(bytes.size() + frameCount * k_recordBytes);
+		uint8_t* cursor= bytes.data() + outOffsets[itemIndex];
+		for (const glm::mat4& transform : track)
+		{
+			// Element [row][column] of the file's row-major layout is glm's [column][row]
+			for (int row= 0; row < 4; ++row)
+			{
+				for (int column= 0; column < 4; ++column)
+				{
+					const float value= transform[column][row];
+					std::memcpy(cursor, &value, sizeof(float));
+					cursor+= sizeof(float);
+				}
+			}
+		}
+	}
+
+	if (bytes.empty())
+		return true;
+
+	return writeFileAtomically(path, bytes.data(), bytes.size(), outError);
+}
+
+std::vector<ShotLensKey> ShotExport::makeLensKeys(const std::vector<float>& focusDistances,
+												  const std::vector<float>& apertureDiametersMM)
+{
+	std::vector<ShotLensKey> keys;
+	const size_t frameCount= std::min(focusDistances.size(), apertureDiametersMM.size());
+	for (size_t frameIndex= 0; frameIndex < frameCount; ++frameIndex)
+	{
+		const float focusDistance= focusDistances[frameIndex];
+		const float apertureDiameterMM= apertureDiametersMM[frameIndex];
+		if (frameIndex > 0 && focusDistance == keys.back().focusDistance
+			&& apertureDiameterMM == keys.back().apertureDiameterMM)
+			continue;
+
+		ShotLensKey key;
+		key.frameIndex= static_cast<int64_t>(frameIndex);
+		key.focusDistance= focusDistance;
+		key.apertureDiameterMM= apertureDiameterMM;
+		keys.push_back(key);
+	}
+
+	// A lens that held still has nothing to key beyond the values taken when the shot began
+	if (keys.size() < 2)
+	{
+		keys.clear();
+	}
+	return keys;
 }
 
 bool ShotExport::writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,
@@ -574,6 +679,10 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 		meshConfig["transform"]= matrixToRowMajorConfig(mesh.worldTransform);
 		meshConfig["client_holdout"]= mesh.bClientHoldout;
 		meshConfig["cull_mode"]= mesh.cullMode;
+		if (mesh.trackOffset >= 0)
+		{
+			meshConfig["track"]= makeTrackConfig(mesh.trackOffset);
+		}
 		meshes.push_back(meshConfig);
 	}
 
@@ -598,6 +707,19 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	configuru::Config lens= configuru::Config::object();
 	lens["focus_distance"]= static_cast<double>(manifest.lens.focusDistance);
 	lens["aperture_diameter_mm"]= static_cast<double>(manifest.lens.apertureDiameterMM);
+	if (!manifest.lens.keys.empty())
+	{
+		configuru::Config keys= configuru::Config::array();
+		for (const ShotLensKey& lensKey : manifest.lens.keys)
+		{
+			configuru::Config key= configuru::Config::array();
+			key.push_back(static_cast<int64_t>(lensKey.frameIndex));
+			key.push_back(static_cast<double>(lensKey.focusDistance));
+			key.push_back(static_cast<double>(lensKey.apertureDiameterMM));
+			keys.push_back(key);
+		}
+		lens["keys"]= keys;
+	}
 	pt["lens"]= lens;
 
 	if (manifest.camera.bHasCamera)
@@ -609,6 +731,14 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 	}
 
 	pt["meshes"]= meshes;
+
+	if (manifest.trackFrameCount > 0)
+	{
+		configuru::Config tracks= configuru::Config::object();
+		tracks["file"]= k_tracksFileName;
+		tracks["frame_count"]= static_cast<int64_t>(manifest.trackFrameCount);
+		pt["tracks"]= tracks;
+	}
 
 	if (!manifest.stencils.empty())
 	{
@@ -633,6 +763,10 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 			}
 			stencilConfig["transform"]= matrixToRowMajorConfig(stencil.worldTransform);
 			stencilConfig["cull_mode"]= stencil.cullMode;
+			if (stencil.trackOffset >= 0)
+			{
+				stencilConfig["track"]= makeTrackConfig(stencil.trackOffset);
+			}
 			stencils.push_back(stencilConfig);
 		}
 		pt["stencils"]= stencils;
@@ -741,6 +875,10 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 				shapeConfig["material"]= shape.materialName;
 				shapeConfig["sampler"]= shape.samplerName;
 				shapeConfig["texture"]= shape.textureName;
+			}
+			if (shape.trackOffset >= 0)
+			{
+				shapeConfig["track"]= makeTrackConfig(shape.trackOffset);
 			}
 			shapes.push_back(shapeConfig);
 		}

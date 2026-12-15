@@ -49,6 +49,39 @@ bool readMemberPath(const configuru::Config& pt, const std::string& key, const s
 
 	return true;
 }
+
+// The lens keys as the writer lays them out, [plate frame, focus_distance, aperture_diameter_mm] in rising frame order
+// from frame 0. Any key out of that shape refuses the whole list, so replay takes the lens as the shot began.
+bool readLensKeys(const configuru::Config& values, std::vector<ShotLensKey>& outKeys)
+{
+	outKeys.clear();
+	if (!values.is_array())
+		return false;
+
+	for (const configuru::Config& entry : values.as_array())
+	{
+		if (!entry.is_array() || entry.array_size() != 3 || !entry[0].is_int() || !entry[1].is_number()
+			|| !entry[2].is_number())
+		{
+			outKeys.clear();
+			return false;
+		}
+
+		ShotLensKey key;
+		key.frameIndex= entry[0].as_integer<int64_t>();
+		key.focusDistance= static_cast<float>(entry[1].as_double());
+		key.apertureDiameterMM= static_cast<float>(entry[2].as_double());
+		const bool bInOrder= outKeys.empty() ? key.frameIndex == 0 : key.frameIndex > outKeys.back().frameIndex;
+		if (!bInOrder)
+		{
+			outKeys.clear();
+			return false;
+		}
+		outKeys.push_back(key);
+	}
+
+	return true;
+}
 } // namespace
 
 bool ShotReader::parseShotManifest(const std::filesystem::path& shotManifestPath, configuru::Config& outConfig,
@@ -193,6 +226,8 @@ bool ShotReader::readShotReplayManifest(const std::filesystem::path& shotManifes
 			static_cast<float>(lens.get_or<double>("focus_distance", outManifest.lens.focusDistance));
 		outManifest.lens.apertureDiameterMM=
 			static_cast<float>(lens.get_or<double>("aperture_diameter_mm", outManifest.lens.apertureDiameterMM));
+		if (lens.has_key("keys"))
+			readLensKeys(lens["keys"], outManifest.lens.keys);
 	}
 
 	outManifest.frameRate= pt.get_or<double>("frame_rate", 0.0);

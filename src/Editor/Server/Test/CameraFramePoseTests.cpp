@@ -2,7 +2,9 @@
 #include "unit_test.h"
 
 #include "Camera/CameraComponent.h"
+#include "CommonConfig.h"
 #include "MikanVideoSourceTypes.h"
+#include "MulticastDelegate.h"
 
 #include "glm/ext/matrix_double4x4.hpp"
 #include "glm/ext/matrix_transform.hpp"
@@ -40,6 +42,10 @@ class FakeFrameCoupledSource : public IFrameCoupledPoseProvider
 public:
 	bool bHasPose= false;
 	glm::mat4 pose= glm::mat4(1.f);
+	bool bHasLens= false;
+	float focusDistance= 1.f;
+	float apertureDiameterMM= 0.f;
+	uint32_t lensSerial= 0;
 
 	virtual bool getLatestFrameCoupledPose(glm::mat4& outTransform, MikanVideoSourceIntrinsics& outIntrinsics,
 										   uint32_t& outFrameSeq) const override
@@ -56,6 +62,40 @@ public:
 	virtual void setPoseOffset(const glm::mat4& worldToStageXform) override {}
 	virtual glm::mat4 getPoseOffset() const override { return glm::mat4(1.f); }
 	virtual bool hasPoseOffset() const override { return true; }
+	virtual bool getFrameCoupledLens(float& outFocusDistance, float& outApertureDiameterMM,
+									 uint32_t& outLensSerial) const override
+	{
+		outFocusDistance= focusDistance;
+		outApertureDiameterMM= apertureDiameterMM;
+		outLensSerial= lensSerial;
+		return bHasLens;
+	}
+};
+
+// Each notification of the camera definition, with whether the gate autosave and
+// the transaction recorder share let it through
+struct LensNotificationRecorder
+{
+	int focusNotifications= 0;
+	int recordedFocusNotifications= 0;
+	int apertureNotifications= 0;
+	int recordedApertureNotifications= 0;
+
+	void onPropertyChanged(CommonConfigPtr configPtr, const ConfigPropertyChangeSet& changedPropertySet)
+	{
+		const bool bRecorded=
+			configPtr->wantsConfigSerialization() && configPtr->wantsSaveForPropertyChange(changedPropertySet);
+		if (changedPropertySet.hasPropertyName(CameraDefinition::k_focusDistancePropertyId))
+		{
+			++focusNotifications;
+			recordedFocusNotifications+= bRecorded ? 1 : 0;
+		}
+		if (changedPropertySet.hasPropertyName(CameraDefinition::k_apertureDiameterMMPropertyId))
+		{
+			++apertureNotifications;
+			recordedApertureNotifications+= bRecorded ? 1 : 0;
+		}
+	}
 };
 
 // A camera whose video source is the fake one
@@ -77,6 +117,9 @@ public:
 		return camera;
 	}
 
+	// The lens step of a tick
+	void applyLens() { maybeApplyFrameCoupledLens(*source); }
+
 protected:
 	virtual std::shared_ptr<IFrameCoupledPoseProvider> getFrameCoupledPoseProvider() const override { return source; }
 };
@@ -88,6 +131,7 @@ bool run_camera_frame_pose_tests()
 	UNIT_TEST_MODULE_CALL_TEST(camera_frame_pose_test_pin_reports_the_queued_pose);
 	UNIT_TEST_MODULE_CALL_TEST(camera_frame_pose_test_unpin_restores_the_live_pose);
 	UNIT_TEST_MODULE_CALL_TEST(camera_frame_pose_test_frame_coupled_source_leads_the_live_pose);
+	UNIT_TEST_MODULE_CALL_TEST(camera_frame_pose_test_frame_coupled_lens_follows_as_derived_state);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -165,5 +209,68 @@ bool camera_frame_pose_test_frame_coupled_source_leads_the_live_pose()
 	camera->pinCompositedFramePose(queuedPose);
 	success&= camera->getStageSpaceAperturePose(pose);
 	success&= matricesMatch(pose, queuedPose);
+	UNIT_TEST_COMPLETE()
+}
+
+bool camera_frame_pose_test_frame_coupled_lens_follows_as_derived_state()
+{
+	using namespace CameraFramePoseTestsInternal;
+
+	UNIT_TEST_BEGIN(
+		"a camera applies the first lens under a serial as a recorded edit and each later change as derived "
+		"state that neither autosave nor undo takes")
+	auto camera= CameraWithFrameCoupledSource::make();
+	CameraDefinitionPtr definition= camera->getCameraDefinition();
+
+	LensNotificationRecorder recorder;
+	definition->OnPropertyChanged+= MakeDelegate(&recorder, &LensNotificationRecorder::onPropertyChanged);
+
+	// The first lens offered under a serial is an edit
+	camera->source->bHasLens= true;
+	camera->source->lensSerial= 41;
+	camera->source->focusDistance= 1.5f;
+	camera->source->apertureDiameterMM= 4.f;
+	camera->applyLens();
+	success&= UNIT_TEST_CHECK(definition->getFocusDistance() == 1.5f && definition->getApertureDiameterMM() == 4.f);
+	success&= UNIT_TEST_CHECK(recorder.focusNotifications == 1 && recorder.recordedFocusNotifications == 1);
+	success&= UNIT_TEST_CHECK(recorder.apertureNotifications == 1 && recorder.recordedApertureNotifications == 1);
+
+	// An unchanged offer writes nothing
+	camera->applyLens();
+	success&= UNIT_TEST_CHECK(recorder.focusNotifications == 1 && recorder.apertureNotifications == 1);
+
+	// A change between ticks under the same serial follows the definition without a recorded edit
+	camera->source->focusDistance= 2.25f;
+	camera->applyLens();
+	success&= UNIT_TEST_CHECK(definition->getFocusDistance() == 2.25f && definition->getApertureDiameterMM() == 4.f);
+	success&= UNIT_TEST_CHECK(recorder.focusNotifications == 2 && recorder.recordedFocusNotifications == 1);
+	success&= UNIT_TEST_CHECK(recorder.apertureNotifications == 1);
+
+	camera->source->apertureDiameterMM= 6.f;
+	camera->applyLens();
+	success&= UNIT_TEST_CHECK(definition->getApertureDiameterMM() == 6.f);
+	success&= UNIT_TEST_CHECK(recorder.apertureNotifications == 2 && recorder.recordedApertureNotifications == 1);
+
+	// An edit made after it is recorded and stands while the offered lens holds
+	definition->setFocusDistance(0.8f);
+	success&= UNIT_TEST_CHECK(recorder.focusNotifications == 3 && recorder.recordedFocusNotifications == 2);
+	camera->applyLens();
+	success&= UNIT_TEST_CHECK(definition->getFocusDistance() == 0.8f);
+
+	// A seek back offers the earlier lens, which is applied the same derived way
+	camera->source->focusDistance= 1.5f;
+	camera->source->apertureDiameterMM= 4.f;
+	camera->applyLens();
+	success&= UNIT_TEST_CHECK(definition->getFocusDistance() == 1.5f && definition->getApertureDiameterMM() == 4.f);
+	success&= UNIT_TEST_CHECK(recorder.recordedFocusNotifications == 2 && recorder.recordedApertureNotifications == 1);
+
+	// A new serial is a new open, whose first lens is an edit again
+	camera->source->lensSerial= 42;
+	camera->source->focusDistance= 3.f;
+	camera->applyLens();
+	success&= UNIT_TEST_CHECK(definition->getFocusDistance() == 3.f);
+	success&= UNIT_TEST_CHECK(recorder.recordedFocusNotifications == 3);
+
+	definition->OnPropertyChanged-= MakeDelegate(&recorder, &LensNotificationRecorder::onPropertyChanged);
 	UNIT_TEST_COMPLETE()
 }

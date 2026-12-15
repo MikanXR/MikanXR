@@ -41,6 +41,7 @@
 #include "TakeNaming.h"
 #include "TakeRecorderOutputSystem.h"
 #include "TextureSourceComponent.h"
+#include "TransformComponent.h"
 #include "VideoSourceComponent.h"
 
 #include "Graphs/CompositorNodeGraph.h"
@@ -132,8 +133,10 @@ std::string getStencilCullModeName(eStencilCullMode cullMode)
 																				   : k_stencilCullModeStrings[0];
 }
 
-// The enabled model stencils the scene owns, each with the bytes the geometry route serves for its model
-void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMeshes)
+// The enabled model stencils the scene owns, each with the bytes the geometry route serves for its model, and the
+// components in the same order
+void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMeshes,
+					   std::vector<TransformComponentWeakPtr>& outMeshComponents)
 {
 	ModelStencilSystemPtr stencilSystem= scene.getObjectSystemOfType<ModelStencilSystem>();
 	if (!stencilSystem)
@@ -168,11 +171,14 @@ void gatherSceneMeshes(const SceneComponent& scene, std::vector<ShotMesh>& outMe
 		mesh.bClientHoldout= definition->getClientHoldout();
 		mesh.cullMode= getStencilCullModeName(definition->getCullMode());
 		outMeshes.push_back(std::move(mesh));
+		outMeshComponents.push_back(stencil);
 	}
 }
 
-// The enabled quad and box stencils the scene owns, quads first, each as it stands now
-void gatherSceneStencils(const SceneComponent& scene, std::vector<ShotStencil>& outStencils)
+// The enabled quad and box stencils the scene owns, quads first, each as it stands now, and the components in the same
+// order
+void gatherSceneStencils(const SceneComponent& scene, std::vector<ShotStencil>& outStencils,
+						 std::vector<TransformComponentWeakPtr>& outStencilComponents)
 {
 	if (QuadStencilSystemPtr quadSystem= scene.getObjectSystemOfType<QuadStencilSystem>())
 	{
@@ -196,6 +202,7 @@ void gatherSceneStencils(const SceneComponent& scene, std::vector<ShotStencil>& 
 			// The stencil draws its unit quad scaled by the size, which the manifest carries apart
 			shotStencil.worldTransform= stencil->getWorldTransform();
 			outStencils.push_back(shotStencil);
+			outStencilComponents.push_back(stencil);
 		}
 	}
 
@@ -219,6 +226,7 @@ void gatherSceneStencils(const SceneComponent& scene, std::vector<ShotStencil>& 
 			shotStencil.cullMode= getStencilCullModeName(definition->getCullMode());
 			shotStencil.worldTransform= stencil->getWorldTransform();
 			outStencils.push_back(shotStencil);
+			outStencilComponents.push_back(stencil);
 		}
 	}
 }
@@ -226,9 +234,11 @@ void gatherSceneStencils(const SceneComponent& scene, std::vector<ShotStencil>& 
 // The scene's quad, box, model and surface shapes the compositor's graph pulls, in that order, and the texture sources
 // those shapes draw, the surfaces' first. A quad, box or model draws what its saved graph binds when that is one draw
 // node sampling one texture source, and a model carries its model's GLB. A surface draws what the surface's own rule
-// finds over its saved graph, and carries its mesh as it stands.
+// finds over its saved graph, and carries its mesh as it stands. The shapes' components land in outShapeComponents in
+// the shapes' order.
 void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledShapeIds,
-					   std::vector<ShotShape>& outShapes, std::vector<TakeShotTextureSource>& outTextureSources,
+					   std::vector<ShotShape>& outShapes, std::vector<TransformComponentWeakPtr>& outShapeComponents,
+					   std::vector<TakeShotTextureSource>& outTextureSources,
 					   std::vector<TextureSourceComponentWeakPtr>& outTextureSourceComponents)
 {
 	// Per shape this adds to outShapes, the index of the texture source it draws, or -1
@@ -248,6 +258,7 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 	// Surfaces register their texture sources first, so a source a quad draws too has a surface's size rules and alpha
 	// whichever order the shapes are listed in
 	std::vector<ShotShape> surfaceShapes;
+	std::vector<TransformComponentWeakPtr> surfaceComponents;
 	std::vector<int> surfaceSourceIndices;
 	if (SurfaceShapeSystemPtr surfaceSystem= scene.getObjectSystemOfType<SurfaceShapeSystem>())
 	{
@@ -325,6 +336,7 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 			if (!reason.empty())
 				warnWithoutTexture(shape.name, reason);
 			surfaceShapes.push_back(shape);
+			surfaceComponents.push_back(surface);
 			surfaceSourceIndices.push_back(sourceIndex);
 		}
 	}
@@ -398,6 +410,7 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 			// The renderable scales by the size, which the manifest carries apart
 			shape.worldTransform= quad->getWorldTransform();
 			addGraphBoundShape(*quad, shape);
+			outShapeComponents.push_back(quad);
 		}
 	}
 
@@ -427,6 +440,7 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 			// The renderable scales by the size, which the manifest carries apart
 			shape.worldTransform= box->getWorldTransform();
 			addGraphBoundShape(*box, shape);
+			outShapeComponents.push_back(box);
 		}
 	}
 
@@ -457,10 +471,12 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 			shape.glbBytes= glbBytes;
 			shape.worldTransform= model->getWorldTransform();
 			addGraphBoundShape(*model, shape);
+			outShapeComponents.push_back(model);
 		}
 	}
 
 	outShapes.insert(outShapes.end(), surfaceShapes.begin(), surfaceShapes.end());
+	outShapeComponents.insert(outShapeComponents.end(), surfaceComponents.begin(), surfaceComponents.end());
 	shapeSourceIndices.insert(shapeSourceIndices.end(), surfaceSourceIndices.begin(), surfaceSourceIndices.end());
 
 	// Texture source names are not unique, so each movie's manifest name is made unique and each shape names its own
@@ -716,6 +732,9 @@ void TakeRecorderOutputComponent::dispose()
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
 	m_shotPixelGrids.clear();
+	m_shotItems.clear();
+	m_shotItemComponents.clear();
+	m_shotCamera.reset();
 
 	OutputComponent::dispose();
 }
@@ -930,6 +949,9 @@ void TakeRecorderOutputComponent::closeOutput()
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
 	m_shotPixelGrids.clear();
+	m_shotItems.clear();
+	m_shotItemComponents.clear();
+	m_shotCamera.reset();
 	m_pendingFrame= PendingFrame();
 }
 
@@ -1020,6 +1042,8 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSet
 	const MikanSceneID sceneId= setup.sceneId;
 	const MikanCameraID cameraId= setup.cameraId;
 	const float frameRate= static_cast<float>(setup.fps);
+	std::vector<TakeShotItem> items= setup.getItems();
+	const ShotLens lens= setup.lens;
 	TakeShotWriterPtr shot= std::make_shared<TakeShotWriter>(m_recording->context, m_nextShotIndex, std::move(setup));
 	std::string beginError;
 	if (!shot->begin(beginError))
@@ -1033,6 +1057,11 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSet
 	m_sourceReadbacks= std::move(sourceReadbacks);
 	m_shotLights= components.lights;
 	m_shotPixelGrids= components.pixelGrids;
+	m_shotItems= std::move(items);
+	m_shotItemComponents= components.getItemComponents();
+	m_shotCamera= components.camera;
+	m_shotFocusDistance= lens.focusDistance;
+	m_shotApertureDiameterMM= lens.apertureDiameterMM;
 	m_pendingFrame= PendingFrame();
 	m_currentShot= shot;
 	m_shots.push_back(shot);
@@ -1052,6 +1081,18 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSet
 	}
 
 	return true;
+}
+
+std::vector<TransformComponentWeakPtr> TakeRecorderOutputComponent::ShotSetupComponents::getItemComponents() const
+{
+	std::vector<TransformComponentWeakPtr> components;
+	components.reserve(meshes.size() + stencils.size() + shapes.size() + lights.size() + pixelGrids.size());
+	components.insert(components.end(), meshes.begin(), meshes.end());
+	components.insert(components.end(), stencils.begin(), stencils.end());
+	components.insert(components.end(), shapes.begin(), shapes.end());
+	components.insert(components.end(), lights.begin(), lights.end());
+	components.insert(components.end(), pixelGrids.begin(), pixelGrids.end());
+	return components;
 }
 
 bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, TakeShotSetup& outSetup,
@@ -1122,14 +1163,15 @@ bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, Tak
 	outSetup.stageToWorld= camera->getStageToWorldTransform();
 	outSetup.lens.focusDistance= camera->getCameraDefinition()->getFocusDistance();
 	outSetup.lens.apertureDiameterMM= camera->getCameraDefinition()->getApertureDiameterMM();
+	outComponents.camera= camera;
 
 	SceneComponentPtr scene= compositor->getOwnerSceneComponent();
 	if (scene)
 	{
 		outSetup.sceneId= scene->getSceneId();
 		outSetup.sceneName= scene->getDefinition()->getComponentName();
-		gatherSceneMeshes(*scene, outSetup.meshes);
-		gatherSceneStencils(*scene, outSetup.stencils);
+		gatherSceneMeshes(*scene, outSetup.meshes, outComponents.meshes);
+		gatherSceneStencils(*scene, outSetup.stencils, outComponents.stencils);
 		gatherSceneLighting(*scene, outSetup.lighting);
 		gatherStageLights(*scene, outSetup.lights, outComponents.lights, outSetup.pixelGrids, outComponents.pixelGrids);
 
@@ -1138,8 +1180,8 @@ bool TakeRecorderOutputComponent::resolveShotSetup(const OutputFrame& frame, Tak
 		{
 			CompositorGraphReferences graphReferences;
 			compositorGraph->gatherReferencedSceneObjects(graphReferences);
-			gatherSceneShapes(*scene, graphReferences.shapeIds, outSetup.shapes, outSetup.textureSources,
-							  outComponents.textureSources);
+			gatherSceneShapes(*scene, graphReferences.shapeIds, outSetup.shapes, outComponents.shapes,
+							  outSetup.textureSources, outComponents.textureSources);
 		}
 	}
 	else
@@ -1165,6 +1207,8 @@ void TakeRecorderOutputComponent::recordFrame(const OutputFrame& frame)
 	// The lights as they stand while this frame composites. Kept with the frame's metadata, they reach the encoder
 	// with this frame's pixels a frame later.
 	thisFrame.lightBytes= sampleLightBytes(frame);
+	thisFrame.itemTransforms= sampleItemTransforms(frame);
+	sampleLens(frame, thisFrame.focusDistance, thisFrame.apertureDiameterMM);
 
 	if (m_framePixelReader)
 	{
@@ -1307,6 +1351,55 @@ std::vector<uint8_t> TakeRecorderOutputComponent::sampleLightBytes(const OutputF
 	return bytes;
 }
 
+std::vector<glm::mat4> TakeRecorderOutputComponent::sampleItemTransforms(const OutputFrame& frame)
+{
+	std::vector<glm::mat4> transforms;
+	transforms.reserve(m_shotItems.size());
+	for (size_t index= 0; index < m_shotItems.size(); ++index)
+	{
+		TakeShotItem& item= m_shotItems[index];
+		if (m_itemTransformReader)
+		{
+			glm::mat4 worldTransform= item.worldTransform;
+			if (m_itemTransformReader(index, item.name, frame, worldTransform))
+			{
+				item.worldTransform= worldTransform;
+			}
+		}
+		else if (TransformComponentPtr component=
+					 index < m_shotItemComponents.size() ? m_shotItemComponents[index].lock() : nullptr)
+		{
+			item.worldTransform= component->getWorldTransform();
+		}
+
+		transforms.push_back(item.worldTransform);
+	}
+	return transforms;
+}
+
+void TakeRecorderOutputComponent::sampleLens(const OutputFrame& frame, float& outFocusDistance,
+											 float& outApertureDiameterMM)
+{
+	if (m_lensReader)
+	{
+		float focusDistance= m_shotFocusDistance;
+		float apertureDiameterMM= m_shotApertureDiameterMM;
+		if (m_lensReader(frame, focusDistance, apertureDiameterMM))
+		{
+			m_shotFocusDistance= focusDistance;
+			m_shotApertureDiameterMM= apertureDiameterMM;
+		}
+	}
+	else if (CameraComponentPtr camera= m_shotCamera.lock())
+	{
+		m_shotFocusDistance= camera->getCameraDefinition()->getFocusDistance();
+		m_shotApertureDiameterMM= camera->getCameraDefinition()->getApertureDiameterMM();
+	}
+
+	outFocusDistance= m_shotFocusDistance;
+	outApertureDiameterMM= m_shotApertureDiameterMM;
+}
+
 std::vector<int> TakeRecorderOutputComponent::makePixelGridWireIndices(const RGBPixelGridDefinition& definition)
 {
 	// Row 0 is the top row and column 0 the left column, the order getPixelLocalCenter lays the panel out in
@@ -1389,6 +1482,9 @@ void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, std::vector<
 	packet.sourceFrameIndex= pending.frameIndex;
 	packet.clientFrames= pending.clientFrames;
 	packet.lightBytes= pending.lightBytes;
+	packet.itemTransforms= pending.itemTransforms;
+	packet.focusDistance= pending.focusDistance;
+	packet.apertureDiameterMM= pending.apertureDiameterMM;
 	// A full queue drops the frame and counts it. The queue is empty for the first frame, so the first frame taken
 	// is the movie's frame 0 and the shot's plate zero.
 	if (!shot->pushFrame(std::move(packet)) || shot->getFramesPushed() != 1)
@@ -1420,6 +1516,9 @@ void TakeRecorderOutputComponent::drainReadback()
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
 	m_shotPixelGrids.clear();
+	m_shotItems.clear();
+	m_shotItemComponents.clear();
+	m_shotCamera.reset();
 }
 
 void TakeRecorderOutputComponent::endShot()
@@ -1568,6 +1667,9 @@ void TakeRecorderOutputComponent::completeRecording()
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
 	m_shotPixelGrids.clear();
+	m_shotItems.clear();
+	m_shotItemComponents.clear();
+	m_shotCamera.reset();
 	m_pendingFrame= PendingFrame();
 	m_state= eTakeRecorderState::idle;
 }

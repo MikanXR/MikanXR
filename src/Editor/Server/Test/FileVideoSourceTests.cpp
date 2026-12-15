@@ -24,6 +24,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -162,8 +163,10 @@ float maxMatrixDifference(const glm::mat4& a, const glm::mat4& b)
 }
 
 // A shot folder as the take recorder writes one: the plate, the camera track
-// carried from the stage into the world, and shot.json
-bool writeShotFixture(const std::filesystem::path& shotFolder, const glm::mat4& stageToWorld)
+// carried from the stage into the world, and shot.json. A missing pose frame
+// leaves a gap in the camera track, as a phone take can.
+bool writeShotFixture(const std::filesystem::path& shotFolder, const glm::mat4& stageToWorld,
+					  const std::vector<ShotLensKey>& lensKeys= {}, int missingPoseFrame= -1)
 {
 	std::filesystem::create_directories(shotFolder);
 	if (!writeMovieFixture(shotFolder / "plate.avi"))
@@ -173,6 +176,8 @@ bool writeShotFixture(const std::filesystem::path& shotFolder, const glm::mat4& 
 	PoseTrackWriter writer("shot-session", k_movieWidth, k_movieHeight);
 	for (int frameIndex= 0; frameIndex < k_movieFrameCount; ++frameIndex)
 	{
+		if (frameIndex == missingPoseFrame)
+			continue;
 		writer.append(frameIndex * framePeriodUs, 1000000 + frameIndex * framePeriodUs, makeShotStagePose(frameIndex),
 					  60.0, 60.0, 0.5 * k_movieWidth, 0.5 * k_movieHeight);
 	}
@@ -191,6 +196,7 @@ bool writeShotFixture(const std::filesystem::path& shotFolder, const glm::mat4& 
 	manifest.plateFileName= "plate.avi";
 	manifest.lens.focusDistance= 1.75f;
 	manifest.lens.apertureDiameterMM= 2.5f;
+	manifest.lens.keys= lensKeys;
 	manifest.camera.bHasCamera= true;
 	manifest.camera.cameraId= 9;
 	manifest.camera.stageToWorld= stageToWorld;
@@ -211,6 +217,24 @@ bool waitForShotPose(HeadlessFileVideoSource& source, glm::mat4& outPose, uint32
 	}
 	return false;
 }
+
+// Seeks the source to a plate frame and ticks it until that frame's pose is published
+bool seekToShotFrame(HeadlessFileVideoSource& source, int frameIndex)
+{
+	source.seekTo((double)frameIndex / k_movieFps + 0.001);
+	for (int attempt= 0; attempt < 400; ++attempt)
+	{
+		source.update(0.f);
+		glm::mat4 pose;
+		MikanVideoSourceIntrinsics intrinsics;
+		uint32_t frameSeq= 0;
+		if (source.getLatestFrameCoupledPose(pose, intrinsics, frameSeq)
+			&& maxMatrixDifference(pose, makeShotStagePose(frameIndex)) < 1e-5f)
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	return false;
+}
 } // namespace
 
 bool run_file_video_source_tests()
@@ -224,6 +248,7 @@ bool run_file_video_source_tests()
 	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_definition_round_trip);
 	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_playback_controls);
 	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_shot_replay);
+	UNIT_TEST_MODULE_CALL_TEST(file_video_source_test_shot_replay_lens_keys);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -618,7 +643,7 @@ bool file_video_source_test_shot_replay()
 	}
 	success&= UNIT_TEST_CHECK(bFoundFrame5);
 
-	// The shot's lens is on offer once per open
+	// A shot without lens keys offers the lens it began with on a later frame too, under one serial per open
 	float focusDistance= 0.f, apertureDiameterMM= 0.f;
 	uint32_t lensSerial= 0;
 	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
@@ -646,6 +671,64 @@ bool file_video_source_test_shot_replay()
 	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
 	success&= UNIT_TEST_CHECK(lensSerial != firstSerial);
 	success&= UNIT_TEST_CHECK(waitForShotPose(*source, pose, frameSeq));
+
+	source->closeVideoSource();
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool file_video_source_test_shot_replay_lens_keys()
+{
+	UNIT_TEST_BEGIN("a shot with lens keys offers the lens of the plate frame shown, found by the pose's time, under "
+					"one serial while the shot stays open")
+
+	// The key on frame 5 tells plate frames from record indices: with frame 3's pose
+	// missing, plate frame 5 is record 4
+	std::vector<ShotLensKey> lensKeys(3);
+	lensKeys[0].frameIndex= 0;
+	lensKeys[0].focusDistance= 1.75f;
+	lensKeys[0].apertureDiameterMM= 2.5f;
+	lensKeys[1].frameIndex= 5;
+	lensKeys[1].focusDistance= 3.f;
+	lensKeys[1].apertureDiameterMM= 2.5f;
+	lensKeys[2].frameIndex= 9;
+	lensKeys[2].focusDistance= 3.f;
+	lensKeys[2].apertureDiameterMM= 6.f;
+
+	FileVideoSourceFixtureDir fixtures;
+	const std::filesystem::path shotFolder= fixtures.root / "take_b" / "shot_01_Stage";
+	success&= UNIT_TEST_CHECK(writeShotFixture(shotFolder, glm::mat4(1.f), lensKeys, 3));
+
+	auto definition= std::make_shared<FileVideoSourceDefinition>();
+	definition->setMediaPath(shotFolder / ShotExport::k_shotFileName);
+	auto source= std::make_shared<HeadlessFileVideoSource>();
+	source->setDefinition(definition);
+	source->watchWithoutView();
+	success&= UNIT_TEST_CHECK(source->openVideoSource());
+	success&= UNIT_TEST_CHECK(source->isShot());
+
+	float focusDistance= 0.f, apertureDiameterMM= 0.f;
+	uint32_t lensSerial= 0;
+	glm::mat4 pose;
+	uint32_t frameSeq= 0;
+	success&= UNIT_TEST_CHECK(waitForShotPose(*source, pose, frameSeq));
+	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
+	success&= UNIT_TEST_CHECK(focusDistance == 1.75f && apertureDiameterMM == 2.5f && lensSerial != 0);
+	const uint32_t openSerial= lensSerial;
+
+	// A frame after a key offers that key's lens, which differs from the first
+	success&= UNIT_TEST_CHECK(seekToShotFrame(*source, 5));
+	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
+	success&= UNIT_TEST_CHECK(focusDistance == 3.f && apertureDiameterMM == 2.5f && lensSerial == openSerial);
+
+	success&= UNIT_TEST_CHECK(seekToShotFrame(*source, 10));
+	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
+	success&= UNIT_TEST_CHECK(focusDistance == 3.f && apertureDiameterMM == 6.f && lensSerial == openSerial);
+
+	// Seeking back offers the earlier key's lens again
+	success&= UNIT_TEST_CHECK(seekToShotFrame(*source, 2));
+	success&= UNIT_TEST_CHECK(source->getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial));
+	success&= UNIT_TEST_CHECK(focusDistance == 1.75f && apertureDiameterMM == 2.5f && lensSerial == openSerial);
 
 	source->closeVideoSource();
 

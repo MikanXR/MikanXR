@@ -5,6 +5,7 @@
 #include "MikanCoreTypes.h"
 #include "ObjectSystemFwd.h"
 #include "OutputComponent.h"
+#include "SceneFwd.h"
 #include "TakeAudioStems.h"
 #include "TakeShotWriter.h"
 
@@ -87,16 +88,18 @@ private:
 // shot is the run of frames through one compositor, so switching scenes while recording ends one shot and begins
 // the next. Each shot folder is the shot export the MikanXR_Blender add-on imports: the plate, the camera track in
 // the world, the scene's meshes, stencils, shapes, lighting and the spot lights and pixel grids of its stage as they
-// were when the shot began, the track of those lights' color, the audio stems, and the avatars clients upload for it.
+// were when the shot began, the track of those lights' color, the tracks of the items that moved, the lens keys, the
+// audio stems, and the avatars clients upload for it.
 //
 // A recording is armed by startRecording() and begins on the next frame that arrived no earlier than every audio
 // stem's first sample, or once k_audioStartTimeoutUs has passed. Each frame's video texture is read back through a
 // pixel buffer object, so its pixels arrive one frame later and are paired with the metadata kept from that frame.
 // The picture of each texture source the scene's quad shapes draw is read back the same way beside it, and rides in
-// the same packet, so the texture movies keep the plate's frames. Each spot light's and pixel grid's channel bytes are
-// sampled as the frame arrives and kept with its metadata, so they too ride with the plate frame composited in the same
-// tick. A shot's last frame is read back as the shot ends. Each shot's encoder and member writer run on threads of
-// their own, which update() polls, and the recording is over once every shot is written.
+// the same packet, so the texture movies keep the plate's frames. Each spot light's and pixel grid's channel bytes,
+// each item's world transform and the camera's focus and aperture are sampled as the frame arrives and kept with its
+// metadata, so they too ride with the plate frame composited in the same tick. A shot's last frame is read back as the
+// shot ends. Each shot's encoder and member writer run on threads of their own, which update() polls, and the recording
+// is over once every shot is written.
 //
 // Each audio source records from the moment the recorder is armed until the recording is over, and each shot is
 // one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a full queue
@@ -167,6 +170,16 @@ public:
 	using PixelGridByteReader= std::function<bool(size_t gridIndex, const std::string& gridName,
 												  const OutputFrame& frame, std::vector<uint8_t>& outWireBytes)>;
 	void setPixelGridByteReader(PixelGridByteReader reader) { m_pixelGridByteReader= std::move(reader); }
+	// Reads a shot's item world transforms for a frame in place of the item components, by the item's index among the
+	// shot's items (TakeShotSetup::getItems) and its name. False repeats the item's last sampled transform.
+	using ItemTransformReader= std::function<bool(size_t itemIndex, const std::string& itemName,
+												  const OutputFrame& frame, glm::mat4& outWorldTransform)>;
+	void setItemTransformReader(ItemTransformReader reader) { m_itemTransformReader= std::move(reader); }
+	// Reads the shot camera's focus distance and aperture for a frame in place of the camera. False repeats the last
+	// sampled pair.
+	using LensReader=
+		std::function<bool(const OutputFrame& frame, float& outFocusDistance, float& outApertureDiameterMM)>;
+	void setLensReader(LensReader reader) { m_lensReader= std::move(reader); }
 	// The system that hears the recording's events, for a component no object system owns
 	void setOwnerSystemOverride(TakeRecorderOutputSystemPtr ownerSystem) { m_ownerSystemOverride= ownerSystem; }
 
@@ -241,14 +254,27 @@ private:
 		// Each of the shot's lights' channel bytes when the frame arrived, three per light, then each grid's pixels in
 		// grid order, three per pixel
 		std::vector<uint8_t> lightBytes;
+		// Each of the shot's items' world transforms when the frame arrived, in the order of TakeShotSetup::getItems,
+		// and the shot camera's focus and aperture then
+		std::vector<glm::mat4> itemTransforms;
+		float focusDistance= 1.f;
+		float apertureDiameterMM= 0.f;
 	};
 
-	// The components a shot reads per frame, in the order of its setup's textureSources, lights and pixelGrids
+	// The components a shot reads per frame, in the order of its setup's textureSources, meshes, stencils, shapes,
+	// lights and pixelGrids, and the shot camera
 	struct ShotSetupComponents
 	{
 		std::vector<TextureSourceComponentWeakPtr> textureSources;
+		std::vector<TransformComponentWeakPtr> meshes;
+		std::vector<TransformComponentWeakPtr> stencils;
+		std::vector<TransformComponentWeakPtr> shapes;
 		std::vector<RGBSpotLightComponentWeakPtr> lights;
 		std::vector<RGBPixelGridComponentWeakPtr> pixelGrids;
+		CameraComponentWeakPtr camera;
+
+		// Every item's component in the order of TakeShotSetup::getItems
+		std::vector<TransformComponentWeakPtr> getItemComponents() const;
 	};
 
 	// The recording in progress, kept until its last shot is written
@@ -279,6 +305,11 @@ private:
 	// pixels remapped from wire order to grid order, from the grid byte reader or the grid components, zeros for a
 	// light or grid that is gone
 	std::vector<uint8_t> sampleLightBytes(const OutputFrame& frame) const;
+	// The shot's items' world transforms now, from the item transform reader or the item components, each item that
+	// is gone or not read repeating its last sample, which is its transform at the shot's start before any
+	std::vector<glm::mat4> sampleItemTransforms(const OutputFrame& frame);
+	// The shot camera's focus and aperture now, from the lens reader or the camera, the last sample when neither reads
+	void sampleLens(const OutputFrame& frame, float& outFocusDistance, float& outApertureDiameterMM);
 	// Blits each texture source's current picture when bBlitCurrent and hands back the pictures blitted a frame
 	// before, which go with the pending frame, black for a source that had none then
 	std::vector<cv::Mat> cycleSourceReadbacks(bool bBlitCurrent);
@@ -334,6 +365,14 @@ private:
 	std::vector<RGBSpotLightComponentWeakPtr> m_shotLights;
 	// One per pixel grid of the current shot, in its order
 	std::vector<RGBPixelGridComponentWeakPtr> m_shotPixelGrids;
+	// One per item of the current shot, in its order, each holding its last sampled world transform, and the
+	// components they are read from
+	std::vector<TakeShotItem> m_shotItems;
+	std::vector<TransformComponentWeakPtr> m_shotItemComponents;
+	// The current shot's camera and its last sampled focus and aperture
+	CameraComponentWeakPtr m_shotCamera;
+	float m_shotFocusDistance= 1.f;
+	float m_shotApertureDiameterMM= 0.f;
 	PendingFrame m_pendingFrame;
 	// Steady clock time of the arming, which the wait for the stems' first audio runs from
 	int64_t m_armedTimeUs= 0;
@@ -345,6 +384,8 @@ private:
 	SourcePixelReader m_sourcePixelReader;
 	LightByteReader m_lightByteReader;
 	PixelGridByteReader m_pixelGridByteReader;
+	ItemTransformReader m_itemTransformReader;
+	LensReader m_lensReader;
 	TakeRecorderOutputSystemWeakPtr m_ownerSystemOverride;
 	// The system whose uploads this component listens to
 	TakeRecorderOutputSystemWeakPtr m_boundSystem;

@@ -18,6 +18,7 @@
 #include "opencv2/imgcodecs.hpp"
 
 #include "glm/ext/matrix_transform.hpp"
+#include "glm/trigonometric.hpp"
 
 #include <configuru.hpp>
 #include <nlohmann/json.hpp>
@@ -1443,6 +1444,161 @@ bool take_recorder_test_scene_content_per_shot()
 
 namespace
 {
+// The frame indices on which the model shape steps, the key light turns, and the lens pulls focus, the fifth,
+// eleventh and eighth frames of a shot whose first frame index is 100
+constexpr int64_t k_testShapeMoveFrameIndex= 104;
+constexpr int64_t k_testLightMoveFrameIndex= 110;
+constexpr int64_t k_testFocusPullFrameIndex= 107;
+
+glm::mat4 makeTestMovedShapeTransform() { return glm::translate(glm::mat4(1.f), glm::vec3(1.5f, 0.25f, -2.f)); }
+
+glm::mat4 makeTestMovedLightTransform()
+{
+	return glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(0.5f, 2.f, -1.f)), glm::radians(-30.f),
+					   glm::vec3(1.f, 0.f, 0.f));
+}
+
+// SHP_Model steps and LIGHT_Key turns on their frames, and every other item is not read, so it holds its place
+bool readTestItemTransform(size_t itemIndex, const std::string& itemName, const OutputFrame& frame,
+						   glm::mat4& outWorldTransform)
+{
+	if (itemName == "SHP_Model" && frame.frameIndex >= k_testShapeMoveFrameIndex)
+	{
+		outWorldTransform= makeTestMovedShapeTransform();
+		return true;
+	}
+	if (itemName == "LIGHT_Key" && frame.frameIndex >= k_testLightMoveFrameIndex)
+	{
+		outWorldTransform= makeTestMovedLightTransform();
+		return true;
+	}
+	return false;
+}
+
+// The lens holds the focus compositor 1's setup reads, then pulls to 3 meters, its aperture 4 mm throughout
+bool readTestLens(const OutputFrame& frame, float& outFocusDistance, float& outApertureDiameterMM)
+{
+	outFocusDistance=
+		frame.frameIndex < k_testFocusPullFrameIndex ? 2.f + 0.1f * static_cast<float>(frame.compositorId) : 3.f;
+	outApertureDiameterMM= 4.f;
+	return true;
+}
+
+// The record of plate frame frameIndex in the track at trackOffset of tracks.bin's bytes, identity when the bytes fall
+// short
+glm::mat4 readTestTrackRecord(const std::vector<uint8_t>& bytes, int64_t trackOffset, int64_t frameIndex)
+{
+	glm::mat4 matrix(1.f);
+	const size_t recordBytes= 16 * sizeof(float);
+	const size_t offset= static_cast<size_t>(trackOffset) + static_cast<size_t>(frameIndex) * recordBytes;
+	if (trackOffset < 0 || offset + recordBytes > bytes.size())
+		return matrix;
+
+	for (int row= 0; row < 4; ++row)
+	{
+		for (int column= 0; column < 4; ++column)
+		{
+			float value= 0.f;
+			std::memcpy(&value, bytes.data() + offset + (row * 4 + column) * sizeof(float), sizeof(float));
+			matrix[column][row]= value;
+		}
+	}
+	return matrix;
+}
+} // namespace
+
+bool take_recorder_test_item_tracks_and_lens_keys()
+{
+	UNIT_TEST_BEGIN("a shape and a spot light that move mid-shot get tracks with their records changing on the plate "
+					"frames they moved on, the items that stood still get none, and a focus pull keys the lens")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+	recorder->setShotSetupResolver(&resolveTestShotSetupWithSceneContent);
+	recorder->setSourcePixelReader(&readTestSourcePixels);
+	recorder->setLightByteReader(&readTestLightBytes);
+	recorder->setPixelGridByteReader(&readTestGridBytes);
+	recorder->setItemTransformReader(&readTestItemTransform);
+	recorder->setLensReader(&readTestLens);
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	writeTestShot(*recorder, 1, 100, getTestSteadyClockUs());
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	// Each frame waits for the one before, so none drops and plate frame N is frame index 100 + N
+	success&= UNIT_TEST_CHECK(recorder->getFramesDropped() == 0);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	const configuru::Config lights= parseTakeRecorderJsonFile(shotFolder / "lights.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot.has_key("tracks") && shot["shapes"].array_size() == 2
+							  && shot["stencils"].array_size() == 2 && shot["meshes"].array_size() == 1);
+	success&= UNIT_TEST_CHECK(lights.is_object() && lights["lights"].array_size() == 3);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	success&= UNIT_TEST_CHECK(shot["tracks"]["file"].as_string() == "tracks.bin");
+	success&= UNIT_TEST_CHECK(shot["tracks"]["frame_count"].as_integer<int64_t>() == k_testShotFrames);
+	// The items run meshes, stencils, shapes, spot lights, then grids, so the model's track comes first and the key
+	// light's second
+	const int64_t trackBytes= k_testShotFrames * 16 * static_cast<int64_t>(sizeof(float));
+	success&= UNIT_TEST_CHECK(!shot["meshes"][0].has_key("track"));
+	success&= UNIT_TEST_CHECK(!shot["stencils"][0].has_key("track") && !shot["stencils"][1].has_key("track"));
+	success&= UNIT_TEST_CHECK(!shot["shapes"][0].has_key("track"));
+	success&= UNIT_TEST_CHECK(shot["shapes"][1]["name"].as_string() == "SHP_Model"
+							  && shot["shapes"][1]["track"]["offset"].as_integer<int64_t>() == 0);
+	success&= UNIT_TEST_CHECK(lights["lights"][0]["name"].as_string() == "LIGHT_Key"
+							  && lights["lights"][0]["track"]["offset"].as_integer<int64_t>() == trackBytes);
+	success&= UNIT_TEST_CHECK(!lights["lights"][1].has_key("track") && !lights["lights"][2].has_key("track"));
+
+	std::ifstream tracksFile(shotFolder / "tracks.bin", std::ios::binary);
+	const std::vector<uint8_t> trackFileBytes((std::istreambuf_iterator<char>(tracksFile)),
+											  std::istreambuf_iterator<char>());
+	success&= UNIT_TEST_CHECK(static_cast<int64_t>(trackFileBytes.size()) == 2 * trackBytes);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// Each item's record holds its place at the shot's start until the plate frame it moved on
+	const glm::mat4 shapeBegin= glm::translate(glm::mat4(1.f), glm::vec3(1.f, 0.f, -2.f));
+	const glm::mat4 lightBegin= glm::translate(glm::mat4(1.f), glm::vec3(0.5f, 2.f, -1.f));
+	for (int64_t frameIndex= 0; frameIndex < k_testShotFrames; ++frameIndex)
+	{
+		const glm::mat4 expectedShape=
+			frameIndex < k_testShapeMoveFrameIndex - 100 ? shapeBegin : makeTestMovedShapeTransform();
+		const glm::mat4 expectedLight=
+			frameIndex < k_testLightMoveFrameIndex - 100 ? lightBegin : makeTestMovedLightTransform();
+		success&= UNIT_TEST_CHECK(readTestTrackRecord(trackFileBytes, 0, frameIndex) == expectedShape);
+		success&= UNIT_TEST_CHECK(readTestTrackRecord(trackFileBytes, trackBytes, frameIndex) == expectedLight);
+	}
+
+	// The lens keeps the values its setup read, keyed on frame 0 and on the plate frame the focus pulled on
+	const configuru::Config& lens= shot["lens"];
+	success&= UNIT_TEST_CHECK(std::fabs(lens["focus_distance"].as_double() - (double)2.1f) < 1e-6);
+	success&= UNIT_TEST_CHECK(lens.has_key("keys") && lens["keys"].array_size() == 2);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(lens["keys"][0][0].as_integer<int64_t>() == 0
+							  && std::fabs(lens["keys"][0][1].as_double() - (double)2.1f) < 1e-6
+							  && std::fabs(lens["keys"][0][2].as_double() - 4.0) < 1e-6);
+	success&= UNIT_TEST_CHECK(lens["keys"][1][0].as_integer<int64_t>() == k_testFocusPullFrameIndex - 100
+							  && std::fabs(lens["keys"][1][1].as_double() - 3.0) < 1e-6);
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
 // As resolveTestShotSetup, with a surface drawing SRC_Character, which has a picture, and one drawing SRC_Absent,
 // whose sender is gone, both kept with their alpha
 bool resolveTestShotSetupWithSurfaces(const OutputFrame& frame, TakeShotSetup& outSetup, eTakeRecorderError& outError)
@@ -1707,6 +1863,7 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_that_fails_costs_only_its_binding);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_light_keys_per_shot);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_scene_content_per_shot);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_item_tracks_and_lens_keys);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_size_rule);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_source_layout_rule);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_color_alpha_movies);

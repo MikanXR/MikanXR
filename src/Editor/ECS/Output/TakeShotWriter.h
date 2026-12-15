@@ -32,6 +32,14 @@ struct TakeShotTextureSource
 	int getMovieWidth() const { return bColorAlpha ? 2 * width : width; }
 };
 
+// An item of the shot whose world transform each frame samples
+struct TakeShotItem
+{
+	std::string name;
+	// Item local to the editor's world
+	glm::mat4 worldTransform= glm::mat4(1.f);
+};
+
 // What a shot is recorded through, read on the main thread as the shot begins
 struct TakeShotSetup
 {
@@ -63,6 +71,10 @@ struct TakeShotSetup
 	std::vector<ShotLight> lights;
 	// The enabled pixel grids of the scene's stage, whose pixels follow the spot lights' bytes in each frame, in order
 	std::vector<ShotPixelGrid> pixelGrids;
+
+	// Each item at the shot's start, in the order of each frame's item transforms: the meshes, the stencils, the
+	// shapes, the spot lights, then the pixel grids
+	std::vector<TakeShotItem> getItems() const;
 };
 
 // The recording a shot belongs to, which its shots share

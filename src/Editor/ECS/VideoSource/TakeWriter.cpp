@@ -207,6 +207,9 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 	std::vector<int64_t> captureTimestamps;
 	std::vector<int64_t> arrivalIndices;
 	std::vector<std::vector<uint8_t>> lightBytes;
+	std::vector<std::vector<glm::mat4>> itemTransforms;
+	std::vector<float> focusDistances;
+	std::vector<float> apertureDiametersMM;
 	std::vector<PendingPoseRecord> pendingPoses;
 	std::vector<std::unique_ptr<ExtraMovieState>> extraMovies;
 	for (const TakeExtraMovieJob& extraJob : job->extraMovies)
@@ -339,6 +342,9 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 		captureTimestamps.push_back(packet.captureTimestampUs);
 		arrivalIndices.push_back(packet.arrivalIndex);
 		lightBytes.push_back(std::move(packet.lightBytes));
+		itemTransforms.push_back(std::move(packet.itemTransforms));
+		focusDistances.push_back(packet.focusDistance);
+		apertureDiametersMM.push_back(packet.apertureDiameterMM);
 		if (poseTrackWriter && packet.bHasPose)
 		{
 			pendingPoses.push_back({frameIndex, packet.captureTimestampUs, packet.cameraToStage,
@@ -410,8 +416,15 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 													: static_cast<int64_t>(std::llround(index * 1000000.0 / job->fps));
 		const int64_t fittedTimestampUs=
 			bArrivalsFitted ? arrivalFit.getLineTimeUs(arrivalIndices[index]) : captureTimestamps[index];
-		result.writtenFrames.push_back(
-			{captureTimestamps[index], timeUs, fittedTimestampUs, std::move(lightBytes[index])});
+		TakeWrittenFrame writtenFrame;
+		writtenFrame.captureTimestampUs= captureTimestamps[index];
+		writtenFrame.timeUs= timeUs;
+		writtenFrame.fittedTimestampUs= fittedTimestampUs;
+		writtenFrame.lightBytes= std::move(lightBytes[index]);
+		writtenFrame.itemTransforms= std::move(itemTransforms[index]);
+		writtenFrame.focusDistance= focusDistances[index];
+		writtenFrame.apertureDiameterMM= apertureDiametersMM[index];
+		result.writtenFrames.push_back(std::move(writtenFrame));
 	}
 	if (poseTrackWriter)
 	{

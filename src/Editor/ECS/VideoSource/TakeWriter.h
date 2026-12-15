@@ -45,6 +45,11 @@ struct TakeFramePacket
 	// The channel bytes of each light when the frame was composited, three per light in the job owner's light order.
 	// The packet carries them so a dropped frame drops its sample.
 	std::vector<uint8_t> lightBytes;
+	// The world transform of each item when the frame was composited, in the job owner's item order, and the camera's
+	// focus and aperture then. The packet carries them so a dropped frame drops its sample.
+	std::vector<glm::mat4> itemTransforms;
+	float focusDistance= 1.f;
+	float apertureDiameterMM= 0.f;
 	// The frame's place among every frame pushed to the encoder, dropped ones
 	// included. Assigned by TakeEncoder::pushFrame.
 	int64_t arrivalIndex= 0;
@@ -143,6 +148,10 @@ struct TakeWrittenFrame
 	int64_t fittedTimestampUs= 0;
 	// The packet's light bytes
 	std::vector<uint8_t> lightBytes;
+	// The packet's item transforms, focus and aperture
+	std::vector<glm::mat4> itemTransforms;
+	float focusDistance= 1.f;
+	float apertureDiameterMM= 0.f;
 };
 
 // One extra movie the encoder wrote
@@ -181,10 +190,10 @@ struct TakeEncoderResult
 // it. A pose record's time_us is the constant-rate presentation time of its
 // frame, at the job's fps or at the stamped measured rate. The track is written
 // at the finish, once the rate is known. A frame the queue cannot take is dropped together with its pose, its
-// extra movies' pictures and its light bytes, so the movies, the track and the written frames stay in lockstep. The
-// queue is deeper while the movies open, so the start of a take drops no frame while the open takes fewer than
-// maxQueuedFramesWhileOpening frame times. The deeper queue ends once the backlog drains or that many frames are
-// written. A failed run leaves no media behind.
+// extra movies' pictures, its light bytes, its item transforms and its lens, so the movies, the track and the written
+// frames stay in lockstep. The queue is deeper while the movies open, so the start of a take drops no frame while the
+// open takes fewer than maxQueuedFramesWhileOpening frame times. The deeper queue ends once the backlog drains or that
+// many frames are written. A failed run leaves no media behind.
 //
 // Called from one owning thread. The owner pushes frames, requests the finish,
 // polls isDone() and then takes the result.
