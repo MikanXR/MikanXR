@@ -9,6 +9,7 @@
 #include "RecordingRequestHandler.h"
 #include "ShotAvatarExport.h"
 #include "ShotExport.h"
+#include "ShotMatteExport.h"
 #include "ShotReader.h"
 #include "SphericalHarmonics.h"
 #include "TakeShotWriter.h"
@@ -2092,8 +2093,8 @@ bool shot_export_test_late_avatar_upload()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("a track uploaded after the shot is written rewrites shot.json with its avatars, and a model "
-					"named only once its shared file is there")
+	UNIT_TEST_BEGIN("a track uploaded after the shot is written rewrites shot.json with its avatars, keeping a matte "
+					"written meanwhile, and a model named only once its shared file is there")
 	FixtureDir fixture;
 	TakeRecordingContext recording;
 	recording.recordingId= k_recordingId;
@@ -2152,12 +2153,24 @@ bool shot_export_test_late_avatar_upload()
 		UNIT_TEST_COMPLETE()
 	}
 
+	// A matte build writes its member into shot.json before the track lands
+	ShotMatteInfo matteInfo;
+	matteInfo.width= 64;
+	matteInfo.height= 48;
+	matteInfo.frameCount= (int64_t)k_frameCount;
+	matteInfo.bandPx= 16;
+	success&= UNIT_TEST_CHECK(ShotMatteExport::writeMatteToShotManifest(shotPath, matteInfo, error));
+	const std::string matteText= configuru::dump_string(ShotMatteExport::makeMatteConfig(matteInfo), configuru::JSON);
+
 	// The track lands, and its upload asks the shot to join it
 	success&= UNIT_TEST_CHECK(writeShotAvatarTrack(writer.getShotFolder()));
 	writer.requestAvatarRefresh();
 	success&= UNIT_TEST_CHECK(waitForShotWriter(writer));
 	success&= UNIT_TEST_CHECK(parseJsonFile(shotPath, shot));
 	success&= UNIT_TEST_CHECK(shot["avatars"].as_string() == "avatars.json");
+	success&=
+		UNIT_TEST_CHECK(shot.has_key(ShotMatteExport::k_matteKey)
+						&& configuru::dump_string(shot[ShotMatteExport::k_matteKey], configuru::JSON) == matteText);
 
 	configuru::Config table;
 	success&= UNIT_TEST_CHECK(parseJsonFile(writer.getShotFolder() / ShotExport::k_avatarTableFileName, table));
@@ -2175,6 +2188,10 @@ bool shot_export_test_late_avatar_upload()
 	success&= UNIT_TEST_CHECK(parseJsonFile(writer.getShotFolder() / ShotExport::k_avatarTableFileName, table));
 	success&= UNIT_TEST_CHECK(table["avatars"][0]["model"].as_string() == "../shared/avatars/" + k_shaA + ".vrm");
 	success&= UNIT_TEST_CHECK(!table["avatars"][1].has_key("model"));
+	success&= UNIT_TEST_CHECK(parseJsonFile(shotPath, shot));
+	success&=
+		UNIT_TEST_CHECK(shot.has_key(ShotMatteExport::k_matteKey)
+						&& configuru::dump_string(shot[ShotMatteExport::k_matteKey], configuru::JSON) == matteText);
 	UNIT_TEST_COMPLETE()
 }
 

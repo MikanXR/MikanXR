@@ -2,6 +2,7 @@
 #include "Logger.h"
 #include "MikanProfiler.h"
 #include "ShotAvatarExport.h"
+#include "ShotMatteExport.h"
 
 #include <configuru.hpp>
 
@@ -317,7 +318,7 @@ void TakeShotWriter::startJob(eJob job)
 			else
 			{
 				m_bAvatarRefreshPending= false;
-				bSucceeded= writeAvatars() && writeManifest();
+				bSucceeded= writeAvatars() && writeManifest(true);
 			}
 
 			m_bJobSucceeded= bSucceeded;
@@ -518,7 +519,7 @@ bool TakeShotWriter::writeMembers()
 	if (!writeAvatars())
 		return false;
 
-	return writeManifest();
+	return writeManifest(false);
 }
 
 void TakeShotWriter::placeTextures()
@@ -629,10 +630,15 @@ bool TakeShotWriter::writeAvatars()
 	return true;
 }
 
-bool TakeShotWriter::writeManifest()
+bool TakeShotWriter::writeManifest(bool bKeepMatte)
 {
-	if (!ShotExport::writeJsonFileAtomically(m_shotFolder / ShotExport::k_shotFileName,
-											 ShotExport::makeShotConfig(m_manifest), m_error))
+	const std::filesystem::path manifestPath= m_shotFolder / ShotExport::k_shotFileName;
+	configuru::Config pt= ShotExport::makeShotConfig(m_manifest);
+	if (bKeepMatte)
+	{
+		ShotMatteExport::keepMatteMember(manifestPath, pt);
+	}
+	if (!ShotExport::writeJsonFileAtomically(manifestPath, pt, m_error))
 	{
 		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
 		return false;
