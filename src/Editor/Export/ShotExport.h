@@ -59,6 +59,8 @@ struct ShotManifestMesh
 	glm::mat4 worldTransform= glm::mat4(1.f);
 	bool bClientHoldout= true;
 	std::string cullMode= "none";
+	// The byte offset of its track in tracks.bin, -1 when it did not move during the shot
+	int64_t trackOffset= -1;
 };
 
 enum class eShotShapeKind : int
@@ -96,6 +98,8 @@ struct ShotShape
 	std::string materialName;
 	std::string samplerName;
 	std::string textureName;
+	// The byte offset of its track in tracks.bin, -1 when it did not move during the shot
+	int64_t trackOffset= -1;
 };
 
 // A spot light of the shot's scene's stage, as it stood when the shot began
@@ -110,6 +114,8 @@ struct ShotLight
 	// A light at full output emits maxWattage * lumensPerWatt lumens
 	float maxWattage= 0.f;
 	float lumensPerWatt= 0.f;
+	// The byte offset of its track in tracks.bin, -1 when it did not move during the shot
+	int64_t trackOffset= -1;
 };
 
 // An RGB pixel grid of the shot's scene's stage, as it stood when the shot began
@@ -130,6 +136,8 @@ struct ShotPixelGrid
 	// For each pixel in grid order, row by row from the top row and each row from the left column as the panel is seen
 	// from its front, the pixel's index in the fixture's wire order
 	std::vector<int> wireIndices;
+	// The byte offset of its track in tracks.bin, -1 when it did not move during the shot
+	int64_t trackOffset= -1;
 
 	int getPixelCount() const { return columns * rows; }
 };
@@ -155,15 +163,27 @@ struct ShotStencil
 	std::string cullMode= "none";
 	// Stencil local to the editor's world, without its size
 	glm::mat4 worldTransform= glm::mat4(1.f);
+	// The byte offset of its track in tracks.bin, -1 when it did not move during the shot
+	int64_t trackOffset= -1;
 };
 
-// The shot camera's lens as it stood when the shot began
+// The shot camera's focus and aperture from a plate frame on, until the next key
+struct ShotLensKey
+{
+	int64_t frameIndex= 0;
+	float focusDistance= 1.f;
+	float apertureDiameterMM= 0.f;
+};
+
+// The shot camera's lens as it stood when the shot began, and its keys when it changed during the shot
 struct ShotLens
 {
 	// Meters from the aperture to the plane the lens is focused on
 	float focusDistance= 1.f;
 	// The entrance pupil's diameter, 0 when depth of field is off
 	float apertureDiameterMM= 0.f;
+	// One on frame 0 and one on each frame either value changed on, empty when neither changed
+	std::vector<ShotLensKey> keys;
 };
 
 // The camera the shot was recorded from, and the stage its camera track was carried out of into the world
@@ -221,6 +241,8 @@ struct ShotManifest
 	ShotCamera camera;
 	std::vector<ShotManifestMesh> meshes;
 	std::vector<ShotStencil> stencils;
+	// The records each track in tracks.bin holds, one per plate frame, 0 when no item moved and there is no file
+	int64_t trackFrameCount= 0;
 	bool bHasLighting= false;
 	bool bHasLights= false;
 	bool bHasAvatars= false;
@@ -242,9 +264,8 @@ struct RecordingManifestShot
 };
 
 // The writers of a recording folder's members: recording.json, the shared meshes, and
-// each shot's camera track, lighting, environment map, spot lights, pixel grid images and shot.json. They run on the
-// take recorder's workers, so they log through the thread safe macros and touch no
-// editor state.
+// each shot's camera track, item tracks, lighting, environment map, spot lights, pixel grid images and shot.json. They
+// run on the take recorder's workers, so they log through the thread safe macros and touch no editor state.
 namespace ShotExport
 {
 inline const std::string k_formatName= "mikan-shot";
@@ -271,6 +292,7 @@ inline const std::string k_lightsFileName= "lights.json";
 inline const std::string k_lightsFolderName= "lights";
 inline const std::string k_avatarTableFileName= "avatars.json";
 inline const std::string k_avatarRecordsFileName= "avatars.bin";
+inline const std::string k_tracksFileName= "tracks.bin";
 constexpr int k_environmentWidth= 128;
 constexpr int k_environmentHeight= 64;
 inline const std::string k_colorAlphaLayoutName= "color_alpha";
@@ -310,6 +332,18 @@ std::vector<std::string> makePixelGridFiles(const std::vector<ShotPixelGrid>& gr
 // frame's bytes at firstByte. A frame short of bytes reads zeros. Empty with no frame or no pixel.
 void makePixelGridImage(const ShotPixelGrid& grid, size_t firstByte,
 						const std::vector<std::vector<uint8_t>>& frameBytes, cv::Mat& outBgr);
+// tracks.bin from each plate frame's item transforms, frameTransforms[frame][item], in frame order. An item moved when
+// its transform on any frame differs exactly from its own on frame 0. Each moved item's track is a row-major
+// float32[16] per plate frame, little endian, and the tracks follow one another in item order. outOffsets holds each
+// item's byte offset into the file, -1 for an item that did not move. A frame short of an item repeats that item's
+// transform from the frame before, frame 0 its beginTransforms entry. With no item moved no file is written.
+bool writeTracks(const std::vector<glm::mat4>& beginTransforms,
+				 const std::vector<std::vector<glm::mat4>>& frameTransforms, const std::filesystem::path& path,
+				 std::vector<int64_t>& outOffsets, std::string& outError);
+// The lens keys from each plate frame's focus distance and aperture in frame order, the two lists of one length: one
+// on frame 0 and one on each frame where either differs from the frame before. Empty when neither ever changes.
+std::vector<ShotLensKey> makeLensKeys(const std::vector<float>& focusDistances,
+									  const std::vector<float>& apertureDiametersMM);
 // Writes the GLB to <sharedFolder>/meshes/<sha256>.glb unless that file is there, and
 // hands back the file as a shot lists it
 bool writeSharedMesh(const std::vector<uint8_t>& glbBytes, const std::filesystem::path& sharedFolder,

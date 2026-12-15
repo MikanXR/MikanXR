@@ -1163,10 +1163,20 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 	UNIT_TEST_COMPLETE()
 }
 
+namespace
+{
+// An item transform that names the packet it rode in
+glm::mat4 makeDropTestItemTransform(int packetIndex)
+{
+	return glm::translate(glm::mat4(1.f), glm::vec3(static_cast<float>(packetIndex), 0.f, 0.f));
+}
+} // namespace
+
 bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 {
-	UNIT_TEST_BEGIN("a frame the encoder queue drops is dropped from its extra movies and its light bytes too, so they "
-					"keep the movie's frames, and a packet missing its pictures writes black")
+	UNIT_TEST_BEGIN("a frame the encoder queue drops is dropped from its extra movies, its light bytes, its item "
+					"transforms and its lens too, so they keep the movie's frames, and a packet missing its pictures "
+					"writes black")
 
 	VideoRecordingFixtureDir fixture;
 	const int framesPushed= 40;
@@ -1201,6 +1211,10 @@ bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 		}
 		// Two lights whose bytes name the packet they rode in
 		packet.lightBytes= {static_cast<uint8_t>(index), 7, 9, 200, static_cast<uint8_t>(index * 2), 1};
+		// Two items and a lens whose values name the packet too
+		packet.itemTransforms= {makeDropTestItemTransform(index), glm::mat4(2.f)};
+		packet.focusDistance= 1.f + static_cast<float>(index);
+		packet.apertureDiameterMM= 0.5f * static_cast<float>(index);
 		return packet;
 	};
 	for (int index= 0; index + 1 < framesPushed; ++index)
@@ -1245,6 +1259,12 @@ bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 		const std::vector<uint8_t> expectedBytes= {static_cast<uint8_t>(packetIndex),     7, 9, 200,
 												   static_cast<uint8_t>(packetIndex * 2), 1};
 		success&= UNIT_TEST_CHECK(writtenFrame.lightBytes == expectedBytes);
+		// The item transforms and the lens ride the same packet
+		success&= UNIT_TEST_CHECK(writtenFrame.itemTransforms.size() == 2
+								  && writtenFrame.itemTransforms[0] == makeDropTestItemTransform(packetIndex)
+								  && writtenFrame.itemTransforms[1] == glm::mat4(2.f));
+		success&= UNIT_TEST_CHECK(writtenFrame.focusDistance == 1.f + static_cast<float>(packetIndex));
+		success&= UNIT_TEST_CHECK(writtenFrame.apertureDiameterMM == 0.5f * static_cast<float>(packetIndex));
 	}
 
 	const TakeExtraMovieResult& extraResult= result.extraMovies[0];
