@@ -39,11 +39,20 @@ bool CompositorNodeEditorWindow::bindCompositorComponent(CompositorComponentPtr 
 	assert(compositorComponent);
 	m_compositorComponent= compositorComponent;
 
+	// Follow the graph file the compositor names while bound to it
+	m_compositorComponent->OnCompositorGraphPathSet+=
+		MakeDelegate(this, &CompositorNodeEditorWindow::onCompositorGraphPathSet);
+
 	// Load the graph from the asset path on the main window's frame compositor (if any)
 	auto graphAssetPath= m_compositorComponent->getCompositorDefinition()->getCompositorGraphPath();
-	if (!graphAssetPath.empty() && !loadGraph(graphAssetPath))
+	const bool bGraphLoaded= !graphAssetPath.empty() && loadGraph(graphAssetPath);
+
+	// A compositor with no graph, or one whose file does not load, starts on an empty
+	// graph with no path, rather than on the graph another compositor left in the
+	// window, whose file a save would otherwise overwrite
+	if (!bGraphLoaded && m_editorState.nodeGraph)
 	{
-		return false;
+		showEmptyGraph();
 	}
 
 	// Create a new graph if none was loaded
@@ -62,13 +71,16 @@ bool CompositorNodeEditorWindow::bindCompositorComponent(CompositorComponentPtr 
 	// Keep it running while this window shows its graph
 	m_compositorComponent->setEditorHeld(true);
 
-	return true;
+	return bGraphLoaded || graphAssetPath.empty();
 }
 
 void CompositorNodeEditorWindow::unbindCompositorComponent()
 {
 	if (m_compositorComponent)
 	{
+		m_compositorComponent->OnCompositorGraphPathSet-=
+			MakeDelegate(this, &CompositorNodeEditorWindow::onCompositorGraphPathSet);
+		m_bBoundGraphFollowPending= false;
 		m_compositorComponent->setEditorHeld(false);
 		m_compositorComponent->setEditorCompositorNodeGraph(nullptr);
 		m_compositorComponent= nullptr;
@@ -116,8 +128,28 @@ void CompositorNodeEditorWindow::onGraphRestored()
 	m_compositorComponent->setEditorCompositorNodeGraph(compositorNodeGraph);
 }
 
+bool CompositorNodeEditorWindow::getBoundGraphPath(std::filesystem::path& outPath) const
+{
+	if (m_compositorComponent == nullptr)
+	{
+		return false;
+	}
+
+	outPath= m_compositorComponent->getCompositorDefinition()->getCompositorGraphPath();
+	return true;
+}
+
+void CompositorNodeEditorWindow::onCompositorGraphPathSet() { requestBoundGraphFollow(); }
+
 void CompositorNodeEditorWindow::update(float deltaSeconds)
 {
+	// A compositor disposed under the window (a project unload) is let go, and the
+	// window keeps the graph it shows
+	if (m_compositorComponent != nullptr && m_compositorComponent->getWasDisposed())
+	{
+		unbindCompositorComponent();
+	}
+
 	m_lastNodeEvalErrors.clear();
 
 	if (m_compositorComponent != nullptr)
@@ -146,10 +178,13 @@ bool CompositorNodeEditorWindow::saveGraph(bool bShowFileDialog)
 {
 	if (NodeEditorWindow::saveGraph(bShowFileDialog))
 	{
-		// A graph opened on its own has no compositor to follow the saved path
+		// A graph opened on its own has no compositor to follow the saved path. The
+		// window already shows the file it hands the compositor.
 		if (m_compositorComponent)
 		{
+			m_bSavingBoundGraphPath= true;
 			m_compositorComponent->setCompositorGraphAssetPath(m_editorState.nodeGraphPath);
+			m_bSavingBoundGraphPath= false;
 		}
 		return true;
 	}

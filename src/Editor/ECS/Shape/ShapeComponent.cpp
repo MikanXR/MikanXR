@@ -2,6 +2,7 @@
 #include "AssetReferencePropertyMetaData.h"
 #include "FunctionInterface.h"
 #include "IMkGraphicsContext.h"
+#include "IMkWindowContext.h"
 #include "IMkTexture.h"
 #include "IEditorWindow.h"
 #include "Logger.h"
@@ -204,9 +205,16 @@ void ShapeComponent::editShapeGraph()
 {
 	App* app= App::getInstance();
 
-	if (!app->hasWindowOfType<ShapeNodeEditorWindow>())
+	// One editor window serves every shape: an open one rebinds and comes forward
+	ShapeNodeEditorWindow* window= app->getWindowOfType<ShapeNodeEditorWindow>();
+	if (window == nullptr)
 	{
 		app->createAppWindow<ShapeNodeEditorWindow>()->bindShapeComponent(getSelfPtr<ShapeComponent>());
+	}
+	else
+	{
+		window->openShapeComponent(getSelfPtr<ShapeComponent>());
+		window->getMkWindowContext()->raiseWindow();
 	}
 }
 
@@ -282,6 +290,11 @@ void ShapeComponent::handleShapeNodeGraphChanged(const std::filesystem::path& ne
 	}
 
 	m_lastNodeEvalErrors.clear();
+
+	if (OnShapeGraphPathSet)
+	{
+		OnShapeGraphPathSet();
+	}
 }
 
 // -- IPropertyInterface ----

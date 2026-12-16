@@ -12,6 +12,8 @@ Compositing is driven by a `CompositorNodeGraph` (`src/Editor/NodeEditors/Graphs
 
 `CompositorDefinition` (the persisted config) stores: `owner_scene_id`, and `compositor_graph_path` (a `NodeGraphAssetReference`). It round-trips through Configuru JSON (`writeToJSON`/`readFromJSON`) with the rest of the project config, and every field but the read-only `owner_scene_id` is also remotely readable/writable through the property system (`getPropertyValue`/`setPropertyValue`, see [wire-protocol.md](./wire-protocol.md)). The compositor stores no camera: `CompositorComponent::getCameraComponent` resolves the owner scene's `camera_id`, so every graph node and panel that asks the compositor for its camera or video source follows the scene. A camera change on the scene is picked up on the compositor's next `update`, which restreams the video source.
 
+While a graph editor window is bound to a compositor, the window's graph is the one that composites (`getActiveCompositorNodeGraph`). Setting `compositor_graph_path`, to the same file or another, raises `OnCompositorGraphPathSet` once the compositor has loaded the file, and the window shows that file at the top of its next update, so a reload, another graph, or a removed graph reaches the picture with the window open. How the window's undo history takes it is in [transactions.md](./transactions.md#node-graph-undo).
+
 ---
 
 ## Frame pacing and the frame event queue

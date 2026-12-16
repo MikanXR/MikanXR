@@ -31,11 +31,19 @@ bool ShapeNodeEditorWindow::bindShapeComponent(ShapeComponentPtr shapeComponent)
 	assert(shapeComponent);
 	m_shapeComponent= shapeComponent;
 
+	// Follow the graph file the shape names while bound to it
+	m_shapeComponent->OnShapeGraphPathSet+= MakeDelegate(this, &ShapeNodeEditorWindow::onShapeGraphPathSet);
+
 	// Load the graph from the asset path on the shape component (if any)
 	auto graphAssetPath= m_shapeComponent->getShapeComponentDefinition()->getShapeGraphPath();
-	if (!graphAssetPath.empty() && !loadGraph(graphAssetPath))
+	const bool bGraphLoaded= !graphAssetPath.empty() && loadGraph(graphAssetPath);
+
+	// A shape with no graph, or one whose file does not load, starts on an empty
+	// graph with no path, rather than on the graph another shape left in the
+	// window, whose file a save would otherwise overwrite
+	if (!bGraphLoaded && m_editorState.nodeGraph)
 	{
-		return false;
+		showEmptyGraph();
 	}
 
 	// Create a new graph if none was loaded
@@ -51,13 +59,15 @@ bool ShapeNodeEditorWindow::bindShapeComponent(ShapeComponentPtr shapeComponent)
 	// Tell the shape component about the node graph it's bound to
 	m_shapeComponent->setEditorShapeNodeGraph(shapeNodeGraph);
 
-	return true;
+	return bGraphLoaded || graphAssetPath.empty();
 }
 
 void ShapeNodeEditorWindow::unbindShapeComponent()
 {
 	if (m_shapeComponent)
 	{
+		m_shapeComponent->OnShapeGraphPathSet-= MakeDelegate(this, &ShapeNodeEditorWindow::onShapeGraphPathSet);
+		m_bBoundGraphFollowPending= false;
 		m_shapeComponent->setEditorShapeNodeGraph(nullptr);
 		m_shapeComponent= nullptr;
 	}
@@ -104,8 +114,28 @@ void ShapeNodeEditorWindow::onGraphRestored()
 	m_shapeComponent->setEditorShapeNodeGraph(shapeNodeGraph);
 }
 
+bool ShapeNodeEditorWindow::getBoundGraphPath(std::filesystem::path& outPath) const
+{
+	if (m_shapeComponent == nullptr)
+	{
+		return false;
+	}
+
+	outPath= m_shapeComponent->getShapeComponentDefinition()->getShapeGraphPath();
+	return true;
+}
+
+void ShapeNodeEditorWindow::onShapeGraphPathSet() { requestBoundGraphFollow(); }
+
 void ShapeNodeEditorWindow::update(float deltaSeconds)
 {
+	// A shape disposed under the window (a project unload) is let go, and the
+	// window keeps the graph it shows
+	if (m_shapeComponent != nullptr && m_shapeComponent->getWasDisposed())
+	{
+		unbindShapeComponent();
+	}
+
 	m_lastNodeEvalErrors.clear();
 
 	if (m_shapeComponent != nullptr)
@@ -119,11 +149,7 @@ void ShapeNodeEditorWindow::update(float deltaSeconds)
 void ShapeNodeEditorWindow::shutdown()
 {
 	// Tell the shape component to free the editor shape node graph
-	if (m_shapeComponent)
-	{
-		m_shapeComponent->setEditorShapeNodeGraph(nullptr);
-		m_shapeComponent= nullptr;
-	}
+	unbindShapeComponent();
 
 	NodeEditorWindow::shutdown();
 }
@@ -138,10 +164,13 @@ bool ShapeNodeEditorWindow::saveGraph(bool bShowFileDialog)
 {
 	if (NodeEditorWindow::saveGraph(bShowFileDialog))
 	{
-		// A graph opened on its own has no shape to follow the saved path
+		// A graph opened on its own has no shape to follow the saved path. The
+		// window already shows the file it hands the shape.
 		if (m_shapeComponent)
 		{
+			m_bSavingBoundGraphPath= true;
 			m_shapeComponent->setShapeGraphAssetPath(m_editorState.nodeGraphPath);
+			m_bSavingBoundGraphPath= false;
 		}
 		return true;
 	}

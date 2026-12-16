@@ -136,6 +136,9 @@ public:
 	void removeCompositorGraph();
 
 	MulticastDelegate<void()> OnNewFrameComposited;
+	// Raised each time the graph path is set, the same path included, once the
+	// compositor has loaded the graph it names
+	MulticastDelegate<void()> OnCompositorGraphPathSet;
 
 	// -- IEntityAccessor ----
 	virtual Serialization::StructTypeHandle getClientAPIValuesStructType() const override;

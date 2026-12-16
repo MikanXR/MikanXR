@@ -38,6 +38,9 @@ public:
 
 protected:
 	virtual void onGraphRestored() override;
+	virtual bool getBoundGraphPath(std::filesystem::path& outPath) const override;
+
+	void onShapeGraphPathSet();
 
 	ShapeComponentPtr m_shapeComponent;
 };

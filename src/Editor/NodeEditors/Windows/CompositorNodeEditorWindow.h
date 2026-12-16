@@ -46,6 +46,9 @@ public:
 protected:
 	virtual void onGraphRestored() override;
 	virtual void renderMenuBarExtras() override;
+	virtual bool getBoundGraphPath(std::filesystem::path& outPath) const override;
+
+	void onCompositorGraphPathSet();
 
 protected:
 	CompositorComponentPtr m_compositorComponent;
