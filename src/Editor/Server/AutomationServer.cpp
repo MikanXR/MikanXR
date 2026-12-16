@@ -32,6 +32,7 @@
 #include "MikanShaderConfig.h"
 #include "MkGuiContext.h"
 #include "PathUtils.h"
+#include "Project/ProjectOutlinerActions.h"
 #include "Project/ProjectPipelineGather.h"
 #include "ProjectConfig.h"
 #include "ProjectManager.h"
@@ -542,7 +543,8 @@ void AutomationServer::registerCoreNamespaces()
 							 std::bind(&AutomationServer::handleSystemCommand, this, _1, _2, _3));
 
 	registerCommandNamespace("component",
-							 {"component list <system> [componentClass]", "component create <system> <componentClass>",
+							 {"component list <system> [componentClass]",
+							  "component create <system> <componentClass> [parentId]",
 							  "component destroy <system> <componentId>"},
 							 std::bind(&AutomationServer::handleComponentCommand, this, _1, _2, _3));
 
@@ -837,8 +839,28 @@ bool AutomationServer::handleComponentCommand(const std::vector<std::string>& ar
 	{
 		if (args.size() < 3)
 		{
-			outError= "usage: component create <system> <componentClass>";
+			outError= "usage: component create <system> <componentClass> [parentId]";
 			return false;
+		}
+
+		if (args.size() >= 4)
+		{
+			// With a parent the object is made the way the outliner's add
+			// button makes it
+			int parentId= -1;
+			if (!parseComponentId(args[3], parentId))
+			{
+				outError= "invalid parent id '" + args[3] + "', expected a component id number";
+				return false;
+			}
+
+			const int newComponentId=
+				ProjectOutlinerActions::addComponentWithParent(projectManager, systemName, args[2], parentId, outError);
+			if (newComponentId == INVALID_MIKAN_ID)
+				return false;
+
+			outLines.push_back(std::to_string(newComponentId));
+			return true;
 		}
 
 		MikanComponentPtr component= objectSystem->addNewObjectWithDefaultDefinition(args[2]);

@@ -572,12 +572,12 @@ bool glb_mesh_writer_test_missing_directory_fails()
 
 bool run_glb_mesh_writer_tests()
 {
+	UNIT_TEST_MODULE_BEGIN("glb_mesh_writer")
 	std::error_code errorCode;
 	const std::filesystem::path outputDirectory= glb_test_get_output_directory();
 	std::filesystem::remove_all(outputDirectory, errorCode);
 	std::filesystem::create_directories(outputDirectory, errorCode);
 
-	UNIT_TEST_MODULE_BEGIN("glb_mesh_writer")
 	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_quad_round_trip);
 	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_positions_only);
 	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_texture_reference);

@@ -863,9 +863,7 @@ bool CameraComponent::getStageSpaceAperturePose(glm::mat4& outCameraPose) const
 	// Compute the aperture pose in stage space
 	glm::mat4 trackingMountPose_StageSpace;
 	glm::mat4 trackingMountToApertureXform;
-	if (m_trackingMountPoseView_StageSpace
-		&& m_trackingMountPoseView_StageSpace->getPoseOrLastTracked(getSelfPtr<const CameraComponent>(),
-																	trackingMountPose_StageSpace)
+	if (getStageSpaceTrackingMountPose(trackingMountPose_StageSpace)
 		&& getApertureOffsetXform(trackingMountToApertureXform))
 	{
 		outCameraPose= glm_composite_xform(trackingMountToApertureXform, trackingMountPose_StageSpace);
@@ -879,6 +877,13 @@ bool CameraComponent::getStageSpaceAperturePose(glm::mat4& outCameraPose) const
 	// AlignCameraByUtilityMarker or AlignCameraByOriginMarker
 	outCameraPose= getRelativeTransform().getMat4();
 	return true;
+}
+
+bool CameraComponent::getStageSpaceTrackingMountPose(glm::mat4& outTrackingMountPose) const
+{
+	return m_trackingMountPoseView_StageSpace
+		   && m_trackingMountPoseView_StageSpace->getPoseOrLastTracked(getSelfPtr<const CameraComponent>(),
+																	   outTrackingMountPose);
 }
 
 bool CameraComponent::getStageSpaceAperturePose(glm::dmat4& outCameraPose) const

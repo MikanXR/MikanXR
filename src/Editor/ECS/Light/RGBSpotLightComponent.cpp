@@ -42,13 +42,13 @@ const std::string RGBSpotLightDefinition::k_coneRangeMetersPropertyId= "cone_ran
 RGBSpotLightDefinition::RGBSpotLightDefinition()
 	: DMXFixtureComponentDefinition()
 {
-	setDMXChannelCount(3);
+	setDMXChannelCount(k_dmxChannelCount);
 }
 
 RGBSpotLightDefinition::RGBSpotLightDefinition(MikanLightID lightId)
 	: DMXFixtureComponentDefinition(lightId)
 {
-	setDMXChannelCount(3);
+	setDMXChannelCount(k_dmxChannelCount);
 }
 
 void RGBSpotLightDefinition::setConeAngleDegrees(float deg)
@@ -364,8 +364,9 @@ void RGBSpotLightComponent::sendDMXData() const
 	if (!def || def->getIsDisabled() || !dmxObjectSystem)
 		return;
 
-	const uint8_t rgb[3]= {getRed(), getGreen(), getBlue()};
-	dmxObjectSystem->writeUniverseData(def->getDMXUniverse(), def->getDMXStartChannel(), rgb, 3);
+	const uint8_t rgb[RGBSpotLightDefinition::k_dmxChannelCount]= {getRed(), getGreen(), getBlue()};
+	dmxObjectSystem->writeUniverseData(def->getDMXUniverse(), def->getDMXStartChannel(), rgb,
+									   RGBSpotLightDefinition::k_dmxChannelCount);
 }
 
 // -- IEntityAccessor --

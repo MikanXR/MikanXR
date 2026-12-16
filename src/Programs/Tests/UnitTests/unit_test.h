@@ -3,7 +3,38 @@
 
 #include <stdio.h>
 
+#include <set>
+#include <string>
+
+//-- types ----
+// Which modules a run executes: every module when no names are selected. A list run prints
+// each module's name and executes none. A run records the modules it reached, so a selected
+// name no module carries can be reported.
+struct UnitTestModuleFilter
+{
+	std::set<std::string> selectedNames;
+	std::set<std::string> reachedNames;
+	bool bListOnly= false;
+};
+
+inline UnitTestModuleFilter g_unitTestModuleFilter;
+
 //-- functions ----
+// Records that the run reached the named module, and returns whether the module runs
+inline bool unitTestModuleSelected(const char* moduleName)
+{
+	UnitTestModuleFilter& filter= g_unitTestModuleFilter;
+	filter.reachedNames.insert(moduleName);
+
+	if (filter.bListOnly)
+	{
+		fprintf(stdout, "%s\n", moduleName);
+		return false;
+	}
+
+	return filter.selectedNames.empty() || filter.selectedNames.count(moduleName) > 0;
+}
+
 // Prints a failed check's expression with its file and line, and returns the condition
 inline bool unitTestCheck(bool bCondition, const char* expression, const char* filePath, int line)
 {
@@ -52,6 +83,10 @@ inline bool unitTestCheck(bool bCondition, const char* expression, const char* f
 	}
 
 #define UNIT_TEST_MODULE_BEGIN(name)                                                                                   \
+	if (!unitTestModuleSelected(name))                                                                                 \
+	{                                                                                                                  \
+		return true;                                                                                                   \
+	}                                                                                                                  \
 	bool success= true;                                                                                                \
 	const char* __module_name= name;                                                                                   \
 	fprintf(stdout, "[%s]\n", __module_name);

@@ -323,6 +323,10 @@ protected:
 	// source or its source delivers no pose with its frames
 	virtual std::shared_ptr<IFrameCoupledPoseProvider> getFrameCoupledPoseProvider() const;
 
+	// The tracking mount's pose in the camera's stage space, the tracked one or the last
+	// tracked, false when the camera has no mount pose view or its mount was never tracked
+	virtual bool getStageSpaceTrackingMountPose(glm::mat4& outTrackingMountPose) const;
+
 	// Writes the lens the provider offers into the focus and aperture: the first under
 	// each serial as a recorded edit an undo reverts, each later change under the same
 	// serial as derived state. An edit stands until the offered lens changes.
