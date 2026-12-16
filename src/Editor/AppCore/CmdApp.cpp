@@ -85,6 +85,7 @@
 #include "VideoRecordingTests.h"
 #include "TrackingDelayTests.h"
 #include "VRDevicePoseHoldTests.h"
+#include "unit_test.h"
 
 #include "Graphs/MaterialNodeGraph.h"
 #include "DepthTrackReader.h"
@@ -308,6 +309,8 @@ void CmdApp::parseCommandLine(int argc, char** argv)
 
 bool CmdApp::hasCommandLineFlag(const std::string& flag) const { return m_commandLineFlags.count(flag) > 0; }
 
+bool CmdApp::hasCommandLineArg(const std::string& key) const { return m_commandLineParams.count(key) > 0; }
+
 std::string CmdApp::getCommandLineStringArg(const std::string& key, const std::string& defaultValue) const
 {
 	auto it= m_commandLineParams.find(key);
@@ -322,7 +325,10 @@ void CmdApp::printUsage() const
 			"Usage: MikanCmd <command>\n"
 			"\n"
 			"Commands:\n"
-			"  -runTests    Run the editor unit test suites\n"
+			"  -runTests [-module=<name>[,<name>]] [-listModules]\n"
+			"               Run the editor unit test modules, or only the named ones. A\n"
+			"               name no module carries fails the run. -listModules prints the\n"
+			"               module names and runs none.\n"
 			"  -estimateLighting -image=<path> [-fov=<degrees>] [-models=<dir>]\n"
 			"               [-mogeModels=<dir>] [-cpu] [-dump=<dir>]\n"
 			"               Estimate scene lighting from a single frame and print the\n"
@@ -1392,7 +1398,60 @@ int CmdApp::buildOcclusionMesh() const
 
 int CmdApp::runTests() const
 {
-	const bool testsPassed= run_all_editor_unit_tests();
+	UnitTestModuleFilter& filter= g_unitTestModuleFilter;
+	const bool bListModules= hasCommandLineFlag("listModules");
 
-	return testsPassed ? EXIT_SUCCESS : EXIT_FAILURE;
+	if (hasCommandLineFlag("module"))
+	{
+		fprintf(stderr, "-module takes its names after '=': -module=<name>[,<name>]\n");
+		return EXIT_FAILURE;
+	}
+
+	if (hasCommandLineArg("module"))
+	{
+		if (bListModules)
+		{
+			fprintf(stderr, "-listModules lists every module and takes no -module\n");
+			return EXIT_FAILURE;
+		}
+
+		const std::string moduleList= getCommandLineStringArg("module");
+		size_t nameStart= 0;
+		while (true)
+		{
+			const size_t nameEnd= moduleList.find(',', nameStart);
+			const std::string name= moduleList.substr(nameStart, nameEnd - nameStart);
+			if (name.empty())
+			{
+				fprintf(stderr, "-module='%s' has an empty module name\n", moduleList.c_str());
+				return EXIT_FAILURE;
+			}
+
+			filter.selectedNames.insert(name);
+			if (nameEnd == std::string::npos)
+			{
+				break;
+			}
+			nameStart= nameEnd + 1;
+		}
+	}
+
+	filter.bListOnly= bListModules;
+	const bool testsPassed= run_all_editor_unit_tests();
+	if (bListModules)
+	{
+		return EXIT_SUCCESS;
+	}
+
+	bool bAllNamesMatched= true;
+	for (const std::string& name : filter.selectedNames)
+	{
+		if (filter.reachedNames.count(name) == 0)
+		{
+			fprintf(stderr, "No test module is named '%s'\n", name.c_str());
+			bAllNamesMatched= false;
+		}
+	}
+
+	return testsPassed && bAllNamesMatched ? EXIT_SUCCESS : EXIT_FAILURE;
 }

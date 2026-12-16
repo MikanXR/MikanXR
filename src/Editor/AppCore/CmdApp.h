@@ -20,6 +20,8 @@ public:
 private:
 	void parseCommandLine(int argc, char** argv);
 	bool hasCommandLineFlag(const std::string& flag) const;
+	// Whether "-key=value" was passed, an empty value included
+	bool hasCommandLineArg(const std::string& key) const;
 	std::string getCommandLineStringArg(const std::string& key, const std::string& defaultValue= "") const;
 
 	void printUsage() const;

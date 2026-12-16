@@ -173,7 +173,11 @@ build\bin\MikanCmd.exe -runTests
 build\bin\unit_test_suite_cpp.exe
 ```
 
-- `MikanCmd.exe -runTests` runs the editor unit test modules (avatar track, tracker pose calibrator, hand-eye calibration, tracker delay, capture archive, client-API property schema guard, depth mesh generator, depth of field, DMX universe RLE, file video source, legacy take migration, light environment persistence, script variable persistence, project asset catalog) and writes details to `MikanCmd.log` in the working directory in addition to stdout. Check that file if the run fails with no console output (e.g. a crash exit code like `0xC0000005`).
+- `MikanCmd.exe -runTests` runs the editor unit test modules and writes details to `MikanCmd.log` in the working directory in addition to stdout. Check that file if the run fails with no console output (e.g. a crash exit code like `0xC0000005`).
+
+- `MikanCmd.exe -runTests -listModules` prints the module names, one per line, and runs no tests.
+
+- `MikanCmd.exe -runTests -module=shot_export,camera_frame_pose` runs only the named modules, by exact name. A name no module carries is printed and fails the run, also when the other names matched. An empty name and `-module` without `=` are errors. `unit_test_suite_cpp` takes no module arguments.
 
 - Both suites must pass in CI (`.github/workflows/build-and-test.yml`), on Windows, Linux, and macOS.
 
