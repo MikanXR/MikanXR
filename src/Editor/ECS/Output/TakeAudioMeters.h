@@ -25,8 +25,9 @@ struct TakeAudioLevel
 };
 
 // The level meters of a take recorder's audio sources. A source whose stem is open is metered
-// from its stem's stream, and any other source, while meters are wanted, from an
-// AudioLevelMonitor of its own, so a device is never opened twice by the recorder.
+// from its stem's stream, one whose stem is still opening reads Opening, and any other
+// source, while meters are wanted, from an AudioLevelMonitor of its own, so a device is
+// never opened twice by the recorder.
 //
 // Called from one owning thread. A monitor's destructor waits for its thread, which a driver
 // can hold up, so a monitor that is no longer needed is asked to stop and destroyed once it

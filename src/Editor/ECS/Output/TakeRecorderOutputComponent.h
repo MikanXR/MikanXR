@@ -93,20 +93,26 @@ private:
 // were when the shot began, the track of those lights' color, the tracks of the items that moved, the lens keys, the
 // audio stems, and the avatars clients upload for it.
 //
-// A recording is armed by startRecording() and begins on the next frame that arrived no earlier than every audio
-// stem's first sample, or once k_audioStartTimeoutUs has passed. Each frame's video texture is read back through a
+// A recording is armed by startRecording(), which starts opening the audio sources and returns at once. It begins on
+// the next frame once every source has opened, failed, or been left out after the open timeout, and then only with a
+// frame that arrived no earlier than every open stem's first sample, or once k_audioStartTimeoutUs has passed since
+// the last source settled. Each frame's video texture is read back through a
 // pixel buffer object, so its pixels arrive one frame later and are paired with the metadata kept from that frame.
 // The picture of each texture source the scene's quad shapes draw is read back the same way beside it, and rides in
 // the same packet, so the texture movies keep the plate's frames. Each spot light's and pixel grid's channel bytes,
 // each item's world transform and the camera's focus and aperture are sampled as the frame arrives and kept with its
 // metadata, so they too ride with the plate frame composited in the same tick. A shot's last frame is read back as the
 // shot ends. Each shot's encoder and member writer run on threads of their own, which update() polls, and the recording
-// is over once every shot is written.
+// is over once every shot is written. A shot is released once it has settled, keeping only the numbers the status and
+// recording.json read, and a written shot is handed to the owner system, which joins its avatar uploads.
 //
-// Each audio source records from the moment the recorder is armed until the recording is over, and each shot is
-// one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a full queue
-// drops one, so its arrival time is the shot's plate zero. The last frame it takes plus one frame period is the
-// segment's end.
+// Each audio source records from the moment its open completes after the arming until the recording is over, and
+// each shot is one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a
+// full queue drops one. The shot's plate zero, where frame 0 belongs, is the time the shot's first arrivals agree on,
+// so a stall right after the first frame does not move it, and the segment begins once that is settled: after a window
+// of arrivals, or as a shorter shot ends. The stems keep a few seconds of past samples, so the segment still starts
+// whole, and the segments of consecutive shots may overlap by a few milliseconds. The last frame the encoder takes
+// plus one frame period on the shot's fitted arrival line is the segment's end.
 class TakeRecorderOutputComponent : public OutputComponent
 {
 public:
@@ -125,9 +131,10 @@ public:
 	virtual void dispose() override;
 
 	// Arms the recorder. Only from idle, only while enabled, and only when the output folder exists or can be
-	// created.
+	// created. Returns without waiting for the audio sources to open.
 	bool startRecording();
-	// Disarms an armed recorder, or finishes the recording in progress
+	// Disarms an armed recorder, or finishes the recording in progress. Returns without waiting for an audio source
+	// still opening.
 	bool stopRecording();
 
 	// The audio sources and the output folder are fixed while a take is armed or recording
@@ -161,13 +168,19 @@ public:
 	// The folder the output folder names, empty with no project to resolve it against
 	std::filesystem::path resolveOutputFolder() const;
 	inline static const std::string k_defaultOutputFolderName= "recordings";
-	// How long an armed recorder waits for a frame that arrived after every open stem's first sample before it
-	// begins the recording anyway
+	// How long an armed recorder waits, from the moment its last audio source settled, for a frame that arrived after
+	// every open stem's first sample before it begins the recording anyway
 	static constexpr int64_t k_audioStartTimeoutUs= 500000;
+	// An audio source of the arming is still opening
+	bool isAudioOpening() const { return m_audioStems.isOpening(); }
+	// The threads opening audio sources that have not been reaped, the abandoned ones included
+	size_t getAudioOpenThreadCount() const { return m_audioStems.getOpenThreadCount(); }
 
 	// -- Test seams ----
 	// Lets a test record stems and meter levels from streams of its own in place of the sound devices
 	void setAudioStreamOpener(TakeAudioStems::StreamOpener opener);
+	// Lets a test shorten how long a source may take to open before it is left out
+	void setAudioOpenTimeoutUs(int64_t timeoutUs) { m_audioStems.setOpenTimeoutUs(timeoutUs); }
 	// Lets a test name the default devices and the meters' retry interval
 	void setAudioMeterDefaultDeviceReader(TakeAudioMeters::DefaultDeviceReader reader);
 	void setAudioMeterRetryIntervalUs(int64_t retryIntervalUs);
@@ -209,6 +222,8 @@ public:
 	void setLensReader(LensReader reader) { m_lensReader= std::move(reader); }
 	// The system that hears the recording's events, for a component no object system owns
 	void setOwnerSystemOverride(TakeRecorderOutputSystemPtr ownerSystem) { m_ownerSystemOverride= ownerSystem; }
+	// The writer of the shot being recorded, empty when none is
+	std::weak_ptr<TakeShotWriter> getCurrentShotWriter() const { return m_currentShot; }
 
 	// -- Output interface ----
 	virtual void writeFrame(const OutputFrame& frame) override;
@@ -226,8 +241,8 @@ public:
 	// The recording in progress, empty when none is
 	const std::string& getRecordingId() const { return m_recordingId; }
 	// "off", "idle", "armed", "recording N frames (D dropped)" with ", shot K" past the first shot, "finishing",
-	// or the last error when idle after a failure. Armed and recording add the stems held and each source that
-	// failed, lost its device, or is muted.
+	// or the last error when idle after a failure. Armed and recording add the stems held, the sources still
+	// opening, and each source that failed, lost its device, or is muted.
 	std::string getStatusText() const;
 	static const char* getErrorText(eTakeRecorderError error);
 
@@ -315,6 +330,8 @@ private:
 	{
 		TakeRecordingContext context;
 		std::vector<RecordingManifestShot> finishedShots;
+		// A shot that could not be written keeps the recording's folder
+		bool bAnyShotFailed= false;
 	};
 
 	// A texture source the current shot records, read back beside the video frame
@@ -332,6 +349,8 @@ private:
 						  eTakeRecorderError& outError) const;
 	void recordFrame(const OutputFrame& frame);
 	void pushShotFrame(const cv::Mat& bgr, std::vector<cv::Mat>&& sourcePictures, const PendingFrame& pending);
+	// Begins the shot's audio segment once its plate zero has settled, and only once
+	void beginShotAudioAtPlateZero(TakeShotWriter& shot);
 	// The shot's texture source pictures for a frame from the source pixel reader, black where it has none
 	std::vector<cv::Mat> readSourcePixelsNow(const OutputFrame& frame) const;
 	// The shot's lights' channel bytes now, from the light byte reader or the light components, then each grid's
@@ -352,15 +371,19 @@ private:
 	void endShot();
 	// Ends the current shot and, once its shots are written, the recording
 	void requestStop();
-	// Hands each shot whose encoder is done its audio and starts its writer, and settles the written shots
+	// Hands each shot whose encoder is done its audio and starts its writer, and releases the settled shots
 	void updateShots();
-	void onShotSettled(TakeShotWriter& shot);
+	// Serves everything that reads a settled shot and releases it
+	void releaseSettledShots();
+	void onShotSettled(const TakeShotWriter& shot);
 	void writeRecordingManifest();
 	// Ends the recording once a stop is requested and every shot is written
 	void tryCompleteRecording();
 	void completeRecording();
-	// Whether an armed recorder may begin with this frame: it arrived no earlier than the first sample of every
-	// open stem, or the wait has timed out, which is logged
+	// Collects the audio sources' opens, and notes the moment the last of an arming's sources settled
+	void updateAudioOpening();
+	// Whether an armed recorder may begin with this frame: every source has settled, and the frame arrived no
+	// earlier than the first sample of every open stem or the wait has timed out, which is logged
 	bool isAudioReadyToBegin(const OutputFrame& frame);
 	void discardArming();
 	void appendAudioStatus(std::ostringstream& stream) const;
@@ -369,14 +392,8 @@ private:
 	bool mutedAudioSourcesFromJsonString(const std::string& jsonText);
 	std::string mutedAudioSourcesToJsonString() const;
 	std::string audioLevelsToJsonString() const;
-	void onAvatarTrackUploaded(const struct TakeRecordingShotInfo& shot, const std::string& clientId,
-							   const std::filesystem::path& trackPath);
-	void onAvatarModelUploaded(const std::string& recordingId, const std::string& modelSha256,
-							   const std::filesystem::path& modelPath);
 	ProjectManagerPtr findProjectManager() const;
 	TakeRecorderOutputSystemPtr findOwnerSystem() const;
-	void bindToOwnerSystem();
-	void unbindFromOwnerSystem();
 
 	static eTakeRecorderError toRecorderError(eTakeEncoderError error);
 
@@ -389,12 +406,13 @@ private:
 	std::string m_recordingId;
 	std::unique_ptr<ActiveRecording> m_recording;
 	int32_t m_nextShotIndex= 0;
-	// Every shot of this session, kept after it is written so later avatar uploads find it. The last is the shot
-	// being recorded while the recorder is recording.
+	// The shots of the recording in progress that have not settled, in order. The last is the shot being recorded
+	// while the recorder is recording.
 	std::vector<TakeShotWriterPtr> m_shots;
 	TakeShotWriterPtr m_currentShot;
-	// The shots of the recording in progress, in order
-	std::vector<TakeShotWriterPtr> m_recordingShots;
+	// The frames written and dropped by the released shots of the recording in progress, or of the last one
+	int64_t m_releasedFramesWritten= 0;
+	int64_t m_releasedFramesDropped= 0;
 
 	std::unique_ptr<OutputFrameReadback> m_readback;
 	// One per texture source of the current shot, in its order
@@ -412,8 +430,12 @@ private:
 	float m_shotFocusDistance= 1.f;
 	float m_shotApertureDiameterMM= 0.f;
 	PendingFrame m_pendingFrame;
-	// Steady clock time of the arming, which the wait for the stems' first audio runs from
+	// Steady clock time of the arming
 	int64_t m_armedTimeUs= 0;
+	// Whether every audio source of the arming has opened or failed, and the steady clock time the last one did,
+	// which the wait for the stems' first audio runs from
+	bool m_bAudioSettled= false;
+	int64_t m_audioSettledTimeUs= 0;
 
 	TakeAudioStems m_audioStems;
 	// Declared after the stems, so the meters stop before the stems they read from go
@@ -431,6 +453,4 @@ private:
 	ItemTransformReader m_itemTransformReader;
 	LensReader m_lensReader;
 	TakeRecorderOutputSystemWeakPtr m_ownerSystemOverride;
-	// The system whose uploads this component listens to
-	TakeRecorderOutputSystemWeakPtr m_boundSystem;
 };

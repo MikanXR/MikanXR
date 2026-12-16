@@ -4,6 +4,8 @@
 #include "ShotExport.h"
 
 #include <algorithm>
+#include <chrono>
+#include <mutex>
 #include <system_error>
 #include <utility>
 
@@ -25,57 +27,252 @@ std::vector<TakeAudioSource> normalizeTakeAudioSources(const std::vector<TakeAud
 	return normalized;
 }
 
+namespace
+{
+int64_t getStemsSteadyClockUs()
+{
+	return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
+		.count();
+}
+
+std::string describeTakeAudioSource(const TakeAudioSource& source)
+{
+	return source.label + " (" + audioStemKindToString(source.kind) + ", "
+		   + (source.deviceId.empty() ? std::string("default device") : source.deviceId) + ")";
+}
+} // namespace
+
+struct TakeAudioStems::OpenState
+{
+	std::mutex mutex;
+	// Under the mutex. The thread sets bFinished with the result unless the open was
+	// abandoned first, and the owner takes the recorder from here.
+	bool bFinished= false;
+	bool bAbandoned= false;
+	std::unique_ptr<AudioStemRecorder> recorder;
+	std::string error;
+	// The open succeeded after it was abandoned, so the thread closed the recorder itself
+	bool bOpenedAfterAbandon= false;
+
+	// Set by the thread once it touches the state no more, so a join returns at once
+	std::atomic<bool> bThreadEnded{false};
+};
+
 // -- TakeAudioStems -----
 TakeAudioStems::TakeAudioStems() {}
 
-TakeAudioStems::~TakeAudioStems() { cancel(); }
+TakeAudioStems::~TakeAudioStems() { shutdown(); }
 
 void TakeAudioStems::open(const std::vector<TakeAudioSource>& sources)
 {
 	cancel();
 
-	for (const TakeAudioSource& source : normalizeTakeAudioSources(sources))
+	m_openStartedUs= getStemsSteadyClockUs();
+	const std::vector<TakeAudioSource> normalized= normalizeTakeAudioSources(sources);
+	for (size_t sourceIndex= 0; sourceIndex < normalized.size(); ++sourceIndex)
 	{
-		Stem stem;
-		stem.source= source;
-		stem.recorder= std::make_unique<AudioStemRecorder>();
+		Opening opening;
+		opening.source= normalized[sourceIndex];
+		opening.sourceIndex= sourceIndex;
+		opening.state= std::make_shared<OpenState>();
 
 		AudioCaptureRequest request;
-		request.kind= source.kind;
-		request.deviceId= source.deviceId;
+		request.kind= opening.source.kind;
+		request.deviceId= opening.source.deviceId;
 
-		std::string error;
-		bool bOpened= false;
-		if (m_streamOpener)
+		// The thread holds its own copies of the state and the opener, so an abandoned open never
+		// reaches back into this object
+		OpenThread openThread;
+		openThread.label= opening.source.label;
+		openThread.state= opening.state;
+		openThread.thread= std::thread(
+			[state= opening.state, opener= m_streamOpener, request]()
+			{
+				MIKAN_PROFILE_THREAD("Recorder audio open");
+
+				auto recorder= std::make_unique<AudioStemRecorder>();
+				std::string error;
+				bool bOpened= false;
+				if (opener)
+				{
+					std::unique_ptr<IAudioCaptureStream> stream= opener(request, error);
+					bOpened= stream && recorder->open(std::move(stream), error);
+				}
+				else
+				{
+					bOpened= recorder->open(request, error);
+				}
+				if (!bOpened && error.empty())
+				{
+					error= "The device could not be opened";
+				}
+
+				{
+					std::lock_guard<std::mutex> lock(state->mutex);
+					if (state->bAbandoned)
+					{
+						state->bOpenedAfterAbandon= bOpened;
+					}
+					else
+					{
+						if (bOpened)
+						{
+							state->recorder= std::move(recorder);
+						}
+						state->error= error;
+						state->bFinished= true;
+					}
+				}
+
+				// What the owner did not take is closed here: a failed open, or one abandoned
+				if (recorder)
+				{
+					recorder->close();
+					recorder.reset();
+				}
+				state->bThreadEnded= true;
+			});
+
+		m_openings.push_back(std::move(opening));
+		m_openThreads.push_back(std::move(openThread));
+	}
+}
+
+void TakeAudioStems::update()
+{
+	collectFinishedOpens();
+
+	if (!m_openings.empty() && getStemsSteadyClockUs() - m_openStartedUs >= m_openTimeoutUs)
+	{
+		for (const Opening& opening : m_openings)
 		{
-			std::unique_ptr<IAudioCaptureStream> stream= m_streamOpener(request, error);
-			bOpened= stream && stem.recorder->open(std::move(stream), error);
+			MIKAN_LOG_WARNING("TakeAudioStems::update")
+				<< "The audio source " << describeTakeAudioSource(opening.source) << " is still opening after "
+				<< m_openTimeoutUs / 1000 << " ms, so it records no stem";
+		}
+		abandonOpenings(true);
+	}
+
+	reapOpenThreads(false);
+}
+
+void TakeAudioStems::collectFinishedOpens()
+{
+	for (auto openingIt= m_openings.begin(); openingIt != m_openings.end();)
+	{
+		std::unique_ptr<AudioStemRecorder> recorder;
+		std::string error;
+		{
+			std::lock_guard<std::mutex> lock(openingIt->state->mutex);
+			if (!openingIt->state->bFinished)
+			{
+				++openingIt;
+				continue;
+			}
+			recorder= std::move(openingIt->state->recorder);
+			error= openingIt->state->error;
+		}
+
+		const TakeAudioSource& source= openingIt->source;
+		if (recorder)
+		{
+			MIKAN_LOG_INFO("TakeAudioStems::update")
+				<< "Recording the audio source " << source.label << " from " << recorder->getDeviceName() << " at "
+				<< recorder->getFormat().sampleRate << " Hz, " << recorder->getFormat().channelCount << " channel(s), "
+				<< audioSampleKindToString(recorder->getFormat().sampleKind) << ", opened in "
+				<< (getStemsSteadyClockUs() - m_openStartedUs) / 1000 << " ms";
+
+			Stem stem;
+			stem.source= source;
+			stem.sourceIndex= openingIt->sourceIndex;
+			stem.recorder= std::move(recorder);
+			auto stemIt=
+				std::upper_bound(m_stems.begin(), m_stems.end(), stem.sourceIndex,
+								 [](size_t sourceIndex, const Stem& other) { return sourceIndex < other.sourceIndex; });
+			m_stems.insert(stemIt, std::move(stem));
 		}
 		else
 		{
-			bOpened= stem.recorder->open(request, error);
+			MIKAN_LOG_WARNING("TakeAudioStems::update")
+				<< "The audio source " << describeTakeAudioSource(source) << " records no stem: " << error;
+			addFailedSource(openingIt->sourceIndex, source.label);
 		}
 
-		if (!bOpened)
+		openingIt= m_openings.erase(openingIt);
+	}
+}
+
+void TakeAudioStems::abandonOpenings(bool bAsFailed)
+{
+	for (Opening& opening : m_openings)
+	{
+		// An open that finished since the last collection hands its recorder back, which closes here
+		std::unique_ptr<AudioStemRecorder> finishedRecorder;
 		{
-			MIKAN_LOG_WARNING("TakeAudioStems::open")
-				<< "The audio source " << source.label << " (" << audioStemKindToString(source.kind) << ", "
-				<< (source.deviceId.empty() ? std::string("default device") : source.deviceId)
-				<< ") records no stem: " << error;
-			m_failedLabels.push_back(source.label);
+			std::lock_guard<std::mutex> lock(opening.state->mutex);
+			opening.state->bAbandoned= true;
+			finishedRecorder= std::move(opening.state->recorder);
+		}
+		if (finishedRecorder)
+		{
+			finishedRecorder->close();
+		}
+
+		if (bAsFailed)
+		{
+			addFailedSource(opening.sourceIndex, opening.source.label);
+		}
+	}
+	m_openings.clear();
+}
+
+void TakeAudioStems::addFailedSource(size_t sourceIndex, const std::string& label)
+{
+	FailedSource failed;
+	failed.sourceIndex= sourceIndex;
+	failed.label= label;
+	auto failedIt= std::upper_bound(m_failedSources.begin(), m_failedSources.end(), sourceIndex,
+									[](size_t index, const FailedSource& other) { return index < other.sourceIndex; });
+	m_failedSources.insert(failedIt, std::move(failed));
+}
+
+void TakeAudioStems::reapOpenThreads(bool bWait)
+{
+	for (auto threadIt= m_openThreads.begin(); threadIt != m_openThreads.end();)
+	{
+		if (!bWait && !threadIt->state->bThreadEnded)
+		{
+			++threadIt;
 			continue;
 		}
 
-		MIKAN_LOG_INFO("TakeAudioStems::open")
-			<< "Recording the audio source " << source.label << " from " << stem.recorder->getDeviceName() << " at "
-			<< stem.recorder->getFormat().sampleRate << " Hz, " << stem.recorder->getFormat().channelCount
-			<< " channel(s), " << audioSampleKindToString(stem.recorder->getFormat().sampleKind);
-		m_stems.push_back(std::move(stem));
+		if (threadIt->thread.joinable())
+		{
+			threadIt->thread.join();
+		}
+
+		bool bOpenedAfterAbandon= false;
+		{
+			std::lock_guard<std::mutex> lock(threadIt->state->mutex);
+			bOpenedAfterAbandon= threadIt->state->bOpenedAfterAbandon;
+		}
+		if (bOpenedAfterAbandon)
+		{
+			MIKAN_LOG_INFO("TakeAudioStems::update")
+				<< "The audio source " << threadIt->label << " opened after it was no longer wanted, and was closed";
+		}
+
+		threadIt= m_openThreads.erase(threadIt);
 	}
 }
 
 int TakeAudioStems::beginSegment(const std::filesystem::path& stemFolder, int64_t plateZeroUs)
 {
+	if (!m_openings.empty())
+	{
+		MIKAN_LOG_ERROR("TakeAudioStems::beginSegment") << "A segment cannot begin while an audio source is opening";
+		return k_invalidSegmentKey;
+	}
 	if (m_stems.empty())
 		return k_invalidSegmentKey;
 
@@ -145,6 +342,7 @@ TakeAudioStemsResult TakeAudioStems::takeSegmentResult(int segmentKey)
 void TakeAudioStems::close()
 {
 	joinEndThreads();
+	abandonOpenings(false);
 
 	// Closing a recorder drops the segments it still holds and their files
 	for (Stem& stem : m_stems)
@@ -161,13 +359,48 @@ void TakeAudioStems::close()
 	}
 
 	m_stems.clear();
-	m_failedLabels.clear();
+	m_failedSources.clear();
 	m_segments.clear();
+	reapOpenThreads(false);
 }
 
 void TakeAudioStems::cancel() { close(); }
 
-bool TakeAudioStems::isIdle() const { return m_stems.empty() && m_segments.empty(); }
+void TakeAudioStems::shutdown()
+{
+	close();
+	reapOpenThreads(true);
+}
+
+bool TakeAudioStems::isIdle() const { return m_stems.empty() && m_segments.empty() && m_openings.empty(); }
+
+bool TakeAudioStems::isOpening() const { return !m_openings.empty(); }
+
+std::vector<std::string> TakeAudioStems::getOpeningLabels() const
+{
+	std::vector<std::string> labels;
+	for (const Opening& opening : m_openings)
+	{
+		labels.push_back(opening.source.label);
+	}
+	return labels;
+}
+
+bool TakeAudioStems::isSourceOpening(const std::string& label) const
+{
+	return std::any_of(m_openings.begin(), m_openings.end(),
+					   [&label](const Opening& opening) { return opening.source.label == label; });
+}
+
+std::vector<std::string> TakeAudioStems::getFailedLabels() const
+{
+	std::vector<std::string> labels;
+	for (const FailedSource& failed : m_failedSources)
+	{
+		labels.push_back(failed.label);
+	}
+	return labels;
+}
 
 std::vector<std::string> TakeAudioStems::getOpenLabels() const
 {
@@ -195,6 +428,9 @@ std::vector<std::string> TakeAudioStems::getLabelsAwaitingAudio() const
 bool TakeAudioStems::getLatestFirstSampleTime(int64_t& outSteadyUs) const
 {
 	outSteadyUs= AudioStemRecorder::k_noSampleTimeUs;
+	if (!m_openings.empty())
+		return false;
+
 	for (const Stem& stem : m_stems)
 	{
 		const int64_t firstSampleTimeUs= stem.recorder->getFirstSampleTimeUs();
@@ -218,7 +454,10 @@ std::vector<std::string> TakeAudioStems::getLostLabels() const
 	return labels;
 }
 
-bool TakeAudioStems::holdsSource(const std::string& label) const { return findStem(label) != nullptr; }
+bool TakeAudioStems::holdsSource(const std::string& label) const
+{
+	return findStem(label) != nullptr || isSourceOpening(label);
+}
 
 float TakeAudioStems::takePeak(const std::string& label)
 {

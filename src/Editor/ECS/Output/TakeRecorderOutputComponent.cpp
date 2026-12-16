@@ -689,13 +689,14 @@ TakeRecorderOutputComponent::TakeRecorderOutputComponent(MikanObjectWeakPtr owne
 	m_bWantsUpdate= true;
 }
 
-// A component that was never disposed still leaves the system's delegates
-TakeRecorderOutputComponent::~TakeRecorderOutputComponent() { unbindFromOwnerSystem(); }
+TakeRecorderOutputComponent::~TakeRecorderOutputComponent()= default;
 
 void TakeRecorderOutputComponent::update(float deltaSeconds)
 {
 	OutputComponent::update(deltaSeconds);
 
+	// Runs whatever the recorder's state, so the threads of abandoned opens are reaped when nothing records
+	updateAudioOpening();
 	updateShots();
 
 	// Runs whether or not the output is enabled, so the meters work on a disabled output too
@@ -723,23 +724,18 @@ void TakeRecorderOutputComponent::dispose()
 
 	for (const TakeShotWriterPtr& shot : m_shots)
 	{
-		const bool bWasSettled= shot->isSettled();
 		if (shot->getState() == eTakeShotState::encoding)
 		{
 			shot->startWriting(m_audioStems.takeSegmentResult(shot->audioSegmentKey));
 		}
 		shot->finishNow();
-		if (!bWasSettled)
-		{
-			onShotSettled(*shot);
-		}
 	}
+	releaseSettledShots();
 	tryCompleteRecording();
-	m_audioStems.cancel();
+	// Waits for the threads of the opens, abandoned or not, so none outlives the component
+	m_audioStems.shutdown();
 	m_shots.clear();
-	m_recordingShots.clear();
 
-	unbindFromOwnerSystem();
 	m_readback.reset();
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
@@ -774,9 +770,9 @@ bool TakeRecorderOutputComponent::startRecording()
 		return false;
 	}
 
-	// The stems start with the arming, and the recording waits for their first audio, so the samples before the
-	// first frame are held when it arrives. A muted source opens no recorder, and with every source muted the
-	// recording begins on the next frame.
+	// The stems start opening with the arming, each on a thread of its own, and the recording waits for every open
+	// to settle and then for their first audio, so the samples before the first frame are held when it arrives. A
+	// muted source opens no recorder, and with every source muted the recording begins on the next frame.
 	std::vector<TakeAudioSource> sources;
 	for (const TakeAudioSource& source : getTakeRecorderOutputDefinition()->getAudioSources())
 	{
@@ -785,12 +781,18 @@ bool TakeRecorderOutputComponent::startRecording()
 			sources.push_back(source);
 		}
 	}
+	m_armedTimeUs= getSteadyClockUs();
 	if (!sources.empty())
 	{
 		m_audioStems.open(sources);
+		m_bAudioSettled= false;
+	}
+	else
+	{
+		m_bAudioSettled= true;
+		m_audioSettledTimeUs= m_armedTimeUs;
 	}
 
-	m_armedTimeUs= getSteadyClockUs();
 	m_state= eTakeRecorderState::armed;
 	return true;
 }
@@ -952,7 +954,8 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 	if (m_state == eTakeRecorderState::armed)
 	{
 		// A frame that arrived before the stems hear their devices is not recorded, as one composited before the
-		// arming is not
+		// arming is not. An open may have finished since the last update.
+		updateAudioOpening();
 		if (!isAudioReadyToBegin(frame))
 			return;
 
@@ -1013,18 +1016,45 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 	recordFrame(frame);
 }
 
-// A device delivers its first sample some tens of milliseconds after it starts, and a frame's arrival time is when
-// it was queued, before the compositor held it for the clients' renders. A take that began with the first frame
-// after the arming would open every stem with the silence between that frame's arrival and the device's first
-// sample.
+void TakeRecorderOutputComponent::updateAudioOpening()
+{
+	m_audioStems.update();
+	if (m_state != eTakeRecorderState::armed || m_bAudioSettled || m_audioStems.isOpening())
+		return;
+
+	m_bAudioSettled= true;
+	m_audioSettledTimeUs= getSteadyClockUs();
+
+	auto joinLabels= [](const std::vector<std::string>& labels)
+	{
+		std::string joined;
+		for (const std::string& label : labels)
+		{
+			joined+= (joined.empty() ? "" : ", ") + label;
+		}
+		return joined.empty() ? std::string("none") : joined;
+	};
+	MIKAN_LOG_INFO("TakeRecorderOutputComponent::updateAudioOpening")
+		<< "The take's audio sources settled " << (m_audioSettledTimeUs - m_armedTimeUs) / 1000
+		<< " ms after the arming: open " << joinLabels(m_audioStems.getOpenLabels()) << ", failed "
+		<< joinLabels(m_audioStems.getFailedLabels());
+}
+
+// A source can take seconds to open, and a device delivers its first sample some tens of milliseconds after it
+// opens, and a frame's arrival time is when it was queued, before the compositor held it for the clients' renders. A
+// take that began with the first frame after the arming would open every stem with the silence between that frame's
+// arrival and the device's first sample.
 bool TakeRecorderOutputComponent::isAudioReadyToBegin(const OutputFrame& frame)
 {
+	if (!m_bAudioSettled)
+		return false;
+
 	int64_t latestFirstSampleUs= 0;
 	const bool bAllHaveAudio= m_audioStems.getLatestFirstSampleTime(latestFirstSampleUs);
 	if (bAllHaveAudio && frame.arrivalTimeUs >= latestFirstSampleUs)
 		return true;
 
-	if (getSteadyClockUs() - m_armedTimeUs < k_audioStartTimeoutUs)
+	if (getSteadyClockUs() - m_audioSettledTimeUs < k_audioStartTimeoutUs)
 		return false;
 
 	const std::vector<std::string> awaitingLabels= m_audioStems.getLabelsAwaitingAudio();
@@ -1098,11 +1128,11 @@ bool TakeRecorderOutputComponent::beginRecording()
 
 	m_recordingId= m_recording->context.recordingId;
 	m_nextShotIndex= 0;
-	m_recordingShots.clear();
+	m_releasedFramesWritten= 0;
+	m_releasedFramesDropped= 0;
 	m_lastRecordingPath= PathUtils::makeStoredProjectPath(recordingFolder);
 	m_state= eTakeRecorderState::recording;
 
-	bindToOwnerSystem();
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
 	{
 		ownerSystem->notifyRecordingStarted(m_recordingId, sharedFolder);
@@ -1177,7 +1207,6 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSet
 	m_pendingFrame= PendingFrame();
 	m_currentShot= shot;
 	m_shots.push_back(shot);
-	m_recordingShots.push_back(shot);
 	++m_nextShotIndex;
 
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
@@ -1598,17 +1627,29 @@ void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, std::vector<
 	packet.focusDistance= pending.focusDistance;
 	packet.apertureDiameterMM= pending.apertureDiameterMM;
 	// A full queue drops the frame and counts it. The queue is empty for the first frame, so the first frame taken
-	// is the movie's frame 0 and the shot's plate zero.
-	if (!shot->pushFrame(std::move(packet)) || shot->getFramesPushed() != 1)
+	// is the movie's frame 0.
+	if (!shot->pushFrame(std::move(packet)))
 		return;
 
-	shot->audioSegmentKey= m_audioStems.beginSegment(shot->getAudioWorkingFolder(), pending.arrivalTimeUs);
-	if (shot->getShotIndex() == 0)
+	if (shot->getFramesPushed() == 1 && shot->getShotIndex() == 0)
 	{
 		MIKAN_LOG_INFO("TakeRecorderOutputComponent::pushShotFrame")
 			<< "The take's first frame arrived " << (pending.arrivalTimeUs - m_armedTimeUs) / 1000
 			<< " ms after the arming";
 	}
+	beginShotAudioAtPlateZero(*shot);
+}
+
+// Plate zero is settled by the shot's first arrivals, so the segment begins up to a few seconds after it, which the
+// stems' history of past samples covers
+void TakeRecorderOutputComponent::beginShotAudioAtPlateZero(TakeShotWriter& shot)
+{
+	int64_t plateZeroUs= 0;
+	if (shot.bAudioSegmentBegun || !shot.getPlateZeroUs(plateZeroUs))
+		return;
+
+	shot.audioSegmentKey= m_audioStems.beginSegment(shot.getAudioWorkingFolder(), plateZeroUs);
+	shot.bAudioSegmentBegun= true;
 }
 
 // The readback still holds the last frame blitted, and copying again without a blit hands it back
@@ -1640,12 +1681,15 @@ void TakeRecorderOutputComponent::endShot()
 	if (!shot)
 		return;
 
+	// The finish settles plate zero for a shot shorter than its window, so a shot with frames has its segment
+	// before the segment is asked to end
+	shot->requestFinish();
+	beginShotAudioAtPlateZero(*shot);
 	int64_t audioEndUs= 0;
 	if (shot->audioSegmentKey != TakeAudioStems::k_invalidSegmentKey && shot->getAudioEndTime(audioEndUs))
 	{
 		m_audioStems.requestSegmentEnd(shot->audioSegmentKey, audioEndUs);
 	}
-	shot->requestFinish();
 
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
 	{
@@ -1677,30 +1721,35 @@ void TakeRecorderOutputComponent::updateShots()
 		{
 			shot->startWriting(m_audioStems.takeSegmentResult(shot->audioSegmentKey));
 			shot->audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;
-			if (shot->isSettled())
-			{
-				onShotSettled(*shot);
-			}
 		}
 
-		if (shot->update())
+		shot->update();
+	}
+
+	releaseSettledShots();
+	tryCompleteRecording();
+}
+
+void TakeRecorderOutputComponent::releaseSettledShots()
+{
+	for (const TakeShotWriterPtr& shot : m_shots)
+	{
+		if (shot->isSettled())
 		{
 			onShotSettled(*shot);
 		}
 	}
 
-	// A shot that left nothing has nothing an upload could reach
 	m_shots.erase(
-		std::remove_if(
-			m_shots.begin(), m_shots.end(), [](const TakeShotWriterPtr& shot)
-			{ return shot->getState() == eTakeShotState::empty || shot->getState() == eTakeShotState::failed; }),
+		std::remove_if(m_shots.begin(), m_shots.end(), [](const TakeShotWriterPtr& shot) { return shot->isSettled(); }),
 		m_shots.end());
-
-	tryCompleteRecording();
 }
 
-void TakeRecorderOutputComponent::onShotSettled(TakeShotWriter& shot)
+void TakeRecorderOutputComponent::onShotSettled(const TakeShotWriter& shot)
 {
+	m_releasedFramesWritten+= shot.getFramesWritten();
+	m_releasedFramesDropped+= shot.getFramesDropped();
+
 	if (!m_recording || shot.getRecording().recordingId != m_recording->context.recordingId)
 		return;
 
@@ -1711,9 +1760,16 @@ void TakeRecorderOutputComponent::onShotSettled(TakeShotWriter& shot)
 				  [](const RecordingManifestShot& a, const RecordingManifestShot& b)
 				  { return a.shotIndex < b.shotIndex; });
 		writeRecordingManifest();
+
+		// Its members are whole, so the avatar tracks uploaded into it can be joined
+		if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
+		{
+			ownerSystem->notifyShotWritten(m_recording->context.recordingId, shot.getShotIndex());
+		}
 	}
 	else if (shot.getState() == eTakeShotState::failed)
 	{
+		m_recording->bAnyShotFailed= true;
 		m_lastError=
 			shot.getEncoderFailed() ? toRecorderError(shot.getEncoderError()) : eTakeRecorderError::writeFailed;
 	}
@@ -1736,14 +1792,8 @@ void TakeRecorderOutputComponent::writeRecordingManifest()
 
 void TakeRecorderOutputComponent::tryCompleteRecording()
 {
-	if (m_state != eTakeRecorderState::finishing)
+	if (m_state != eTakeRecorderState::finishing || !m_shots.empty())
 		return;
-
-	for (const TakeShotWriterPtr& shot : m_recordingShots)
-	{
-		if (!shot->isSettled())
-			return;
-	}
 
 	completeRecording();
 }
@@ -1755,12 +1805,7 @@ void TakeRecorderOutputComponent::completeRecording()
 	// A recording none of whose shots took a frame leaves nothing
 	if (m_recording && m_recording->finishedShots.empty())
 	{
-		bool bAnyShotKept= false;
-		for (const TakeShotWriterPtr& shot : m_recordingShots)
-		{
-			bAnyShotKept|= shot->getState() == eTakeShotState::failed;
-		}
-		if (!bAnyShotKept)
+		if (!m_recording->bAnyShotFailed)
 		{
 			std::error_code ec;
 			std::filesystem::remove_all(m_recording->context.recordingFolder, ec);
@@ -1790,57 +1835,6 @@ void TakeRecorderOutputComponent::discardArming()
 {
 	m_audioStems.cancel();
 	m_state= eTakeRecorderState::idle;
-}
-
-void TakeRecorderOutputComponent::onAvatarTrackUploaded(const TakeRecordingShotInfo& shotInfo,
-														const std::string& clientId,
-														const std::filesystem::path& trackPath)
-{
-	for (const TakeShotWriterPtr& shot : m_shots)
-	{
-		if (shot->getRecording().recordingId == shotInfo.recordingId && shot->getShotIndex() == shotInfo.shotIndex)
-		{
-			shot->requestAvatarRefresh();
-		}
-	}
-}
-
-// A model lands in the recording's shared folder, so every shot of the recording may now name it
-void TakeRecorderOutputComponent::onAvatarModelUploaded(const std::string& recordingId, const std::string& modelSha256,
-														const std::filesystem::path& modelPath)
-{
-	for (const TakeShotWriterPtr& shot : m_shots)
-	{
-		if (shot->getRecording().recordingId == recordingId)
-		{
-			shot->requestAvatarRefresh();
-		}
-	}
-}
-
-void TakeRecorderOutputComponent::bindToOwnerSystem()
-{
-	if (!m_boundSystem.expired())
-		return;
-
-	TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem();
-	if (!ownerSystem)
-		return;
-
-	ownerSystem->OnAvatarTrackUploaded+= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarTrackUploaded);
-	ownerSystem->OnAvatarModelUploaded+= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarModelUploaded);
-	m_boundSystem= ownerSystem;
-}
-
-void TakeRecorderOutputComponent::unbindFromOwnerSystem()
-{
-	TakeRecorderOutputSystemPtr boundSystem= m_boundSystem.lock();
-	if (!boundSystem)
-		return;
-
-	boundSystem->OnAvatarTrackUploaded-= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarTrackUploaded);
-	boundSystem->OnAvatarModelUploaded-= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarModelUploaded);
-	m_boundSystem.reset();
 }
 
 ProjectManagerPtr TakeRecorderOutputComponent::findProjectManager() const
@@ -1877,8 +1871,8 @@ eTakeRecorderError TakeRecorderOutputComponent::toRecorderError(eTakeEncoderErro
 
 int64_t TakeRecorderOutputComponent::getFramesWritten() const
 {
-	int64_t framesWritten= 0;
-	for (const TakeShotWriterPtr& shot : m_recordingShots)
+	int64_t framesWritten= m_releasedFramesWritten;
+	for (const TakeShotWriterPtr& shot : m_shots)
 	{
 		framesWritten+= shot->getFramesWritten();
 	}
@@ -1887,8 +1881,8 @@ int64_t TakeRecorderOutputComponent::getFramesWritten() const
 
 int64_t TakeRecorderOutputComponent::getFramesDropped() const
 {
-	int64_t framesDropped= 0;
-	for (const TakeShotWriterPtr& shot : m_recordingShots)
+	int64_t framesDropped= m_releasedFramesDropped;
+	for (const TakeShotWriterPtr& shot : m_shots)
 	{
 		framesDropped+= shot->getFramesDropped();
 	}
@@ -2027,16 +2021,21 @@ std::string TakeRecorderOutputComponent::getStatusText() const
 	return "idle";
 }
 
-// ", 2 audio stems, room failed, mic device lost, desktop muted", or nothing with no sources
+// ", 2 audio stems, opening desktop, room failed, mic device lost, music muted", or nothing with no sources
 void TakeRecorderOutputComponent::appendAudioStatus(std::ostringstream& stream) const
 {
 	const std::vector<std::string> openLabels= m_audioStems.getOpenLabels();
-	const std::vector<std::string>& failedLabels= m_audioStems.getFailedLabels();
+	const std::vector<std::string> openingLabels= m_audioStems.getOpeningLabels();
+	const std::vector<std::string> failedLabels= m_audioStems.getFailedLabels();
 	const std::vector<std::string> mutedLabels= getMutedAudioLabels();
-	if (openLabels.empty() && failedLabels.empty() && mutedLabels.empty())
+	if (openLabels.empty() && openingLabels.empty() && failedLabels.empty() && mutedLabels.empty())
 		return;
 
 	stream << ", " << openLabels.size() << (openLabels.size() == 1 ? " audio stem" : " audio stems");
+	for (const std::string& label : openingLabels)
+	{
+		stream << ", opening " << label;
+	}
 	for (const std::string& label : failedLabels)
 	{
 		stream << ", " << label << " failed";

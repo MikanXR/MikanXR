@@ -1,5 +1,6 @@
 //-- includes -----
 #include "AudioCapture.h"
+#include "AudioDeviceList.h"
 #include "AudioLevelMeter.h"
 #include "AudioLevelMonitor.h"
 #include "AudioPeak.h"
@@ -1931,6 +1932,167 @@ static bool audio_level_monitor_test_stop_while_opening()
 	UNIT_TEST_COMPLETE()
 }
 
+//-- audio device list -----
+namespace
+{
+// A device lister that blocks while the test says so, and names its devices after the version it reads at the call
+struct AudioTestListerControl
+{
+	std::mutex mutex;
+	std::condition_variable condition;
+	bool bBlock= false;
+	int version= 1;
+	int calls= 0;
+	int returns= 0;
+};
+
+// A lister that is never unblocked returns after this, so a test whose check fails does not hang
+constexpr auto k_audioTestListerLimit= std::chrono::seconds(4);
+// What a call that returns at once takes, with room for a loaded machine
+constexpr auto k_audioTestPromptCallLimit= std::chrono::milliseconds(200);
+
+AudioDeviceList::DeviceLister makeAudioTestLister(std::shared_ptr<AudioTestListerControl> control)
+{
+	return [control](eAudioStemKind kind)
+	{
+		std::unique_lock<std::mutex> lock(control->mutex);
+		++control->calls;
+		control->condition.wait_for(lock, k_audioTestListerLimit, [&control]() { return !control->bBlock; });
+
+		AudioDeviceInfo device;
+		device.id= kind == eAudioStemKind::Loopback ? "loopback-device" : "input-device";
+		device.name= device.id + " v" + std::to_string(control->version);
+		device.bIsDefault= true;
+		++control->returns;
+		return std::vector<AudioDeviceInfo>({device});
+	};
+}
+
+void setAudioTestListerBlocked(AudioTestListerControl& control, bool bBlock)
+{
+	{
+		std::lock_guard<std::mutex> lock(control.mutex);
+		control.bBlock= bBlock;
+	}
+	control.condition.notify_all();
+}
+
+int readAudioTestListerCount(AudioTestListerControl& control, const int AudioTestListerControl::* count)
+{
+	std::lock_guard<std::mutex> lock(control.mutex);
+	return control.*count;
+}
+
+bool hasAudioTestInputNamed(const AudioDeviceList& deviceList, const std::string& name)
+{
+	const std::vector<AudioDeviceInfo>& inputs= deviceList.getDevices(eAudioStemKind::Input);
+	return inputs.size() == 1 && inputs[0].name == name;
+}
+} // namespace
+
+static bool audio_device_list_test_read_does_not_block()
+{
+	UNIT_TEST_BEGIN("a refresh returns while the lister blocks, and the lists arrive at an update once it returns")
+
+	auto control= std::make_shared<AudioTestListerControl>();
+	control->bBlock= true;
+	AudioDeviceList deviceList(makeAudioTestLister(control));
+
+	const auto requestTime= std::chrono::steady_clock::now();
+	deviceList.requestRefresh();
+	success&= UNIT_TEST_CHECK(std::chrono::steady_clock::now() - requestTime < k_audioTestPromptCallLimit);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&control]() { return readAudioTestListerCount(*control, &AudioTestListerControl::calls) == 1; }));
+
+	const auto updateTime= std::chrono::steady_clock::now();
+	success&= UNIT_TEST_CHECK(!deviceList.update());
+	success&= UNIT_TEST_CHECK(std::chrono::steady_clock::now() - updateTime < k_audioTestPromptCallLimit);
+	success&= UNIT_TEST_CHECK(!deviceList.hasLoaded() && deviceList.isReading());
+	success&= UNIT_TEST_CHECK(deviceList.getDevices(eAudioStemKind::Input).empty());
+
+	setAudioTestListerBlocked(*control, false);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&deviceList]() { return deviceList.update(); }));
+	success&= UNIT_TEST_CHECK(deviceList.hasLoaded() && !deviceList.isReading());
+	const std::vector<AudioDeviceInfo>& inputs= deviceList.getDevices(eAudioStemKind::Input);
+	const std::vector<AudioDeviceInfo>& loopbacks= deviceList.getDevices(eAudioStemKind::Loopback);
+	success&=
+		UNIT_TEST_CHECK(inputs.size() == 1 && inputs[0].id == "input-device" && inputs[0].name == "input-device v1");
+	success&= UNIT_TEST_CHECK(loopbacks.size() == 1 && loopbacks[0].id == "loopback-device");
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_device_list_test_refresh_during_a_read()
+{
+	UNIT_TEST_BEGIN("refreshes asked for during a read run one more read after it, and a read that changes nothing "
+					"reports no change")
+
+	auto control= std::make_shared<AudioTestListerControl>();
+	control->bBlock= true;
+	AudioDeviceList deviceList(makeAudioTestLister(control));
+
+	deviceList.requestRefresh();
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&control]() { return readAudioTestListerCount(*control, &AudioTestListerControl::calls) == 1; }));
+	deviceList.requestRefresh();
+	deviceList.requestRefresh();
+
+	// The first read takes version 1. The read after it is asked for at the update that takes the first.
+	setAudioTestListerBlocked(*control, false);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&control]() { return readAudioTestListerCount(*control, &AudioTestListerControl::returns) == 2; }));
+	{
+		std::lock_guard<std::mutex> lock(control->mutex);
+		control->version= 2;
+		control->bBlock= true;
+	}
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&deviceList]() { return deviceList.update(); }));
+	success&= UNIT_TEST_CHECK(hasAudioTestInputNamed(deviceList, "input-device v1"));
+	success&= UNIT_TEST_CHECK(deviceList.isReading());
+
+	setAudioTestListerBlocked(*control, false);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&deviceList]() { return deviceList.update(); }));
+	success&= UNIT_TEST_CHECK(hasAudioTestInputNamed(deviceList, "input-device v2"));
+	success&= UNIT_TEST_CHECK(!deviceList.isReading());
+	success&= UNIT_TEST_CHECK(readAudioTestListerCount(*control, &AudioTestListerControl::calls) == 4);
+
+	// The same lists again change nothing
+	deviceList.requestRefresh();
+	bool bChanged= true;
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&deviceList, &bChanged]()
+		{
+			bChanged= deviceList.update();
+			return !deviceList.isReading();
+		}));
+	success&= UNIT_TEST_CHECK(!bChanged);
+	success&= UNIT_TEST_CHECK(readAudioTestListerCount(*control, &AudioTestListerControl::calls) == 6);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_device_list_test_destroyed_during_a_read()
+{
+	UNIT_TEST_BEGIN("a device list destroyed while its lister blocks returns at once, and the read ends on its own")
+
+	auto control= std::make_shared<AudioTestListerControl>();
+	control->bBlock= true;
+	auto deviceList= std::make_unique<AudioDeviceList>(makeAudioTestLister(control));
+	deviceList->requestRefresh();
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&control]() { return readAudioTestListerCount(*control, &AudioTestListerControl::calls) == 1; }));
+
+	const auto destroyTime= std::chrono::steady_clock::now();
+	deviceList.reset();
+	success&= UNIT_TEST_CHECK(std::chrono::steady_clock::now() - destroyTime < k_audioTestPromptCallLimit);
+
+	setAudioTestListerBlocked(*control, false);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&control]() { return readAudioTestListerCount(*control, &AudioTestListerControl::returns) == 2; }));
+
+	UNIT_TEST_COMPLETE()
+}
+
 //-- public interface -----
 bool run_audio_stem_writer_unit_tests()
 {
@@ -2042,5 +2204,14 @@ bool run_audio_level_monitor_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_no_render_silence);
 	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_silent_stream);
 	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_stop_while_opening);
+	UNIT_TEST_MODULE_END()
+}
+
+bool run_audio_device_list_unit_tests()
+{
+	UNIT_TEST_MODULE_BEGIN("audio_device_list")
+	UNIT_TEST_MODULE_CALL_TEST(audio_device_list_test_read_does_not_block);
+	UNIT_TEST_MODULE_CALL_TEST(audio_device_list_test_refresh_during_a_read);
+	UNIT_TEST_MODULE_CALL_TEST(audio_device_list_test_destroyed_during_a_read);
 	UNIT_TEST_MODULE_END()
 }

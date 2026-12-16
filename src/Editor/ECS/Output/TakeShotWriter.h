@@ -1,9 +1,7 @@
 #pragma once
 
-#include "FrameMap.h"
 #include "MikanCoreTypes.h"
 #include "MikanTypeFwd.h"
-#include "PoseTrack.h"
 #include "ShotExport.h"
 #include "TakeAudioStems.h"
 #include "TakeWriter.h"
@@ -108,8 +106,8 @@ enum class eTakeShotState : int
 // shot's folder of the recording folder. The folder is created with its final name when the shot begins, so the
 // shot's avatar tracks can be uploaded into it from then on, and the movie, the texture movies, the pose track and
 // the stems are written under its .working folder. Once the encoder and the stems are done, a worker moves the plate
-// into place and writes the shot's members, shot.json last, which marks the shot complete. Each avatar upload
-// afterwards rewrites the avatar members and shot.json on a worker.
+// into place and writes the shot's members once, shot.json last, which marks the shot complete. The avatar tracks
+// uploaded into the folder are joined by the owner's ShotAvatarJoiner once the shot is complete.
 //
 // Called from the main thread, which polls update().
 class TakeShotWriter
@@ -128,9 +126,13 @@ public:
 	bool begin(std::string& outError);
 	// False when the encoder's queue was full and dropped the frame
 	bool pushFrame(TakeFramePacket&& packet);
+	// The steady clock time the stems begin at, where movie frame 0 belongs, once the shot's first arrivals have
+	// settled it: a full window of them, or requestFinish(). False until then.
+	bool getPlateZeroUs(int64_t& outSteadyUs);
 	// The steady clock time the stems end at: one frame period after the last frame taken, on the fitted arrival
 	// line when the rate could be measured. False with no frame taken.
 	bool getAudioEndTime(int64_t& outSteadyUs);
+	// Settles plate zero, so the stems can begin before they are asked to end
 	void requestFinish();
 	bool isEncoderDone() const;
 	// Takes the encoder's result and writes the members on a worker. A shot with no frame removes its folder.
@@ -139,9 +141,6 @@ public:
 	bool update();
 	// Waits for any worker, for a component going away
 	void finishNow();
-
-	// Rewrites the avatar members on a worker once the shot is finished: now, or when it finishes
-	void requestAvatarRefresh();
 
 	eTakeShotState getState() const { return m_state; }
 	bool isSettled() const;
@@ -167,26 +166,18 @@ public:
 	// The pixel grids whose pixels each frame carries after the lights' bytes, in order
 	const std::vector<ShotPixelGrid>& getPixelGrids() const { return m_setup.pixelGrids; }
 
-	// The audio segment the shot's stems are in, held for the owner
+	// The audio segment the shot's stems are in, held for the owner, and whether the owner has begun it, which it
+	// does once, at plate zero
 	int audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;
+	bool bAudioSegmentBegun= false;
 
 private:
-	enum class eJob
-	{
-		writeMembers,
-		refreshAvatars,
-	};
-
-	void startJob(eJob job);
-	// After the worker is joined. True when the shot left the writing state.
-	bool completeJob();
+	void startJob();
+	// After the worker is joined. Leaves the writing state.
+	void completeJob();
 	// Worker
 	bool writeMembers();
-	// Worker. Joins every uploaded track to the camera track and writes the avatar members.
-	bool writeAvatars();
-	// bKeepMatte carries over the matte member another program wrote into the shot.json on disk, which the in-memory
-	// manifest does not hold
-	bool writeManifest(bool bKeepMatte);
+	bool writeManifest();
 	// Worker. Moves each whole texture movie into the textures folder, and leaves a shape whose movie is missing
 	// without its binding.
 	void placeTextures();
@@ -216,15 +207,10 @@ private:
 	// Handed to the worker, which owns them while it runs
 	TakeEncoderResult m_encoderResult;
 	TakeAudioStemsResult m_audioResult;
-	// Kept after the members are written, for the avatar joins
-	PoseTrack m_stageTrack;
-	FrameMap m_frameMap;
 	ShotManifest m_manifest;
 
 	std::thread m_thread;
 	std::atomic<bool> m_bJobDone{false};
 	bool m_bJobSucceeded= false;
-	eJob m_runningJob= eJob::writeMembers;
-	std::atomic<bool> m_bAvatarRefreshPending{false};
 };
 using TakeShotWriterPtr= std::shared_ptr<TakeShotWriter>;

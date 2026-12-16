@@ -56,7 +56,8 @@ using UploadProgressCallback= std::function<bool(uint64_t sentBytes, uint64_t to
 /// Content-Length set) to an http or https URL, streamed from disk so the file
 /// is never held in memory. bSuccess is a 2xx reply, whose body lands in
 /// responseBody. Never retried, since a POST is not idempotent, and redirects
-/// are not followed.
+/// are not followed. On Windows the cancel flag is checked every 50 ms while the
+/// upload waits on the server, so a cancel ends it promptly whatever the server does.
 MIKAN_UTILITY_FUNC(Result)
 uploadFile(const std::string& url, const std::filesystem::path& filePath,
 		   const UploadProgressCallback& progressCallback= {}, const std::atomic<bool>* cancelFlag= nullptr);

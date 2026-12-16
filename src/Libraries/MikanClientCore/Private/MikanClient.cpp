@@ -3,6 +3,7 @@
 #include "MikanClientLogger.h"
 #include "MikanClient.h"
 #include "MikanAvatarDataBuffer.h"
+#include "MikanAvatarUploadRelease.h"
 #include "MikanUploadWorker.h"
 #include "MikanCoreCAPI.h"
 #include "MikanCoreTypes.h"
@@ -15,11 +16,17 @@
 #include "ixwebsocket/IXNetSystem.h"
 
 #include <assert.h>
+#include <chrono>
 #include <filesystem>
 #include <vector>
 
 namespace
 {
+// How old a buffer file left by an earlier run of the client must be before its startup deletes it.
+// A day outlasts any recording and its upload, so the files of a running client whose name begins
+// with this one's are left alone.
+constexpr std::chrono::hours k_staleAvatarFileAge(24);
+
 // A Vulkan client's frame image crosses into the shared texture library in that library's own
 // vocabulary, converted on the stack since the write completes before the call returns. Every
 // other graphics API's texture pointer passes through untouched.
@@ -116,7 +123,9 @@ MikanClient::MikanClient()
 
 MikanClient::~MikanClient()
 {
+	// As in shutdown, the buffers go once no upload can reach them
 	m_uploadWorker->shutdown();
+	m_avatarDataBuffer->discardAll();
 	freeAllCameraRenderTargetTextures();
 	delete m_messageClient;
 }
@@ -138,6 +147,9 @@ MikanCoreResult MikanClient::startup(const char* client_name, ClientLogSeverityL
 	settings.log_callback= log_callback;
 
 	client_log_init(settings);
+
+	// Buffer files of this client that a crash left behind
+	MikanAvatarDataBuffer::deleteStaleFiles(m_clientName, k_staleAvatarFileAge);
 
 	if (!ix::initNetSystem())
 	{
@@ -219,9 +231,11 @@ MikanCoreResult MikanClient::shutdown()
 		m_messageClient->disconnect(0, "");
 	}
 
-	// Uploads end, and an open avatar data buffer is completed, while the log can still report them
+	// Uploads end while the log can still report them. Every avatar data buffer is then deleted, the
+	// open one too, since nothing can upload them any more. Called from an upload callback, the worker
+	// cancels the queued uploads without running them, so their files are still held and go here too.
 	m_uploadWorker->shutdown();
-	m_avatarDataBuffer->close();
+	m_avatarDataBuffer->discardAll();
 
 	ix::uninitNetSystem();
 	client_log_dispose();
@@ -691,6 +705,16 @@ MikanCoreResult MikanClient::uploadAvatarDataBuffer(const std::string& httpBaseU
 	MikanAvatarDataBuffer* avatarDataBuffer= m_avatarDataBuffer.get();
 	auto task= [avatarDataBuffer, buffers, httpBaseUrl](const std::atomic<bool>& cancelFlag) -> MikanCoreResult
 	{
+		// A throw part way leaves no file held as uploading, the ones not reached included
+		std::vector<std::filesystem::path> filePaths;
+		for (const MikanClosedAvatarDataBuffer& buffer : buffers)
+		{
+			filePaths.push_back(buffer.filePath);
+		}
+		MikanAvatarUploadRelease release(std::move(filePaths),
+										 [avatarDataBuffer](const std::filesystem::path& filePath, bool bSuccess)
+										 { avatarDataBuffer->endUpload(filePath, bSuccess); });
+
 		MikanCoreResult taskResult= MikanCoreResult_Success;
 		for (const MikanClosedAvatarDataBuffer& buffer : buffers)
 		{
@@ -704,7 +728,7 @@ MikanCoreResult MikanClient::uploadAvatarDataBuffer(const std::string& httpBaseU
 				fileResult= getUploadResult(HttpDownloader::uploadFile(url, buffer.filePath, {}, &cancelFlag), url);
 			}
 
-			avatarDataBuffer->endUpload(buffer.filePath, fileResult == MikanCoreResult_Success);
+			release.endNext(fileResult == MikanCoreResult_Success);
 
 			if (taskResult == MikanCoreResult_Success)
 			{

@@ -3,6 +3,7 @@
 //-- includes -----
 #include "MikanCoreTypes.h"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -25,7 +26,8 @@ struct MikanClosedAvatarDataBuffer
 
 /// The avatar data buffer: the "mikan-avatar-track" file a client appends avatar poses to while a
 /// shot of a recording runs, whose layout MikanCoreCAPI.h states beside Mikan_OpenAvatarDataBuffer.
-/// One buffer is open at a time, and each closed one is kept until it uploads. The upload worker
+/// One buffer is open at a time. A closed one is kept until it uploads, or until a buffer of another
+/// recording opens, since only the recording being written is still uploaded. The upload worker
 /// takes a recording's closed files through beginUpload and hands each back through endUpload,
 /// which is why the state sits behind a mutex.
 class MikanAvatarDataBuffer
@@ -48,8 +50,19 @@ public:
 	// Hands every closed buffer of the recording, in shot order, to an upload, which keeps each
 	// file until its endUpload
 	MikanCoreResult beginUpload(const std::string& recordingId, std::vector<MikanClosedAvatarDataBuffer>& outBuffers);
-	// A successful upload deletes the file. A failed one stays closed for another try.
+	// A successful upload deletes the file. A failed one stays closed for another try while its
+	// recording is the one opened last, and is deleted once a later recording has opened.
 	void endUpload(const std::filesystem::path& filePath, bool bSuccess);
+
+	// Deletes every buffer and its file, the open one included, since none can be uploaded any more.
+	// Called once the upload worker has shut down, so the files an upload held go too.
+	void discardAll();
+
+	// Deletes the files in the temp directory that makeFilePath names for this client and whose last
+	// write is older than maxAge, which a client that ended without its shutdown leaves behind. A
+	// client whose name extends this one's past an '_' names files that match too, which the age
+	// leaves alone while that client runs. Never throws.
+	static void deleteStaleFiles(const std::string& clientName, std::chrono::seconds maxAge);
 
 	// <temp>/mikan_avatars_<client name>_<recording id>_<shot index>.mkavtrk, each name with every
 	// character outside [A-Za-z0-9._-] replaced by '_'
@@ -71,12 +84,14 @@ private:
 	MikanCoreResult closeLocked();
 	bool writeBytes(const void* data, size_t size);
 	void discardStreamLocked();
+	void discardAllLocked();
 
 	std::mutex m_mutex;
 	std::unique_ptr<std::ofstream> m_stream;
 	std::vector<char> m_streamBuffer;
 
-	// The open buffer's file and what it records
+	// The open buffer's file and what it records. The recording id outlives the close, naming the
+	// recording opened last.
 	std::filesystem::path m_filePath;
 	std::string m_recordingId;
 	int32_t m_shotIndex= 0;

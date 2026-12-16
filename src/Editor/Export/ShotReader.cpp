@@ -140,6 +140,28 @@ std::filesystem::path ShotReader::findShotManifestPath(const std::filesystem::pa
 	return std::filesystem::path();
 }
 
+bool ShotReader::readCameraSetup(const configuru::Config& shotConfig, ShotCamera& outCamera)
+{
+	outCamera= ShotCamera();
+
+	if (!shotConfig.is_object() || !shotConfig.has_key(ShotExport::k_cameraSetupKey))
+		return false;
+
+	const configuru::Config& cameraSetup= shotConfig[ShotExport::k_cameraSetupKey];
+	if (!cameraSetup.is_object() || !cameraSetup.has_key("stage_to_world")
+		|| !readRowMajorMatrix(cameraSetup["stage_to_world"], outCamera.stageToWorld))
+	{
+		outCamera= ShotCamera();
+		return false;
+	}
+
+	outCamera.bHasCamera= true;
+	if (cameraSetup.has_key("id") && cameraSetup["id"].is_int())
+		outCamera.cameraId= cameraSetup["id"].as_integer<MikanCameraID>();
+
+	return true;
+}
+
 bool ShotReader::readShotMatteManifest(const std::filesystem::path& shotManifestPath, ShotMatteManifest& outManifest,
 									   std::string& outError)
 {
@@ -209,20 +231,13 @@ bool ShotReader::readShotReplayManifest(const std::filesystem::path& shotManifes
 		return false;
 
 	// The camera track is in world space, and replay needs the stage it was carried out of to bring it back
-	const configuru::Config* cameraSetup= nullptr;
-	if (pt.has_key(ShotExport::k_cameraSetupKey) && pt[ShotExport::k_cameraSetupKey].is_object())
-		cameraSetup= &pt[ShotExport::k_cameraSetupKey];
-	if (cameraSetup == nullptr || !cameraSetup->has_key("stage_to_world")
-		|| !readRowMajorMatrix((*cameraSetup)["stage_to_world"], outManifest.camera.stageToWorld))
+	if (!readCameraSetup(pt, outManifest.camera))
 	{
 		outError= shotManifestPath.string() + " was recorded before shots carried the camera's stage ("
 				  + ShotExport::k_cameraSetupKey
 				  + ".stage_to_world), so its camera cannot be replayed. Record the take again.";
 		return false;
 	}
-	outManifest.camera.bHasCamera= true;
-	if (cameraSetup->has_key("id") && (*cameraSetup)["id"].is_int())
-		outManifest.camera.cameraId= (*cameraSetup)["id"].as_integer<MikanCameraID>();
 
 	outManifest.shotFolder= shotManifestPath.parent_path();
 	if (!readMemberPath(pt, "plate", outManifest.shotFolder, outManifest.platePath, outError)

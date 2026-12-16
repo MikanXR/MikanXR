@@ -24,6 +24,8 @@ namespace MikanXR
 			success &= TestBufferRefusals();
 			success &= TestRegisterAndPoseRefusals();
 			success &= TestReopenReplacesClosedShot();
+			success &= TestNextRecordingDropsClosedShots();
+			success &= TestUploadingShotSpared();
 			success &= TestUploadRefusals();
 			success &= TestUploadUrlsAndShotOrder();
 			success &= TestFailedShotKeptAndRetried();
@@ -411,6 +413,81 @@ namespace MikanXR
 			return success;
 		}
 
+		// The shots of one recording stay across its shots, and the next recording's first open
+		// drops them, since only the recording being written is still uploaded
+		private bool TestNextRecordingDropsClosedShots()
+		{
+			const string testName = "opening another recording drops the closed shots of the one before";
+			bool success = true;
+
+			try
+			{
+				var transport = new FakeUploadTransport();
+				var writer = new MikanManagedAvatarDataWriter("rules", transport);
+
+				WriteShot(writer, "first", 0, 1);
+				WriteShot(writer, "first", 1, 1);
+				success &= writer.GetClosedShotBytes("first", 0) != null && writer.GetClosedShotBytes("first", 1) != null;
+
+				success &= writer.OpenAvatarDataBuffer("second", 0) == MikanAPIResult.Success;
+				success &= writer.GetClosedShotBytes("first", 0) == null && writer.GetClosedShotBytes("first", 1) == null;
+				success &= writer.CloseAvatarDataBuffer() == MikanAPIResult.Success;
+				success &= writer.GetClosedShotBytes("second", 0) != null;
+
+				var completion = new CompletionLog();
+				success &= writer.UploadAvatarDataBuffer(BaseUrl, "first", completion.OnCompleted) == MikanAPIResult.NoData;
+				Debug.Assert(success, "the next recording did not drop the closed shots of the one before");
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine($"    {testName} - EXCEPTION: {e.Message}");
+				success = false;
+			}
+
+			Console.WriteLine($"    {testName} - {(success ? "PASSED" : "FAILED")}");
+			return success;
+		}
+
+		// A shot an upload holds outlives the next recording's open, and is dropped when its post
+		// ends, whether the post landed or failed
+		private bool TestUploadingShotSpared()
+		{
+			const string testName = "a shot an upload holds is spared until its post ends";
+			bool success = true;
+
+			try
+			{
+				foreach (int answerStatus in new[] { 200, 500 })
+				{
+					var transport = new FakeUploadTransport() { Mode = FakeUploadTransport.AnswerMode.Defer };
+					var writer = new MikanManagedAvatarDataWriter("spared", transport);
+					WriteShot(writer, "first", 0, 1);
+
+					var completion = new CompletionLog();
+					success &= writer.UploadAvatarDataBuffer(BaseUrl, "first", completion.OnCompleted) == MikanAPIResult.Success;
+					success &= transport.Posts.Count == 1;
+
+					WriteShot(writer, "second", 0, 1);
+					success &= writer.GetClosedShotBytes("first", 0) != null;
+
+					transport.CompletePending(0, MikanAvatarPostOutcome.Responded, answerStatus);
+					MikanAPIResult expected = answerStatus == 200 ? MikanAPIResult.Success : MikanAPIResult.RequestFailed;
+					success &= completion.Results.Count == 1 && completion.Results[0] == expected;
+					success &= writer.GetClosedShotBytes("first", 0) == null;
+					success &= writer.GetClosedShotBytes("second", 0) != null;
+				}
+				Debug.Assert(success, "a shot an upload held was not spared, or not dropped when its post ended");
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine($"    {testName} - EXCEPTION: {e.Message}");
+				success = false;
+			}
+
+			Console.WriteLine($"    {testName} - {(success ? "PASSED" : "FAILED")}");
+			return success;
+		}
+
 		private bool TestUploadRefusals()
 		{
 			const string testName = "uploads refuse as the native writer does";
@@ -485,7 +562,6 @@ namespace MikanXR
 
 				WriteShot(writer, recordingId, 2, 1);
 				WriteShot(writer, recordingId, 0, 1);
-				WriteShot(writer, "other", 0, 1);
 				WriteShot(writer, recordingId, 1, 1);
 				byte[] shot1 = writer.GetClosedShotBytes(recordingId, 1);
 
@@ -510,11 +586,10 @@ namespace MikanXR
 				success &= SameBytes(transport.Posts[1].Body, shot1, shot1.Length) && transport.Posts[1].Body.Length == shot1.Length;
 				success &= completion.Results.Count == 1 && completion.Results[0] == MikanAPIResult.Success;
 
-				// The landed shots are gone and the other recording's stays
+				// The landed shots are gone
 				success &= writer.GetClosedShotBytes(recordingId, 0) == null &&
 					writer.GetClosedShotBytes(recordingId, 1) == null &&
-					writer.GetClosedShotBytes(recordingId, 2) == null &&
-					writer.GetClosedShotBytes("other", 0) != null;
+					writer.GetClosedShotBytes(recordingId, 2) == null;
 				Debug.Assert(success, "the shots did not post to the native urls in shot order");
 			}
 			catch (Exception e)

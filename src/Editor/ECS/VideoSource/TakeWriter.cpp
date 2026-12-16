@@ -48,46 +48,214 @@ void TakeArrivalFit::addArrival(int64_t arrivalIndex, int64_t captureTimestampUs
 		m_firstIndex= arrivalIndex;
 		m_firstTimeUs= captureTimestampUs;
 	}
-	m_lastTimeUs= captureTimestampUs;
 	++m_arrivalCount;
 
+	const int64_t index= arrivalIndex - m_firstIndex;
+	const int64_t timeUs= captureTimestampUs - m_firstTimeUs;
+	if (m_bSettled)
+	{
+		addToRate(index, timeUs);
+		return;
+	}
+
+	m_window.push_back({index, timeUs});
+	if ((int64_t)m_window.size() >= k_plateZeroWindowArrivals
+		|| (m_window.size() >= 2 && timeUs - m_window[1].timeUs >= k_plateZeroWindowSpanUs))
+	{
+		settle();
+	}
+}
+
+void TakeArrivalFit::settle()
+{
+	if (m_bSettled || m_window.empty())
+		return;
+
+	// With one or two arrivals there is no line to tell either from, so the first is plate zero and both are kept
+	std::vector<bool> bKept(m_window.size(), true);
+	m_plateZeroOffsetUs= 0.0;
+	if (m_window.size() >= 3)
+	{
+		// The coarse line. A stall only lengthens a gap, so an even count takes the shorter middle gap.
+		std::vector<double> gapsUs;
+		gapsUs.reserve(m_window.size() - 1);
+		for (size_t arrival= 1; arrival < m_window.size(); ++arrival)
+		{
+			const WindowArrival& before= m_window[arrival - 1];
+			const WindowArrival& after= m_window[arrival];
+			gapsUs.push_back((double)(after.timeUs - before.timeUs) / (double)(after.index - before.index));
+		}
+		std::sort(gapsUs.begin(), gapsUs.end());
+		const double coarsePeriodUs= gapsUs[(gapsUs.size() - 1) / 2];
+
+		if (coarsePeriodUs > 0.0)
+		{
+			std::vector<double> interceptsUs;
+			interceptsUs.reserve(m_window.size());
+			for (const WindowArrival& arrival : m_window)
+			{
+				interceptsUs.push_back((double)arrival.timeUs - coarsePeriodUs * (double)arrival.index);
+			}
+			std::sort(interceptsUs.begin(), interceptsUs.end());
+			const size_t middle= interceptsUs.size() / 2;
+			const double coarseInterceptUs= (interceptsUs.size() % 2 == 1)
+												? interceptsUs[middle]
+												: 0.5 * (interceptsUs[middle - 1] + interceptsUs[middle]);
+
+			// The least-squares line of the arrivals near the coarse one. The coarse period can be off by enough to
+			// leave out steady arrivals at the window's ends, so the arrivals near that line are chosen again and
+			// fitted once more.
+			double interceptUs= coarseInterceptUs;
+			double periodUs= coarsePeriodUs;
+			for (int pass= 0; pass < 2; ++pass)
+			{
+				std::vector<bool> bNear(m_window.size(), false);
+				for (size_t arrival= 0; arrival < m_window.size(); ++arrival)
+				{
+					const double residualUs=
+						(double)m_window[arrival].timeUs - (interceptUs + periodUs * (double)m_window[arrival].index);
+					bNear[arrival]= std::abs(residualUs) <= 0.5 * periodUs;
+				}
+
+				double fittedInterceptUs= 0.0;
+				double fittedPeriodUs= 0.0;
+				if (!fitWindowLine(bNear, fittedInterceptUs, fittedPeriodUs) || fittedPeriodUs <= 0.0)
+					break;
+				bKept= bNear;
+				interceptUs= fittedInterceptUs;
+				periodUs= fittedPeriodUs;
+			}
+			m_plateZeroOffsetUs= interceptUs;
+		}
+	}
+
+	m_excludedCount= 0;
+	for (size_t arrival= 0; arrival < m_window.size(); ++arrival)
+	{
+		if (bKept[arrival])
+		{
+			addToRate(m_window[arrival].index, m_window[arrival].timeUs);
+		}
+		else
+		{
+			++m_excludedCount;
+		}
+	}
+	m_window.clear();
+	m_window.shrink_to_fit();
+	m_bSettled= true;
+}
+
+bool TakeArrivalFit::fitWindowLine(const std::vector<bool>& bUse, double& outInterceptUs, double& outPeriodUs) const
+{
+	int64_t count= 0;
+	double meanIndex= 0.0;
+	double meanTimeUs= 0.0;
+	for (size_t arrival= 0; arrival < m_window.size(); ++arrival)
+	{
+		if (!bUse[arrival])
+			continue;
+		++count;
+		meanIndex+= (double)m_window[arrival].index;
+		meanTimeUs+= (double)m_window[arrival].timeUs;
+	}
+	if (count < 2)
+		return false;
+	meanIndex/= (double)count;
+	meanTimeUs/= (double)count;
+
+	double indexVariance= 0.0;
+	double covariance= 0.0;
+	for (size_t arrival= 0; arrival < m_window.size(); ++arrival)
+	{
+		if (!bUse[arrival])
+			continue;
+		const double indexDelta= (double)m_window[arrival].index - meanIndex;
+		indexVariance+= indexDelta * indexDelta;
+		covariance+= indexDelta * ((double)m_window[arrival].timeUs - meanTimeUs);
+	}
+	if (indexVariance <= 0.0)
+		return false;
+
+	outPeriodUs= covariance / indexVariance;
+	outInterceptUs= meanTimeUs - outPeriodUs * meanIndex;
+	return true;
+}
+
+void TakeArrivalFit::addToRate(int64_t index, int64_t timeUs)
+{
 	// Running means and co-moments, which stay exact where raw sums of squares of a
 	// long take would cancel
-	const double index= (double)(arrivalIndex - m_firstIndex);
-	const double timeUs= (double)(captureTimestampUs - m_firstTimeUs);
-	const double indexDelta= index - m_meanIndex;
-	m_meanIndex+= indexDelta / (double)m_arrivalCount;
-	m_meanTimeUs+= (timeUs - m_meanTimeUs) / (double)m_arrivalCount;
-	m_indexVariance+= indexDelta * (index - m_meanIndex);
-	m_covariance+= indexDelta * (timeUs - m_meanTimeUs);
+	if (m_rateCount == 0)
+	{
+		m_firstRateTimeUs= timeUs;
+	}
+	m_lastRateTimeUs= timeUs;
+	++m_rateCount;
+	const double indexDelta= (double)index - m_meanIndex;
+	m_meanIndex+= indexDelta / (double)m_rateCount;
+	m_meanTimeUs+= ((double)timeUs - m_meanTimeUs) / (double)m_rateCount;
+	m_indexVariance+= indexDelta * ((double)index - m_meanIndex);
+	m_covariance+= indexDelta * ((double)timeUs - m_meanTimeUs);
+}
+
+const TakeArrivalFit& TakeArrivalFit::getSettledView(TakeArrivalFit& scratch) const
+{
+	if (m_bSettled)
+		return *this;
+
+	scratch= *this;
+	scratch.settle();
+	return scratch;
+}
+
+int64_t TakeArrivalFit::getExcludedArrivalCount() const
+{
+	TakeArrivalFit scratch;
+	return getSettledView(scratch).m_excludedCount;
 }
 
 double TakeArrivalFit::getFramePeriodUs() const
 {
-	if (m_arrivalCount < 2 || m_indexVariance <= 0.0)
+	TakeArrivalFit scratch;
+	const TakeArrivalFit& fit= getSettledView(scratch);
+	if (fit.m_rateCount < 2 || fit.m_indexVariance <= 0.0)
 		return 0.0;
-	return m_covariance / m_indexVariance;
+	return fit.m_covariance / fit.m_indexVariance;
 }
 
 double TakeArrivalFit::getMeasuredRate() const
 {
-	const double framePeriodUs= getFramePeriodUs();
-	if (m_arrivalCount < k_minMeasuredFrames || m_lastTimeUs - m_firstTimeUs < k_minMeasuredSpanUs
+	TakeArrivalFit scratch;
+	const TakeArrivalFit& fit= getSettledView(scratch);
+	const double framePeriodUs= fit.getFramePeriodUs();
+	if (fit.m_rateCount < k_minMeasuredFrames || fit.m_lastRateTimeUs - fit.m_firstRateTimeUs < k_minMeasuredSpanUs
 		|| framePeriodUs <= 0.0)
 		return 0.0;
 	return 1.0e6 / framePeriodUs;
 }
 
+bool TakeArrivalFit::getPlateZeroUs(int64_t& outPlateZeroUs) const
+{
+	if (m_arrivalCount == 0)
+		return false;
+
+	TakeArrivalFit scratch;
+	outPlateZeroUs= m_firstTimeUs + std::llround(getSettledView(scratch).m_plateZeroOffsetUs);
+	return true;
+}
+
 int64_t TakeArrivalFit::getLineTimeUs(int64_t arrivalIndex) const
 {
-	return m_firstTimeUs + std::llround(getFramePeriodUs() * (double)(arrivalIndex - m_firstIndex));
+	TakeArrivalFit scratch;
+	const double plateZeroOffsetUs= getSettledView(scratch).m_plateZeroOffsetUs;
+	return m_firstTimeUs + std::llround(plateZeroOffsetUs + getFramePeriodUs() * (double)(arrivalIndex - m_firstIndex));
 }
 
 double TakeArrivalFit::getFirstArrivalResidualUs() const
 {
-	// The least-squares line passes through the means
-	const double interceptUs= m_meanTimeUs - getFramePeriodUs() * m_meanIndex;
-	return -interceptUs;
+	TakeArrivalFit scratch;
+	return -getSettledView(scratch).m_plateZeroOffsetUs;
 }
 
 // -- TakeEncoder -----
@@ -154,6 +322,8 @@ void TakeEncoder::requestFinish()
 	{
 		std::lock_guard<std::mutex> lock(m_queueMutex);
 		m_bFinishRequested= true;
+		// No arrival comes after the finish, so a take shorter than the window ends it here
+		m_arrivalFit.settle();
 	}
 	m_queueCondVar.notify_one();
 }
@@ -162,6 +332,12 @@ TakeArrivalFit TakeEncoder::getArrivalFit()
 {
 	std::lock_guard<std::mutex> lock(m_queueMutex);
 	return m_arrivalFit;
+}
+
+bool TakeEncoder::getSettledPlateZeroUs(int64_t& outPlateZeroUs)
+{
+	std::lock_guard<std::mutex> lock(m_queueMutex);
+	return m_arrivalFit.isSettled() && m_arrivalFit.getPlateZeroUs(outPlateZeroUs);
 }
 
 int64_t TakeEncoder::getLastTakenArrivalIndex()
@@ -409,13 +585,30 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 		}
 	}
 
-	// The presentation time the movie gives each frame, and the pose records at those times
+	// The presentation time the movie gives each frame, and the pose records at those times. Frame 0 sits at plate
+	// zero, where the stems begin. A take too short to measure keeps each later frame's arrival, which lies past
+	// plate zero unless the frame arrived a whole period early off the window's line, so the guard that keeps the
+	// times strictly increasing for the anchors almost never moves one.
+	int64_t plateZeroUs= 0;
+	if (!arrivalFit.getPlateZeroUs(plateZeroUs) && !captureTimestamps.empty())
+	{
+		plateZeroUs= captureTimestamps.front();
+	}
+	int64_t previousFittedUs= 0;
 	for (int64_t index= 0; index < (int64_t)captureTimestamps.size(); ++index)
 	{
 		const int64_t timeUs= stampedRate.isValid() ? stampedRate.getFrameTimeUs(index)
 													: static_cast<int64_t>(std::llround(index * 1000000.0 / job->fps));
-		const int64_t fittedTimestampUs=
-			bArrivalsFitted ? arrivalFit.getLineTimeUs(arrivalIndices[index]) : captureTimestamps[index];
+		int64_t fittedTimestampUs= plateZeroUs;
+		if (bArrivalsFitted)
+		{
+			fittedTimestampUs= arrivalFit.getLineTimeUs(arrivalIndices[index]);
+		}
+		else if (index > 0)
+		{
+			fittedTimestampUs= std::max(captureTimestamps[index], previousFittedUs + 1);
+		}
+		previousFittedUs= fittedTimestampUs;
 		TakeWrittenFrame writtenFrame;
 		writtenFrame.captureTimestampUs= captureTimestamps[index];
 		writtenFrame.timeUs= timeUs;

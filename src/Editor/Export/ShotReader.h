@@ -56,6 +56,10 @@ bool parseShotManifest(const std::filesystem::path& shotManifestPath, configuru:
 // A shot folder's shot.json, or the path itself when it names a shot.json. Empty for anything else.
 std::filesystem::path findShotManifestPath(const std::filesystem::path& shotFolderOrManifest);
 
+// The camera_setup member of a parsed shot.json: the camera and the stage its camera track was carried out of into
+// the world. False, leaving the camera unset, for a shot recorded before shot.json carried the stage.
+bool readCameraSetup(const configuru::Config& shotConfig, ShotCamera& outCamera);
+
 // Reads shot.json for the occlusion matte, refusing a file of another format or version and a shot with no mesh that
 // held still. A mesh with a track moved during the shot and is left out by name, its file not read. The plate, the
 // camera track and each still mesh's file are resolved against the shot folder and checked to exist.

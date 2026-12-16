@@ -77,7 +77,15 @@ void TakeAudioMeters::update(float deltaSeconds, const std::vector<TakeAudioSour
 		TakeAudioLevel& level= sourceMeter.level;
 		level.error.clear();
 		float peak= 0.f;
-		if (stems.holdsSource(source.label))
+		if (stems.isSourceOpening(source.label))
+		{
+			// The stem's device is opening, so a monitor would open it a second time. The silence
+			// a stem is allowed before it reads as such counts from the open.
+			stopMonitor(sourceMeter);
+			sourceMeter.stemsSinceUs= 0;
+			level.state= eAudioLevelMonitorState::Opening;
+		}
+		else if (stems.holdsSource(source.label))
 		{
 			stopMonitor(sourceMeter);
 			if (sourceMeter.stemsSinceUs == 0)

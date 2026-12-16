@@ -17,6 +17,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <set>
@@ -110,6 +111,17 @@ std::filesystem::path makeTemporarySibling(const std::filesystem::path& path)
 {
 	static std::atomic<uint64_t> s_counter{0};
 	return path.parent_path() / ("." + path.filename().string() + ".tmp" + std::to_string(s_counter++));
+}
+
+// The digits the JSON writer spells a double holding a float exactly in
+std::string makeFloatText(float value)
+{
+	char text[32];
+	snprintf(text, sizeof(text), "%g", value);
+	if (std::strtof(text, nullptr) != value)
+		snprintf(text, sizeof(text), "%.8g", value);
+
+	return std::string(text);
 }
 } // namespace
 
@@ -792,11 +804,6 @@ configuru::Config ShotExport::makeShotConfig(const ShotManifest& manifest)
 		pt["lights"]= k_lightsFileName;
 	}
 
-	if (manifest.bHasAvatars)
-	{
-		pt["avatars"]= k_avatarTableFileName;
-	}
-
 	if (!manifest.audioStems.empty())
 	{
 		pt["audio"]= makeAudioConfig(manifest.audioStems);
@@ -995,6 +1002,33 @@ bool ShotExport::writeJsonFileAtomically(const std::filesystem::path& path, cons
 {
 	const std::string text= configuru::dump_string(config, configuru::JSON);
 	return writeFileAtomically(path, text.data(), text.size(), outError);
+}
+
+// A number the shot writer wrote from a float reads back as the double nearest its digits, which the JSON writer
+// spells out in 16 or 17 digits. Held as the float whose digits read back as that same double, it is written in the
+// digits it had.
+void ShotExport::restoreFloatDigits(configuru::Config& inoutConfig)
+{
+	if (inoutConfig.is_float())
+	{
+		const double number= inoutConfig.as_double();
+		const float narrowed= static_cast<float>(number);
+		if (std::isfinite(number) && static_cast<double>(narrowed) != number
+			&& std::strtod(makeFloatText(narrowed).c_str(), nullptr) == number)
+		{
+			inoutConfig= static_cast<double>(narrowed);
+		}
+	}
+	else if (inoutConfig.is_array())
+	{
+		for (configuru::Config& element : inoutConfig.as_array())
+			restoreFloatDigits(element);
+	}
+	else if (inoutConfig.is_object())
+	{
+		for (auto& entry : inoutConfig.as_object())
+			restoreFloatDigits(entry.value());
+	}
 }
 
 glm::vec3 ShotExport::environmentPixelDirection(int column, int row)

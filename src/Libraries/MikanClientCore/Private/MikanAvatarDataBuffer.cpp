@@ -18,6 +18,8 @@ static_assert(std::endian::native == std::endian::little, "the avatar track is w
 constexpr char k_magic[8]= {'M', 'K', 'A', 'V', 'T', 'R', 'K', '\0'};
 constexpr uint32_t k_formatVersion= 2;
 constexpr const char* k_formatName= "mikan-avatar-track";
+constexpr const char* k_fileNamePrefix= "mikan_avatars_";
+constexpr const char* k_fileNameExtension= ".mkavtrk";
 constexpr std::streamoff k_trailerOffsetPosition= 16;
 constexpr size_t k_preambleBytes= 24;
 static_assert(sizeof(k_magic) + sizeof(uint32_t) * 2 + sizeof(uint64_t) == k_preambleBytes);
@@ -25,18 +27,40 @@ constexpr size_t k_streamBufferBytes= 256 * 1024;
 constexpr uint32_t k_floatsPerJoint= 7;
 constexpr uint32_t k_rootTransformFloats= 16;
 
+bool isFileNameChar(char c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_'
+		   || c == '-';
+}
+
 std::string sanitizeFileNamePart(const std::string& text)
 {
 	std::string result= text;
 	for (char& c : result)
 	{
-		const bool bAllowed= (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.'
-							 || c == '_' || c == '-';
-		if (!bAllowed)
+		if (!isFileNameChar(c))
 			c= '_';
 	}
 
 	return result;
+}
+
+// True when the text after a client's prefix is "<sanitized recording id>_<shot index>"
+bool isRecordingAndShotTail(const std::string& tail)
+{
+	const size_t separator= tail.rfind('_');
+	if (separator == std::string::npos || separator == 0 || separator + 1 == tail.size())
+		return false;
+
+	for (size_t index= 0; index < tail.size(); ++index)
+	{
+		const char c= tail[index];
+		const bool bValid= index > separator ? (c >= '0' && c <= '9') : isFileNameChar(c);
+		if (!bValid)
+			return false;
+	}
+
+	return true;
 }
 
 // Splits a '\n' separated list that must hold exactly count names. A count of 0 takes a null or
@@ -69,10 +93,7 @@ MikanAvatarDataBuffer::~MikanAvatarDataBuffer()
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 
-	if (m_bIsOpen)
-	{
-		closeLocked();
-	}
+	discardAllLocked();
 }
 
 std::filesystem::path MikanAvatarDataBuffer::makeFilePath(const std::string& recordingId, int32_t shotIndex,
@@ -80,8 +101,9 @@ std::filesystem::path MikanAvatarDataBuffer::makeFilePath(const std::string& rec
 {
 	std::error_code ec;
 	const std::filesystem::path tempDirectory= std::filesystem::temp_directory_path(ec);
-	const std::string fileName= "mikan_avatars_" + sanitizeFileNamePart(clientName) + "_"
-								+ sanitizeFileNamePart(recordingId) + "_" + std::to_string(shotIndex) + ".mkavtrk";
+	const std::string fileName= k_fileNamePrefix + sanitizeFileNamePart(clientName) + "_"
+								+ sanitizeFileNamePart(recordingId) + "_" + std::to_string(shotIndex)
+								+ k_fileNameExtension;
 
 	return tempDirectory / fileName;
 }
@@ -123,6 +145,22 @@ MikanCoreResult MikanAvatarDataBuffer::open(const std::string& recordingId, int3
 		MIKAN_MT_LOG_ERROR("MikanAvatarDataBuffer::open()") << "Could not create " << PathUtils::pathToUtf8(filePath);
 		m_stream.reset();
 		return MikanCoreResult_GeneralError;
+	}
+
+	// Only the recording being written is still uploaded, so every other recording's closed buffers
+	// go. One an upload holds is left for its endUpload to delete.
+	for (auto it= m_closedBuffers.begin(); it != m_closedBuffers.end();)
+	{
+		if (it->recordingId != recordingId && m_uploadingFiles.count(it->filePath) == 0)
+		{
+			std::error_code ec;
+			std::filesystem::remove(it->filePath, ec);
+			it= m_closedBuffers.erase(it);
+		}
+		else
+		{
+			++it;
+		}
 	}
 
 	m_filePath= filePath;
@@ -370,15 +408,87 @@ void MikanAvatarDataBuffer::endUpload(const std::filesystem::path& filePath, boo
 
 	m_uploadingFiles.erase(filePath);
 
-	if (bSuccess)
+	// A file discardAll has deleted already is no longer listed
+	auto closedIt=
+		std::find_if(m_closedBuffers.begin(), m_closedBuffers.end(),
+					 [&filePath](const MikanClosedAvatarDataBuffer& closed) { return closed.filePath == filePath; });
+	if (closedIt == m_closedBuffers.end())
+		return;
+
+	// m_recordingId names the recording opened last, which a later recording has replaced
+	if (bSuccess || closedIt->recordingId != m_recordingId)
 	{
 		std::error_code ec;
 		std::filesystem::remove(filePath, ec);
+		m_closedBuffers.erase(closedIt);
+	}
+}
 
-		m_closedBuffers.erase(std::remove_if(m_closedBuffers.begin(), m_closedBuffers.end(),
-											 [&filePath](const MikanClosedAvatarDataBuffer& closed)
-											 { return closed.filePath == filePath; }),
-							  m_closedBuffers.end());
+void MikanAvatarDataBuffer::discardAll()
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+
+	discardAllLocked();
+}
+
+void MikanAvatarDataBuffer::discardAllLocked()
+{
+	if (m_bIsOpen)
+	{
+		discardStreamLocked();
+	}
+
+	for (const MikanClosedAvatarDataBuffer& closed : m_closedBuffers)
+	{
+		std::error_code ec;
+		std::filesystem::remove(closed.filePath, ec);
+	}
+	m_closedBuffers.clear();
+	m_uploadingFiles.clear();
+}
+
+void MikanAvatarDataBuffer::deleteStaleFiles(const std::string& clientName, std::chrono::seconds maxAge)
+{
+	// A filesystem call that throws past its error code, or a file name that does not convert,
+	// leaves the rest of the files for the next startup
+	try
+	{
+		std::error_code ec;
+		const std::filesystem::path tempDirectory= std::filesystem::temp_directory_path(ec);
+		if (ec)
+			return;
+
+		const std::string prefix= k_fileNamePrefix + sanitizeFileNamePart(clientName) + "_";
+		const std::string extension= k_fileNameExtension;
+		const std::filesystem::file_time_type cutoff= std::filesystem::file_time_type::clock::now() - maxAge;
+
+		std::filesystem::directory_iterator it(tempDirectory, ec);
+		for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+		{
+			std::error_code entryError;
+			if (!it->is_regular_file(entryError))
+				continue;
+
+			const std::string fileName= PathUtils::pathToUtf8(it->path().filename());
+			if (fileName.size() <= prefix.size() + extension.size() || fileName.compare(0, prefix.size(), prefix) != 0
+				|| fileName.compare(fileName.size() - extension.size(), extension.size(), extension) != 0)
+			{
+				continue;
+			}
+
+			const std::string tail= fileName.substr(prefix.size(), fileName.size() - prefix.size() - extension.size());
+			if (!isRecordingAndShotTail(tail))
+				continue;
+
+			const std::filesystem::file_time_type lastWrite= it->last_write_time(entryError);
+			if (!entryError && lastWrite < cutoff)
+			{
+				std::filesystem::remove(it->path(), entryError);
+			}
+		}
+	}
+	catch (...)
+	{
 	}
 }
 

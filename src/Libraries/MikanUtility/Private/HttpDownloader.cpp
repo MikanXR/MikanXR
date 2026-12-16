@@ -233,6 +233,179 @@ HttpDownloader::Result performGet(const std::string& url, const BlockSink& sink,
 	return result;
 }
 
+// How often a wait on an upload's request checks the cancel flag
+constexpr DWORD k_cancelPollMs= 50;
+
+/// An upload's request in WinHTTP's asynchronous mode, whose waits check the cancel flag. WinHTTP
+/// does not support closing a synchronous request from another thread, so a cancel could otherwise
+/// only land between two blocking calls. Each operation is started after beginOperation, and the
+/// status callback signals its end. The destructor closes the request and waits for its last
+/// callback, after which WinHTTP touches neither this object nor a buffer the request was given.
+class AsyncUploadRequest
+{
+public:
+	enum class Outcome
+	{
+		Completed,
+		Failed,
+		Cancelled
+	};
+
+	explicit AsyncUploadRequest(const std::atomic<bool>* cancelFlag)
+		: m_cancelFlag(cancelFlag)
+		, m_operationDone(CreateEventW(nullptr, TRUE, FALSE, nullptr))
+		, m_handleClosed(CreateEventW(nullptr, TRUE, FALSE, nullptr))
+	{
+	}
+
+	~AsyncUploadRequest()
+	{
+		if (m_request != nullptr && !m_bClosed)
+		{
+			WinHttpCloseHandle(m_request);
+		}
+		if (m_bCallbackInstalled)
+		{
+			WaitForSingleObject(m_handleClosed, INFINITE);
+		}
+
+		if (m_operationDone != nullptr)
+			CloseHandle(m_operationDone);
+		if (m_handleClosed != nullptr)
+			CloseHandle(m_handleClosed);
+	}
+
+	AsyncUploadRequest(const AsyncUploadRequest&)= delete;
+	AsyncUploadRequest& operator=(const AsyncUploadRequest&)= delete;
+
+	// Takes ownership of the request and installs the status callback. On false the error is the
+	// last error, and the request is closed when this goes away, with no callback to wait for.
+	bool attach(HINTERNET request, DWORD& outError)
+	{
+		m_request= request;
+
+		if (m_operationDone == nullptr || m_handleClosed == nullptr)
+		{
+			outError= ERROR_NOT_ENOUGH_MEMORY;
+			return false;
+		}
+
+		DWORD_PTR context= (DWORD_PTR)this;
+		if (!WinHttpSetOption(m_request, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof(context)))
+		{
+			outError= GetLastError();
+			return false;
+		}
+
+		if (WinHttpSetStatusCallback(m_request, &AsyncUploadRequest::onStatus,
+									 WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES, 0)
+			== WINHTTP_INVALID_STATUS_CALLBACK)
+		{
+			outError= GetLastError();
+			return false;
+		}
+
+		m_bCallbackInstalled= true;
+		return true;
+	}
+
+	HINTERNET get() const { return m_request; }
+	DWORD_PTR getContext() const { return (DWORD_PTR)this; }
+
+	// Starts an operation with start, which returns the WinHTTP call's result, and waits for its
+	// callback. Completed gives the byte count the operation reports, and Failed the error.
+	template <typename t_start_function>
+	Outcome run(const t_start_function& start, DWORD& outValue, DWORD& outError)
+	{
+		outValue= 0;
+		outError= 0;
+
+		// Set before the call, since the callback can run on this thread before the call returns
+		ResetEvent(m_operationDone);
+		if (!start())
+		{
+			outError= GetLastError();
+			return Outcome::Failed;
+		}
+
+		for (;;)
+		{
+			const DWORD waitResult= WaitForSingleObject(m_operationDone, k_cancelPollMs);
+			if (waitResult == WAIT_OBJECT_0)
+			{
+				outValue= m_value;
+				outError= m_error;
+				return m_bFailed ? Outcome::Failed : Outcome::Completed;
+			}
+			if (waitResult != WAIT_TIMEOUT)
+			{
+				outError= GetLastError();
+				return Outcome::Failed;
+			}
+
+			if (m_cancelFlag != nullptr && m_cancelFlag->load())
+			{
+				// Ends the operation under way, which reports its cancel before the handle's last callback
+				m_bClosed= true;
+				WinHttpCloseHandle(m_request);
+				return Outcome::Cancelled;
+			}
+		}
+	}
+
+private:
+	static void CALLBACK onStatus(HINTERNET, DWORD_PTR context, DWORD status, LPVOID info, DWORD infoLength)
+	{
+		AsyncUploadRequest* self= reinterpret_cast<AsyncUploadRequest*>(context);
+		if (self == nullptr)
+			return;
+
+		switch (status)
+		{
+		case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+		case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+			self->signalOperation(false, 0, 0);
+			break;
+		case WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE:
+		case WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE:
+			self->signalOperation(false, *static_cast<const DWORD*>(info), 0);
+			break;
+		case WINHTTP_CALLBACK_STATUS_READ_COMPLETE:
+			self->signalOperation(false, infoLength, 0);
+			break;
+		case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+			self->signalOperation(true, 0, static_cast<const WINHTTP_ASYNC_RESULT*>(info)->dwError);
+			break;
+		case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING:
+			// The last touch of this object, which its destructor is waiting for
+			SetEvent(self->m_handleClosed);
+			break;
+		default:
+			break;
+		}
+	}
+
+	void signalOperation(bool bFailed, DWORD value, DWORD error)
+	{
+		m_bFailed= bFailed;
+		m_value= value;
+		m_error= error;
+		SetEvent(m_operationDone);
+	}
+
+	const std::atomic<bool>* m_cancelFlag= nullptr;
+	HINTERNET m_request= nullptr;
+	HANDLE m_operationDone= nullptr;
+	HANDLE m_handleClosed= nullptr;
+	bool m_bCallbackInstalled= false;
+	bool m_bClosed= false;
+
+	// What the operation's callback reported, read once its event is set
+	bool m_bFailed= false;
+	DWORD m_value= 0;
+	DWORD m_error= 0;
+};
+
 HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, const BlockSource& source,
 								   const HttpDownloader::UploadProgressCallback& progressCallback,
 								   const std::atomic<bool>* cancelFlag)
@@ -265,7 +438,7 @@ HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, 
 	const bool bSecure= components.nScheme == INTERNET_SCHEME_HTTPS;
 
 	ScopedInternetHandle session(WinHttpOpen(L"MikanXR/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
-											 WINHTTP_NO_PROXY_BYPASS, 0));
+											 WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
 	if (!session)
 	{
 		result.errorMessage= "WinHttpOpen failed (" + std::to_string(GetLastError()) + ")";
@@ -280,18 +453,49 @@ HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, 
 		return result;
 	}
 
-	ScopedInternetHandle request(WinHttpOpenRequest(connection.get(), L"POST", path.c_str(), nullptr,
-													WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-													bSecure ? WINHTTP_FLAG_SECURE : 0));
-	if (!request)
+	// The buffer a write or read is given has to outlive the request, which the request's
+	// destructor waits out, so it is declared first
+	std::vector<char> buffer(k_uploadBlockBytes);
+	AsyncUploadRequest request(cancelFlag);
+
+	HINTERNET requestHandle= WinHttpOpenRequest(connection.get(), L"POST", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+												WINHTTP_DEFAULT_ACCEPT_TYPES, bSecure ? WINHTTP_FLAG_SECURE : 0);
+	if (requestHandle == nullptr)
 	{
 		result.errorMessage= "WinHttpOpenRequest failed (" + std::to_string(GetLastError()) + ")";
+		return result;
+	}
+
+	DWORD attachError= 0;
+	if (!request.attach(requestHandle, attachError))
+	{
+		result.errorMessage= "WinHttpOpenRequest failed (" + std::to_string(attachError) + ")";
 		return result;
 	}
 
 	// A redirect would resend the body somewhere the caller did not name
 	DWORD redirectPolicy= WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
 	WinHttpSetOption(request.get(), WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+
+	// Runs one asynchronous operation. False when it failed, with the error message set from
+	// failureText, or when it was cancelled.
+	const auto runOperation= [&request, &result](const char* failureText, const auto& start, DWORD& outValue) -> bool
+	{
+		DWORD error= 0;
+		const AsyncUploadRequest::Outcome outcome= request.run(start, outValue, error);
+		if (outcome == AsyncUploadRequest::Outcome::Cancelled)
+		{
+			result.bCancelled= true;
+			return false;
+		}
+		if (outcome == AsyncUploadRequest::Outcome::Failed)
+		{
+			result.errorMessage= std::string(failureText) + " (" + std::to_string(error) + ")";
+			return false;
+		}
+
+		return true;
+	};
 
 	// WinHTTP writes the Content-Length itself from a total that fits a DWORD. A larger
 	// body names its length in a header of its own.
@@ -303,13 +507,19 @@ HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, 
 		totalLengthArg= WINHTTP_IGNORE_REQUEST_TOTAL_LENGTH;
 	}
 
-	if (!WinHttpSendRequest(request.get(), headers.c_str(), (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, totalLengthArg, 0))
+	DWORD operationValue= 0;
+	if (!runOperation(
+			"request failed",
+			[&]()
+			{
+				return WinHttpSendRequest(request.get(), headers.c_str(), (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0,
+										  totalLengthArg, request.getContext());
+			},
+			operationValue))
 	{
-		result.errorMessage= "request failed (" + std::to_string(GetLastError()) + ")";
 		return result;
 	}
 
-	std::vector<char> buffer(k_uploadBlockBytes);
 	while (result.sentBytes < totalBytes)
 	{
 		if (bIsCancelled())
@@ -327,8 +537,13 @@ HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, 
 		}
 
 		DWORD bytesWritten= 0;
-		if (!WinHttpWriteData(request.get(), buffer.data(), (DWORD)blockLength, &bytesWritten)
-			|| bytesWritten != blockLength)
+		if (!runOperation(
+				"send failed", [&]()
+				{ return WinHttpWriteData(request.get(), buffer.data(), (DWORD)blockLength, nullptr); }, bytesWritten))
+		{
+			return result;
+		}
+		if (bytesWritten != blockLength)
 		{
 			result.errorMessage= "send failed (" + std::to_string(GetLastError()) + ")";
 			return result;
@@ -343,9 +558,8 @@ HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, 
 		}
 	}
 
-	if (!WinHttpReceiveResponse(request.get(), nullptr))
+	if (!runOperation("no reply", [&]() { return WinHttpReceiveResponse(request.get(), nullptr); }, operationValue))
 	{
-		result.errorMessage= "no reply (" + std::to_string(GetLastError()) + ")";
 		return result;
 	}
 
@@ -358,9 +572,10 @@ HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, 
 	for (;;)
 	{
 		DWORD bytesAvailable= 0;
-		if (!WinHttpQueryDataAvailable(request.get(), &bytesAvailable))
+		if (!runOperation(
+				"reply read stalled", [&]() { return WinHttpQueryDataAvailable(request.get(), nullptr); },
+				bytesAvailable))
 		{
-			result.errorMessage= "reply read stalled (" + std::to_string(GetLastError()) + ")";
 			return result;
 		}
 		if (bytesAvailable == 0)
@@ -370,9 +585,10 @@ HttpDownloader::Result performPost(const std::string& url, uint64_t totalBytes, 
 			buffer.resize(bytesAvailable);
 
 		DWORD bytesRead= 0;
-		if (!WinHttpReadData(request.get(), buffer.data(), bytesAvailable, &bytesRead))
+		if (!runOperation(
+				"reply read failed",
+				[&]() { return WinHttpReadData(request.get(), buffer.data(), bytesAvailable, nullptr); }, bytesRead))
 		{
-			result.errorMessage= "reply read failed (" + std::to_string(GetLastError()) + ")";
 			return result;
 		}
 		if (bytesRead == 0)
