@@ -18,17 +18,12 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] Signals that need runtime work: whether a marker volume sees its origin marker, and which writer last held a light group (a script's write is invisible)
 	- [ ] A pipeline status clients can read, so the phone can explain a black return feed
 - [ ] Recordings for Blender, the remaining parts ([shot-export.md](./reference/shot-export.md)). The take recorder writes a recording folder of `mikan-shot` version 2 shots, one per scene it passed through.
-	- [ ] A stage that moves during a shot is not followed: `camera_setup.stage_to_world` and the lighting's stage transform are read once at shot begin
-	- [ ] A shot replay does not move shapes, stencils or lights along their tracks. It plays the plate, the camera and the lens over the live scene
 	- [ ] A derived per frame write (a pose driven transform, a replayed lens key) does not update the transaction recorder's shadow value, so a user edit made during it records the last recorded value as its old value
 	- [ ] `ShotReader`'s malformed `lens.keys` path has no direct test
 	- [ ] `MikanCmd.exe -runTests` has no module filter, so one module's tests cost the whole suite
 	- [ ] The take encoder's wait queue is capped in frames, and a surface source's double-width picture about doubles its memory per frame. Cap it in bytes if large senders show it
-	- [ ] Replaying a whole recording in the editor in order, following its scene switches from shot to shot, where a file video source replays one shot today
-	- [ ] Audio stem and texture movie playback in a shot replay
-	- [ ] A shot replay does not play the shot's own matte sidecar (`plate.matte.json`): the file source looks for a matte only beside a `.trackcamera` capture
+	- [ ] Parked: the rest of a shot's replay in the editor, which is its item tracks, its texture movies, its audio stems, its own matte (`plate.matte.json`) and a whole recording in order. Today it plays the plate, the camera and the lens, so live graphs and materials can be judged over a recorded plate. Reproducing the rest of the shot is the Blender import's job
 	- [ ] A shot replay on a camera with a live tracking mount has no test and no live check that the file's pose leads the mount's
-	- [ ] In several shots recorded on 2026-12-13 the first audio anchor `[0, 0]` sits 65 to 398 ms, in whole plate frames, off the line of the later anchors, so a reader that follows the anchors pitches the first stretch up. Shots of 2026-12-14 are within a millisecond. Cause not looked at
 	- [ ] `component create` of a DMX fixture through automation leaves it with no owner stage, and `stage_id` is read only, so a usable pixel grid or spot light needs the outliner
 	- [ ] The outliner's Add Pixel Grid places the new grid on universe 1 channel 1 even when other fixtures hold those channels
 	- [ ] No VRM 1.0 avatar has been recorded from any host. Warudo loads a normalized copy of a 1.0 file whose humanoid bones are rotated at rest, so its recorded skeleton would differ from the uploaded model
