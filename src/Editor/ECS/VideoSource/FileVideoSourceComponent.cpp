@@ -422,6 +422,7 @@ void FileVideoSourceComponent::reopenMedia()
 	if (resolveMediaPath().empty() || !loadMedia())
 	{
 		stopWorker();
+		clearLoadedMedia();
 		clearOpenedMediaInfo();
 		m_bIsOpen= false;
 		m_bOpenPending= false;
@@ -481,12 +482,7 @@ void FileVideoSourceComponent::clearRuntimeState()
 	m_currentPtsUs= 0;
 	m_secondsSinceEmit= 0.0;
 	m_bMarkerReferenceActive= false;
-	m_capture.close();
-	m_overridePoseTrack.clear();
-	m_bHasAlignmentReference= false;
-	m_bMarkerShotAlignmentTried= false;
-	cancelHeightSnap();
-	m_bHeightSnapTried= false;
+	clearLoadedMedia();
 
 	std::lock_guard<std::mutex> lock(m_latestPoseMutex);
 	m_latestPose= LatestPose();
@@ -1088,10 +1084,8 @@ const PoseTrack& FileVideoSourceComponent::getIntrinsicsPoseTrack() const
 	return m_capture.getPoseTrack(eCaptureMemberRole::marker_pose);
 }
 
-bool FileVideoSourceComponent::loadMedia()
+void FileVideoSourceComponent::clearLoadedMedia()
 {
-	FileVideoSourceDefinitionPtr definition= getFileVideoSourceDefinition();
-
 	m_capture.close();
 	m_overridePoseTrack.clear();
 	m_matteReader.close();
@@ -1099,6 +1093,13 @@ bool FileVideoSourceComponent::loadMedia()
 	m_bMarkerShotAlignmentTried= false;
 	cancelHeightSnap();
 	m_bHeightSnapTried= false;
+}
+
+bool FileVideoSourceComponent::loadMedia()
+{
+	FileVideoSourceDefinitionPtr definition= getFileVideoSourceDefinition();
+
+	clearLoadedMedia();
 
 	const std::filesystem::path mediaPath= resolveMediaPath();
 	if (CaptureKindUtils::isCaptureExtension(mediaPath))

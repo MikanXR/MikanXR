@@ -183,19 +183,19 @@ void DrawLayerNode::saveToConfig(NodeConfigPtr nodeConfig) const
 		{
 			if (FloatPinPtr floatPin= std::dynamic_pointer_cast<FloatPin>(pin))
 			{
-				drawLayerNodeConfig->m_floatDefaults[floatPin->getName()]= floatPin->getValue();
+				drawLayerNodeConfig->m_floatDefaults[floatPin->getName()]= floatPin->getDefaultValue();
 			}
 			else if (Float2PinPtr float2Pin= std::dynamic_pointer_cast<Float2Pin>(pin))
 			{
-				drawLayerNodeConfig->m_float2Defaults[float2Pin->getName()]= float2Pin->getValue();
+				drawLayerNodeConfig->m_float2Defaults[float2Pin->getName()]= float2Pin->getDefaultValue();
 			}
 			else if (Float3PinPtr float3Pin= std::dynamic_pointer_cast<Float3Pin>(pin))
 			{
-				drawLayerNodeConfig->m_float3Defaults[float3Pin->getName()]= float3Pin->getValue();
+				drawLayerNodeConfig->m_float3Defaults[float3Pin->getName()]= float3Pin->getDefaultValue();
 			}
 			else if (Float4PinPtr float4Pin= std::dynamic_pointer_cast<Float4Pin>(pin))
 			{
-				drawLayerNodeConfig->m_float4Defaults[float4Pin->getName()]= float4Pin->getValue();
+				drawLayerNodeConfig->m_float4Defaults[float4Pin->getName()]= float4Pin->getDefaultValue();
 			}
 		}
 	}
@@ -619,19 +619,19 @@ void DrawLayerNode::captureDynamicPinDefaultValues()
 
 		if (FloatPinPtr floatPin= std::dynamic_pointer_cast<FloatPin>(pin))
 		{
-			m_floatDefaults[floatPin->getName()]= floatPin->getValue();
+			m_floatDefaults[floatPin->getName()]= floatPin->getDefaultValue();
 		}
 		else if (Float2PinPtr float2Pin= std::dynamic_pointer_cast<Float2Pin>(pin))
 		{
-			m_float2Defaults[float2Pin->getName()]= float2Pin->getValue();
+			m_float2Defaults[float2Pin->getName()]= float2Pin->getDefaultValue();
 		}
 		else if (Float3PinPtr float3Pin= std::dynamic_pointer_cast<Float3Pin>(pin))
 		{
-			m_float3Defaults[float3Pin->getName()]= float3Pin->getValue();
+			m_float3Defaults[float3Pin->getName()]= float3Pin->getDefaultValue();
 		}
 		else if (Float4PinPtr float4Pin= std::dynamic_pointer_cast<Float4Pin>(pin))
 		{
-			m_float4Defaults[float4Pin->getName()]= float4Pin->getValue();
+			m_float4Defaults[float4Pin->getName()]= float4Pin->getDefaultValue();
 		}
 	}
 }

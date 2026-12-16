@@ -24,6 +24,18 @@ ImVec4 FloatPinBase::editorGetPinColor() const { return ImVec4(156.f / 255.f, 25
 
 void FloatPinBase::editorRenderContextMenu(const NodeEditorState& editorState) {}
 
+bool FloatPinBase::connectLink(NodeLinkPtr linkPtr)
+{
+	m_bHasLinkedValue= false;
+	return NodePin::connectLink(linkPtr);
+}
+
+bool FloatPinBase::disconnectLink(NodeLinkPtr linkPtr)
+{
+	m_bHasLinkedValue= false;
+	return NodePin::disconnectLink(linkPtr);
+}
+
 // -- FloatPin -----
 void FloatPin::editorRenderInputTextEntry(const NodeEditorState& editorState)
 {
@@ -41,7 +53,8 @@ void FloatPin::copyValueFromSourcePin()
 
 	if (sourcePin)
 	{
-		setValue(sourcePin->getValue());
+		linkedValue= sourcePin->getValue();
+		m_bHasLinkedValue= true;
 	}
 }
 
@@ -54,7 +67,8 @@ void Float2Pin::copyValueFromSourcePin()
 
 	if (sourcePin)
 	{
-		setValue(sourcePin->getValue());
+		linkedValue= sourcePin->getValue();
+		m_bHasLinkedValue= true;
 	}
 }
 
@@ -76,7 +90,8 @@ void Float3Pin::copyValueFromSourcePin()
 
 	if (sourcePin)
 	{
-		setValue(sourcePin->getValue());
+		linkedValue= sourcePin->getValue();
+		m_bHasLinkedValue= true;
 	}
 }
 
@@ -98,7 +113,8 @@ void Float4Pin::copyValueFromSourcePin()
 
 	if (sourcePin)
 	{
-		setValue(sourcePin->getValue());
+		linkedValue= sourcePin->getValue();
+		m_bHasLinkedValue= true;
 	}
 }
 

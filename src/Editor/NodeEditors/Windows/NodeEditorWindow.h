@@ -208,10 +208,30 @@ protected:
 	// Clear the canvas node/link selection from outside the canvas frame scope
 	void clearCanvasSelection();
 
+	// -- The bound component's graph file ----
+	// The graph path the bound component holds. False when the window is bound to none.
+	virtual bool getBoundGraphPath(std::filesystem::path& outPath) const { return false; }
+	// The bound component set its graph path. The window shows the file at the top
+	// of its next update, where its GL context can be made current, so the several
+	// raises one change can make come to one reload. A path the window's own save
+	// sets is the file it already shows, and is ignored.
+	void requestBoundGraphFollow();
+	// Shows the file the bound component names: the same file as one undo step, any
+	// other file with a fresh history, and no file as an empty graph with no path.
+	// A file that does not load leaves the shown graph in place.
+	void followBoundGraphPath();
+	// Replace the shown graph with an empty one that has no path and a fresh history
+	void showEmptyGraph();
+
 private:
 	// Commit a graph snapshot as a history checkpoint and log it.
 	// @returns false when it matches the current checkpoint (nothing committed)
 	bool commitHistorySnapshot(const configuru::Config& snapshotConfig);
+	// Runs a graph creation or load with this window's GL context current
+	NodeGraphPtr buildGraphInWindowContext(const std::function<NodeGraphPtr()>& buildGraph);
+	// Swap in a graph built for this window, dropping the selections of the old one,
+	// and rebind it to the owning component. The history is left to the caller.
+	void swapInGraph(NodeGraphPtr graph);
 
 protected:
 	NodeEditorState m_editorState;
@@ -244,6 +264,11 @@ protected:
 	bool m_bAnyItemActiveLastFrame= false;
 	int m_pendingHistorySteps= 0;
 	bool m_bApplyingHistory= false;
+
+	// The bound component's graph path changed, to be shown at the next update
+	bool m_bBoundGraphFollowPending= false;
+	// Set while a save hands its path to the bound component
+	bool m_bSavingBoundGraphPath= false;
 
 	// JSONL session log of the graph edits, for post-session diagnosis
 	NodeGraphLogWriter m_logWriter;

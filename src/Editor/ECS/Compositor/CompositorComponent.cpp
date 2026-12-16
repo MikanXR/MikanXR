@@ -883,6 +883,11 @@ void CompositorComponent::handleCompositorNodeGraphChanged(const std::filesystem
 
 	// Clear any previous graph eval errors
 	m_lastNodeEvalErrors.clear();
+
+	if (OnCompositorGraphPathSet)
+	{
+		OnCompositorGraphPathSet();
+	}
 }
 
 // -- IPropertyInterface ----

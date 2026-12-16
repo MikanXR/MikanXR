@@ -56,7 +56,19 @@ The log is the post-session diagnosis trail: it records what changed, in what or
 
 The node editor windows keep their own undo history, separate from the component transaction stack: node graphs are standalone assets outside the project config, and their edits (node property sheet writes, canvas node drags) have no property-notification chokepoint to record ops from. Each `NodeEditorWindow` owns a `NodeGraphHistory` (`src/Editor/NodeEditors/Graphs/NodeGraphHistory`), a bounded stack of whole-graph JSON snapshots seeded when a graph is created or loaded.
 
-A snapshot commits once per quiescent frame. The graph delegates (node, pin, link, property, and asset reference create/delete), a widget interaction ending, and left-mouse release all mark a checkpoint, and the window serializes and pushes once no widget or mouse interaction is active. Identical snapshots dedup, so a burst (a delete cascade, a whole node drag) lands as one undo step. Undo and redo rebuild the graph instance from the target snapshot through `NodeGraphFactory::loadNodeGraphFromConfig` and rebind it to its owning compositor or shape component, so the compositor keeps evaluating the editor graph across undo.
+A snapshot commits once per quiescent frame. The graph delegates (node, pin, link, property, and asset reference create/delete), a widget interaction ending, and left-mouse release all mark a checkpoint, and the window serializes and pushes once no widget or mouse interaction is active. Identical snapshots dedup, so a burst (a delete cascade, a whole node drag) lands as one undo step. A value a link feeds a float pin is not part of a snapshot ([scripting.md](./scripting.md)), so a graph the compositor is evaluating snapshots the same from frame to frame. Undo and redo rebuild the graph instance from the target snapshot through `NodeGraphFactory::loadNodeGraphFromConfig` and rebind it to its owning compositor or shape component, so the compositor keeps evaluating the editor graph across undo.
+
+A compositor or shape editor window follows the graph file of the component it is bound to. The component raises `OnCompositorGraphPathSet` or `OnShapeGraphPathSet` each time its graph path is set, the same path included, and the window acts at the top of its next update, where undo steps are applied, so the two raises a shape makes for one change come to one reload. A path the window's own save sets is ignored. What the window does:
+
+- The same file: the unsaved edits are committed as a step, then the file is loaded as one more, so an undo brings the edits back. A file equal to the graph shown adds no step.
+
+- Another file: the window shows it with a fresh history and drops the unsaved edits.
+
+- No file (the graph was removed): the window shows an empty graph with no path, so a save asks for a name.
+
+- A file that does not load: the window keeps the graph it shows and logs that the file was not loaded.
+
+Each swap rebinds the new graph to the component as an undo does, and the compositor's editor pause and running hold carry across. A component disposed under the window (a project unload) is let go at the window's next update. Files edited outside the editor are not watched, so they still need a reload.
 
 Ctrl+Z / Ctrl+Shift+Z work while a node editor window has focus (the same chords as the main window), alongside the toolbar undo and redo buttons. The automation face is the `nodegraph` namespace ([automation.md](./automation.md)).
 

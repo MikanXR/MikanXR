@@ -94,6 +94,9 @@ public:
 
 	std::filesystem::path getShapeGraphAssetResolvedPath() const;
 	void setShapeGraphAssetPath(const std::filesystem::path& assetRefPath);
+	// Raised each time the graph path is set, the same path included, once the
+	// shape has loaded the graph it names. One path change can raise it twice.
+	MulticastDelegate<void()> OnShapeGraphPathSet;
 
 	// Function ID constants for GUI button identifiers
 	static const std::string k_addNewShapeGraphFunctionId;

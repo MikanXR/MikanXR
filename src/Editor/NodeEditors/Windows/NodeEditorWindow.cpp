@@ -190,14 +190,19 @@ void NodeEditorWindow::update(float deltaSeconds)
 {
 	MIKAN_PROFILE_FUNCTION();
 
-	// Run parked automation work and scheduled history steps outside the
-	// ImGui frame, where graph rebuilds and context pushes are safe
+	// Run parked automation work, scheduled history steps and a change of the bound
+	// component's graph file outside the ImGui frame, where graph rebuilds and
+	// context pushes are safe
 	flushAutomationTasks();
 	if (m_pendingHistorySteps != 0)
 	{
 		const int steps= m_pendingHistorySteps;
 		m_pendingHistorySteps= 0;
 		stepHistory(steps);
+	}
+	if (m_bBoundGraphFollowPending)
+	{
+		followBoundGraphPath();
 	}
 
 	// Push the ImGui Update scope
@@ -1723,16 +1728,8 @@ bool NodeEditorWindow::restoreGraphSnapshot(const std::string& snapshot)
 {
 	m_bApplyingHistory= true;
 
-	// Push this window's GL context before graph resource creation (VAOs, VBOs).
-	// See comment in newGraph() for details.
-	auto* ownerApp= getOwnerApp();
-	auto* windowContext= m_mkWindowContext.get();
-	ownerApp->getWindowManager()->pushCurrentWindowContext(windowContext);
-
-	NodeGraphPtr restoredGraph= NodeGraphFactory::loadNodeGraphFromSnapshotString(this, snapshot);
-
-	ownerApp->getWindowManager()->popCurrentWindowContext(windowContext);
-
+	NodeGraphPtr restoredGraph= buildGraphInWindowContext(
+		[this, &snapshot]() { return NodeGraphFactory::loadNodeGraphFromSnapshotString(this, snapshot); });
 	if (!restoredGraph)
 	{
 		MIKAN_LOG_ERROR("NodeEditorWindow::restoreGraphSnapshot") << "Failed to rebuild graph from snapshot";
@@ -1740,28 +1737,135 @@ bool NodeEditorWindow::restoreGraphSnapshot(const std::string& snapshot)
 		return false;
 	}
 
-	// Swap in the restored graph using the same window plumbing a load uses
+	swapInGraph(restoredGraph);
+
+	m_bApplyingHistory= false;
+
+	return true;
+}
+
+NodeGraphPtr NodeEditorWindow::buildGraphInWindowContext(const std::function<NodeGraphPtr()>& buildGraph)
+{
+	// Push this window's GL context before graph resource creation (VAOs, VBOs).
+	// See comment in newGraph() for details.
+	auto* ownerApp= getOwnerApp();
+	auto* windowContext= m_mkWindowContext.get();
+	ownerApp->getWindowManager()->pushCurrentWindowContext(windowContext);
+
+	NodeGraphPtr graph= buildGraph();
+
+	ownerApp->getWindowManager()->popCurrentWindowContext(windowContext);
+
+	return graph;
+}
+
+void NodeEditorWindow::swapInGraph(NodeGraphPtr graph)
+{
+	// Swap in the graph using the same window plumbing a load uses
 	onNodeGraphDeleted();
-	m_editorState.nodeGraph= restoredGraph;
+	m_editorState.nodeGraph= graph;
 	m_editorState.startedLinkPinId= -1;
 	m_editorState.bLinkHanged= false;
 	syncCurrentPageToGraph();
 	onNodeGraphCreated();
 
-	// Stale selections may reference objects the snapshot does not contain
+	// Stale selections may reference objects the new graph does not contain
 	{
 		MkGuiScopedContext scopedContext(*m_guiContext.get());
 		clearCanvasSelection();
 	}
 	m_objectSelection.clear();
 
-	// Let subclasses rebind the restored graph to its owning component
+	// Let subclasses rebind the new graph instance to its owning component
 	onGraphRestored();
 
 	m_bCheckpointPending= false;
-	m_bApplyingHistory= false;
+}
 
-	return true;
+void NodeEditorWindow::requestBoundGraphFollow()
+{
+	if (!m_bSavingBoundGraphPath)
+	{
+		m_bBoundGraphFollowPending= true;
+	}
+}
+
+void NodeEditorWindow::followBoundGraphPath()
+{
+	m_bBoundGraphFollowPending= false;
+
+	std::filesystem::path boundPath;
+	if (!getBoundGraphPath(boundPath))
+	{
+		return;
+	}
+
+	// No file leaves an empty graph with no path, so a save asks for a name
+	// rather than writing over the file that was removed
+	if (boundPath.empty())
+	{
+		showEmptyGraph();
+		return;
+	}
+
+	m_bApplyingHistory= true;
+
+	NodeGraphPtr loadedGraph=
+		buildGraphInWindowContext([this, &boundPath]() { return NodeGraphFactory::loadNodeGraph(this, boundPath); });
+	if (!loadedGraph)
+	{
+		MIKAN_LOG_ERROR("NodeEditorWindow::followBoundGraphPath")
+			<< "Graph file " << boundPath << " was not loaded, so the window keeps the graph it shows";
+		m_bApplyingHistory= false;
+		return;
+	}
+
+	const bool bSameFile=
+		!m_editorState.nodeGraphPath.empty()
+		&& PathUtils::makeStoredProjectPath(m_editorState.nodeGraphPath) == PathUtils::makeStoredProjectPath(boundPath);
+	if (bSameFile)
+	{
+		// Unsaved edits are committed first, so undoing the reload brings them back.
+		// A file equal to the graph shown is not swapped in and adds no step.
+		const configuru::Config loadedSnapshot= loadedGraph->saveToSnapshotConfig();
+		std::string shownSnapshotString;
+		if (NodeGraphPtr shownGraph= getNodeGraph())
+		{
+			const configuru::Config shownSnapshot= shownGraph->saveToSnapshotConfig();
+			commitHistorySnapshot(shownSnapshot);
+			shownSnapshotString= configuru::dump_string(shownSnapshot, configuru::JSON);
+		}
+		if (configuru::dump_string(loadedSnapshot, configuru::JSON) != shownSnapshotString)
+		{
+			swapInGraph(loadedGraph);
+			commitHistorySnapshot(loadedSnapshot);
+		}
+	}
+	else
+	{
+		// Another file starts its own history, and the edits of the one shown are dropped
+		swapInGraph(loadedGraph);
+		m_editorState.nodeGraphPath= boundPath;
+		m_history.reset(loadedGraph->saveToSnapshotString());
+		logGraphBaseline();
+	}
+
+	m_bApplyingHistory= false;
+}
+
+void NodeEditorWindow::showEmptyGraph()
+{
+	NodeGraphPtr emptyGraph=
+		buildGraphInWindowContext([this]() { return getNodeGraphFactory()->initialCreateNodeGraph(this); });
+	if (!emptyGraph)
+	{
+		return;
+	}
+
+	swapInGraph(emptyGraph);
+	m_editorState.nodeGraphPath.clear();
+	m_history.reset(emptyGraph->saveToSnapshotString());
+	logGraphBaseline();
 }
 
 void NodeEditorWindow::updateHistoryCapture()
