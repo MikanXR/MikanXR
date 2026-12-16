@@ -2847,6 +2847,13 @@ struct TakeRecorderOpenGate
 		}
 		condition.notify_all();
 	}
+
+	// Waits until an open is held, so a later open of the device is not the one held in its place
+	bool waitForHeldOpen()
+	{
+		std::unique_lock<std::mutex> lock(mutex);
+		return condition.wait_for(lock, std::chrono::seconds(10), [this]() { return blockedCount > 0; });
+	}
 };
 
 constexpr auto k_testOpenGateLimit= std::chrono::seconds(4);
@@ -2871,6 +2878,7 @@ TakeAudioStems::StreamOpener makeGatedOpenStreamOpener(std::shared_ptr<TakeRecor
 			if (gate.blockedCount < gate.blockCount)
 			{
 				++gate.blockedCount;
+				gate.condition.notify_all();
 				gate.condition.wait_for(lock, k_testOpenGateLimit, [&gate]() { return gate.bReleased; });
 			}
 		}
@@ -3009,6 +3017,7 @@ bool take_recorder_test_stop_while_a_source_opens()
 
 	success&= UNIT_TEST_CHECK(recorder->startRecording());
 	success&= UNIT_TEST_CHECK(recorder->isAudioOpening());
+	success&= UNIT_TEST_CHECK(micGate->waitForHeldOpen());
 	const auto stopTime= std::chrono::steady_clock::now();
 	success&= UNIT_TEST_CHECK(recorder->stopRecording());
 	success&= UNIT_TEST_CHECK(isPromptCall(stopTime));

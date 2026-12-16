@@ -34,9 +34,6 @@ struct ProjectAssetFolderDesc
 	// the one the folder's material extension names, checked against an import.
 	bool bMaterialFolder= false;
 	int materialDomain= -1;
-	// One entry per shot.json, named by its recording's folder and its shot's folder,
-	// since every shot's file has the same name
-	bool bShotEntries= false;
 	// The asset types the folder holds, first match wins for an entry's class
 	std::vector<AssetReferenceFactoryPtr> factories;
 };

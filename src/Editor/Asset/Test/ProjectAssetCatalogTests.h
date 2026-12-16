@@ -1,9 +1,8 @@
 #pragma once
 
 // Validates the project asset catalog against a temp project on disk:
-//   - the scan lists each folder's files by type, one tile per .mat, one
-//     read-only tile per finished shot of a recording, and the bundled resources
-//     as a read-only overlay behind every folder
+//   - the scan lists each folder's files by type, one tile per .mat, and the
+//     bundled resources as a read-only overlay behind every folder
 //   - import copies into the folder with a numeric suffix on collision, leaves a
 //     file already inside the folder alone, and refuses unsupported types
 //   - material import lands the folder under shaders/<domain>/ and refuses a
