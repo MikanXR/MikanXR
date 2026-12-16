@@ -37,7 +37,8 @@ struct ShotMatteSources
 	// The shot's camera track: camera to world, a record per plate frame
 	PoseTrack cameraTrack;
 	std::vector<TriangleMesh> meshes;
-	// Each mesh placed in the world by its manifest transform, the world the camera track's poses are in
+	// Each mesh that held still, placed in the world by its manifest transform, the world the camera track's poses
+	// are in
 	std::vector<MatteMesh> matteMeshes;
 	// The sidecar pair the editor plays, beside the plate: plate.matte.json and plate.matte.bin
 	std::filesystem::path sidecarJsonPath;
@@ -66,6 +67,9 @@ std::string makeLabelFileName(size_t plateFrame);
 bool writeLabelImages(const MatteTrackReader& reader, const std::filesystem::path& shotFolder, std::string& outError);
 
 configuru::Config makeMatteConfig(const ShotMatteInfo& info);
+// Copies the matte member of the shot.json on disk into a manifest config about to replace it. A file that has no
+// matte member or does not parse leaves the config as it was.
+void keepMatteMember(const std::filesystem::path& shotManifestPath, configuru::Config& inoutConfig);
 // Rewrites shot.json with its matte member set to info, every other member kept as it was and in its place
 bool writeMatteToShotManifest(const std::filesystem::path& shotManifestPath, const ShotMatteInfo& info,
 							  std::string& outError);

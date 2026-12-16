@@ -179,6 +179,16 @@ configuru::Config ShotMatteExport::makeMatteConfig(const ShotMatteInfo& info)
 	return pt;
 }
 
+void ShotMatteExport::keepMatteMember(const std::filesystem::path& shotManifestPath, configuru::Config& inoutConfig)
+{
+	configuru::Config pt;
+	std::string error;
+	if (!ShotReader::parseShotManifest(shotManifestPath, pt, error) || !pt.has_key(k_matteKey))
+		return;
+
+	inoutConfig[k_matteKey]= pt[k_matteKey];
+}
+
 bool ShotMatteExport::writeMatteToShotManifest(const std::filesystem::path& shotManifestPath, const ShotMatteInfo& info,
 											   std::string& outError)
 {

@@ -169,6 +169,13 @@ bool ShotReader::readShotMatteManifest(const std::filesystem::path& shotManifest
 				return false;
 			}
 			mesh.name= entry.get_or<std::string>("name", std::string());
+			// A mesh is captured from a real object that stands still, so one that moved is virtual and has no
+			// outline in the plate
+			if (entry.has_key("track"))
+			{
+				outManifest.movedMeshNames.push_back(mesh.name);
+				continue;
+			}
 			if (!readMemberPath(entry, "file", outManifest.shotFolder, mesh.path, outError))
 			{
 				outError= shotManifestPath.string() + ": mesh '" + mesh.name + "': " + outError;
@@ -176,6 +183,12 @@ bool ShotReader::readShotMatteManifest(const std::filesystem::path& shotManifest
 			}
 			outManifest.meshes.push_back(mesh);
 		}
+	}
+	if (outManifest.meshes.empty() && !outManifest.movedMeshNames.empty())
+	{
+		outError= shotManifestPath.string()
+				  + ": every mesh moved during the shot, so none has an outline in the plate for the matte to correct";
+		return false;
 	}
 	if (outManifest.meshes.empty())
 	{

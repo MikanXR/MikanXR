@@ -59,7 +59,7 @@ The glb is in the take's ARKit world as `-occlusionMesh` writes it, read by `Glb
 
 ## A take recorder shot
 
-`-take` also names a take recorder shot ([shot-export.md](./shot-export.md)) by its folder or its `shot.json`, which carries its own meshes, so `-glb`, `-glb2` and `-poses` are refused with it. `ShotMatteExport::loadShotMatteSources` (`src/Editor/Export/ShotMatteExport.h`) reads the manifest through `ShotReader::readShotMatteManifest`: `camera.json` is the pose track, the plate opens through `MovieDecoder::open`, and each `meshes` entry is read by `GlbMeshReader` and placed by its manifest `transform`. The camera track is camera-to-world in the editor's world and each transform places its mesh in that same world, so the builder takes the two as it takes a capture's track and meshes in the take's ARKit world, through `OcclusionMeshBuilder::toOpenCvCameraToWorld` and no other conversion. Each camera record carries its own intrinsics, as a capture's records do.
+`-take` also names a take recorder shot ([shot-export.md](./shot-export.md)) by its folder or its `shot.json`, which carries its own meshes, so `-glb`, `-glb2` and `-poses` are refused with it. `ShotMatteExport::loadShotMatteSources` (`src/Editor/Export/ShotMatteExport.h`) reads the manifest through `ShotReader::readShotMatteManifest`: `camera.json` is the pose track, the plate opens through `MovieDecoder::open`, and each `meshes` entry that held still is read by `GlbMeshReader` and placed by its manifest `transform`. The camera track is camera-to-world in the editor's world and each transform places its mesh in that same world, so the builder takes the two as it takes a capture's track and meshes in the take's ARKit world, through `OcclusionMeshBuilder::toOpenCvCameraToWorld` and no other conversion. Each camera record carries its own intrinsics, as a capture's records do.
 
 The command writes into the shot folder:
 
@@ -69,7 +69,15 @@ The command writes into the shot folder:
 
 - the `matte` member of `shot.json`, which names the images ([shot-export.md](./shot-export.md)). The manifest is parsed, given the member, and written back, every other member in its place and a number the shot writer wrote from a float in its own digits.
 
-What a shot lacks against a capture changes nothing in the matte's rule. A shot carries no LiDAR depth, and the builder reads none for a capture either: the labels come from the meshes rendered at the recorded pose and the segmenter alone. The matte of a shot is built against its model stencils only, the `meshes` entries, and not against its quad and box stencils.
+What a shot lacks against a capture changes nothing in the matte's rule. A shot carries no LiDAR depth, and the builder reads none for a capture either: the labels come from the meshes rendered at the recorded pose and the segmenter alone.
+
+The matte of a shot corrects the model stencils that held still through it, the `meshes` entries without a `track`. The matte refines a mesh's edges against the real object's outline in the plate, so it covers only stencils that stand for a real object:
+
+- A model stencil is a mesh captured from a real object that stands still. One that moved during the shot is a virtual object with no outline in the plate. `ShotReader::readShotMatteManifest` leaves it out by name without reading its file, and the command prints a `skipped:` line for it beside the `mesh   :` lines, which is how a real object's stencil nudged during the take shows up. A shot whose meshes all moved is refused, as one with no meshes is.
+
+- Quad and box stencils stand for virtual objects, so their edges match nothing in the plate, and the matte never reads them.
+
+Everything the matte leaves out occludes as its stencil does, uncorrected.
 
 ## Playback
 
@@ -86,7 +94,7 @@ What a shot lacks against a capture changes nothing in the matte's rule. A shot 
 ## Known limits
 
 - A segmenter prompted by the mesh cannot find what the mesh never had: a plant whose leaves have no mesh at all gives no run and no prompt.
-- A shot's matte leaves out its quad and box stencils, and the editor's replay of a shot does not play the shot's sidecar.
+- The editor's replay of a shot does not play the shot's sidecar.
 - One binary mask per frame: edges are hard, and a soft matte is in `plan.md`.
 - Several occluders at different depths in one frame are segmented per run, each run judging its own band by its own mask. The measurement scored one occluder per frame.
 - A removed pixel takes the window's farthest depth. Beside an object's base, on the surface it stands on, that can be a surface behind both, so a character overlapping that strip of the band would show through it. The strip is below the object's silhouette, where a character behind the object rarely projects.

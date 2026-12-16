@@ -30,14 +30,18 @@ struct ShotMatteMesh
 	glm::mat4 worldTransform= glm::mat4(1.f);
 };
 
-// What the occlusion matte of one shot is built from
+// What the occlusion matte of one shot is built from: the meshes that held still through the shot. A mesh is
+// captured from a real object that stands still, so one that moved is virtual and has no outline in the plate.
 struct ShotMatteManifest
 {
 	std::filesystem::path shotFolder;
 	std::filesystem::path platePath;
 	// World space, a record per plate frame
 	std::filesystem::path cameraTrackPath;
+	// The meshes that held still
 	std::vector<ShotMatteMesh> meshes;
+	// The names of the meshes that moved during the shot, left out of the matte
+	std::vector<std::string> movedMeshNames;
 };
 
 // The reader of a shot folder's shot.json for replay in the editor and for the occlusion matte
@@ -52,8 +56,9 @@ bool parseShotManifest(const std::filesystem::path& shotManifestPath, configuru:
 // A shot folder's shot.json, or the path itself when it names a shot.json. Empty for anything else.
 std::filesystem::path findShotManifestPath(const std::filesystem::path& shotFolderOrManifest);
 
-// Reads shot.json for the occlusion matte, refusing a file of another format or version and a shot with no meshes.
-// The plate, the camera track and each mesh file are resolved against the shot folder and checked to exist.
+// Reads shot.json for the occlusion matte, refusing a file of another format or version and a shot with no mesh that
+// held still. A mesh with a track moved during the shot and is left out by name, its file not read. The plate, the
+// camera track and each still mesh's file are resolved against the shot folder and checked to exist.
 bool readShotMatteManifest(const std::filesystem::path& shotManifestPath, ShotMatteManifest& outManifest,
 						   std::string& outError);
 

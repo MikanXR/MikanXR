@@ -184,7 +184,9 @@ private:
 	bool writeMembers();
 	// Worker. Joins every uploaded track to the camera track and writes the avatar members.
 	bool writeAvatars();
-	bool writeManifest();
+	// bKeepMatte carries over the matte member another program wrote into the shot.json on disk, which the in-memory
+	// manifest does not hold
+	bool writeManifest(bool bKeepMatte);
 	// Worker. Moves each whole texture movie into the textures folder, and leaves a shape whose movie is missing
 	// without its binding.
 	void placeTextures();
