@@ -45,6 +45,7 @@
 #include "LegacyContentMigrationTests.h"
 #include "LegacyTakeMigrationTests.h"
 #include "LightEnvironmentPersistenceTests.h"
+#include "LinkedPinValueTests.h"
 #include "LocalizationTests.h"
 #include "ProjectHierarchyMigrationTests.h"
 #include "ProjectLegacyNamesTests.h"
@@ -164,6 +165,7 @@ bool run_all_editor_unit_tests()
 	success&= run_project_legacy_names_tests();
 	success&= run_transform_definition_rotation_tests();
 	success&= run_light_environment_persistence_tests();
+	success&= run_linked_pin_value_tests();
 	success&= run_localization_unit_tests();
 	success&= run_material_compiler_tests();
 	success&= run_matte_track_unit_tests();

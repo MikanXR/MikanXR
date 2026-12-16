@@ -99,19 +99,19 @@ void DrawShapeMeshNode::saveToConfig(NodeConfigPtr nodeConfig) const
 		{
 			if (FloatPinPtr floatPin= std::dynamic_pointer_cast<FloatPin>(pin))
 			{
-				config->m_floatDefaults[floatPin->getName()]= floatPin->getValue();
+				config->m_floatDefaults[floatPin->getName()]= floatPin->getDefaultValue();
 			}
 			else if (Float2PinPtr float2Pin= std::dynamic_pointer_cast<Float2Pin>(pin))
 			{
-				config->m_float2Defaults[float2Pin->getName()]= float2Pin->getValue();
+				config->m_float2Defaults[float2Pin->getName()]= float2Pin->getDefaultValue();
 			}
 			else if (Float3PinPtr float3Pin= std::dynamic_pointer_cast<Float3Pin>(pin))
 			{
-				config->m_float3Defaults[float3Pin->getName()]= float3Pin->getValue();
+				config->m_float3Defaults[float3Pin->getName()]= float3Pin->getDefaultValue();
 			}
 			else if (Float4PinPtr float4Pin= std::dynamic_pointer_cast<Float4Pin>(pin))
 			{
-				config->m_float4Defaults[float4Pin->getName()]= float4Pin->getValue();
+				config->m_float4Defaults[float4Pin->getName()]= float4Pin->getDefaultValue();
 			}
 		}
 	}
@@ -174,6 +174,11 @@ void DrawShapeMeshNode::onGraphLoaded(bool success)
 {
 	if (success)
 	{
+		// Push the loaded values into the pins before anything reads them back. A dynamic pin
+		// serializes no value of its own, so it restores at zero, and rebuildInputPins below
+		// captures the pins first, which would bank the zeroes over what was just loaded.
+		applyDynamicPinDefaultValues();
+
 		// Make sure we have a material input pin
 		PropertyPinPtr materialInPin= getFirstPinOfType<PropertyPin>(eNodePinDirection::INPUT);
 		if (materialInPin && materialInPin->getPropertyClassName() == GraphMaterialProperty::k_propertyClassName)
@@ -191,8 +196,6 @@ void DrawShapeMeshNode::onGraphLoaded(bool success)
 			}
 		}
 	}
-
-	applyDynamicPinDefaultValues();
 }
 
 void DrawShapeMeshNode::onLinkConnected(NodeLinkPtr link, NodePinPtr pin)
@@ -327,19 +330,19 @@ void DrawShapeMeshNode::captureDynamicPinDefaultValues()
 
 		if (FloatPinPtr floatPin= std::dynamic_pointer_cast<FloatPin>(pin))
 		{
-			m_floatDefaults[floatPin->getName()]= floatPin->getValue();
+			m_floatDefaults[floatPin->getName()]= floatPin->getDefaultValue();
 		}
 		else if (Float2PinPtr float2Pin= std::dynamic_pointer_cast<Float2Pin>(pin))
 		{
-			m_float2Defaults[float2Pin->getName()]= float2Pin->getValue();
+			m_float2Defaults[float2Pin->getName()]= float2Pin->getDefaultValue();
 		}
 		else if (Float3PinPtr float3Pin= std::dynamic_pointer_cast<Float3Pin>(pin))
 		{
-			m_float3Defaults[float3Pin->getName()]= float3Pin->getValue();
+			m_float3Defaults[float3Pin->getName()]= float3Pin->getDefaultValue();
 		}
 		else if (Float4PinPtr float4Pin= std::dynamic_pointer_cast<Float4Pin>(pin))
 		{
-			m_float4Defaults[float4Pin->getName()]= float4Pin->getValue();
+			m_float4Defaults[float4Pin->getName()]= float4Pin->getDefaultValue();
 		}
 	}
 }
