@@ -74,7 +74,8 @@ namespace MikanXR
 		private readonly string _sanitizedClientName;
 		private readonly IMikanAvatarUploadTransport _transport;
 
-		// The open buffer and what it records
+		// The open buffer and what it records. The recording id outlives the close, naming the
+		// recording opened last.
 		private TrackBytes _track;
 		private string _recordingId= "";
 		private int _shotIndex;
@@ -136,6 +137,10 @@ namespace MikanXR
 
 				// The same shot opened again replaces its closed buffer, which no upload holds
 				_closedShots.RemoveAll(closed => closed.ShotKey == shotKey);
+
+				// Only the recording being written is still uploaded, so every other recording's
+				// closed shots go. One an upload holds is dropped when its post ends.
+				_closedShots.RemoveAll(closed => closed.RecordingId != recordingId && !_uploadingShotKeys.Contains(closed.ShotKey));
 
 				_track= new TrackBytes();
 				_recordingId= recordingId;
@@ -586,12 +591,13 @@ namespace MikanXR
 					return;
 				}
 
-				// A shot that landed is dropped, and one that failed stays for another try
+				// A shot that landed is dropped, and one that failed stays for another try unless a
+				// later recording has opened since
 				ClosedShot shot= job.Posts[postIndex].Shot;
 				if (shot != null)
 				{
 					_uploadingShotKeys.Remove(shot.ShotKey);
-					if (result == MikanAPIResult.Success)
+					if (result == MikanAPIResult.Success || shot.RecordingId != _recordingId)
 					{
 						_closedShots.RemoveAll(closed => closed.ShotKey == shot.ShotKey);
 					}

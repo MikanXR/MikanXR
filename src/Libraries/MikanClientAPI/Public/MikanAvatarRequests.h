@@ -14,8 +14,9 @@
 // The avatar requests are handled inside the client SDK and never reach the
 // editor's request channel. A client holds one open avatar data buffer at a time:
 // a local file the SDK appends poses to while a shot of a take records. Closed
-// buffers stay on disk until the recording stops and they are uploaded to the
-// editor over HTTP. Each request answers with a result code alone.
+// buffers stay on disk until they are uploaded to the editor over HTTP, a shot
+// of another recording opens, or the client shuts down. Each request answers
+// with a result code alone.
 
 /// Opens the avatar data buffer for a shot, named by the recording id and the
 /// shot index of a MikanRecordingShotStartedEvent. Fails while a buffer is
@@ -34,7 +35,7 @@ public:
 };
 
 /// Closes the open buffer, which completes its file. Poses are refused from here
-/// on, and the file stays on disk until it is uploaded.
+/// on, and the file stays on disk until it is uploaded or another recording opens.
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanAvatarRequests")) CloseAvatarDataBuffer : public MikanRequest
 {
 public:
@@ -112,7 +113,7 @@ public:
 /// Uploads every closed buffer of a recording, one shot after another. The
 /// response arrives once every upload has ended, and is a success only when each
 /// one succeeded. An uploaded file is removed, and a failed one stays for a later
-/// request to retry.
+/// request to retry until a shot of another recording opens.
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanAvatarRequests")) UploadAvatarDataBuffer
 	: public MikanRequest
 {

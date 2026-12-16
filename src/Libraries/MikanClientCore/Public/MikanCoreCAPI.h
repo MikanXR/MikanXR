@@ -100,7 +100,10 @@ Mikan_SetTextResponseCallback(MikanContext context, MikanTextResponseCallback ca
 /** \brief Opens the avatar data buffer for a shot of a recording.
  The buffer is a file in the system temp directory, mikan_avatars_<client>_<recording id>_<shot index>.mkavtrk,
  that poses are appended to while the shot runs. Needs no connection. Opening the shot of a closed buffer that
- was never uploaded deletes that buffer. Fails with MikanCoreResult_RequestFailed while a buffer is open, or
+ was never uploaded deletes that buffer, and opening a shot of a recording deletes the closed buffers of every
+ other recording. One an upload holds is deleted when that upload ends. Mikan_Shutdown deletes every buffer
+ left, the open one included, and Mikan_Initialize deletes the client's buffer files over a day old that an
+ earlier run left behind. Fails with MikanCoreResult_RequestFailed while a buffer is open, or
  while the file it would write is still being uploaded, and with MikanCoreResult_InvalidParam for a negative
  shot index.
 
@@ -122,8 +125,8 @@ MIKAN_CORE_CAPI(MikanCoreResult)
 Mikan_OpenAvatarDataBuffer(MikanContext context, const char* recording_id, int32_t shot_index);
 
 /** \brief Closes the open avatar data buffer, writing its trailer.
- The file joins the closed buffers, which stay on disk until they are uploaded. A buffer whose write or close
- failed is discarded.
+ The file joins the closed buffers, which stay on disk until they are uploaded, a shot of another recording
+ opens, or the client shuts down. A buffer whose write or close failed is discarded.
  */
 MIKAN_CORE_CAPI(MikanCoreResult)
 Mikan_CloseAvatarDataBuffer(MikanContext context);
@@ -159,7 +162,8 @@ Mikan_WriteAvatarPose(MikanContext context, int32_t avatar_id, int64_t client_fr
  POSTs each shot's file in turn to
  <http_base_url>/recordings/avatars?recording=<id>&shot=<shot index>&client=<client name> from the client's
  upload worker, as one upload queued behind any upload already under way. A 2xx reply is success, which deletes
- that file, and a failed file stays closed for a later call to retry. The upload's result is
+ that file, and a failed file stays closed for a later call to retry, unless a shot of another recording has
+ opened since, which deletes it. The upload's result is
  MikanCoreResult_Success only when every file succeeded, and otherwise the first failure's. On
  MikanCoreResult_Success the callback is called once from the worker when every file has ended, and on any
  other result it is never called. Fails with MikanCoreResult_NoData when the recording has no closed buffer,

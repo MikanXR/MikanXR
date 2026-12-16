@@ -1,13 +1,32 @@
 //-- includes -----
+// The sockets of the local test server, ahead of anything that could bring in windows.h
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#pragma comment(lib, "Ws2_32.lib")
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 #include <stdio.h>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "HttpDownloader.h"
@@ -19,6 +38,9 @@
 #include "MikanCoreCAPI.h"
 #include "MikanCoreTypes.h"
 #include "PathUtils.h"
+
+// The release is header only, so its throw path is tested here directly
+#include "../../../Libraries/MikanClientCore/Private/MikanAvatarUploadRelease.h"
 
 #include "unit_test.h"
 
@@ -174,6 +196,249 @@ void MIKAN_CALLBACK onTestUploadCompleted(MikanCoreResult result, void* userdata
 		upload->shutdownResult= (int)Mikan_Shutdown(upload->shutdownContext);
 	}
 }
+
+#if defined(_WIN32)
+using TestSocket= SOCKET;
+const TestSocket k_invalidTestSocket= INVALID_SOCKET;
+void closeTestSocket(TestSocket socket) { closesocket(socket); }
+#else
+using TestSocket= int;
+const TestSocket k_invalidTestSocket= -1;
+void closeTestSocket(TestSocket socket) { close(socket); }
+#endif
+
+// A local HTTP server for the upload tests, on 127.0.0.1 at a port the system picks, taking one
+// connection at a time. One that reads requests reads each whole and holds it until answerWith sets
+// a status. One that does not read accepts a connection and leaves it alone, with a small receive
+// buffer, so a large body fills the socket buffers and the client's send blocks.
+class TestUploadServer
+{
+public:
+	~TestUploadServer() { stop(); }
+
+	bool start(bool bReadRequests)
+	{
+#if defined(_WIN32)
+		WSADATA wsaData;
+		if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0)
+			return false;
+		m_bNetStarted= true;
+#endif
+		m_bReadRequests= bReadRequests;
+
+		m_listenSocket= socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		if (m_listenSocket == k_invalidTestSocket)
+			return false;
+
+		// An accepted connection takes the listening socket's buffer size
+		if (!bReadRequests)
+		{
+			const int receiveBufferBytes= 4096;
+			setsockopt(m_listenSocket, SOL_SOCKET, SO_RCVBUF, (const char*)&receiveBufferBytes,
+					   sizeof(receiveBufferBytes));
+		}
+
+		sockaddr_in address= {};
+		address.sin_family= AF_INET;
+		address.sin_addr.s_addr= htonl(INADDR_LOOPBACK);
+		address.sin_port= 0;
+		socklen_t addressLength= sizeof(address);
+		if (bind(m_listenSocket, (const sockaddr*)&address, sizeof(address)) != 0 || listen(m_listenSocket, 4) != 0
+			|| getsockname(m_listenSocket, (sockaddr*)&address, &addressLength) != 0)
+		{
+			return false;
+		}
+
+		m_port= ntohs(address.sin_port);
+		m_thread= std::thread(&TestUploadServer::serverMain, this);
+
+		return true;
+	}
+
+	void stop()
+	{
+		m_bStop= true;
+		if (m_thread.joinable())
+		{
+			m_thread.join();
+		}
+		if (m_listenSocket != k_invalidTestSocket)
+		{
+			closeTestSocket(m_listenSocket);
+			m_listenSocket= k_invalidTestSocket;
+		}
+#if defined(_WIN32)
+		if (m_bNetStarted)
+		{
+			WSACleanup();
+			m_bNetStarted= false;
+		}
+#endif
+	}
+
+	std::string getBaseUrl() const { return "http://127.0.0.1:" + std::to_string(m_port); }
+	int getConnectionCount() const { return m_connectionCount.load(); }
+	// The requests read whole
+	int getRequestCount() const { return m_requestCount.load(); }
+	// Answers the held request and every later one with the status, and a body of "ok"
+	void answerWith(int httpStatus) { m_answerStatus= httpStatus; }
+
+private:
+	// False when nothing arrived within a poll, or the server is stopping
+	bool waitReadable(TestSocket socket)
+	{
+		fd_set readable;
+		FD_ZERO(&readable);
+		FD_SET(socket, &readable);
+		timeval timeout= {0, 50 * 1000};
+		return !m_bStop && select((int)socket + 1, &readable, nullptr, nullptr, &timeout) > 0;
+	}
+
+	void serverMain()
+	{
+		while (!m_bStop)
+		{
+			if (!waitReadable(m_listenSocket))
+				continue;
+
+			const TestSocket connection= accept(m_listenSocket, nullptr, nullptr);
+			if (connection == k_invalidTestSocket)
+				continue;
+
+			++m_connectionCount;
+			serveConnection(connection);
+			closeTestSocket(connection);
+		}
+	}
+
+	void serveConnection(TestSocket connection)
+	{
+		if (!m_bReadRequests)
+		{
+			while (!m_bStop)
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+			return;
+		}
+
+		// The headers, then as many body bytes as their Content-Length names
+		std::string request;
+		size_t headerEnd= std::string::npos;
+		size_t bodyBytes= 0;
+		char block[64 * 1024];
+		while (headerEnd == std::string::npos || request.size() < headerEnd + 4 + bodyBytes)
+		{
+			if (m_bStop)
+				return;
+			if (!waitReadable(connection))
+				continue;
+
+			const int received= (int)recv(connection, block, (int)sizeof(block), 0);
+			if (received <= 0)
+				return;
+			request.append(block, (size_t)received);
+
+			if (headerEnd == std::string::npos)
+			{
+				headerEnd= request.find("\r\n\r\n");
+				if (headerEnd != std::string::npos)
+				{
+					std::string headers= request.substr(0, headerEnd);
+					for (char& c : headers)
+					{
+						c= (char)std::tolower((unsigned char)c);
+					}
+					const size_t lengthStart= headers.find("content-length:");
+					if (lengthStart != std::string::npos)
+					{
+						bodyBytes= (size_t)std::stoull(headers.substr(lengthStart + 15));
+					}
+				}
+			}
+		}
+
+		++m_requestCount;
+
+		while (m_answerStatus.load() == 0)
+		{
+			if (m_bStop)
+				return;
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+
+		const std::string reply= "HTTP/1.1 " + std::to_string(m_answerStatus.load())
+								 + " Test\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+		send(connection, reply.data(), (int)reply.size(), 0);
+	}
+
+	TestSocket m_listenSocket= k_invalidTestSocket;
+	std::thread m_thread;
+	std::atomic<bool> m_bStop= false;
+	std::atomic<int> m_answerStatus= 0;
+	std::atomic<int> m_connectionCount= 0;
+	std::atomic<int> m_requestCount= 0;
+	bool m_bReadRequests= true;
+	int m_port= 0;
+#if defined(_WIN32)
+	bool m_bNetStarted= false;
+#endif
+};
+
+// Opens a shot, writes one pose of one avatar, and closes it
+bool writeTestAvatarShot(MikanContext context, const std::string& recordingId, int32_t shotIndex)
+{
+	const int32_t parents[]= {-1};
+	const std::vector<float> restPose= makeAvatarTestFloats(7, 1.f);
+	MikanAvatarDescriptor avatar= {};
+	avatar.avatar_id= 1;
+	avatar.name= "Test Avatar";
+	avatar.model_sha256= "eeee";
+	avatar.joint_count= 1;
+	avatar.joint_names= "root";
+	avatar.joint_parents= parents;
+	avatar.rest_pose= restPose.data();
+	const std::vector<float> rootTransform= makeAvatarTestFloats(16, 10.f);
+
+	return Mikan_OpenAvatarDataBuffer(context, recordingId.c_str(), shotIndex) == MikanCoreResult_Success
+		   && Mikan_RegisterAvatar(context, &avatar) == MikanCoreResult_Success
+		   && Mikan_WriteAvatarPose(context, 1, shotIndex, rootTransform.data(), restPose.data(), 7, nullptr, 0)
+				  == MikanCoreResult_Success
+		   && Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
+}
+
+// Runs an upload on a thread of its own, sets the cancel flag once start says to, and measures
+// how long the upload took to return after it
+struct CanceledUploadTiming
+{
+	HttpDownloader::Result result;
+	std::chrono::milliseconds cancelToReturn{0};
+};
+
+CanceledUploadTiming runCanceledUpload(const std::string& url, const std::vector<uint8_t>& body,
+									   const std::function<bool()>& readyToCancel)
+{
+	CanceledUploadTiming timing;
+	std::atomic<bool> bCancel= false;
+	std::chrono::steady_clock::time_point returnedAt;
+
+	std::thread uploadThread(
+		[&]()
+		{
+			timing.result= HttpDownloader::uploadBytes(url, body.data(), body.size(), {}, &bCancel);
+			returnedAt= std::chrono::steady_clock::now();
+		});
+
+	waitForTestCondition(readyToCancel);
+	// Long enough for the upload to settle into the wait being tested
+	std::this_thread::sleep_for(std::chrono::milliseconds(300));
+	const std::chrono::steady_clock::time_point cancelAt= std::chrono::steady_clock::now();
+	bCancel= true;
+	uploadThread.join();
+
+	timing.cancelToReturn= std::chrono::duration_cast<std::chrono::milliseconds>(returnedAt - cancelAt);
+	return timing;
+}
 } // namespace
 
 //-- public interface -----
@@ -187,6 +452,13 @@ bool run_avatar_buffer_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_requests_after_shutdown);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_non_ascii_model_path);
 	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_shutdown_from_upload_callback);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_next_recording_deletes_closed);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_uploading_buffer_spared);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_shutdown_deletes_buffers);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_startup_deletes_stale_files);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_throwing_upload_releases_files);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_upload_reads_reply);
+	UNIT_TEST_MODULE_CALL_TEST(avatar_buffer_test_upload_cancel_is_prompt);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -395,16 +667,16 @@ bool avatar_buffer_test_c_api_round_trip()
 		success&= UNIT_TEST_CHECK(entryB2["rest_pose"].get<std::vector<float>>() == restPoseB2);
 	}
 
-	// Opening the next buffer keeps the closed one, which waits for its recording's upload
+	// Opening a buffer of the next recording deletes the closed one, which can no longer be uploaded
 	const std::string nextRecordingId= "take-0002";
 	const std::filesystem::path nextBufferPath= avatarBufferPath(clientName, nextRecordingId);
 	success&=
 		UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, nextRecordingId.c_str(), 0) == MikanCoreResult_Success);
-	success&= UNIT_TEST_CHECK(std::filesystem::exists(bufferPath, ec));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(bufferPath, ec));
 	success&= UNIT_TEST_CHECK(std::filesystem::exists(nextBufferPath, ec));
 
-	// Shutting down completes the open buffer, which an empty take leaves as a preamble and trailer
-	success&= UNIT_TEST_CHECK(Mikan_Shutdown(context) == MikanCoreResult_Success);
+	// Closing an empty take leaves a preamble and trailer
+	success&= UNIT_TEST_CHECK(Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success);
 
 	std::vector<uint8_t> nextBytes;
 	std::vector<AvatarTrackRecord> nextRecords;
@@ -413,6 +685,8 @@ bool avatar_buffer_test_c_api_round_trip()
 	success&= UNIT_TEST_CHECK(parseAvatarTrackBytes(nextBytes, trailerOffset, nextRecords, nextTrailer));
 	success&= UNIT_TEST_CHECK(trailerOffset == k_avatarTrackPreambleBytes && nextRecords.empty());
 	success&= UNIT_TEST_CHECK(nextTrailer.value("record_count", -1) == 0);
+
+	success&= UNIT_TEST_CHECK(Mikan_Shutdown(context) == MikanCoreResult_Success);
 
 	std::filesystem::remove(bufferPath, ec);
 	std::filesystem::remove(nextBufferPath, ec);
@@ -426,14 +700,11 @@ bool avatar_buffer_test_shots_upload_together()
 
 	const std::string clientName= "avatar_shots_test";
 	const std::string recordingId= "take-shots";
-	const std::string otherRecordingId= "take-other";
 	const std::filesystem::path shotPath0= avatarBufferPath(clientName, recordingId, 0);
 	const std::filesystem::path shotPath1= avatarBufferPath(clientName, recordingId, 1);
-	const std::filesystem::path otherPath= avatarBufferPath(clientName, otherRecordingId, 0);
 	std::error_code ec;
 	std::filesystem::remove(shotPath0, ec);
 	std::filesystem::remove(shotPath1, ec);
-	std::filesystem::remove(otherPath, ec);
 
 	MikanContext context= nullptr;
 	success&= UNIT_TEST_CHECK(Mikan_Initialize(clientName.c_str(), MikanLogLevel_Fatal, nullptr, &context)
@@ -456,7 +727,7 @@ bool avatar_buffer_test_shots_upload_together()
 	const std::vector<float> rootTransform= makeAvatarTestFloats(16, 10.f);
 	const std::vector<float> joints= makeAvatarTestFloats(7, 20.f);
 
-	// Shot 0 holds one record, shot 1 two, and another recording's shot one
+	// Shot 0 holds one record, and shot 1 two
 	const auto writeShot= [&](const std::string& shotRecordingId, int32_t shotIndex, int recordCount) -> bool
 	{
 		bool bWritten=
@@ -473,7 +744,6 @@ bool avatar_buffer_test_shots_upload_together()
 	};
 	success&= UNIT_TEST_CHECK(writeShot(recordingId, 0, 1));
 	success&= UNIT_TEST_CHECK(writeShot(recordingId, 1, 2));
-	success&= UNIT_TEST_CHECK(writeShot(otherRecordingId, 0, 1));
 
 	// Each shot is its own file, its trailer naming its shot
 	const auto checkShotFile= [&](const std::filesystem::path& path, int32_t shotIndex, size_t recordCount) -> bool
@@ -509,10 +779,9 @@ bool avatar_buffer_test_shots_upload_together()
 	success&= UNIT_TEST_CHECK(retryUpload.callCount.load() == 1);
 	success&= UNIT_TEST_CHECK(std::filesystem::exists(shotPath0, ec) && std::filesystem::exists(shotPath1, ec));
 
-	// A recording with no closed shot has nothing to send, and the other recording is untouched
+	// A recording with no closed shot has nothing to send
 	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, k_unservedBaseUrl, "take-unknown", nullptr, nullptr)
 							  == MikanCoreResult_NoData);
-	success&= UNIT_TEST_CHECK(std::filesystem::exists(otherPath, ec));
 
 	// Shot 0 opened again replaces its closed file
 	success&= UNIT_TEST_CHECK(writeShot(recordingId, 0, 3));
@@ -521,7 +790,6 @@ bool avatar_buffer_test_shots_upload_together()
 	Mikan_Shutdown(context);
 	std::filesystem::remove(shotPath0, ec);
 	std::filesystem::remove(shotPath1, ec);
-	std::filesystem::remove(otherPath, ec);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -836,6 +1104,289 @@ bool avatar_buffer_test_shutdown_from_upload_callback()
 	success&= UNIT_TEST_CHECK(uploads[1].result.load() == (int)MikanCoreResult_Canceled);
 	success&= UNIT_TEST_CHECK(uploads[2].callCount.load() == 1);
 	success&= UNIT_TEST_CHECK(uploads[2].result.load() == (int)MikanCoreResult_Canceled);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool avatar_buffer_test_next_recording_deletes_closed()
+{
+	UNIT_TEST_BEGIN("opening a shot of another recording deletes the closed buffers of the one before")
+
+	const std::string clientName= "avatar_next_test";
+	const std::filesystem::path firstPath0= avatarBufferPath(clientName, "take-first", 0);
+	const std::filesystem::path firstPath1= avatarBufferPath(clientName, "take-first", 1);
+	const std::filesystem::path secondPath0= avatarBufferPath(clientName, "take-second", 0);
+	std::error_code ec;
+	std::filesystem::remove(firstPath0, ec);
+	std::filesystem::remove(firstPath1, ec);
+	std::filesystem::remove(secondPath0, ec);
+
+	MikanContext context= nullptr;
+	success&= UNIT_TEST_CHECK(Mikan_Initialize(clientName.c_str(), MikanLogLevel_Fatal, nullptr, &context)
+							  == MikanCoreResult_Success);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// The shots of one recording stay across its shots
+	success&= UNIT_TEST_CHECK(writeTestAvatarShot(context, "take-first", 0));
+	success&= UNIT_TEST_CHECK(writeTestAvatarShot(context, "take-first", 1));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(firstPath0, ec) && std::filesystem::exists(firstPath1, ec));
+
+	// The next recording's first open deletes them, and its own file opens
+	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, "take-second", 0) == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(firstPath0, ec) && !std::filesystem::exists(firstPath1, ec));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(secondPath0, ec));
+	success&= UNIT_TEST_CHECK(Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, k_unservedBaseUrl, "take-first", nullptr, nullptr)
+							  == MikanCoreResult_NoData);
+
+	Mikan_Shutdown(context);
+	std::filesystem::remove(firstPath0, ec);
+	std::filesystem::remove(firstPath1, ec);
+	std::filesystem::remove(secondPath0, ec);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool avatar_buffer_test_uploading_buffer_spared()
+{
+	UNIT_TEST_BEGIN("a buffer an upload holds outlives the next recording's open until the upload ends")
+
+	const std::string clientName= "avatar_spared_test";
+	const std::filesystem::path firstPath= avatarBufferPath(clientName, "take-first", 0);
+	const std::filesystem::path secondPath= avatarBufferPath(clientName, "take-second", 0);
+
+	// The held upload ends in success, then in failure, and either way its file goes
+	for (const int answerStatus : {200, 500})
+	{
+		std::error_code ec;
+		std::filesystem::remove(firstPath, ec);
+		std::filesystem::remove(secondPath, ec);
+
+		TestUploadServer server;
+		success&= UNIT_TEST_CHECK(server.start(true));
+		MikanContext context= nullptr;
+		success&= UNIT_TEST_CHECK(Mikan_Initialize(clientName.c_str(), MikanLogLevel_Fatal, nullptr, &context)
+								  == MikanCoreResult_Success);
+		if (!success)
+		{
+			UNIT_TEST_COMPLETE()
+		}
+
+		success&= UNIT_TEST_CHECK(writeTestAvatarShot(context, "take-first", 0));
+
+		TestUpload upload;
+		success&= UNIT_TEST_CHECK(Mikan_UploadAvatarDataBuffer(context, server.getBaseUrl().c_str(), "take-first",
+															   onTestUploadCompleted, &upload)
+								  == MikanCoreResult_Success);
+		success&= UNIT_TEST_CHECK(waitForTestCondition([&server]() { return server.getRequestCount() == 1; }));
+
+		// The server holds the reply, so the next recording's open finds the file still uploading
+		success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, "take-second", 0) == MikanCoreResult_Success);
+		success&= UNIT_TEST_CHECK(std::filesystem::exists(firstPath, ec) && std::filesystem::exists(secondPath, ec));
+
+		server.answerWith(answerStatus);
+		success&= UNIT_TEST_CHECK(waitForTestCondition([&upload]() { return upload.callCount.load() == 1; }));
+		const MikanCoreResult expectedResult=
+			answerStatus == 200 ? MikanCoreResult_Success : MikanCoreResult_RequestFailed;
+		success&= UNIT_TEST_CHECK(upload.result.load() == (int)expectedResult);
+		success&= UNIT_TEST_CHECK(!std::filesystem::exists(firstPath, ec));
+		success&= UNIT_TEST_CHECK(std::filesystem::exists(secondPath, ec));
+
+		Mikan_Shutdown(context);
+		server.stop();
+		std::filesystem::remove(firstPath, ec);
+		std::filesystem::remove(secondPath, ec);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool avatar_buffer_test_shutdown_deletes_buffers()
+{
+	UNIT_TEST_BEGIN("shutdown deletes the open buffer and the closed ones")
+
+	const std::string clientName= "avatar_close_test";
+	const std::filesystem::path closedPath= avatarBufferPath(clientName, "take-close", 0);
+	const std::filesystem::path openPath= avatarBufferPath(clientName, "take-close", 1);
+	std::error_code ec;
+	std::filesystem::remove(closedPath, ec);
+	std::filesystem::remove(openPath, ec);
+
+	MikanContext context= nullptr;
+	success&= UNIT_TEST_CHECK(Mikan_Initialize(clientName.c_str(), MikanLogLevel_Fatal, nullptr, &context)
+							  == MikanCoreResult_Success);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	success&= UNIT_TEST_CHECK(writeTestAvatarShot(context, "take-close", 0));
+	success&= UNIT_TEST_CHECK(Mikan_OpenAvatarDataBuffer(context, "take-close", 1) == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(closedPath, ec) && std::filesystem::exists(openPath, ec));
+
+	success&= UNIT_TEST_CHECK(Mikan_Shutdown(context) == MikanCoreResult_Success);
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(closedPath, ec));
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(openPath, ec));
+
+	std::filesystem::remove(closedPath, ec);
+	std::filesystem::remove(openPath, ec);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool avatar_buffer_test_startup_deletes_stale_files()
+{
+	UNIT_TEST_BEGIN("startup deletes the client's own buffer files over a day old")
+
+	const std::string clientName= "avatar_sweep_test";
+	const std::filesystem::path tempDirectory= std::filesystem::temp_directory_path();
+	const std::filesystem::path oldPath= avatarBufferPath(clientName, "take-old", 0);
+	const std::filesystem::path newPath= avatarBufferPath(clientName, "take-new", 3);
+	const std::filesystem::path otherClientPath= avatarBufferPath("avatar_sweep_other", "take-old", 0);
+	// Of this client's prefix but not of its shape, so not one of its files
+	const std::filesystem::path unshapedPath= tempDirectory / ("mikan_avatars_" + clientName + "_take.mkavtrk");
+	const std::vector<std::filesystem::path> paths= {oldPath, newPath, otherClientPath, unshapedPath};
+
+	std::error_code ec;
+	const std::filesystem::file_time_type twoDaysAgo=
+		std::filesystem::file_time_type::clock::now() - std::chrono::hours(48);
+	for (const std::filesystem::path& path : paths)
+	{
+		{
+			std::ofstream file(path, std::ios::binary | std::ios::trunc);
+			file << "track";
+		}
+		if (path != newPath)
+		{
+			std::filesystem::last_write_time(path, twoDaysAgo, ec);
+			success&= UNIT_TEST_CHECK(!ec);
+		}
+	}
+
+	MikanContext context= nullptr;
+	success&= UNIT_TEST_CHECK(Mikan_Initialize(clientName.c_str(), MikanLogLevel_Fatal, nullptr, &context)
+							  == MikanCoreResult_Success);
+
+	success&= UNIT_TEST_CHECK(!std::filesystem::exists(oldPath, ec));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(newPath, ec));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(otherClientPath, ec));
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(unshapedPath, ec));
+
+	if (context != nullptr)
+	{
+		Mikan_Shutdown(context);
+	}
+	for (const std::filesystem::path& path : paths)
+	{
+		std::filesystem::remove(path, ec);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool avatar_buffer_test_throwing_upload_releases_files()
+{
+	UNIT_TEST_BEGIN("an upload that throws ends every file it had not ended")
+
+	const std::vector<std::filesystem::path> filePaths= {"shot_0.mkavtrk", "shot_1.mkavtrk", "shot_2.mkavtrk"};
+	std::vector<std::pair<std::filesystem::path, bool>> endedFiles;
+
+	// The upload ends its first file, then throws before reaching the other two
+	try
+	{
+		MikanAvatarUploadRelease release(filePaths, [&endedFiles](const std::filesystem::path& filePath, bool bSuccess)
+										 { endedFiles.emplace_back(filePath, bSuccess); });
+		release.endNext(true);
+		throw std::runtime_error("the upload failed");
+	}
+	catch (const std::runtime_error&)
+	{
+	}
+
+	success&= UNIT_TEST_CHECK(endedFiles.size() == 3);
+	if (endedFiles.size() == 3)
+	{
+		success&= UNIT_TEST_CHECK(endedFiles[0].first == filePaths[0] && endedFiles[0].second);
+		success&= UNIT_TEST_CHECK(endedFiles[1].first == filePaths[1] && !endedFiles[1].second);
+		success&= UNIT_TEST_CHECK(endedFiles[2].first == filePaths[2] && !endedFiles[2].second);
+	}
+
+	// An upload that ends every file leaves nothing for the release to end
+	endedFiles.clear();
+	{
+		MikanAvatarUploadRelease release(filePaths, [&endedFiles](const std::filesystem::path& filePath, bool bSuccess)
+										 { endedFiles.emplace_back(filePath, bSuccess); });
+		release.endNext(true);
+		release.endNext(false);
+		release.endNext(true);
+	}
+	success&= UNIT_TEST_CHECK(endedFiles.size() == 3);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool avatar_buffer_test_upload_reads_reply()
+{
+	UNIT_TEST_BEGIN("an upload to a local server sends its body and reads the reply")
+
+	TestUploadServer server;
+	success&= UNIT_TEST_CHECK(server.start(true));
+	server.answerWith(201);
+
+	std::vector<uint8_t> body(200 * 1024);
+	for (size_t index= 0; index < body.size(); ++index)
+	{
+		body[index]= (uint8_t)index;
+	}
+
+	const HttpDownloader::Result result=
+		HttpDownloader::uploadBytes(server.getBaseUrl() + "/upload", body.data(), body.size());
+	success&= UNIT_TEST_CHECK(result.bSuccess && !result.bCancelled);
+	success&= UNIT_TEST_CHECK(result.httpStatus == 201);
+	success&= UNIT_TEST_CHECK(result.sentBytes == body.size());
+	success&= UNIT_TEST_CHECK(result.responseBody == "ok" && result.receivedBytes == 2);
+	success&= UNIT_TEST_CHECK(server.getRequestCount() == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool avatar_buffer_test_upload_cancel_is_prompt()
+{
+	UNIT_TEST_BEGIN("a canceled upload returns within a second while the server is silent")
+
+#if defined(_WIN32)
+	// Waiting for a reply that never comes
+	{
+		TestUploadServer server;
+		success&= UNIT_TEST_CHECK(server.start(true));
+
+		const std::vector<uint8_t> body(1024, 7);
+		const CanceledUploadTiming timing= runCanceledUpload(server.getBaseUrl() + "/upload", body,
+															 [&server]() { return server.getRequestCount() == 1; });
+		success&= UNIT_TEST_CHECK(timing.result.bCancelled && !timing.result.bSuccess);
+		success&= UNIT_TEST_CHECK(timing.result.sentBytes == body.size());
+		success&= UNIT_TEST_CHECK(timing.cancelToReturn < std::chrono::seconds(1));
+	}
+
+	// Sending a body the server never reads, once the socket buffers are full
+	{
+		TestUploadServer server;
+		success&= UNIT_TEST_CHECK(server.start(false));
+
+		const std::vector<uint8_t> body(64 * 1024 * 1024, 7);
+		const CanceledUploadTiming timing= runCanceledUpload(server.getBaseUrl() + "/upload", body,
+															 [&server]() { return server.getConnectionCount() == 1; });
+		success&= UNIT_TEST_CHECK(timing.result.bCancelled && !timing.result.bSuccess);
+		success&= UNIT_TEST_CHECK(timing.result.sentBytes < body.size());
+		success&= UNIT_TEST_CHECK(timing.cancelToReturn < std::chrono::seconds(1));
+	}
+#else
+	// libcurl calls the transfer callback that reads the cancel flag about once a second while a
+	// transfer is idle, so the promptness checked here is the Windows uploader's
+#endif
 
 	UNIT_TEST_COMPLETE()
 }

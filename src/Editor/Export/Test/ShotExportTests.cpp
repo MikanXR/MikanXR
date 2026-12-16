@@ -341,7 +341,6 @@ bool writeShotAvatarTrack(const std::filesystem::path& shotFolder)
 	bSuccess&= writeAvatarPose(context, 11, 2, 5, 50.f, 7, {});
 	bSuccess&= writeAvatarPose(context, 12, k_unmappedSlot + 1, 6, 60.f, 7, {});
 	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
-	Mikan_Shutdown(context);
 
 	// The SDK names its buffer from the client name, the recording id and the shot index
 	const std::filesystem::path bufferPath=
@@ -358,6 +357,8 @@ bool writeShotAvatarTrack(const std::filesystem::path& shotFolder)
 		bSuccess&= !ec;
 	}
 	std::filesystem::remove(bufferPath, ec);
+	// The client deletes its closed buffers as it shuts down, so the copy is taken first
+	Mikan_Shutdown(context);
 	return bSuccess;
 }
 
@@ -464,7 +465,6 @@ bool writeIndexedPoseTrack(const std::filesystem::path& shotFolder, const std::v
 				   == MikanCoreResult_Success;
 	}
 	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
-	Mikan_Shutdown(context);
 
 	const std::filesystem::path bufferPath=
 		std::filesystem::temp_directory_path()
@@ -480,6 +480,8 @@ bool writeIndexedPoseTrack(const std::filesystem::path& shotFolder, const std::v
 		bSuccess&= !ec;
 	}
 	std::filesystem::remove(bufferPath, ec);
+	// The client deletes its closed buffers as it shuts down, so the copy is taken first
+	Mikan_Shutdown(context);
 	return bSuccess;
 }
 
