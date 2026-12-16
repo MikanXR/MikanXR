@@ -245,7 +245,6 @@ struct ShotManifest
 	int64_t trackFrameCount= 0;
 	bool bHasLighting= false;
 	bool bHasLights= false;
-	bool bHasAvatars= false;
 	std::vector<ShotAudioStem> audioStems;
 	std::vector<ShotManifestTexture> textures;
 	std::vector<ShotShape> shapes;
@@ -298,6 +297,8 @@ constexpr int k_environmentHeight= 64;
 inline const std::string k_colorAlphaLayoutName= "color_alpha";
 // The shot.json member holding ShotCamera, since "camera" already names the camera track file
 inline const std::string k_cameraSetupKey= "camera_setup";
+// The shot.json member naming the avatar table
+inline const std::string k_avatarsKey= "avatars";
 
 // shot_01_<scene>: the 1-based shot number in two digits and the scene name made file safe
 std::string makeShotFolderName(int32_t shotIndex, const std::string& sceneName);
@@ -373,6 +374,9 @@ std::vector<AudioStemAnchor> makeShotAnchors(const std::vector<AudioStemAnchor>&
 // never sees a partial file
 bool writeFileAtomically(const std::filesystem::path& path, const void* data, size_t size, std::string& outError);
 bool writeJsonFileAtomically(const std::filesystem::path& path, const configuru::Config& config, std::string& outError);
+// Puts every number of a parsed file that the writer wrote from a float back as that float, so a rewrite of the file
+// spells each in the digits it had and changes no member it does not set
+void restoreFloatDigits(configuru::Config& inoutConfig);
 
 // The world direction at the centre of environment map pixel (column, row): the image
 // centre looks along -Z, the top row is +Y, right of centre is +X

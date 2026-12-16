@@ -1,9 +1,7 @@
 #pragma once
 
-#include "FrameMap.h"
 #include "MikanCoreTypes.h"
 #include "MikanTypeFwd.h"
-#include "PoseTrack.h"
 #include "ShotExport.h"
 #include "TakeAudioStems.h"
 #include "TakeWriter.h"
@@ -108,8 +106,8 @@ enum class eTakeShotState : int
 // shot's folder of the recording folder. The folder is created with its final name when the shot begins, so the
 // shot's avatar tracks can be uploaded into it from then on, and the movie, the texture movies, the pose track and
 // the stems are written under its .working folder. Once the encoder and the stems are done, a worker moves the plate
-// into place and writes the shot's members, shot.json last, which marks the shot complete. Each avatar upload
-// afterwards rewrites the avatar members and shot.json on a worker.
+// into place and writes the shot's members once, shot.json last, which marks the shot complete. The avatar tracks
+// uploaded into the folder are joined by the owner's ShotAvatarJoiner once the shot is complete.
 //
 // Called from the main thread, which polls update().
 class TakeShotWriter
@@ -144,9 +142,6 @@ public:
 	// Waits for any worker, for a component going away
 	void finishNow();
 
-	// Rewrites the avatar members on a worker once the shot is finished: now, or when it finishes
-	void requestAvatarRefresh();
-
 	eTakeShotState getState() const { return m_state; }
 	bool isSettled() const;
 	bool isWorkerRunning() const { return m_thread.joinable(); }
@@ -177,22 +172,12 @@ public:
 	bool bAudioSegmentBegun= false;
 
 private:
-	enum class eJob
-	{
-		writeMembers,
-		refreshAvatars,
-	};
-
-	void startJob(eJob job);
-	// After the worker is joined. True when the shot left the writing state.
-	bool completeJob();
+	void startJob();
+	// After the worker is joined. Leaves the writing state.
+	void completeJob();
 	// Worker
 	bool writeMembers();
-	// Worker. Joins every uploaded track to the camera track and writes the avatar members.
-	bool writeAvatars();
-	// bKeepMatte carries over the matte member another program wrote into the shot.json on disk, which the in-memory
-	// manifest does not hold
-	bool writeManifest(bool bKeepMatte);
+	bool writeManifest();
 	// Worker. Moves each whole texture movie into the textures folder, and leaves a shape whose movie is missing
 	// without its binding.
 	void placeTextures();
@@ -222,15 +207,10 @@ private:
 	// Handed to the worker, which owns them while it runs
 	TakeEncoderResult m_encoderResult;
 	TakeAudioStemsResult m_audioResult;
-	// Kept after the members are written, for the avatar joins
-	PoseTrack m_stageTrack;
-	FrameMap m_frameMap;
 	ShotManifest m_manifest;
 
 	std::thread m_thread;
 	std::atomic<bool> m_bJobDone{false};
 	bool m_bJobSucceeded= false;
-	eJob m_runningJob= eJob::writeMembers;
-	std::atomic<bool> m_bAvatarRefreshPending{false};
 };
 using TakeShotWriterPtr= std::shared_ptr<TakeShotWriter>;

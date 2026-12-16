@@ -4,52 +4,9 @@
 
 #include <opencv2/imgcodecs.hpp>
 
-#include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <fstream>
 #include <system_error>
-
-namespace ShotMatteExportInternal
-{
-// The digits the JSON writer spells a double holding a float exactly in
-std::string makeFloatText(float value)
-{
-	char text[32];
-	snprintf(text, sizeof(text), "%g", value);
-	if (std::strtof(text, nullptr) != value)
-		snprintf(text, sizeof(text), "%.8g", value);
-
-	return std::string(text);
-}
-
-// A number the shot writer wrote from a float reads back as the double nearest its digits, which the JSON writer
-// spells out in 16 or 17 digits. Held as the float whose digits read back as that same double, it is written in the
-// digits it had, so a rewrite changes no member it does not set.
-void restoreFloatDigits(configuru::Config& value)
-{
-	if (value.is_float())
-	{
-		const double number= value.as_double();
-		const float narrowed= static_cast<float>(number);
-		if (std::isfinite(number) && static_cast<double>(narrowed) != number
-			&& std::strtod(makeFloatText(narrowed).c_str(), nullptr) == number)
-		{
-			value= static_cast<double>(narrowed);
-		}
-	}
-	else if (value.is_array())
-	{
-		for (configuru::Config& element : value.as_array())
-			restoreFloatDigits(element);
-	}
-	else if (value.is_object())
-	{
-		for (auto& entry : value.as_object())
-			restoreFloatDigits(entry.value());
-	}
-}
-} // namespace ShotMatteExportInternal
 
 bool ShotMatteExport::loadShotMatteSources(const std::filesystem::path& shotFolderOrManifest,
 										   ShotMatteSources& outSources, std::string& outError)
@@ -179,16 +136,6 @@ configuru::Config ShotMatteExport::makeMatteConfig(const ShotMatteInfo& info)
 	return pt;
 }
 
-void ShotMatteExport::keepMatteMember(const std::filesystem::path& shotManifestPath, configuru::Config& inoutConfig)
-{
-	configuru::Config pt;
-	std::string error;
-	if (!ShotReader::parseShotManifest(shotManifestPath, pt, error) || !pt.has_key(k_matteKey))
-		return;
-
-	inoutConfig[k_matteKey]= pt[k_matteKey];
-}
-
 bool ShotMatteExport::writeMatteToShotManifest(const std::filesystem::path& shotManifestPath, const ShotMatteInfo& info,
 											   std::string& outError)
 {
@@ -197,7 +144,7 @@ bool ShotMatteExport::writeMatteToShotManifest(const std::filesystem::path& shot
 		return false;
 
 	// An existing member is replaced where it stands and a new one goes last, so every other member keeps its place
-	ShotMatteExportInternal::restoreFloatDigits(pt);
+	ShotExport::restoreFloatDigits(pt);
 	pt[k_matteKey]= makeMatteConfig(info);
 
 	return ShotExport::writeJsonFileAtomically(shotManifestPath, pt, outError);

@@ -5,11 +5,13 @@
 #include "MulticastDelegate.h"
 #include "ObjectSystemConfigFwd.h"
 #include "ObjectSystemFwd.h"
+#include "ShotAvatarJoiner.h"
 #include "TakeRecorderOutputComponent.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 
 // One shot of a recording: a stretch of the take through one scene's camera
@@ -44,6 +46,10 @@ public:
 
 	TakeRecorderOutputSystem(ProjectManagerPtr ownerObjectSystem);
 
+	// Finishes the avatar joins asked for once the outputs are disposed, whose disposal writes the shots it finishes.
+	// The recordings stay known, so an upload for one of them after another project is loaded is still joined.
+	virtual void dispose() override;
+
 	inline static const std::string k_objectSystemClassName= "TakeRecorderOutputSystem";
 	virtual std::string getObjectSystemClassName() const { return k_objectSystemClassName; }
 
@@ -57,14 +63,6 @@ public:
 	}
 
 	// -- Recordings ----
-	// Fired on the main thread once a client's avatar track for a shot has been moved into place
-	MulticastDelegate<void(const TakeRecordingShotInfo& shot, const std::string& clientId,
-						   const std::filesystem::path& trackPath)>
-		OnAvatarTrackUploaded;
-	// Fired on the main thread once an avatar model has been moved into the recording's shared folder
-	MulticastDelegate<void(const std::string& recordingId, const std::string& modelSha256,
-						   const std::filesystem::path& modelPath)>
-		OnAvatarModelUploaded;
 	// Fired on the main thread with each recording event as the clients receive it, in the order they do
 	MulticastDelegate<void(const std::string& eventJson)> OnRecordingEventPublished;
 
@@ -75,6 +73,20 @@ public:
 	void notifyShotStarted(const TakeRecordingShotInfo& shot);
 	void notifyShotStopped(const std::string& recordingId, int32_t shotIndex);
 	void notifyRecordingStopped(const std::string& recordingId);
+	// Called by a take recorder output once a shot's members are whole. Joins the avatar tracks already uploaded into
+	// it. An empty or failed shot is never written.
+	void notifyShotWritten(const std::string& recordingId, int32_t shotIndex);
+
+	// Called on the main thread once an avatar track is in place in a shot's folder. Joins it once the shot is
+	// written.
+	void notifyAvatarTrackPlaced(const std::string& recordingId, int32_t shotIndex);
+	// Called on the main thread once an avatar model is in place in a recording's shared folder. Joins every written
+	// shot of the recording with a track uploaded.
+	void notifyAvatarModelPlaced(const std::string& recordingId);
+	// Runs the avatar joins already asked for
+	void finishAvatarJoins();
+	// The joins the system runs, for a test to look at
+	const ShotAvatarJoiner& getAvatarJoiner() const { return m_avatarJoiner; }
 
 	// A shot of a recording an output of this system began during this editor session
 	bool findShot(const std::string& recordingId, int32_t shotIndex, TakeRecordingShotInfo& outShot) const;
@@ -89,8 +101,13 @@ private:
 	{
 		std::filesystem::path sharedFolder;
 		std::map<int32_t, TakeRecordingShotInfo> shots;
+		// The shots whose members are whole
+		std::set<int32_t> writtenShots;
 	};
 
-	// Every recording begun this session, kept after it stops so its uploads find it
+	void requestAvatarJoin(const TakeRecordingEntry& entry, int32_t shotIndex);
+
+	// Every recording begun this session, kept after it stops and across projects so its uploads find it
 	std::map<std::string, TakeRecordingEntry> m_recordings;
+	ShotAvatarJoiner m_avatarJoiner;
 };

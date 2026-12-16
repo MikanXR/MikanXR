@@ -118,6 +118,6 @@ private:
 	// The lookup against the editor's loaded project and connected clients
 	void lookupRecording(const std::string& recordingId, int32_t shotIndex, const std::string& clientName,
 						 RecordingUploadLookup& outLookup) const;
-	// Tells TakeRecorderOutputSystem's listeners an upload is in place
+	// Tells TakeRecorderOutputSystem an upload is in place, which joins it into its shots
 	void onUploadPlaced(const RecordingUploadPlacement& placement) const;
 };

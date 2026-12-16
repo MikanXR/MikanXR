@@ -8,6 +8,7 @@
 #include "PoseTrack.h"
 #include "RecordingRequestHandler.h"
 #include "ShotAvatarExport.h"
+#include "ShotAvatarJoiner.h"
 #include "ShotExport.h"
 #include "ShotMatteExport.h"
 #include "ShotReader.h"
@@ -27,11 +28,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
@@ -555,6 +559,96 @@ glm::mat4 readTrackRecord(const std::vector<uint8_t>& bytes, int64_t trackOffset
 	}
 	return matrix;
 }
+// A stage space track written in time order, as the encoder writes the stage track of a shot
+PoseTrack makeTimeOrderedStageTrack()
+{
+	PoseTrackWriter writer(k_recordingId, k_imageWidth, k_imageHeight);
+	for (size_t frameIndex= 0; frameIndex < k_frameCount; ++frameIndex)
+	{
+		writer.append((int64_t)frameIndex * k_framePeriodUs, 1000000 + (int64_t)frameIndex * k_framePeriodUs,
+					  makeFramePose(frameIndex), makeFrameFocal(frameIndex), makeFrameFocal(frameIndex) + 1.0,
+					  0.5 * k_imageWidth, 0.5 * k_imageHeight + 2.0);
+	}
+
+	PoseTrack track;
+	track.loadFromJSON(writer.toConfig());
+	return track;
+}
+
+// The frame map of the time ordered stage track, each record's frame index from its time slot
+configuru::Config makeTimeOrderedFrameMapConfig()
+{
+	FrameMapWriter writer(k_recordingId);
+	for (size_t timeSlot= 0; timeSlot < k_frameCount; ++timeSlot)
+		writer.append(makeCompositorFrameIndex(timeSlot));
+	return writer.toConfig();
+}
+
+// A written shot folder as the shot writer leaves it, as far as an avatar join reads it: frames.json, camera.json
+// carried into the world, and shot.json with the camera's stage and a lens whose values are not whole, with the
+// client's avatar track uploaded into it
+bool writeJoinableShot(const std::filesystem::path& shotFolder)
+{
+	std::filesystem::create_directories(shotFolder);
+
+	ShotManifest manifest= makeManifest();
+	manifest.camera.bHasCamera= true;
+	manifest.camera.cameraId= 3;
+	manifest.camera.stageToWorld= makeStageToWorld();
+	manifest.lens.focusDistance= 1.3f;
+	manifest.lens.apertureDiameterMM= 2.7f;
+
+	std::string error;
+	return ShotExport::writeJsonFileAtomically(shotFolder / ShotExport::k_framesFileName,
+											   makeTimeOrderedFrameMapConfig(), error)
+		   && ShotExport::writeCameraTrack(makeTimeOrderedStageTrack(), makeStageToWorld(),
+										   shotFolder / ShotExport::k_cameraFileName, error)
+		   && ShotExport::writeJsonFileAtomically(shotFolder / ShotExport::k_shotFileName,
+												  ShotExport::makeShotConfig(manifest), error)
+		   && writeShotAvatarTrack(shotFolder);
+}
+
+std::string readText(const std::filesystem::path& path)
+{
+	const std::vector<uint8_t> bytes= readBytes(path);
+	return std::string(bytes.begin(), bytes.end());
+}
+
+// The lines of a JSON text without a trailing comma, so a member added after the last keeps the others' lines
+std::vector<std::string> readJsonLines(const std::string& text)
+{
+	std::vector<std::string> lines;
+	size_t begin= 0;
+	while (begin < text.size())
+	{
+		size_t end= text.find('\n', begin);
+		if (end == std::string::npos)
+			end= text.size();
+		std::string line= text.substr(begin, end - begin);
+		while (!line.empty() && (line.back() == ',' || line.back() == '\r'))
+			line.pop_back();
+		lines.push_back(line);
+		begin= end + 1;
+	}
+	return lines;
+}
+
+size_t countShotAvatars(const std::filesystem::path& shotFolder)
+{
+	configuru::Config table;
+	if (!parseJsonFile(shotFolder / ShotExport::k_avatarTableFileName, table) || !table.is_object()
+		|| !table.has_key("avatars"))
+		return 0;
+	return table["avatars"].array_size();
+}
+
+bool hasAvatarsMember(const std::filesystem::path& shotFolder)
+{
+	configuru::Config shot;
+	return parseJsonFile(shotFolder / ShotExport::k_shotFileName, shot) && shot.is_object()
+		   && shot.has_key(ShotExport::k_avatarsKey)
+		   && shot[ShotExport::k_avatarsKey].as_string() == ShotExport::k_avatarTableFileName;
+}
 } // namespace ShotExportTestsInternal
 
 bool shot_export_test_folder_names()
@@ -681,7 +775,6 @@ bool shot_export_test_shot_manifest()
 	}
 
 	manifest.bHasLighting= true;
-	manifest.bHasAvatars= true;
 	manifest.lens.focusDistance= 2.75f;
 	manifest.lens.apertureDiameterMM= 4.5f;
 	const configuru::Config fullShot= ShotExport::makeShotConfig(manifest);
@@ -695,7 +788,6 @@ bool shot_export_test_shot_manifest()
 	success&= UNIT_TEST_CHECK(fullShot["environment"]["center"].as_string() == "-Z");
 	success&= UNIT_TEST_CHECK(fullShot["environment"]["right"].as_string() == "+X");
 	success&= UNIT_TEST_CHECK(fullShot["environment"]["top"].as_string() == "+Y");
-	success&= UNIT_TEST_CHECK(fullShot["avatars"].as_string() == "avatars.json");
 
 	RecordingManifestShot first;
 	first.folder= "shot_01_Stage";
@@ -2165,8 +2257,8 @@ bool shot_export_test_late_avatar_upload()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("a track uploaded after the shot is written rewrites shot.json with its avatars, keeping a matte "
-					"written meanwhile, and a model named only once its shared file is there")
+	UNIT_TEST_BEGIN("a track uploaded after the writer wrote the shot joins into shot.json from the folder, keeping a "
+					"matte written meanwhile, and a model is named only once its shared file is there")
 	FixtureDir fixture;
 	TakeRecordingContext recording;
 	recording.recordingId= k_recordingId;
@@ -2234,10 +2326,9 @@ bool shot_export_test_late_avatar_upload()
 	success&= UNIT_TEST_CHECK(ShotMatteExport::writeMatteToShotManifest(shotPath, matteInfo, error));
 	const std::string matteText= configuru::dump_string(ShotMatteExport::makeMatteConfig(matteInfo), configuru::JSON);
 
-	// The track lands, and its upload asks the shot to join it
+	// The track lands, and its upload joins it from the shot folder
 	success&= UNIT_TEST_CHECK(writeShotAvatarTrack(writer.getShotFolder()));
-	writer.requestAvatarRefresh();
-	success&= UNIT_TEST_CHECK(waitForShotWriter(writer));
+	success&= UNIT_TEST_CHECK(ShotAvatarJoiner::joinShot(writer.getShotFolder(), fixture.sharedFolder(), error));
 	success&= UNIT_TEST_CHECK(parseJsonFile(shotPath, shot));
 	success&= UNIT_TEST_CHECK(shot["avatars"].as_string() == "avatars.json");
 	success&=
@@ -2253,10 +2344,9 @@ bool shot_export_test_late_avatar_upload()
 	}
 	success&= UNIT_TEST_CHECK(!table["avatars"][0].has_key("model"));
 
-	// Model A lands in the shared folder, and its upload asks again
+	// Model A lands in the shared folder, and its upload joins the shot again
 	writeSharedModelA(fixture.sharedFolder());
-	writer.requestAvatarRefresh();
-	success&= UNIT_TEST_CHECK(waitForShotWriter(writer));
+	success&= UNIT_TEST_CHECK(ShotAvatarJoiner::joinShot(writer.getShotFolder(), fixture.sharedFolder(), error));
 	success&= UNIT_TEST_CHECK(parseJsonFile(writer.getShotFolder() / ShotExport::k_avatarTableFileName, table));
 	success&= UNIT_TEST_CHECK(table["avatars"][0]["model"].as_string() == "../shared/avatars/" + k_shaA + ".vrm");
 	success&= UNIT_TEST_CHECK(!table["avatars"][1].has_key("model"));
@@ -2264,6 +2354,195 @@ bool shot_export_test_late_avatar_upload()
 	success&=
 		UNIT_TEST_CHECK(shot.has_key(ShotMatteExport::k_matteKey)
 						&& configuru::dump_string(shot[ShotMatteExport::k_matteKey], configuru::JSON) == matteText);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatar_join_from_the_shot_folder()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a join from a written shot folder alone writes the avatars a join with the stage track does")
+	FixtureDir fixture;
+	success&= UNIT_TEST_CHECK(writeJoinableShot(fixture.shotFolder));
+	writeSharedModelA(fixture.sharedFolder());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string error;
+	success&= UNIT_TEST_CHECK(ShotAvatarJoiner::joinShot(fixture.shotFolder, fixture.sharedFolder(), error));
+	success&= UNIT_TEST_CHECK(hasAvatarsMember(fixture.shotFolder));
+
+	// The same track joined through the stage track and the frame map in memory, into a folder of its own
+	const std::filesystem::path referenceFolder= fixture.recordingFolder / "shot_04_Reference";
+	const std::vector<std::filesystem::path> trackPaths= ShotAvatarExport::findShotTracks(fixture.shotFolder);
+	success&= UNIT_TEST_CHECK(trackPaths.size() == 1);
+	FrameMap frameMap;
+	success&= UNIT_TEST_CHECK(frameMap.loadFromJSON(makeTimeOrderedFrameMapConfig()));
+	ShotAvatarExport avatarExport;
+	avatarExport.gather(trackPaths, frameMap, makeTimeOrderedStageTrack());
+	success&= UNIT_TEST_CHECK(avatarExport.hasAvatars());
+	std::filesystem::create_directories(referenceFolder);
+	success&= UNIT_TEST_CHECK(avatarExport.write(makeStageToWorld(), referenceFolder, fixture.sharedFolder(), error));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::string joinedTable= readText(fixture.shotFolder / ShotExport::k_avatarTableFileName);
+	success&= UNIT_TEST_CHECK(!joinedTable.empty());
+	success&= UNIT_TEST_CHECK(joinedTable == readText(referenceFolder / ShotExport::k_avatarTableFileName));
+	const std::vector<uint8_t> joinedRecords= readBytes(fixture.shotFolder / ShotExport::k_avatarRecordsFileName);
+	success&= UNIT_TEST_CHECK(!joinedRecords.empty());
+	success&= UNIT_TEST_CHECK(joinedRecords == readBytes(referenceFolder / ShotExport::k_avatarRecordsFileName));
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatar_join_keeps_shot_json()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a join adds the avatars member and leaves every other member of shot.json in its digits and "
+					"place, the matte included, and a join with nothing new leaves shot.json untouched")
+	FixtureDir fixture;
+	success&= UNIT_TEST_CHECK(writeJoinableShot(fixture.shotFolder));
+	const std::filesystem::path shotPath= fixture.shotFolder / ShotExport::k_shotFileName;
+	ShotMatteInfo matteInfo;
+	matteInfo.width= 64;
+	matteInfo.height= 48;
+	matteInfo.frameCount= (int64_t)k_frameCount;
+	matteInfo.bandPx= 16;
+	std::string error;
+	success&= UNIT_TEST_CHECK(ShotMatteExport::writeMatteToShotManifest(shotPath, matteInfo, error));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::string textBefore= readText(shotPath);
+	success&= UNIT_TEST_CHECK(ShotAvatarJoiner::joinShot(fixture.shotFolder, fixture.sharedFolder(), error));
+	const std::string textAfter= readText(shotPath);
+	success&= UNIT_TEST_CHECK(hasAvatarsMember(fixture.shotFolder));
+
+	// The text is the text before with the avatars line added last
+	std::vector<std::string> linesAfter= readJsonLines(textAfter);
+	const auto avatarsLine=
+		std::find_if(linesAfter.begin(), linesAfter.end(), [](const std::string& line)
+					 { return line.find("\"" + ShotExport::k_avatarsKey + "\"") != std::string::npos; });
+	success&= UNIT_TEST_CHECK(avatarsLine != linesAfter.end());
+	if (avatarsLine != linesAfter.end())
+		linesAfter.erase(avatarsLine);
+	success&= UNIT_TEST_CHECK(linesAfter == readJsonLines(textBefore));
+	success&= UNIT_TEST_CHECK(textBefore.find("1.3,") != std::string::npos);
+
+	// Nothing new: the bytes and the write time stay
+	const auto writeTime= std::filesystem::last_write_time(shotPath);
+	std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	success&= UNIT_TEST_CHECK(ShotAvatarJoiner::joinShot(fixture.shotFolder, fixture.sharedFolder(), error));
+	success&= UNIT_TEST_CHECK(readText(shotPath) == textAfter);
+	success&= UNIT_TEST_CHECK(std::filesystem::last_write_time(shotPath) == writeTime);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatar_join_requested_during_its_join()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a track landing while its shot's join runs is joined by another join")
+	FixtureDir fixture;
+	success&= UNIT_TEST_CHECK(writeJoinableShot(fixture.shotFolder));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	// The first join holds the worker once it has read the folder and written, until the test lets it go
+	std::mutex mutex;
+	std::condition_variable changed;
+	int joinsRun= 0;
+	bool bReleased= false;
+	ShotAvatarJoiner joiner;
+	joiner.setJoinFunction(
+		[&](const std::filesystem::path& shotFolder, const std::filesystem::path& sharedFolder, std::string& outError)
+		{
+			const bool bJoined= ShotAvatarJoiner::joinShot(shotFolder, sharedFolder, outError);
+			std::unique_lock<std::mutex> lock(mutex);
+			++joinsRun;
+			changed.notify_all();
+			changed.wait(lock, [&]() { return bReleased; });
+			return bJoined;
+		});
+
+	joiner.requestJoin(fixture.shotFolder, fixture.sharedFolder());
+	{
+		std::unique_lock<std::mutex> lock(mutex);
+		success&= UNIT_TEST_CHECK(changed.wait_for(lock, std::chrono::seconds(10), [&]() { return joinsRun == 1; }));
+	}
+	success&= UNIT_TEST_CHECK(countShotAvatars(fixture.shotFolder) == 3);
+
+	// A second track lands while the first join holds the worker, and its upload asks for the shot again
+	const std::vector<std::filesystem::path> trackPaths= ShotAvatarExport::findShotTracks(fixture.shotFolder);
+	std::error_code ec;
+	if (trackPaths.size() == 1)
+	{
+		std::filesystem::copy_file(trackPaths[0],
+								   trackPaths[0].parent_path() / ("second" + ShotAvatarExport::k_trackExtension), ec);
+	}
+	success&= UNIT_TEST_CHECK(trackPaths.size() == 1 && !ec);
+	joiner.requestJoin(fixture.shotFolder, fixture.sharedFolder());
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		bReleased= true;
+	}
+	changed.notify_all();
+	joiner.finish();
+
+	success&= UNIT_TEST_CHECK(!joiner.isThreadRunning());
+	success&= UNIT_TEST_CHECK(joiner.getJoinCount() == 2 && joiner.getFailedJoinCount() == 0);
+	success&= UNIT_TEST_CHECK(countShotAvatars(fixture.shotFolder) == 6);
+	UNIT_TEST_COMPLETE()
+}
+
+bool shot_export_test_avatar_join_failure_does_not_stop_the_next()
+{
+	using namespace ShotExportTestsInternal;
+
+	UNIT_TEST_BEGIN("a join that fails, or throws, is logged and the next shot's join still runs")
+	FixtureDir fixture;
+	const std::filesystem::path brokenFolder= fixture.recordingFolder / "shot_04_Broken";
+	success&= UNIT_TEST_CHECK(writeJoinableShot(brokenFolder));
+	success&= UNIT_TEST_CHECK(writeJoinableShot(fixture.shotFolder));
+	writeBytes(brokenFolder / ShotExport::k_framesFileName, {'{', 'n', 'o', 't'});
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	ShotAvatarJoiner joiner;
+	joiner.requestJoin(brokenFolder, fixture.sharedFolder());
+	joiner.requestJoin(fixture.shotFolder, fixture.sharedFolder());
+	joiner.finish();
+	success&= UNIT_TEST_CHECK(joiner.getJoinCount() == 2 && joiner.getFailedJoinCount() == 1);
+	success&= UNIT_TEST_CHECK(!hasAvatarsMember(brokenFolder));
+	success&= UNIT_TEST_CHECK(hasAvatarsMember(fixture.shotFolder));
+
+	// A join that throws ends neither the worker nor the process
+	const std::filesystem::path secondFolder= fixture.recordingFolder / "shot_05_Second";
+	success&= UNIT_TEST_CHECK(writeJoinableShot(secondFolder));
+	ShotAvatarJoiner throwingJoiner;
+	throwingJoiner.setJoinFunction(
+		[&](const std::filesystem::path& shotFolder, const std::filesystem::path& sharedFolder, std::string& outError)
+		{
+			if (shotFolder == brokenFolder)
+				throw std::runtime_error("broken");
+			return ShotAvatarJoiner::joinShot(shotFolder, sharedFolder, outError);
+		});
+	throwingJoiner.requestJoin(brokenFolder, fixture.sharedFolder());
+	throwingJoiner.requestJoin(secondFolder, fixture.sharedFolder());
+	throwingJoiner.finish();
+	success&= UNIT_TEST_CHECK(throwingJoiner.getJoinCount() == 2 && throwingJoiner.getFailedJoinCount() == 1);
+	success&= UNIT_TEST_CHECK(hasAvatarsMember(secondFolder));
 	UNIT_TEST_COMPLETE()
 }
 
@@ -2296,5 +2575,9 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_skip_uncomposited_client_frames);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatars_join_falls_back_to_frame_indices);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_late_avatar_upload);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatar_join_from_the_shot_folder);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatar_join_keeps_shot_json);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatar_join_requested_during_its_join);
+	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_avatar_join_failure_does_not_stop_the_next);
 	UNIT_TEST_MODULE_END()
 }

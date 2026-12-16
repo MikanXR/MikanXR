@@ -4,6 +4,7 @@
 #include "MikanServer.h"
 #include "ProjectConfig.h"
 #include "RecordingRequestHandler.h"
+#include "ShotAvatarExport.h"
 
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
@@ -21,6 +22,12 @@ TakeRecorderOutputSystem::TakeRecorderOutputSystem(ProjectManagerPtr ownerObject
 {
 }
 
+void TakeRecorderOutputSystem::dispose()
+{
+	Super::dispose();
+	finishAvatarJoins();
+}
+
 // -- Recordings ----
 void TakeRecorderOutputSystem::notifyRecordingStarted(const std::string& recordingId,
 													  const std::filesystem::path& sharedFolder)
@@ -28,6 +35,7 @@ void TakeRecorderOutputSystem::notifyRecordingStarted(const std::string& recordi
 	TakeRecordingEntry& entry= m_recordings[recordingId];
 	entry.sharedFolder= sharedFolder;
 	entry.shots.clear();
+	entry.writtenShots.clear();
 
 	if (MikanServer* mikanServer= MikanServer::getInstance())
 		mikanServer->getRecordingRequestHandler()->publishRecordingStartedEvent(recordingId);
@@ -59,6 +67,51 @@ void TakeRecorderOutputSystem::notifyRecordingStopped(const std::string& recordi
 		mikanServer->getRecordingRequestHandler()->publishRecordingStoppedEvent(recordingId);
 	if (OnRecordingEventPublished)
 		OnRecordingEventPublished(RecordingRequestHandler::makeRecordingStoppedEventJson(recordingId));
+}
+
+void TakeRecorderOutputSystem::notifyShotWritten(const std::string& recordingId, int32_t shotIndex)
+{
+	auto recordingIt= m_recordings.find(recordingId);
+	if (recordingIt == m_recordings.end() || recordingIt->second.shots.count(shotIndex) == 0)
+		return;
+
+	recordingIt->second.writtenShots.insert(shotIndex);
+	// A track uploaded while the shot was being written is joined now
+	requestAvatarJoin(recordingIt->second, shotIndex);
+}
+
+void TakeRecorderOutputSystem::notifyAvatarTrackPlaced(const std::string& recordingId, int32_t shotIndex)
+{
+	auto recordingIt= m_recordings.find(recordingId);
+	if (recordingIt == m_recordings.end() || recordingIt->second.writtenShots.count(shotIndex) == 0)
+		return;
+
+	requestAvatarJoin(recordingIt->second, shotIndex);
+}
+
+// A model lands in the recording's shared folder, so every shot of the recording may now name it
+void TakeRecorderOutputSystem::notifyAvatarModelPlaced(const std::string& recordingId)
+{
+	auto recordingIt= m_recordings.find(recordingId);
+	if (recordingIt == m_recordings.end())
+		return;
+
+	for (const int32_t shotIndex : recordingIt->second.writtenShots)
+	{
+		requestAvatarJoin(recordingIt->second, shotIndex);
+	}
+}
+
+void TakeRecorderOutputSystem::finishAvatarJoins() { m_avatarJoiner.finish(); }
+
+// A shot with no track uploaded asks for nothing, so a session with no avatars starts no join thread
+void TakeRecorderOutputSystem::requestAvatarJoin(const TakeRecordingEntry& entry, int32_t shotIndex)
+{
+	auto shotIt= entry.shots.find(shotIndex);
+	if (shotIt == entry.shots.end() || ShotAvatarExport::findShotTracks(shotIt->second.shotFolder).empty())
+		return;
+
+	m_avatarJoiner.requestJoin(shotIt->second.shotFolder, entry.sharedFolder);
 }
 
 bool TakeRecorderOutputSystem::findShot(const std::string& recordingId, int32_t shotIndex,

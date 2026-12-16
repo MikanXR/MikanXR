@@ -1,8 +1,9 @@
 #include "TakeShotWriter.h"
 #include "Logger.h"
 #include "MikanProfiler.h"
+#include "FrameMap.h"
+#include "PoseTrack.h"
 #include "ShotAvatarExport.h"
-#include "ShotMatteExport.h"
 
 #include <configuru.hpp>
 
@@ -206,7 +207,7 @@ void TakeShotWriter::startWriting(TakeAudioStemsResult&& audioResult)
 	}
 
 	m_state= eTakeShotState::writing;
-	startJob(eJob::writeMembers);
+	startJob();
 }
 
 bool TakeShotWriter::update()
@@ -215,29 +216,18 @@ bool TakeShotWriter::update()
 		return false;
 
 	m_thread.join();
-	return completeJob();
+	completeJob();
+	return true;
 }
 
-bool TakeShotWriter::completeJob()
+void TakeShotWriter::completeJob()
 {
-	bool bLeftWriting= false;
-	if (m_runningJob == eJob::writeMembers)
-	{
-		m_state= m_bJobSucceeded ? eTakeShotState::finished : eTakeShotState::failed;
-		bLeftWriting= true;
+	m_state= m_bJobSucceeded ? eTakeShotState::finished : eTakeShotState::failed;
 
-		// The worker is done with them
-		m_encoderResult= TakeEncoderResult();
-		m_audioResult= TakeAudioStemsResult();
-		m_setup.meshes.clear();
-	}
-
-	if (m_state == eTakeShotState::finished && m_bAvatarRefreshPending)
-	{
-		startJob(eJob::refreshAvatars);
-	}
-
-	return bLeftWriting;
+	// The worker is done with them
+	m_encoderResult= TakeEncoderResult();
+	m_audioResult= TakeAudioStemsResult();
+	m_setup.meshes.clear();
 }
 
 void TakeShotWriter::finishNow()
@@ -253,20 +243,10 @@ void TakeShotWriter::finishNow()
 		startWriting(std::move(m_audioResult));
 	}
 
-	// Completing a write can start the avatar join of a track that landed meanwhile
-	while (m_thread.joinable())
+	if (m_thread.joinable())
 	{
 		m_thread.join();
 		completeJob();
-	}
-}
-
-void TakeShotWriter::requestAvatarRefresh()
-{
-	m_bAvatarRefreshPending= true;
-	if (m_state == eTakeShotState::finished && !m_thread.joinable())
-	{
-		startJob(eJob::refreshAvatars);
 	}
 }
 
@@ -305,28 +285,16 @@ RecordingManifestShot TakeShotWriter::getManifestEntry() const
 	return entry;
 }
 
-void TakeShotWriter::startJob(eJob job)
+void TakeShotWriter::startJob()
 {
-	m_runningJob= job;
 	m_bJobDone= false;
 	m_bJobSucceeded= false;
 	m_thread= std::thread(
-		[this, job]()
+		[this]()
 		{
 			MIKAN_PROFILE_THREAD("Recorder shot writer");
 
-			bool bSucceeded= false;
-			if (job == eJob::writeMembers)
-			{
-				bSucceeded= writeMembers();
-			}
-			else
-			{
-				m_bAvatarRefreshPending= false;
-				bSucceeded= writeAvatars() && writeManifest(true);
-			}
-
-			m_bJobSucceeded= bSucceeded;
+			m_bJobSucceeded= writeMembers();
 			m_bJobDone= true;
 		});
 }
@@ -353,18 +321,20 @@ bool TakeShotWriter::writeMembers()
 
 	// The camera track, carried from the stage into the world
 	const std::filesystem::path stageTrackPath= workingFolder / (k_movieStem + ".pose.json");
-	if (!loadStageTrack(stageTrackPath, m_stageTrack, m_error)
-		|| !ShotExport::writeCameraTrack(m_stageTrack, m_setup.stageToWorld,
-										 m_shotFolder / ShotExport::k_cameraFileName, m_error))
+	PoseTrack stageTrack;
+	if (!loadStageTrack(stageTrackPath, stageTrack, m_error)
+		|| !ShotExport::writeCameraTrack(stageTrack, m_setup.stageToWorld, m_shotFolder / ShotExport::k_cameraFileName,
+										 m_error))
 	{
 		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
 		return false;
 	}
 
-	// The frame map, kept for the avatar joins of uploads to come
+	// The frame map, which the avatar joins read, checked to load
 	const std::filesystem::path frameMapPath= m_shotFolder / ShotExport::k_framesFileName;
 	std::filesystem::rename(workingFolder / (k_movieStem + ".frames.json"), frameMapPath, ec);
-	if (ec || !ShotAvatarExport::loadFrameMap(frameMapPath, m_frameMap))
+	FrameMap frameMap;
+	if (ec || !ShotAvatarExport::loadFrameMap(frameMapPath, frameMap))
 	{
 		m_error= "Could not place the frame map in " + m_shotFolder.string();
 		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
@@ -510,21 +480,16 @@ bool TakeShotWriter::writeMembers()
 	m_manifest.camera.bHasCamera= true;
 	m_manifest.camera.cameraId= m_setup.cameraId;
 	m_manifest.camera.stageToWorld= m_setup.stageToWorld;
-	m_manifest.imageWidth= m_stageTrack.getImageWidth();
-	m_manifest.imageHeight= m_stageTrack.getImageHeight();
-	m_manifest.frameCount= static_cast<int64_t>(m_stageTrack.getFrameCount());
-	m_manifest.frameRate= m_stageTrack.getFrameRate();
+	m_manifest.imageWidth= stageTrack.getImageWidth();
+	m_manifest.imageHeight= stageTrack.getImageHeight();
+	m_manifest.frameCount= static_cast<int64_t>(stageTrack.getFrameCount());
+	m_manifest.frameRate= stageTrack.getFrameRate();
 	m_manifest.durationUs=
-		m_stageTrack.getFrameCount() > 0 ? m_stageTrack.getFrame(m_stageTrack.getFrameCount() - 1).timeUs : 0;
+		stageTrack.getFrameCount() > 0 ? stageTrack.getFrame(stageTrack.getFrameCount() - 1).timeUs : 0;
 
 	std::filesystem::remove_all(workingFolder, ec);
 
-	// Any track uploaded while the shot was finishing is joined now, and one that lands later asks again
-	m_bAvatarRefreshPending= false;
-	if (!writeAvatars())
-		return false;
-
-	return writeManifest(false);
+	return writeManifest();
 }
 
 void TakeShotWriter::placeTextures()
@@ -605,45 +570,10 @@ void TakeShotWriter::placeShapeMeshes()
 	}
 }
 
-bool TakeShotWriter::writeAvatars()
-{
-	const std::vector<std::filesystem::path> trackPaths= ShotAvatarExport::findShotTracks(m_shotFolder);
-	if (trackPaths.empty())
-	{
-		m_manifest.bHasAvatars= false;
-		return true;
-	}
-
-	ShotAvatarExport avatarExport;
-	avatarExport.gather(trackPaths, m_frameMap, m_stageTrack);
-	if (!avatarExport.hasAvatars())
-	{
-		m_manifest.bHasAvatars= false;
-		return true;
-	}
-
-	std::string error;
-	if (!avatarExport.write(m_setup.stageToWorld, m_shotFolder, m_recording.getSharedFolder(), error))
-	{
-		m_error= error;
-		MIKAN_MT_LOG_ERROR("TakeShotWriter")
-			<< "Could not write the avatars of " << m_shotFolder.string() << ": " << error;
-		return false;
-	}
-
-	m_manifest.bHasAvatars= true;
-	return true;
-}
-
-bool TakeShotWriter::writeManifest(bool bKeepMatte)
+bool TakeShotWriter::writeManifest()
 {
 	const std::filesystem::path manifestPath= m_shotFolder / ShotExport::k_shotFileName;
-	configuru::Config pt= ShotExport::makeShotConfig(m_manifest);
-	if (bKeepMatte)
-	{
-		ShotMatteExport::keepMatteMember(manifestPath, pt);
-	}
-	if (!ShotExport::writeJsonFileAtomically(manifestPath, pt, m_error))
+	if (!ShotExport::writeJsonFileAtomically(manifestPath, ShotExport::makeShotConfig(m_manifest), m_error))
 	{
 		MIKAN_MT_LOG_ERROR("TakeShotWriter") << m_error;
 		return false;
@@ -655,7 +585,7 @@ bool TakeShotWriter::writeManifest(bool bKeepMatte)
 										<< m_manifest.shapes.size() << " shapes, " << m_manifest.textures.size()
 										<< " texture movies, " << m_setup.lights.size() << " spot lights, "
 										<< m_setup.pixelGrids.size() << " pixel grids, " << m_manifest.audioStems.size()
-										<< " audio stems" << (m_manifest.bHasAvatars ? ", avatars" : "");
+										<< " audio stems";
 	return true;
 }
 

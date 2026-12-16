@@ -689,8 +689,7 @@ TakeRecorderOutputComponent::TakeRecorderOutputComponent(MikanObjectWeakPtr owne
 	m_bWantsUpdate= true;
 }
 
-// A component that was never disposed still leaves the system's delegates
-TakeRecorderOutputComponent::~TakeRecorderOutputComponent() { unbindFromOwnerSystem(); }
+TakeRecorderOutputComponent::~TakeRecorderOutputComponent()= default;
 
 void TakeRecorderOutputComponent::update(float deltaSeconds)
 {
@@ -725,24 +724,18 @@ void TakeRecorderOutputComponent::dispose()
 
 	for (const TakeShotWriterPtr& shot : m_shots)
 	{
-		const bool bWasSettled= shot->isSettled();
 		if (shot->getState() == eTakeShotState::encoding)
 		{
 			shot->startWriting(m_audioStems.takeSegmentResult(shot->audioSegmentKey));
 		}
 		shot->finishNow();
-		if (!bWasSettled)
-		{
-			onShotSettled(*shot);
-		}
 	}
+	releaseSettledShots();
 	tryCompleteRecording();
 	// Waits for the threads of the opens, abandoned or not, so none outlives the component
 	m_audioStems.shutdown();
 	m_shots.clear();
-	m_recordingShots.clear();
 
-	unbindFromOwnerSystem();
 	m_readback.reset();
 	m_sourceReadbacks.clear();
 	m_shotLights.clear();
@@ -1135,11 +1128,11 @@ bool TakeRecorderOutputComponent::beginRecording()
 
 	m_recordingId= m_recording->context.recordingId;
 	m_nextShotIndex= 0;
-	m_recordingShots.clear();
+	m_releasedFramesWritten= 0;
+	m_releasedFramesDropped= 0;
 	m_lastRecordingPath= PathUtils::makeStoredProjectPath(recordingFolder);
 	m_state= eTakeRecorderState::recording;
 
-	bindToOwnerSystem();
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
 	{
 		ownerSystem->notifyRecordingStarted(m_recordingId, sharedFolder);
@@ -1214,7 +1207,6 @@ bool TakeRecorderOutputComponent::beginShot(TakeShotSetup&& setup, const ShotSet
 	m_pendingFrame= PendingFrame();
 	m_currentShot= shot;
 	m_shots.push_back(shot);
-	m_recordingShots.push_back(shot);
 	++m_nextShotIndex;
 
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
@@ -1729,30 +1721,35 @@ void TakeRecorderOutputComponent::updateShots()
 		{
 			shot->startWriting(m_audioStems.takeSegmentResult(shot->audioSegmentKey));
 			shot->audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;
-			if (shot->isSettled())
-			{
-				onShotSettled(*shot);
-			}
 		}
 
-		if (shot->update())
+		shot->update();
+	}
+
+	releaseSettledShots();
+	tryCompleteRecording();
+}
+
+void TakeRecorderOutputComponent::releaseSettledShots()
+{
+	for (const TakeShotWriterPtr& shot : m_shots)
+	{
+		if (shot->isSettled())
 		{
 			onShotSettled(*shot);
 		}
 	}
 
-	// A shot that left nothing has nothing an upload could reach
 	m_shots.erase(
-		std::remove_if(
-			m_shots.begin(), m_shots.end(), [](const TakeShotWriterPtr& shot)
-			{ return shot->getState() == eTakeShotState::empty || shot->getState() == eTakeShotState::failed; }),
+		std::remove_if(m_shots.begin(), m_shots.end(), [](const TakeShotWriterPtr& shot) { return shot->isSettled(); }),
 		m_shots.end());
-
-	tryCompleteRecording();
 }
 
-void TakeRecorderOutputComponent::onShotSettled(TakeShotWriter& shot)
+void TakeRecorderOutputComponent::onShotSettled(const TakeShotWriter& shot)
 {
+	m_releasedFramesWritten+= shot.getFramesWritten();
+	m_releasedFramesDropped+= shot.getFramesDropped();
+
 	if (!m_recording || shot.getRecording().recordingId != m_recording->context.recordingId)
 		return;
 
@@ -1763,9 +1760,16 @@ void TakeRecorderOutputComponent::onShotSettled(TakeShotWriter& shot)
 				  [](const RecordingManifestShot& a, const RecordingManifestShot& b)
 				  { return a.shotIndex < b.shotIndex; });
 		writeRecordingManifest();
+
+		// Its members are whole, so the avatar tracks uploaded into it can be joined
+		if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
+		{
+			ownerSystem->notifyShotWritten(m_recording->context.recordingId, shot.getShotIndex());
+		}
 	}
 	else if (shot.getState() == eTakeShotState::failed)
 	{
+		m_recording->bAnyShotFailed= true;
 		m_lastError=
 			shot.getEncoderFailed() ? toRecorderError(shot.getEncoderError()) : eTakeRecorderError::writeFailed;
 	}
@@ -1788,14 +1792,8 @@ void TakeRecorderOutputComponent::writeRecordingManifest()
 
 void TakeRecorderOutputComponent::tryCompleteRecording()
 {
-	if (m_state != eTakeRecorderState::finishing)
+	if (m_state != eTakeRecorderState::finishing || !m_shots.empty())
 		return;
-
-	for (const TakeShotWriterPtr& shot : m_recordingShots)
-	{
-		if (!shot->isSettled())
-			return;
-	}
 
 	completeRecording();
 }
@@ -1807,12 +1805,7 @@ void TakeRecorderOutputComponent::completeRecording()
 	// A recording none of whose shots took a frame leaves nothing
 	if (m_recording && m_recording->finishedShots.empty())
 	{
-		bool bAnyShotKept= false;
-		for (const TakeShotWriterPtr& shot : m_recordingShots)
-		{
-			bAnyShotKept|= shot->getState() == eTakeShotState::failed;
-		}
-		if (!bAnyShotKept)
+		if (!m_recording->bAnyShotFailed)
 		{
 			std::error_code ec;
 			std::filesystem::remove_all(m_recording->context.recordingFolder, ec);
@@ -1842,57 +1835,6 @@ void TakeRecorderOutputComponent::discardArming()
 {
 	m_audioStems.cancel();
 	m_state= eTakeRecorderState::idle;
-}
-
-void TakeRecorderOutputComponent::onAvatarTrackUploaded(const TakeRecordingShotInfo& shotInfo,
-														const std::string& clientId,
-														const std::filesystem::path& trackPath)
-{
-	for (const TakeShotWriterPtr& shot : m_shots)
-	{
-		if (shot->getRecording().recordingId == shotInfo.recordingId && shot->getShotIndex() == shotInfo.shotIndex)
-		{
-			shot->requestAvatarRefresh();
-		}
-	}
-}
-
-// A model lands in the recording's shared folder, so every shot of the recording may now name it
-void TakeRecorderOutputComponent::onAvatarModelUploaded(const std::string& recordingId, const std::string& modelSha256,
-														const std::filesystem::path& modelPath)
-{
-	for (const TakeShotWriterPtr& shot : m_shots)
-	{
-		if (shot->getRecording().recordingId == recordingId)
-		{
-			shot->requestAvatarRefresh();
-		}
-	}
-}
-
-void TakeRecorderOutputComponent::bindToOwnerSystem()
-{
-	if (!m_boundSystem.expired())
-		return;
-
-	TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem();
-	if (!ownerSystem)
-		return;
-
-	ownerSystem->OnAvatarTrackUploaded+= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarTrackUploaded);
-	ownerSystem->OnAvatarModelUploaded+= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarModelUploaded);
-	m_boundSystem= ownerSystem;
-}
-
-void TakeRecorderOutputComponent::unbindFromOwnerSystem()
-{
-	TakeRecorderOutputSystemPtr boundSystem= m_boundSystem.lock();
-	if (!boundSystem)
-		return;
-
-	boundSystem->OnAvatarTrackUploaded-= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarTrackUploaded);
-	boundSystem->OnAvatarModelUploaded-= MakeDelegate(this, &TakeRecorderOutputComponent::onAvatarModelUploaded);
-	m_boundSystem.reset();
 }
 
 ProjectManagerPtr TakeRecorderOutputComponent::findProjectManager() const
@@ -1929,8 +1871,8 @@ eTakeRecorderError TakeRecorderOutputComponent::toRecorderError(eTakeEncoderErro
 
 int64_t TakeRecorderOutputComponent::getFramesWritten() const
 {
-	int64_t framesWritten= 0;
-	for (const TakeShotWriterPtr& shot : m_recordingShots)
+	int64_t framesWritten= m_releasedFramesWritten;
+	for (const TakeShotWriterPtr& shot : m_shots)
 	{
 		framesWritten+= shot->getFramesWritten();
 	}
@@ -1939,8 +1881,8 @@ int64_t TakeRecorderOutputComponent::getFramesWritten() const
 
 int64_t TakeRecorderOutputComponent::getFramesDropped() const
 {
-	int64_t framesDropped= 0;
-	for (const TakeShotWriterPtr& shot : m_recordingShots)
+	int64_t framesDropped= m_releasedFramesDropped;
+	for (const TakeShotWriterPtr& shot : m_shots)
 	{
 		framesDropped+= shot->getFramesDropped();
 	}

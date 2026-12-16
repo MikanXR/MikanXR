@@ -103,7 +103,8 @@ private:
 // each item's world transform and the camera's focus and aperture are sampled as the frame arrives and kept with its
 // metadata, so they too ride with the plate frame composited in the same tick. A shot's last frame is read back as the
 // shot ends. Each shot's encoder and member writer run on threads of their own, which update() polls, and the recording
-// is over once every shot is written.
+// is over once every shot is written. A shot is released once it has settled, keeping only the numbers the status and
+// recording.json read, and a written shot is handed to the owner system, which joins its avatar uploads.
 //
 // Each audio source records from the moment its open completes after the arming until the recording is over, and
 // each shot is one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a
@@ -221,6 +222,8 @@ public:
 	void setLensReader(LensReader reader) { m_lensReader= std::move(reader); }
 	// The system that hears the recording's events, for a component no object system owns
 	void setOwnerSystemOverride(TakeRecorderOutputSystemPtr ownerSystem) { m_ownerSystemOverride= ownerSystem; }
+	// The writer of the shot being recorded, empty when none is
+	std::weak_ptr<TakeShotWriter> getCurrentShotWriter() const { return m_currentShot; }
 
 	// -- Output interface ----
 	virtual void writeFrame(const OutputFrame& frame) override;
@@ -327,6 +330,8 @@ private:
 	{
 		TakeRecordingContext context;
 		std::vector<RecordingManifestShot> finishedShots;
+		// A shot that could not be written keeps the recording's folder
+		bool bAnyShotFailed= false;
 	};
 
 	// A texture source the current shot records, read back beside the video frame
@@ -366,9 +371,11 @@ private:
 	void endShot();
 	// Ends the current shot and, once its shots are written, the recording
 	void requestStop();
-	// Hands each shot whose encoder is done its audio and starts its writer, and settles the written shots
+	// Hands each shot whose encoder is done its audio and starts its writer, and releases the settled shots
 	void updateShots();
-	void onShotSettled(TakeShotWriter& shot);
+	// Serves everything that reads a settled shot and releases it
+	void releaseSettledShots();
+	void onShotSettled(const TakeShotWriter& shot);
 	void writeRecordingManifest();
 	// Ends the recording once a stop is requested and every shot is written
 	void tryCompleteRecording();
@@ -385,14 +392,8 @@ private:
 	bool mutedAudioSourcesFromJsonString(const std::string& jsonText);
 	std::string mutedAudioSourcesToJsonString() const;
 	std::string audioLevelsToJsonString() const;
-	void onAvatarTrackUploaded(const struct TakeRecordingShotInfo& shot, const std::string& clientId,
-							   const std::filesystem::path& trackPath);
-	void onAvatarModelUploaded(const std::string& recordingId, const std::string& modelSha256,
-							   const std::filesystem::path& modelPath);
 	ProjectManagerPtr findProjectManager() const;
 	TakeRecorderOutputSystemPtr findOwnerSystem() const;
-	void bindToOwnerSystem();
-	void unbindFromOwnerSystem();
 
 	static eTakeRecorderError toRecorderError(eTakeEncoderError error);
 
@@ -405,12 +406,13 @@ private:
 	std::string m_recordingId;
 	std::unique_ptr<ActiveRecording> m_recording;
 	int32_t m_nextShotIndex= 0;
-	// Every shot of this session, kept after it is written so later avatar uploads find it. The last is the shot
-	// being recorded while the recorder is recording.
+	// The shots of the recording in progress that have not settled, in order. The last is the shot being recorded
+	// while the recorder is recording.
 	std::vector<TakeShotWriterPtr> m_shots;
 	TakeShotWriterPtr m_currentShot;
-	// The shots of the recording in progress, in order
-	std::vector<TakeShotWriterPtr> m_recordingShots;
+	// The frames written and dropped by the released shots of the recording in progress, or of the last one
+	int64_t m_releasedFramesWritten= 0;
+	int64_t m_releasedFramesDropped= 0;
 
 	std::unique_ptr<OutputFrameReadback> m_readback;
 	// One per texture source of the current shot, in its order
@@ -451,6 +453,4 @@ private:
 	ItemTransformReader m_itemTransformReader;
 	LensReader m_lensReader;
 	TakeRecorderOutputSystemWeakPtr m_ownerSystemOverride;
-	// The system whose uploads this component listens to
-	TakeRecorderOutputSystemWeakPtr m_boundSystem;
 };

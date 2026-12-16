@@ -3,10 +3,15 @@
 
 #include "AudioCapture.h"
 #include "AudioStemAnchor.h"
+#include "AvatarTrack.h"
+#include "MikanCoreCAPI.h"
+#include "MikanObject.h"
 #include "MikanVariantTypes.h"
 #include "MovieDecoder.h"
 #include "PathUtils.h"
+#include "RecordingRequestHandler.h"
 #include "RGBPixelGridComponent.h"
+#include "ShotAvatarJoiner.h"
 #include "ShotExport.h"
 #include "SurfaceShapeComponent.h"
 #include "TakeAudioStems.h"
@@ -3200,6 +3205,291 @@ bool take_recorder_test_audio_wait_counts_from_the_last_open()
 	UNIT_TEST_COMPLETE()
 }
 
+namespace
+{
+const std::string k_avatarTestModelSha= "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+// A client's avatar track for a shot, written through the client SDK with a pose on each of the shot's frame indices
+// from firstFrameIndex, and placed where its upload lands in the shot folder. The client publishes under the editor's
+// frame indices, so the join goes by frame index.
+bool placeTestAvatarTrack(const std::filesystem::path& shotFolder, const std::string& recordingId, int32_t shotIndex,
+						  const std::string& clientName, int64_t firstFrameIndex)
+{
+	MikanContext context= nullptr;
+	if (Mikan_Initialize(clientName.c_str(), MikanLogLevel_Error, nullptr, &context) != MikanCoreResult_Success
+		|| context == nullptr)
+		return false;
+
+	const int32_t parents[1]= {-1};
+	const float rest[7]= {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f};
+	MikanAvatarDescriptor avatar= {};
+	avatar.avatar_id= 1;
+	avatar.name= "Performer";
+	avatar.model_sha256= k_avatarTestModelSha.c_str();
+	avatar.joint_count= 1;
+	avatar.joint_names= "root";
+	avatar.joint_parents= parents;
+	avatar.rest_pose= rest;
+
+	const float root[16]= {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f};
+	bool bSuccess= Mikan_OpenAvatarDataBuffer(context, recordingId.c_str(), shotIndex) == MikanCoreResult_Success;
+	bSuccess&= Mikan_RegisterAvatar(context, &avatar) == MikanCoreResult_Success;
+	for (int index= 0; index < k_testShotFrames; ++index)
+	{
+		bSuccess&= Mikan_WriteAvatarPose(context, 1, firstFrameIndex + index, root, rest, 7, nullptr, 0)
+				   == MikanCoreResult_Success;
+	}
+	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
+
+	// The SDK names its buffer from the client name, the recording id and the shot index
+	const std::filesystem::path bufferPath=
+		std::filesystem::temp_directory_path()
+		/ ("mikan_avatars_" + AvatarTrack::sanitizeClientName(clientName) + "_"
+		   + AvatarTrack::sanitizeClientName(recordingId) + "_" + std::to_string(shotIndex) + ".mkavtrk");
+	std::error_code ec;
+	if (bSuccess)
+	{
+		const std::filesystem::path trackPath=
+			RecordingRequestHandler::makeAvatarTrackPath(shotFolder, recordingId, shotIndex, clientName);
+		std::filesystem::create_directories(trackPath.parent_path(), ec);
+		std::filesystem::copy_file(bufferPath, trackPath, std::filesystem::copy_options::overwrite_existing, ec);
+		bSuccess&= !ec;
+	}
+	std::filesystem::remove(bufferPath, ec);
+	// The client deletes its closed buffers as it shuts down, so the copy is taken first
+	Mikan_Shutdown(context);
+	return bSuccess;
+}
+
+// The avatar table entries of a shot, 0 when it has no table
+size_t countTestShotAvatars(const std::filesystem::path& shotFolder)
+{
+	const configuru::Config table= parseTakeRecorderJsonFile(shotFolder / ShotExport::k_avatarTableFileName);
+	return table.is_object() && table.has_key("avatars") ? table["avatars"].array_size() : 0;
+}
+
+bool hasTestAvatarsMember(const std::filesystem::path& shotFolder)
+{
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / ShotExport::k_shotFileName);
+	return shot.is_object() && shot.has_key(ShotExport::k_avatarsKey)
+		   && shot[ShotExport::k_avatarsKey].as_string() == ShotExport::k_avatarTableFileName;
+}
+
+// The first shot's folder of the only recording in the fixture
+std::filesystem::path findTestFirstShotFolder(const TakeRecorderFixtureDir& fixture)
+{
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	return recordingFolder.empty() ? std::filesystem::path() : recordingFolder / "shot_01_Scene_1";
+}
+
+// As makeScriptedTakeRecorder, owned by an object of the system, so it can be disposed
+TakeRecorderOutputComponentPtr makeOwnedScriptedTakeRecorder(TakeRecorderOutputSystemPtr system, MikanObjectPtr object)
+{
+	auto component= std::make_shared<TakeRecorderOutputComponent>(object);
+	component->setDefinition(std::make_shared<TakeRecorderOutputDefinition>());
+	component->setAudioStreamOpener(makeGatedStreamOpener(std::make_shared<TakeRecorderGatedStreamState>()));
+	component->setShotSetupResolver(&resolveTestShotSetup);
+	component->setFramePixelReader(&readTestFramePixels);
+	component->setOwnerSystemOverride(system);
+	return component;
+}
+
+// Records one shot through compositor 1 from frame index 100 and stops, handing back the recording's id
+bool recordTestAvatarShot(TakeRecorderOutputComponent& recorder, std::string& outRecordingId)
+{
+	if (!recorder.startRecording())
+		return false;
+
+	writeTestShot(recorder, 1, 100, getTestSteadyClockUs());
+	outRecordingId= recorder.getRecordingId();
+	return recorder.stopRecording() && waitForTakeRecorderIdle(recorder);
+}
+} // namespace
+
+bool take_recorder_test_avatar_track_before_the_shot_is_written()
+{
+	UNIT_TEST_BEGIN("an avatar track that lands while its shot is recorded is joined once the shot is written")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	writeTestShot(*recorder, 1, 100, getTestSteadyClockUs());
+	const std::string recordingId= recorder->getRecordingId();
+	const std::filesystem::path shotFolder= findTestFirstShotFolder(fixture);
+	success&= UNIT_TEST_CHECK(!shotFolder.empty());
+	success&= UNIT_TEST_CHECK(placeTestAvatarTrack(shotFolder, recordingId, 0, "Avatar Client", 100));
+	system->notifyAvatarTrackPlaced(recordingId, 0);
+	success&= UNIT_TEST_CHECK(!system->getAvatarJoiner().isThreadRunning());
+
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	system->finishAvatarJoins();
+	success&= UNIT_TEST_CHECK(hasTestAvatarsMember(shotFolder));
+	success&= UNIT_TEST_CHECK(countTestShotAvatars(shotFolder) == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_avatar_track_after_the_shot_is_written()
+{
+	UNIT_TEST_BEGIN("an avatar track that lands after its shot is written is joined, and a shot with none starts no "
+					"join")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+
+	std::string recordingId;
+	success&= UNIT_TEST_CHECK(recordTestAvatarShot(*recorder, recordingId));
+	const std::filesystem::path shotFolder= findTestFirstShotFolder(fixture);
+	success&= UNIT_TEST_CHECK(!shotFolder.empty() && !hasTestAvatarsMember(shotFolder));
+	success&= UNIT_TEST_CHECK(!system->getAvatarJoiner().isThreadRunning());
+
+	success&= UNIT_TEST_CHECK(placeTestAvatarTrack(shotFolder, recordingId, 0, "Avatar Client", 100));
+	system->notifyAvatarTrackPlaced(recordingId, 0);
+	system->finishAvatarJoins();
+	success&= UNIT_TEST_CHECK(hasTestAvatarsMember(shotFolder));
+	success&= UNIT_TEST_CHECK(countTestShotAvatars(shotFolder) == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_avatar_model_after_its_track()
+{
+	UNIT_TEST_BEGIN("an avatar model that lands after its track gives the shot's avatar its model")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+
+	std::string recordingId;
+	success&= UNIT_TEST_CHECK(recordTestAvatarShot(*recorder, recordingId));
+	const std::filesystem::path shotFolder= findTestFirstShotFolder(fixture);
+	success&= UNIT_TEST_CHECK(placeTestAvatarTrack(shotFolder, recordingId, 0, "Avatar Client", 100));
+	system->notifyAvatarTrackPlaced(recordingId, 0);
+	system->finishAvatarJoins();
+	configuru::Config table= parseTakeRecorderJsonFile(shotFolder / ShotExport::k_avatarTableFileName);
+	success&= UNIT_TEST_CHECK(table.is_object() && table["avatars"].array_size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(!table["avatars"][0].has_key("model"));
+
+	// The model lands in the recording's shared folder
+	const std::filesystem::path modelPath= RecordingRequestHandler::makeAvatarModelPath(
+		shotFolder.parent_path() / ShotExport::k_sharedFolderName, k_avatarTestModelSha);
+	std::filesystem::create_directories(modelPath.parent_path());
+	{
+		std::ofstream model(modelPath, std::ios::binary);
+		model << "glTF";
+	}
+	system->notifyAvatarModelPlaced(recordingId);
+	system->finishAvatarJoins();
+	table= parseTakeRecorderJsonFile(shotFolder / ShotExport::k_avatarTableFileName);
+	success&= UNIT_TEST_CHECK(table.is_object() && table["avatars"].array_size() == 1);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	success&= UNIT_TEST_CHECK(table["avatars"][0].has_key("model")
+							  && table["avatars"][0]["model"].as_string()
+									 == "../shared/avatars/" + k_avatarTestModelSha + ".vrm");
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_avatar_tracks_around_the_output_disposal()
+{
+	UNIT_TEST_BEGIN("a shot finished by its output's disposal joins the track that landed before, and a track that "
+					"lands after the disposal is joined too")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto object= std::make_shared<MikanObject>(system);
+	TakeRecorderOutputComponentPtr recorder= makeOwnedScriptedTakeRecorder(system, object);
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	writeTestShot(*recorder, 1, 100, getTestSteadyClockUs());
+	const std::string recordingId= recorder->getRecordingId();
+	const std::filesystem::path shotFolder= findTestFirstShotFolder(fixture);
+	success&= UNIT_TEST_CHECK(placeTestAvatarTrack(shotFolder, recordingId, 0, "First Client", 100));
+	system->notifyAvatarTrackPlaced(recordingId, 0);
+
+	// The output goes away mid recording, which finishes and writes the shot
+	recorder->dispose();
+	system->finishAvatarJoins();
+	success&= UNIT_TEST_CHECK(hasTestAvatarsMember(shotFolder));
+	success&= UNIT_TEST_CHECK(countTestShotAvatars(shotFolder) == 1);
+
+	success&= UNIT_TEST_CHECK(placeTestAvatarTrack(shotFolder, recordingId, 0, "Second Client", 100));
+	system->notifyAvatarTrackPlaced(recordingId, 0);
+	system->finishAvatarJoins();
+	success&= UNIT_TEST_CHECK(countTestShotAvatars(shotFolder) == 2);
+
+	UNIT_TEST_COMPLETE()
+}
+
+// No project loads in the tests, so the system is disposed as a project unload disposes it, and the upload arrives
+// at the same system object, which lives on into the next project
+bool take_recorder_test_avatar_track_after_the_project_unloads()
+{
+	UNIT_TEST_BEGIN("an avatar track for a recording of a project since unloaded is joined")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto object= std::make_shared<MikanObject>(system);
+	TakeRecorderOutputComponentPtr recorder= makeOwnedScriptedTakeRecorder(system, object);
+
+	std::string recordingId;
+	success&= UNIT_TEST_CHECK(recordTestAvatarShot(*recorder, recordingId));
+	const std::filesystem::path shotFolder= findTestFirstShotFolder(fixture);
+	recorder->dispose();
+	system->dispose();
+	success&= UNIT_TEST_CHECK(!system->getAvatarJoiner().isThreadRunning());
+
+	success&= UNIT_TEST_CHECK(placeTestAvatarTrack(shotFolder, recordingId, 0, "Avatar Client", 100));
+	system->notifyAvatarTrackPlaced(recordingId, 0);
+	system->finishAvatarJoins();
+	success&= UNIT_TEST_CHECK(hasTestAvatarsMember(shotFolder));
+	success&= UNIT_TEST_CHECK(countTestShotAvatars(shotFolder) == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_finished_shot_writer_is_released()
+{
+	UNIT_TEST_BEGIN("a shot's writer is released once the shot is written, and the frame counts stay")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), {});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	writeTestShot(*recorder, 1, 100, getTestSteadyClockUs());
+	const std::weak_ptr<TakeShotWriter> shotWriter= recorder->getCurrentShotWriter();
+	success&= UNIT_TEST_CHECK(!shotWriter.expired());
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(shotWriter.expired());
+	success&= UNIT_TEST_CHECK(recorder->getFramesWritten() == k_testShotFrames - recorder->getFramesDropped());
+	success&= UNIT_TEST_CHECK(recorder->getFramesWritten() > 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_take_recorder_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("take_recorder")
@@ -3238,5 +3528,11 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_dispose_waits_for_an_open);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_meter_of_an_opening_source);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_audio_wait_counts_from_the_last_open);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_avatar_track_before_the_shot_is_written);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_avatar_track_after_the_shot_is_written);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_avatar_model_after_its_track);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_avatar_tracks_around_the_output_disposal);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_avatar_track_after_the_project_unloads);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_finished_shot_writer_is_released);
 	UNIT_TEST_MODULE_END()
 }

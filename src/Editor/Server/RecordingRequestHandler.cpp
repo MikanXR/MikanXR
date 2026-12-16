@@ -545,21 +545,13 @@ void RecordingRequestHandler::onUploadPlaced(const RecordingUploadPlacement& pla
 	if (!takeRecorderSystem)
 		return;
 
+	// The system joins the upload into the shots it reaches once they are written
 	if (placement.bModel)
 	{
-		if (takeRecorderSystem->OnAvatarModelUploaded)
-		{
-			takeRecorderSystem->OnAvatarModelUploaded(placement.recordingId, placement.modelSha256,
-													  placement.storedPath);
-		}
+		takeRecorderSystem->notifyAvatarModelPlaced(placement.recordingId);
 	}
 	else
 	{
-		TakeRecordingShotInfo shot;
-		if (takeRecorderSystem->findShot(placement.recordingId, placement.shotIndex, shot)
-			&& takeRecorderSystem->OnAvatarTrackUploaded)
-		{
-			takeRecorderSystem->OnAvatarTrackUploaded(shot, placement.clientName, placement.storedPath);
-		}
+		takeRecorderSystem->notifyAvatarTrackPlaced(placement.recordingId, placement.shotIndex);
 	}
 }
