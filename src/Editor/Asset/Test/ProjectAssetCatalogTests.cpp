@@ -5,7 +5,6 @@
 #include "AssetReference.h"
 #include "AssetUploadRequestHandler.h"
 #include "CompositorMaterialAssetReference.h"
-#include "MovieAssetReference.h"
 #include "PathUtils.h"
 #include "ProjectAssetCatalog.h"
 #include "TextureAssetReference.h"
@@ -36,8 +35,8 @@ struct CatalogTestProject
 		projectDir= root / "project";
 		externalDir= root / "external";
 
-		for (const char* folder : {"captures", "compositors", "models", "movies", "scripts", "compositor_materials/m",
-								   "textures", "recordings/rec_a/shot_01_Desk", "recordings/rec_a/shot_02_Desk"})
+		for (const char* folder :
+			 {"captures", "compositors", "models", "movies", "scripts", "compositor_materials/m", "textures"})
 		{
 			std::filesystem::create_directories(projectDir / folder);
 		}
@@ -51,11 +50,6 @@ struct CatalogTestProject
 		writeFile(projectDir / "textures" / "notes.txt", "text");
 		writeFile(projectDir / "scripts" / "a.lua", "return {}");
 		writeFile(projectDir / "models" / "cube.obj", "o cube");
-		// A finished shot, and one still being written, which has no shot.json yet
-		writeFile(projectDir / "recordings" / "rec_a" / "recording.json", "{}");
-		writeFile(projectDir / "recordings" / "rec_a" / "shot_01_Desk" / "shot.json", "{}");
-		writeFile(projectDir / "recordings" / "rec_a" / "shot_01_Desk" / "camera.json", "{}");
-		writeFile(projectDir / "recordings" / "rec_a" / "shot_02_Desk" / "camera.json", "{}");
 
 		// A compositor graph that references the material
 		writeFile(projectDir / "compositors" / "comp.compgraph",
@@ -177,16 +171,6 @@ bool project_asset_catalog_test_scan_lists_each_folder()
 			  && material->className == "CompositorMaterialAssetReference";
 	// The material's own graph is not a compositors-folder entry
 	success&= countProjectEntries(catalog, "compositors") == 1;
-
-	// One tile per finished shot, named by its recording and shot folders, that a
-	// file video source's media path accepts. Nothing else in a recording is listed.
-	success&= countProjectEntries(catalog, "recordings") == 1;
-	const ProjectAssetEntry* shot= catalog.findEntry("recordings", "recordings/rec_a/shot_01_Desk/shot.json");
-	MediaAssetReferenceFactory mediaFactory;
-	success&= shot != nullptr && shot->displayName == "rec_a/shot_01_Desk" && shot->bReadOnly
-			  && shot->className == "ShotAssetReference" && catalog.entryMatchesFactory(*shot, mediaFactory);
-	success&= !mediaFactory.matchesFilterPatterns(project.projectDir / "recordings" / "rec_a" / "recording.json");
-	success&= !mediaFactory.matchesFilterPatterns(project.projectDir / "textures" / "not_a_shot.json");
 
 	// The bundled fonts show through as read-only overlay entries in stored form
 	const std::vector<ProjectAssetEntry>& fonts= catalog.getEntries("fonts");

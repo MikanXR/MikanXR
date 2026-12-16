@@ -94,7 +94,6 @@ Everything the matte leaves out occludes as its stencil does, uncorrected.
 ## Known limits
 
 - A segmenter prompted by the mesh cannot find what the mesh never had: a plant whose leaves have no mesh at all gives no run and no prompt.
-- The editor's replay of a shot does not play the shot's sidecar.
 - One binary mask per frame: edges are hard, and a soft matte is in `plan.md`.
 - Several occluders at different depths in one frame are segmented per run, each run judging its own band by its own mask. The measurement scored one occluder per frame.
 - A removed pixel takes the window's farthest depth. Beside an object's base, on the surface it stands on, that can be a surface behind both, so a character overlapping that strip of the band would show through it. The strip is below the object's silhouette, where a character behind the object rarely projects.

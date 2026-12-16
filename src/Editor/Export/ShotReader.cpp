@@ -49,39 +49,6 @@ bool readMemberPath(const configuru::Config& pt, const std::string& key, const s
 
 	return true;
 }
-
-// The lens keys as the writer lays them out, [plate frame, focus_distance, aperture_diameter_mm] in rising frame order
-// from frame 0. Any key out of that shape refuses the whole list, so replay takes the lens as the shot began.
-bool readLensKeys(const configuru::Config& values, std::vector<ShotLensKey>& outKeys)
-{
-	outKeys.clear();
-	if (!values.is_array())
-		return false;
-
-	for (const configuru::Config& entry : values.as_array())
-	{
-		if (!entry.is_array() || entry.array_size() != 3 || !entry[0].is_int() || !entry[1].is_number()
-			|| !entry[2].is_number())
-		{
-			outKeys.clear();
-			return false;
-		}
-
-		ShotLensKey key;
-		key.frameIndex= entry[0].as_integer<int64_t>();
-		key.focusDistance= static_cast<float>(entry[1].as_double());
-		key.apertureDiameterMM= static_cast<float>(entry[2].as_double());
-		const bool bInOrder= outKeys.empty() ? key.frameIndex == 0 : key.frameIndex > outKeys.back().frameIndex;
-		if (!bInOrder)
-		{
-			outKeys.clear();
-			return false;
-		}
-		outKeys.push_back(key);
-	}
-
-	return true;
-}
 } // namespace
 
 bool ShotReader::parseShotManifest(const std::filesystem::path& shotManifestPath, configuru::Config& outConfig,
@@ -217,50 +184,6 @@ bool ShotReader::readShotMatteManifest(const std::filesystem::path& shotManifest
 		outError= shotManifestPath.string() + " lists no meshes, so there is nothing for the matte to correct";
 		return false;
 	}
-
-	return true;
-}
-
-bool ShotReader::readShotReplayManifest(const std::filesystem::path& shotManifestPath, ShotReplayManifest& outManifest,
-										std::string& outError)
-{
-	outManifest= ShotReplayManifest();
-
-	configuru::Config pt;
-	if (!parseShotManifest(shotManifestPath, pt, outError))
-		return false;
-
-	// The camera track is in world space, and replay needs the stage it was carried out of to bring it back
-	if (!readCameraSetup(pt, outManifest.camera))
-	{
-		outError= shotManifestPath.string() + " was recorded before shots carried the camera's stage ("
-				  + ShotExport::k_cameraSetupKey
-				  + ".stage_to_world), so its camera cannot be replayed. Record the take again.";
-		return false;
-	}
-
-	outManifest.shotFolder= shotManifestPath.parent_path();
-	if (!readMemberPath(pt, "plate", outManifest.shotFolder, outManifest.platePath, outError)
-		|| !readMemberPath(pt, "camera", outManifest.shotFolder, outManifest.cameraTrackPath, outError))
-	{
-		outError= shotManifestPath.string() + ": " + outError;
-		return false;
-	}
-
-	if (pt.has_key("lens") && pt["lens"].is_object())
-	{
-		const configuru::Config& lens= pt["lens"];
-		outManifest.lens.focusDistance=
-			static_cast<float>(lens.get_or<double>("focus_distance", outManifest.lens.focusDistance));
-		outManifest.lens.apertureDiameterMM=
-			static_cast<float>(lens.get_or<double>("aperture_diameter_mm", outManifest.lens.apertureDiameterMM));
-		if (lens.has_key("keys"))
-			readLensKeys(lens["keys"], outManifest.lens.keys);
-	}
-
-	outManifest.frameRate= pt.get_or<double>("frame_rate", 0.0);
-	if (pt.has_key("scene") && pt["scene"].is_object())
-		outManifest.sceneName= pt["scene"].get_or<std::string>("name", std::string());
 
 	return true;
 }

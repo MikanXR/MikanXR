@@ -99,26 +99,17 @@ bool AssetReferenceFactory::matchesFilterPatterns(const std::filesystem::path& p
 	const int patternCount= getFilterPatternCount();
 	for (int i= 0; i < patternCount; ++i)
 	{
-		// A "*.ext" pattern matches the suffix after the star, and a pattern
-		// without a star names the whole file, as "shot.json" does
+		// Patterns are "*.ext", so the match is on the suffix after the star
 		std::string pattern(patterns[i]);
-		const bool bWholeName= pattern.empty() || pattern[0] != '*';
-		if (!bWholeName)
+		if (!pattern.empty() && pattern[0] == '*')
 		{
 			pattern.erase(0, 1);
 		}
 		std::transform(pattern.begin(), pattern.end(), pattern.begin(),
 					   [](unsigned char c) { return (char)std::tolower(c); });
 
-		if (bWholeName)
-		{
-			if (!pattern.empty() && filename == pattern)
-			{
-				return true;
-			}
-		}
-		else if (!pattern.empty() && filename.size() > pattern.size()
-				 && filename.compare(filename.size() - pattern.size(), pattern.size(), pattern) == 0)
+		if (!pattern.empty() && filename.size() > pattern.size()
+			&& filename.compare(filename.size() - pattern.size(), pattern.size(), pattern) == 0)
 		{
 			return true;
 		}

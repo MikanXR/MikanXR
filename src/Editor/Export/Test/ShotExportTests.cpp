@@ -828,18 +828,15 @@ bool shot_export_test_shot_reader()
 {
 	using namespace ShotExportTestsInternal;
 
-	UNIT_TEST_BEGIN("the shot reader resolves the plate and camera track, and reads the lens, the camera's stage and "
-					"the rate, and refuses a shot without the camera's stage or of another format")
+	UNIT_TEST_BEGIN("the shot reader parses a shot.json of this format and version and reads the camera's stage, and "
+					"refuses other JSON, another version and a missing file, and a shot without the camera's stage")
 	FixtureDir fixture;
 	std::string error;
 	const glm::mat4 stageToWorld= makeStageToWorld();
 	success&= UNIT_TEST_CHECK(ShotExport::writeCameraTrack(makeStageTrack(), stageToWorld,
 														   fixture.shotFolder / ShotExport::k_cameraFileName, error));
-	writeBytes(fixture.shotFolder / "plate.mp4", {0, 0, 0, 1});
 
 	ShotManifest manifest= makeManifest();
-	manifest.lens.focusDistance= 2.5f;
-	manifest.lens.apertureDiameterMM= 3.25f;
 	manifest.camera.bHasCamera= true;
 	manifest.camera.cameraId= 77;
 	manifest.camera.stageToWorld= stageToWorld;
@@ -850,35 +847,34 @@ bool shot_export_test_shot_reader()
 	success&= UNIT_TEST_CHECK(ShotReader::isShotManifestPath(shotPath));
 	success&= UNIT_TEST_CHECK(!ShotReader::isShotManifestPath(fixture.shotFolder / ShotExport::k_cameraFileName));
 
-	ShotReplayManifest replay;
-	success&= UNIT_TEST_CHECK(ShotReader::readShotReplayManifest(shotPath, replay, error));
-	success&= UNIT_TEST_CHECK(replay.platePath == (fixture.shotFolder / "plate.mp4").lexically_normal());
-	success&= UNIT_TEST_CHECK(replay.cameraTrackPath
-							  == (fixture.shotFolder / ShotExport::k_cameraFileName).lexically_normal());
-	success&= UNIT_TEST_CHECK(replay.lens.focusDistance == 2.5f && replay.lens.apertureDiameterMM == 3.25f);
-	success&= UNIT_TEST_CHECK(replay.camera.bHasCamera && replay.camera.cameraId == 77);
-	success&= UNIT_TEST_CHECK(maxElementDifference(replay.camera.stageToWorld, stageToWorld) < 1e-6f);
-	success&= UNIT_TEST_CHECK(std::fabs(replay.frameRate - manifest.frameRate) < 1e-6);
-	success&= UNIT_TEST_CHECK(replay.sceneName == "Stage");
+	configuru::Config pt;
+	success&= UNIT_TEST_CHECK(ShotReader::parseShotManifest(shotPath, pt, error));
+	ShotCamera camera;
+	success&= UNIT_TEST_CHECK(ShotReader::readCameraSetup(pt, camera));
+	success&= UNIT_TEST_CHECK(camera.bHasCamera && camera.cameraId == 77);
+	success&= UNIT_TEST_CHECK(maxElementDifference(camera.stageToWorld, stageToWorld) < 1e-6f);
 
-	// A shot written before shot.json carried the camera's stage cannot place its camera
+	// A shot written before shot.json carried the camera's stage leaves the camera unset
 	manifest.camera= ShotCamera();
 	success&=
 		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
-	error.clear();
-	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(shotPath, replay, error));
-	success&= UNIT_TEST_CHECK(error.find(ShotExport::k_cameraSetupKey) != std::string::npos);
+	success&= UNIT_TEST_CHECK(ShotReader::parseShotManifest(shotPath, pt, error));
+	camera.bHasCamera= true;
+	success&= UNIT_TEST_CHECK(!ShotReader::readCameraSetup(pt, camera));
+	success&= UNIT_TEST_CHECK(!camera.bHasCamera);
 
-	// Any other JSON, a missing plate, and a missing file are refused
-	success&= UNIT_TEST_CHECK(
-		!ShotReader::readShotReplayManifest(fixture.shotFolder / ShotExport::k_cameraFileName, replay, error));
-	manifest.camera.bHasCamera= true;
-	manifest.camera.stageToWorld= stageToWorld;
-	manifest.plateFileName= "missing.mp4";
+	// Any other JSON, another version of the format, and a missing file are refused
+	error.clear();
 	success&=
-		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
-	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(shotPath, replay, error));
-	success&= UNIT_TEST_CHECK(!ShotReader::readShotReplayManifest(fixture.shotFolder / "nothing.json", replay, error));
+		UNIT_TEST_CHECK(!ShotReader::parseShotManifest(fixture.shotFolder / ShotExport::k_cameraFileName, pt, error));
+	success&= UNIT_TEST_CHECK(!error.empty());
+	configuru::Config otherVersion= ShotExport::makeShotConfig(manifest);
+	otherVersion["version"]= static_cast<int64_t>(ShotExport::k_version + 1);
+	success&= UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, otherVersion, error));
+	error.clear();
+	success&= UNIT_TEST_CHECK(!ShotReader::parseShotManifest(shotPath, pt, error));
+	success&= UNIT_TEST_CHECK(!error.empty());
+	success&= UNIT_TEST_CHECK(!ShotReader::parseShotManifest(fixture.shotFolder / "nothing.json", pt, error));
 	UNIT_TEST_COMPLETE()
 }
 
@@ -1493,75 +1489,30 @@ bool shot_export_test_lens_keys()
 	success&= UNIT_TEST_CHECK(lens["keys"][1][0].as_integer<int64_t>() == 2);
 	success&= UNIT_TEST_CHECK(std::fabs(lens["keys"][1][1].as_double() - 2.0) < 1e-6);
 	success&= UNIT_TEST_CHECK(std::fabs(lens["keys"][2][2].as_double() - 5.6) < 1e-6);
-	UNIT_TEST_COMPLETE()
-}
 
-bool shot_export_test_shot_reader_malformed_lens_keys()
-{
-	using namespace ShotExportTestsInternal;
-	using configuru::Config;
-
-	UNIT_TEST_BEGIN("the shot reader reads the lens keys the writer lays out, and replays a shot whose lens keys are "
-					"out of that shape with no keys and the lens as the shot began")
+	// The keys read back from shot.json on disk as [plate frame, focus_distance, aperture_diameter_mm]
 	FixtureDir fixture;
 	std::string error;
-	const glm::mat4 stageToWorld= makeStageToWorld();
-	success&= UNIT_TEST_CHECK(ShotExport::writeCameraTrack(makeStageTrack(), stageToWorld,
-														   fixture.shotFolder / ShotExport::k_cameraFileName, error));
-	writeBytes(fixture.shotFolder / "plate.mp4", {0, 0, 0, 1});
-
-	// The focus pulls on frame 2
-	ShotManifest manifest= makeManifest();
-	manifest.lens.focusDistance= 2.5f;
-	manifest.lens.apertureDiameterMM= 3.25f;
-	manifest.lens.keys= ShotExport::makeLensKeys({2.5f, 2.5f, 3.f}, {3.25f, 3.25f, 3.25f});
-	manifest.camera.bHasCamera= true;
-	manifest.camera.stageToWorld= stageToWorld;
 	const std::filesystem::path shotPath= fixture.shotFolder / ShotExport::k_shotFileName;
-
-	// Well formed keys are read, so a dropped list below is the reader refusing it
-	ShotReplayManifest replay;
-	success&=
-		UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, ShotExport::makeShotConfig(manifest), error));
-	success&= UNIT_TEST_CHECK(ShotReader::readShotReplayManifest(shotPath, replay, error));
-	success&= UNIT_TEST_CHECK(replay.lens.keys.size() == 2);
-	if (replay.lens.keys.size() == 2)
+	success&= UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, shot, error));
+	configuru::Config written;
+	success&= UNIT_TEST_CHECK(ShotReader::parseShotManifest(shotPath, written, error));
+	const configuru::Config& writtenKeys= written["lens"]["keys"];
+	success&= UNIT_TEST_CHECK(writtenKeys.is_array() && writtenKeys.array_size() == keys.size());
+	if (!success)
 	{
-		success&= UNIT_TEST_CHECK(replay.lens.keys[0].frameIndex == 0 && replay.lens.keys[0].focusDistance == 2.5f);
-		success&= UNIT_TEST_CHECK(replay.lens.keys[1].frameIndex == 2 && replay.lens.keys[1].focusDistance == 3.f
-								  && replay.lens.keys[1].apertureDiameterMM == 3.25f);
+		UNIT_TEST_COMPLETE()
 	}
-
-	struct MalformedKeys
+	for (size_t keyIndex= 0; keyIndex < keys.size(); ++keyIndex)
 	{
-		const char* label;
-		Config keys;
-	};
-	const MalformedKeys cases[]= {
-		{"not an array", Config::object({{"frame", 0}})},
-		{"an entry of the wrong length", Config::array({Config::array({0, 2.5, 3.25}), Config::array({2, 3.0})})},
-		{"a value that is not a number",
-		 Config::array({Config::array({0, 2.5, 3.25}), Config::array({2, "far", 3.25})})},
-		{"a first frame other than 0", Config::array({Config::array({1, 2.5, 3.25}), Config::array({2, 3.0, 3.25})})},
-		{"equal frames",
-		 Config::array({Config::array({0, 2.5, 3.25}), Config::array({2, 3.0, 3.25}), Config::array({2, 3.5, 3.25})})},
-		{"falling frames",
-		 Config::array({Config::array({0, 2.5, 3.25}), Config::array({4, 3.0, 3.25}), Config::array({2, 3.5, 3.25})})},
-	};
-	for (const MalformedKeys& malformed : cases)
-	{
-		Config shot= ShotExport::makeShotConfig(manifest);
-		shot["lens"]["keys"]= malformed.keys;
-
-		bool bCasePassed= UNIT_TEST_CHECK(ShotExport::writeJsonFileAtomically(shotPath, shot, error));
-		bCasePassed&= UNIT_TEST_CHECK(ShotReader::readShotReplayManifest(shotPath, replay, error));
-		bCasePassed&= UNIT_TEST_CHECK(replay.lens.keys.empty());
-		bCasePassed&= UNIT_TEST_CHECK(replay.lens.focusDistance == 2.5f && replay.lens.apertureDiameterMM == 3.25f);
-		if (!bCasePassed)
+		const configuru::Config& entry= writtenKeys[keyIndex];
+		success&= UNIT_TEST_CHECK(entry.is_array() && entry.array_size() == 3 && entry[0].is_int());
+		if (entry.is_array() && entry.array_size() == 3)
 		{
-			fprintf(stdout, "      case: lens keys with %s\n", malformed.label);
+			success&= UNIT_TEST_CHECK(entry[0].as_integer<int64_t>() == keys[keyIndex].frameIndex);
+			success&= UNIT_TEST_CHECK(std::fabs(entry[1].as_double() - keys[keyIndex].focusDistance) < 1e-6);
+			success&= UNIT_TEST_CHECK(std::fabs(entry[2].as_double() - keys[keyIndex].apertureDiameterMM) < 1e-6);
 		}
-		success&= bCasePassed;
 	}
 	UNIT_TEST_COMPLETE()
 }
@@ -2560,7 +2511,6 @@ bool run_shot_export_tests()
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lights);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_tracks);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_lens_keys);
-	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_shot_reader_malformed_lens_keys);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_scene_content_manifest);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_pixel_grids);
 	UNIT_TEST_MODULE_CALL_TEST(shot_export_test_texture_file_stems);

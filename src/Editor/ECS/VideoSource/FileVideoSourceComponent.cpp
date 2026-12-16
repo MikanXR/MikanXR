@@ -22,7 +22,6 @@
 
 #include <algorithm>
 #include <assert.h>
-#include <cctype>
 #include <cmath>
 
 namespace
@@ -44,9 +43,6 @@ const PoseTrack& emptyPoseTrack()
 	static const PoseTrack s_emptyTrack;
 	return s_emptyTrack;
 }
-
-// Shared by every file source, so a lens serial names one open of one shot
-uint32_t s_lastShotLensSerial= 0;
 
 // The editor's server publishes the source's events, and is absent when a test
 // drives the source headless
@@ -307,7 +303,7 @@ FileVideoSourceComponent::MediaSource FileVideoSourceComponent::resolveActiveMed
 	if (!m_capture.isOpen())
 	{
 		if (m_activeMedia == eActiveMedia::main)
-			source.path= m_bIsShot ? m_shot.platePath : mediaPath;
+			source.path= mediaPath;
 		return source;
 	}
 
@@ -349,10 +345,6 @@ std::string FileVideoSourceComponent::describeActiveMedia() const
 		else if (m_capture.getKind() == eCaptureKind::stillphoto)
 			role= eCaptureMemberRole::plate_image;
 		description+= ":" + m_capture.getManifest().getMemberName(role);
-	}
-	else if (m_bIsShot)
-	{
-		description= m_shot.shotFolder.filename().string() + ":" + m_shot.platePath.filename().string();
 	}
 	return description;
 }
@@ -431,8 +423,6 @@ void FileVideoSourceComponent::reopenMedia()
 	{
 		stopWorker();
 		clearOpenedMediaInfo();
-		// A path that names nothing never reaches loadMedia, so the shot goes here
-		clearShot();
 		m_bIsOpen= false;
 		m_bOpenPending= false;
 		m_bOpenFailed= bHasStoredPath;
@@ -476,14 +466,6 @@ void FileVideoSourceComponent::clearOpenedMediaInfo()
 	m_bIsStill= false;
 }
 
-void FileVideoSourceComponent::clearShot()
-{
-	m_bIsShot= false;
-	m_shot= ShotReplayManifest();
-	m_shotCameraTrack.clear();
-	m_shotWorldToStage= glm::mat4(1.f);
-}
-
 void FileVideoSourceComponent::clearRuntimeState()
 {
 	m_activeMedia= eActiveMedia::main;
@@ -501,7 +483,6 @@ void FileVideoSourceComponent::clearRuntimeState()
 	m_bMarkerReferenceActive= false;
 	m_capture.close();
 	m_overridePoseTrack.clear();
-	clearShot();
 	m_bHasAlignmentReference= false;
 	m_bMarkerShotAlignmentTried= false;
 	cancelHeightSnap();
@@ -1077,9 +1058,6 @@ void FileVideoSourceComponent::stepFrame(int frameDelta)
 // when one is set.
 const PoseTrack& FileVideoSourceComponent::getActivePoseTrack() const
 {
-	if (m_bIsShot)
-		return m_activeMedia == eActiveMedia::main ? m_shotCameraTrack : emptyPoseTrack();
-
 	if (!m_capture.isOpen())
 	{
 		return m_activeMedia == eActiveMedia::main ? m_overridePoseTrack : emptyPoseTrack();
@@ -1097,9 +1075,6 @@ const PoseTrack& FileVideoSourceComponent::getActivePoseTrack() const
 
 const PoseTrack& FileVideoSourceComponent::getIntrinsicsPoseTrack() const
 {
-	if (m_bIsShot)
-		return m_shotCameraTrack;
-
 	if (m_overridePoseTrack.isLoaded())
 		return m_overridePoseTrack;
 
@@ -1124,12 +1099,8 @@ bool FileVideoSourceComponent::loadMedia()
 	m_bMarkerShotAlignmentTried= false;
 	cancelHeightSnap();
 	m_bHeightSnapTried= false;
-	clearShot();
 
 	const std::filesystem::path mediaPath= resolveMediaPath();
-	std::string extension= mediaPath.extension().string();
-	std::transform(extension.begin(), extension.end(), extension.begin(),
-				   [](unsigned char c) { return (char)std::tolower(c); });
 	if (CaptureKindUtils::isCaptureExtension(mediaPath))
 	{
 		std::string error;
@@ -1141,29 +1112,6 @@ bool FileVideoSourceComponent::loadMedia()
 
 		openOcclusionMatte(mediaPath);
 	}
-	else if (extension == ".json")
-	{
-		// The only JSON media is a shot's manifest. Its camera track is in world
-		// space, so the stage it was carried out of comes along to bring it back.
-		std::string error;
-		if (!ShotReader::readShotReplayManifest(mediaPath, m_shot, error))
-		{
-			MIKAN_LOG_ERROR("FileVideoSourceComponent::loadMedia") << "Cannot replay " << mediaPath << ": " << error;
-			m_shot= ShotReplayManifest();
-			return false;
-		}
-		if (!m_shotCameraTrack.loadFromFile(m_shot.cameraTrackPath))
-		{
-			MIKAN_LOG_ERROR("FileVideoSourceComponent::loadMedia")
-				<< "Cannot replay " << mediaPath << ": its camera track " << m_shot.cameraTrackPath << " does not load";
-			m_shot= ShotReplayManifest();
-			return false;
-		}
-
-		m_bIsShot= true;
-		m_shotWorldToStage= glm::inverse(m_shot.camera.stageToWorld);
-		m_shotLensSerial= ++s_lastShotLensSerial;
-	}
 
 	// An override belongs to the take it was refined from. One left behind when
 	// the media moved to another take is dropped from the definition rather
@@ -1174,7 +1122,7 @@ bool FileVideoSourceComponent::loadMedia()
 	const std::filesystem::path overridePath= definition->getPoseTrackPath();
 	if (!overridePath.empty())
 	{
-		if (m_bIsShot || (m_capture.isOpen() && m_capture.getKind() != eCaptureKind::trackcamera))
+		if (m_capture.isOpen() && m_capture.getKind() != eCaptureKind::trackcamera)
 		{
 			MIKAN_LOG_WARNING("FileVideoSourceComponent::loadMedia")
 				<< "The pose track override " << overridePath << " is dropped: " << mediaPath
@@ -1250,35 +1198,11 @@ void FileVideoSourceComponent::publishPoseForFrame(int64_t ptsUs)
 									poseFrame.cx, poseFrame.cy, monoIntrinsics);
 	intrinsics.makeMonoIntrinsics()= monoIntrinsics;
 
-	// The lens keys index plate frames. A record's time names its plate frame, and its index in the track does
-	// only while no plate frame lacks a record.
-	float focusDistance= m_shot.lens.focusDistance;
-	float apertureDiameterMM= m_shot.lens.apertureDiameterMM;
-	if (m_bIsShot && !m_shot.lens.keys.empty())
-	{
-		const int64_t plateFrame= (m_shot.frameRate > 0.0)
-									  ? (int64_t)std::llround((double)poseFrame.timeUs * m_shot.frameRate / 1000000.0)
-									  : 0;
-		for (const ShotLensKey& key : m_shot.lens.keys)
-		{
-			if (key.frameIndex > plateFrame)
-				break;
-			focusDistance= key.focusDistance;
-			apertureDiameterMM= key.apertureDiameterMM;
-		}
-	}
-
 	std::lock_guard<std::mutex> lock(m_latestPoseMutex);
-	// A shot's camera track was carried from its stage into the world as it was
-	// written. Carrying it back here makes the shot a stage-space source, whose
-	// pose offset is the identity.
-	m_latestPose.sourceWorldTransform=
-		m_bIsShot ? m_shotWorldToStage * poseFrame.cameraToWorld : poseFrame.cameraToWorld;
+	m_latestPose.sourceWorldTransform= poseFrame.cameraToWorld;
 	m_latestPose.intrinsics= intrinsics;
 	m_latestPose.frameSeq= m_frameSeq;
 	m_latestPose.fileIndex= poseFrame.fileIndex;
-	m_latestPose.focusDistance= focusDistance;
-	m_latestPose.apertureDiameterMM= apertureDiameterMM;
 	m_latestPose.bValid= true;
 }
 
@@ -1302,20 +1226,14 @@ bool FileVideoSourceComponent::tryGetLatestFrameMatte(const std::array<uint8_t, 
 }
 
 // -- IFrameCoupledPoseProvider ----
-bool FileVideoSourceComponent::isStageSpaceMedia() const
-{
-	return m_bIsShot || (m_capture.isOpen() && m_capture.isStageSpace());
-}
-
-// A stage-space capture was recorded in stage space, and a shot's poses are
-// carried back into its stage as they are published, so either reports itself
+// A stage-space capture was recorded in stage space, so it reports itself
 // aligned with an identity offset and takes no other
 void FileVideoSourceComponent::setPoseOffset(const glm::mat4& worldToStageXform)
 {
-	if (isStageSpaceMedia())
+	if (m_capture.isOpen() && m_capture.isStageSpace())
 	{
 		MIKAN_LOG_WARNING("FileVideoSourceComponent::setPoseOffset")
-			<< "Ignoring a pose offset for the stage-space media " << resolveMediaPath();
+			<< "Ignoring a pose offset for the stage-space capture " << resolveMediaPath();
 		return;
 	}
 
@@ -1329,7 +1247,7 @@ void FileVideoSourceComponent::setPoseOffset(const glm::mat4& worldToStageXform)
 // origin, so it reads as no alignment at all until this media is aligned
 glm::mat4 FileVideoSourceComponent::getPoseOffset() const
 {
-	if (isStageSpaceMedia())
+	if (m_capture.isOpen() && m_capture.isStageSpace())
 		return glm::mat4(1.f);
 
 	return hasPoseOffset() ? getFileVideoSourceDefinition()->getPoseOffset() : glm::mat4(1.f);
@@ -1337,7 +1255,7 @@ glm::mat4 FileVideoSourceComponent::getPoseOffset() const
 
 bool FileVideoSourceComponent::hasPoseOffset() const
 {
-	if (isStageSpaceMedia())
+	if (m_capture.isOpen() && m_capture.isStageSpace())
 		return true;
 
 	FileVideoSourceDefinitionPtr definition= getFileVideoSourceDefinition();
@@ -1483,32 +1401,7 @@ std::string FileVideoSourceComponent::getPoseSessionId() const
 	if (m_capture.isOpen())
 		return m_capture.getManifest().sessionId;
 
-	if (m_bIsShot)
-		return m_shotCameraTrack.getSessionId();
-
 	return m_overridePoseTrack.isLoaded() ? m_overridePoseTrack.getSessionId() : std::string();
-}
-
-bool FileVideoSourceComponent::getFrameCoupledLens(float& outFocusDistance, float& outApertureDiameterMM,
-												   uint32_t& outLensSerial) const
-{
-	if (!m_bIsShot)
-		return false;
-
-	outLensSerial= m_shotLensSerial;
-
-	std::lock_guard<std::mutex> lock(m_latestPoseMutex);
-	if (m_latestPose.bValid)
-	{
-		outFocusDistance= m_latestPose.focusDistance;
-		outApertureDiameterMM= m_latestPose.apertureDiameterMM;
-	}
-	else
-	{
-		outFocusDistance= m_shot.lens.focusDistance;
-		outApertureDiameterMM= m_shot.lens.apertureDiameterMM;
-	}
-	return true;
 }
 
 bool FileVideoSourceComponent::getLatestFrameCoupledPose(glm::mat4& outTransform,

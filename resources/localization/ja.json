@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1499,
+		"stringCount": 1495,
 		"translatedCount": 868,
 		"reviewedCount": 1
 	},
@@ -137,7 +137,6 @@
 		"folderFonts": "フォント",
 		"folderModels": "モデル",
 		"folderMovies": "Movies",
-		"folderRecordings": "Recordings",
 		"folderScripts": "スクリプト",
 		"folderShapeMaterials": "シェイプマテリアル",
 		"folderShapes": "シェイプグラフ",
@@ -159,7 +158,6 @@
 		"loadPoseTrackDialogTitle": "Load Pose Track",
 		"loadShapeGraphDialogTitle": "シェイプグラフを読み込む",
 		"loadShapeMaterialDialogTitle": "シェイプマテリアルを読み込む",
-		"loadShotDialogTitle": "Load Shot",
 		"loadTextureDialogTitle": "テクスチャを読み込む",
 		"material": "マテリアル",
 		"materialAssetHeader": "マテリアルアセット",
@@ -171,7 +169,6 @@
 		"poseTrackFilterDescription": "Pose Track Files (*.pose.json)",
 		"readOnlyAsset": "アプリ付属のアセットは読み取り専用です",
 		"readOnlyFolder": "アプリケーション付属 (読み取り専用)",
-		"recordedShot": "Written by the take recorder. Drag a shot onto a file video source's Media Path to replay it.",
 		"referrerComponentFmt": "コンポーネント '%s' (%s)",
 		"referrerGraphFmt": "グラフ '%s'",
 		"referrerMaterialFmt": "マテリアル '%s'",
@@ -179,7 +176,6 @@
 		"refresh": "更新",
 		"shapeGraphFilterDescription": "シェイプグラフファイル (*.shapegraph)",
 		"shapeMaterialFilterDescription": "シェイプマテリアルファイル (*.shapemat)",
-		"shotFilterDescription": "Shot Manifests (shot.json)",
 		"texture": "テクスチャ",
 		"textureAssetHeader": "テクスチャアセット"
 	},

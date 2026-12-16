@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1499,
-		"translatedCount": 1499,
-		"reviewedCount": 1499
+		"stringCount": 1495,
+		"translatedCount": 1495,
+		"reviewedCount": 1495
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -137,7 +137,6 @@
 		"folderFonts": "Fonts",
 		"folderModels": "Models",
 		"folderMovies": "Movies",
-		"folderRecordings": "Recordings",
 		"folderScripts": "Scripts",
 		"folderShapeMaterials": "Shape Materials",
 		"folderShapes": "Shape Graphs",
@@ -159,7 +158,6 @@
 		"loadPoseTrackDialogTitle": "Load Pose Track",
 		"loadShapeGraphDialogTitle": "Load Shape Graph",
 		"loadShapeMaterialDialogTitle": "Load Shape Material",
-		"loadShotDialogTitle": "Load Shot",
 		"loadTextureDialogTitle": "Load Texture",
 		"material": "Material",
 		"materialAssetHeader": "Material Asset",
@@ -171,7 +169,6 @@
 		"poseTrackFilterDescription": "Pose Track Files (*.pose.json)",
 		"readOnlyAsset": "Bundled assets are read only",
 		"readOnlyFolder": "Bundled with the application (read only)",
-		"recordedShot": "Written by the take recorder. Drag a shot onto a file video source's Media Path to replay it.",
 		"referrerComponentFmt": "Component '%s' (%s)",
 		"referrerGraphFmt": "Graph '%s'",
 		"referrerMaterialFmt": "Material '%s'",
@@ -179,7 +176,6 @@
 		"refresh": "Refresh",
 		"shapeGraphFilterDescription": "Shape Graph Files (*.shapegraph)",
 		"shapeMaterialFilterDescription": "Shape Material Files (*.shapemat)",
-		"shotFilterDescription": "Shot Manifests (shot.json)",
 		"texture": "Texture",
 		"textureAssetHeader": "Texture Asset"
 	},

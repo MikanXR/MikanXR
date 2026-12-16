@@ -603,11 +603,6 @@ msgid "Movies"
 msgstr ""
 
 #. Section: assets
-msgctxt "assets.folderRecordings"
-msgid "Recordings"
-msgstr ""
-
-#. Section: assets
 msgctxt "assets.folderScripts"
 msgid "Scripts"
 msgstr ""
@@ -717,11 +712,6 @@ msgid "Load Shape Material"
 msgstr ""
 
 #. Section: assets
-msgctxt "assets.loadShotDialogTitle"
-msgid "Load Shot"
-msgstr ""
-
-#. Section: assets
 msgctxt "assets.loadTextureDialogTitle"
 msgid "Load Texture"
 msgstr ""
@@ -778,11 +768,6 @@ msgid "Bundled with the application (read only)"
 msgstr ""
 
 #. Section: assets
-msgctxt "assets.recordedShot"
-msgid "Written by the take recorder. Drag a shot onto a file video source's Media Path to replay it."
-msgstr ""
-
-#. Section: assets
 #, c-format
 msgctxt "assets.referrerComponentFmt"
 msgid "Component '%s' (%s)"
@@ -819,11 +804,6 @@ msgstr ""
 #. Section: assets
 msgctxt "assets.shapeMaterialFilterDescription"
 msgid "Shape Material Files (*.shapemat)"
-msgstr ""
-
-#. Section: assets
-msgctxt "assets.shotFilterDescription"
-msgid "Shot Manifests (shot.json)"
 msgstr ""
 
 #. Section: assets

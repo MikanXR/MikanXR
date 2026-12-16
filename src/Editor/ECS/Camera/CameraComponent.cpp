@@ -376,16 +376,6 @@ void CameraDefinition::setApertureDiameterMM(float diameterMM)
 	}
 }
 
-void CameraDefinition::setDerivedLens(float focusDistance, float apertureDiameterMM)
-{
-	// The notifications are synchronous, so the flag covers exactly the two writes
-	// that autosave and the transaction recorder see
-	m_bWritingDerivedLens= true;
-	setFocusDistance(focusDistance);
-	setApertureDiameterMM(apertureDiameterMM);
-	m_bWritingDerivedLens= false;
-}
-
 int CameraDefinition::getClientMaxBufferDimensionPixels() const
 {
 	return k_clientMaxBufferDimensionPixels[(int)m_clientMaxBufferDimension];
@@ -514,8 +504,6 @@ void CameraComponent::update(float deltaSeconds)
 	VideoSourceComponentPtr videoSourceComponent= getVideoSourceComponent();
 	if (auto poseProvider= getFrameCoupledPoseProvider())
 	{
-		maybeApplyFrameCoupledLens(*poseProvider);
-
 		glm::mat4 transform;
 		MikanVideoSourceIntrinsics intrinsics;
 		uint32_t frameSeq;
@@ -585,38 +573,6 @@ void CameraComponent::maybeUpdateFrameCoupledIntrinsics(VideoSourceComponentPtr 
 std::shared_ptr<IFrameCoupledPoseProvider> CameraComponent::getFrameCoupledPoseProvider() const
 {
 	return std::dynamic_pointer_cast<IFrameCoupledPoseProvider>(getVideoSourceComponent());
-}
-
-void CameraComponent::maybeApplyFrameCoupledLens(const IFrameCoupledPoseProvider& poseProvider)
-{
-	float focusDistance= 0.f;
-	float apertureDiameterMM= 0.f;
-	uint32_t lensSerial= 0;
-	if (!poseProvider.getFrameCoupledLens(focusDistance, apertureDiameterMM, lensSerial))
-		return;
-
-	const bool bNewSerial= lensSerial != m_appliedFrameCoupledLensSerial;
-	// Compared against what was last offered rather than the definition, so an edit
-	// stands until the offered lens moves on
-	const bool bLensMoved= focusDistance != m_appliedFrameCoupledFocusDistance
-						   || apertureDiameterMM != m_appliedFrameCoupledApertureDiameterMM;
-	if (!bNewSerial && !bLensMoved)
-		return;
-
-	m_appliedFrameCoupledLensSerial= lensSerial;
-	m_appliedFrameCoupledFocusDistance= focusDistance;
-	m_appliedFrameCoupledApertureDiameterMM= apertureDiameterMM;
-
-	CameraDefinitionPtr cameraDefinition= getCameraDefinition();
-	if (bNewSerial)
-	{
-		cameraDefinition->setFocusDistance(focusDistance);
-		cameraDefinition->setApertureDiameterMM(apertureDiameterMM);
-	}
-	else
-	{
-		cameraDefinition->setDerivedLens(focusDistance, apertureDiameterMM);
-	}
 }
 
 void CameraComponent::updateAperturePoseFromTrackingMount()
