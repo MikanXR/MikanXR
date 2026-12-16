@@ -103,10 +103,13 @@ private:
 // shot ends. Each shot's encoder and member writer run on threads of their own, which update() polls, and the recording
 // is over once every shot is written.
 //
-// Each audio source records from the moment the recorder is armed until the recording is over, and each shot is
-// one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a full queue
-// drops one, so its arrival time is the shot's plate zero. The last frame it takes plus one frame period is the
-// segment's end.
+// Each audio source records from the moment the recorder is armed until the recording is over, and
+// each shot is one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a
+// full queue drops one. The shot's plate zero, where frame 0 belongs, is the time the shot's first arrivals agree on,
+// so a stall right after the first frame does not move it, and the segment begins once that is settled: after a window
+// of arrivals, or as a shorter shot ends. The stems keep a few seconds of past samples, so the segment still starts
+// whole, and the segments of consecutive shots may overlap by a few milliseconds. The last frame the encoder takes
+// plus one frame period on the shot's fitted arrival line is the segment's end.
 class TakeRecorderOutputComponent : public OutputComponent
 {
 public:
@@ -332,6 +335,8 @@ private:
 						  eTakeRecorderError& outError) const;
 	void recordFrame(const OutputFrame& frame);
 	void pushShotFrame(const cv::Mat& bgr, std::vector<cv::Mat>&& sourcePictures, const PendingFrame& pending);
+	// Begins the shot's audio segment once its plate zero has settled, and only once
+	void beginShotAudioAtPlateZero(TakeShotWriter& shot);
 	// The shot's texture source pictures for a frame from the source pixel reader, black where it has none
 	std::vector<cv::Mat> readSourcePixelsNow(const OutputFrame& frame) const;
 	// The shot's lights' channel bytes now, from the light byte reader or the light components, then each grid's

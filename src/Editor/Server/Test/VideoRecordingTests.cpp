@@ -693,13 +693,17 @@ bool video_recording_test_measured_frame_rate()
 		   endpointErrorPpm);
 	success&= UNIT_TEST_CHECK(std::abs(fittedErrorPpm) < 5.0);
 	success&= UNIT_TEST_CHECK(std::abs(endpointErrorPpm) > 100.0);
-	// The line passes through the first arrival, which is plate zero, and reports how far
-	// that arrival lies from the least-squares line
-	success&= UNIT_TEST_CHECK(fit.getLineTimeUs(0) == jitteredArrivalUs(0));
-	success&= UNIT_TEST_CHECK(std::abs(fit.getFirstArrivalResidualUs() - (-2190.0)) < 500.0);
-	success&= UNIT_TEST_CHECK(std::abs(fit.getLineTimeUs(arrivalCount) - startUs
-									   - std::llround((double)arrivalCount * 1.0e6 / trueRate - 2190.0))
-							  < 1000);
+	// The line passes through plate zero, which the first arrivals put within the jitter of the true line, and
+	// reports how far the first arrival lies from it
+	int64_t plateZeroUs= 0;
+	success&= UNIT_TEST_CHECK(fit.getPlateZeroUs(plateZeroUs) && fit.getLineTimeUs(0) == plateZeroUs);
+	success&= UNIT_TEST_CHECK(std::abs(plateZeroUs - startUs) < 2000);
+	success&= UNIT_TEST_CHECK(std::abs(fit.getFirstArrivalResidualUs() - (double)(jitteredArrivalUs(0) - plateZeroUs))
+							  <= 0.5);
+	success&= UNIT_TEST_CHECK(std::abs(fit.getFirstArrivalResidualUs() - (-2190.0)) < 2000.0);
+	success&= UNIT_TEST_CHECK(
+		std::abs(fit.getLineTimeUs(arrivalCount) - startUs - std::llround((double)arrivalCount * 1.0e6 / trueRate))
+		< 2500);
 
 	// Frames dropped in the middle leave their indices empty without biasing the rate
 	TakeArrivalFit fitWithDrops;
@@ -740,6 +744,158 @@ bool video_recording_test_measured_frame_rate()
 	success&= UNIT_TEST_CHECK(longRate.isValid() && (uint64_t)longRate.sampleDelta * 200000 <= UINT32_MAX);
 	success&= UNIT_TEST_CHECK(std::abs(longRate.getRate() - 30.11) / 30.11 < 1e-6);
 	success&= UNIT_TEST_CHECK(!Mp4FrameRate::nearest(0.0, 100).isValid());
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
+// count arrivals at rate whose jitter runs a few milliseconds either way, steady from startUs, the first moved by
+// firstOffsetUs
+std::vector<int64_t> makeJitteredArrivals(double rate, int64_t count, int64_t startUs, int64_t firstOffsetUs)
+{
+	std::vector<int64_t> arrivals;
+	for (int64_t index= 0; index < count; ++index)
+	{
+		const int64_t jitterUs= ((index * 7919) % 9001) - 4500;
+		arrivals.push_back(startUs + std::llround((double)index * 1.0e6 / rate) + jitterUs
+						   + (index == 0 ? firstOffsetUs : 0));
+	}
+	return arrivals;
+}
+
+TakeArrivalFit fitArrivals(const std::vector<int64_t>& arrivals)
+{
+	TakeArrivalFit fit;
+	for (size_t index= 0; index < arrivals.size(); ++index)
+	{
+		fit.addArrival((int64_t)index, arrivals[index]);
+	}
+	return fit;
+}
+
+// The least-squares rate of every arrival, which a take measured before plate zero was settled
+double fitEveryArrivalRate(const std::vector<int64_t>& arrivals)
+{
+	const double count= (double)arrivals.size();
+	double meanIndex= 0.0;
+	double meanTimeUs= 0.0;
+	for (size_t index= 0; index < arrivals.size(); ++index)
+	{
+		meanIndex+= (double)index / count;
+		meanTimeUs+= (double)(arrivals[index] - arrivals[0]) / count;
+	}
+	double indexVariance= 0.0;
+	double covariance= 0.0;
+	for (size_t index= 0; index < arrivals.size(); ++index)
+	{
+		indexVariance+= ((double)index - meanIndex) * ((double)index - meanIndex);
+		covariance+= ((double)index - meanIndex) * ((double)(arrivals[index] - arrivals[0]) - meanTimeUs);
+	}
+	return 1.0e6 * indexVariance / covariance;
+}
+} // namespace
+
+bool video_recording_test_plate_zero_settles_from_the_first_arrivals()
+{
+	UNIT_TEST_BEGIN("plate zero is where a take's first arrivals agree frame 0 belongs, so a first frame followed by a "
+					"stall moves neither it nor the rate, and a steady take keeps its rate")
+
+	const int64_t startUs= 2985972384012;
+
+	// A first arrival 500 ms before a steady run, as a stall right after it leaves it: plate zero is one period
+	// before the second arrival's place on the run, and the rate is the run's
+	for (const double rate : {30.11, 15.0})
+	{
+		const int64_t count= std::llround(60.0 * rate);
+		const std::vector<int64_t> arrivals= makeJitteredArrivals(rate, count, startUs, -500000);
+		const TakeArrivalFit fit= fitArrivals(arrivals);
+		int64_t plateZeroUs= 0;
+		success&= UNIT_TEST_CHECK(fit.isSettled() && fit.getPlateZeroUs(plateZeroUs));
+		const double rateErrorPpm= (fit.getMeasuredRate() - rate) / rate * 1.0e6;
+		printf("      %.2f fps after a 500 ms stall: plate zero %.3f ms off, rate %.2f ppm off\n", rate,
+			   (double)(plateZeroUs - startUs) / 1000.0, rateErrorPpm);
+		success&= UNIT_TEST_CHECK(std::abs(plateZeroUs - startUs) < 2000);
+		success&= UNIT_TEST_CHECK(std::abs(rateErrorPpm) < 50.0);
+		success&= UNIT_TEST_CHECK(fit.getExcludedArrivalCount() == 1);
+		success&= UNIT_TEST_CHECK(std::abs(fit.getFirstArrivalResidualUs() + 500000.0) < 7000.0);
+		success&= UNIT_TEST_CHECK(fit.getLineTimeUs(0) == plateZeroUs);
+	}
+
+	// A stall longer than the window's span, right after the first frame, does not end the window
+	{
+		const TakeArrivalFit fit= fitArrivals(makeJitteredArrivals(30.11, 300, startUs, -4000000));
+		int64_t plateZeroUs= 0;
+		success&= UNIT_TEST_CHECK(fit.getPlateZeroUs(plateZeroUs) && std::abs(plateZeroUs - startUs) < 2000);
+	}
+
+	// A stall does not count towards the span a rate needs
+	{
+		const TakeArrivalFit fit= fitArrivals(makeJitteredArrivals(30.11, 12, startUs, -2000000));
+		success&= UNIT_TEST_CHECK(fit.getMeasuredRate() == 0.0);
+	}
+
+	// A steady jittered run keeps the rate every arrival gives, and its plate zero lies within the jitter
+	{
+		const std::vector<int64_t> arrivals= makeJitteredArrivals(30.11, 1806, startUs, 0);
+		const TakeArrivalFit fit= fitArrivals(arrivals);
+		int64_t plateZeroUs= 0;
+		success&= UNIT_TEST_CHECK(fit.getPlateZeroUs(plateZeroUs));
+		success&= UNIT_TEST_CHECK(fit.getExcludedArrivalCount() == 0);
+		success&= UNIT_TEST_CHECK(std::abs(fit.getMeasuredRate() - fitEveryArrivalRate(arrivals)) / 30.11 < 1e-9);
+		success&= UNIT_TEST_CHECK(std::abs(plateZeroUs - startUs) < 4500);
+	}
+
+	// The window settles at its arrival count, or at the first arrival 3 s past the second
+	{
+		TakeArrivalFit byCount;
+		TakeArrivalFit bySpan;
+		for (int64_t index= 0; index < k_plateZeroWindowArrivals; ++index)
+		{
+			success&= UNIT_TEST_CHECK(!byCount.isSettled());
+			byCount.addArrival(index, startUs + index * 33333);
+		}
+		success&= UNIT_TEST_CHECK(byCount.isSettled());
+		for (int64_t index= 0; index <= 16; ++index)
+		{
+			success&= UNIT_TEST_CHECK(!bySpan.isSettled());
+			bySpan.addArrival(index, startUs + index * 200000);
+		}
+		success&= UNIT_TEST_CHECK(bySpan.isSettled());
+	}
+
+	// A short take: with one or two arrivals plate zero is the first, and with more the first arrivals settle it
+	// once the take ends. 1 ms of jitter, the first arrival 500 ms early.
+	for (const int64_t count : {1, 2, 5, 12})
+	{
+		TakeArrivalFit fit;
+		for (int64_t index= 0; index < count; ++index)
+		{
+			const int64_t jitterUs= ((index * 7919) % 2001) - 1000;
+			fit.addArrival(index, startUs + index * 33333 + jitterUs + (index == 0 ? -500000 : 0));
+		}
+		const int64_t firstArrivalUs= startUs - 500000 - 1000;
+		success&= UNIT_TEST_CHECK(!fit.isSettled());
+		fit.settle();
+		int64_t plateZeroUs= 0;
+		success&= UNIT_TEST_CHECK(fit.isSettled() && fit.getPlateZeroUs(plateZeroUs));
+		success&= UNIT_TEST_CHECK(fit.getMeasuredRate() == 0.0);
+		if (count <= 2)
+		{
+			success&= UNIT_TEST_CHECK(plateZeroUs == firstArrivalUs && fit.getExcludedArrivalCount() == 0);
+		}
+		else
+		{
+			printf("      %d arrivals after a 500 ms stall: plate zero %.3f ms off\n", (int)count,
+				   (double)(plateZeroUs - startUs) / 1000.0);
+			success&= UNIT_TEST_CHECK(std::abs(plateZeroUs - startUs) < 2000);
+			success&= UNIT_TEST_CHECK(fit.getExcludedArrivalCount() == 1);
+		}
+	}
+	TakeArrivalFit empty;
+	int64_t emptyPlateZeroUs= 0;
+	empty.settle();
+	success&= UNIT_TEST_CHECK(!empty.isSettled() && !empty.getPlateZeroUs(emptyPlateZeroUs));
 
 	UNIT_TEST_COMPLETE()
 }
@@ -1165,6 +1321,98 @@ bool video_recording_test_take_encoder_stamps_measured_rate()
 
 namespace
 {
+TakeEncoderResult encodeArrivals(const std::filesystem::path& stemPath, double nominalFps,
+								 const std::vector<int64_t>& arrivals)
+{
+	TakeEncoderJob job;
+	job.stemPath= stemPath;
+	job.sessionId= "session-line";
+	job.fps= nominalFps;
+	job.bWritePoseTrack= true;
+	job.fx= 100.0;
+	job.fy= 100.0;
+	job.cx= 64.0;
+	job.cy= 48.0;
+	job.maxQueuedFrames= arrivals.size();
+	job.bStampMeasuredRate= true;
+
+	TakeEncoder encoder;
+	encoder.start(job);
+	for (size_t index= 0; index < arrivals.size(); ++index)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor((int)index % 24));
+		packet.captureTimestampUs= arrivals[index];
+		packet.bHasPose= true;
+		encoder.pushFrame(std::move(packet));
+	}
+	return encoder.takeResult();
+}
+} // namespace
+
+bool video_recording_test_take_encoder_writes_frames_on_the_line()
+{
+	UNIT_TEST_BEGIN("the written frames follow the line through plate zero, a 15 fps take with a nominal 30 included, "
+					"and a take too short to measure puts frame 0 at plate zero and keeps its later arrivals")
+
+	VideoRecordingFixtureDir fixture;
+	const int64_t startUs= 7000000;
+	const double period15Us= 1.0e6 / 15.0;
+
+	// 20 frames at 15 fps under a nominal 30, the first 500 ms before the run
+	std::vector<int64_t> arrivals;
+	for (int index= 0; index < 20; ++index)
+	{
+		arrivals.push_back(startUs + std::llround(index * period15Us) + (index == 0 ? -500000 : 0));
+	}
+	const TakeEncoderResult result= encodeArrivals(fixture.root / "slow", 30.0, arrivals);
+	success&= UNIT_TEST_CHECK(result.bOk && result.writtenFrames.size() == arrivals.size());
+	printf("      %s: measured %.6f fps, %s %.9f fps\n", result.backendName.c_str(), result.measuredFrameRate,
+		   result.bStampedMeasuredRate ? "stamped" : "kept", result.frameRate);
+	success&= UNIT_TEST_CHECK(std::abs(result.measuredFrameRate - 15.0) / 15.0 < 50e-6);
+	int64_t plateZeroUs= 0;
+	success&= UNIT_TEST_CHECK(result.arrivalFit.getPlateZeroUs(plateZeroUs) && std::abs(plateZeroUs - startUs) <= 1);
+	for (size_t index= 0; success && index < result.writtenFrames.size(); ++index)
+	{
+		success&= UNIT_TEST_CHECK(result.writtenFrames[index].captureTimestampUs == arrivals[index]);
+		success&= UNIT_TEST_CHECK(
+			std::abs(result.writtenFrames[index].fittedTimestampUs - startUs - std::llround((double)index * period15Us))
+			<= 2);
+	}
+	if (result.backendName == "msmf-h264")
+	{
+		success&= UNIT_TEST_CHECK(result.bStampedMeasuredRate && std::abs(result.frameRate - 15.0) < 1e-3);
+	}
+
+	// Five frames, the first 500 ms before the rest: frame 0 sits at plate zero and the rest keep their arrivals
+	std::vector<int64_t> shortArrivals;
+	for (int index= 0; index < 5; ++index)
+	{
+		shortArrivals.push_back(startUs + index * 33333 + (index == 0 ? -500000 : 0));
+	}
+	const TakeEncoderResult shortResult= encodeArrivals(fixture.root / "short", 30.0, shortArrivals);
+	success&= UNIT_TEST_CHECK(shortResult.bOk && shortResult.writtenFrames.size() == shortArrivals.size());
+	success&= UNIT_TEST_CHECK(shortResult.measuredFrameRate == 0.0 && shortResult.frameRate == 30.0);
+	int64_t shortPlateZeroUs= 0;
+	success&= UNIT_TEST_CHECK(shortResult.arrivalFit.getPlateZeroUs(shortPlateZeroUs)
+							  && std::abs(shortPlateZeroUs - startUs) <= 1);
+	for (size_t index= 0; success && index < shortResult.writtenFrames.size(); ++index)
+	{
+		const TakeWrittenFrame& writtenFrame= shortResult.writtenFrames[index];
+		success&=
+			UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs == (index == 0 ? shortPlateZeroUs : shortArrivals[index]));
+		if (index > 0)
+		{
+			success&= UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs
+									  > shortResult.writtenFrames[index - 1].fittedTimestampUs);
+		}
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
 // An item transform that names the packet it rode in
 glm::mat4 makeDropTestItemTransform(int packetIndex)
 {
@@ -1545,8 +1793,10 @@ bool run_video_recording_tests()
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_map_loads_version_1);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_writes_movie_track_and_map);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_measured_frame_rate);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_plate_zero_settles_from_the_first_arrivals);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_mp4_stamp_on_hand_built_movies);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_stamps_measured_rate);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_writes_frames_on_the_line);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_keeps_frames_while_movies_open);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_leaves_the_opening_queue);

@@ -149,12 +149,10 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Avatar recording, the live check: a MikanStudio recording with a real VRM, its shot read into Blender by the MikanXR_Blender add-on.
 - [ ] A hidden MikanStudio performer still records its avatar poses.
 - [ ] `TakeRecorderOutputSystem` keeps every recording of the editor session, so an upload that arrives after its output was disposed or the project changed lands in the shot folder and is never joined into `shot.json`.
-- [ ] A stall right after a scene switch can offset a shot's timing: the shot's first frame arrives far from the arrival line fitted to the rest, and plate zero is that first arrival.
+- [ ] A stall in the middle of a shot loses the frames it covers while the movie plays the rest at a constant rate, so what follows plays early by the stall's length, against the stems and the avatars alike. A fix repeats the last frame for the time lost, in the movie and in every per-frame file
 - [ ] Audio stems, per-application capture: a source that records one program's sound, through the Windows process loopback activation, beside the device input and loopback kinds.
 - [ ] Audio stems on Linux and macOS: `MikanAudio` builds a backend there that lists no devices and opens no stream.
 - [ ] Deleting a capture from the Assets panel leaves its sidecars: `ProjectAssetCatalog::deleteAsset` removes the capture file only, so the occlusion matte stays behind in `captures`.
-- [ ] The Video Source Settings recorder (`VideoSourceRecorder`) stamps its movie and pose track at the nominal rate, while the camera's frames arrive at their own, so its movies likely run slow or fast against the frames' capture timestamps as the take recorder's did. The take recorder's measured rate stamp (`TakeEncoderJob::bStampMeasuredRate`) is the fix once it is measured there.
-- [ ] `MovieWriter` logs through the non-thread-safe log macros, and the take encoder calls it on its own thread.
 - [ ] A take recorder output keeps every finished shot's camera track and frame map in memory for the editor session so a late upload can rejoin, which grows over many recordings.
 - [ ] A take stamped with its measured rate still carries the nominal rate in its H.264 stream's timing info, so a reader that takes the rate from the stream (GStreamer's discoverer) reports the nominal rate with the right duration. ffprobe, Blender and the editor read the container's rate.
 - [ ] Arming a take recorder opens each audio device on the main thread and blocks until its stream has started, and the take recorder panel lists the audio devices on the main thread too, so a slow device stalls the editor's frame.

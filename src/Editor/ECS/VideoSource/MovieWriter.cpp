@@ -36,7 +36,7 @@ bool MovieWriter::open(const std::filesystem::path& stemPath, int width, int hei
 
 	if (width <= 0 || height <= 0 || fps <= 0.0)
 	{
-		MIKAN_LOG_ERROR("MovieWriter::open") << "Bad movie size or rate: " << width << "x" << height << " @ " << fps;
+		MIKAN_MT_LOG_ERROR("MovieWriter::open") << "Bad movie size or rate: " << width << "x" << height << " @ " << fps;
 		return false;
 	}
 
@@ -62,11 +62,11 @@ bool MovieWriter::open(const std::filesystem::path& stemPath, int width, int hei
 			return true;
 		}
 
-		MIKAN_LOG_INFO("MovieWriter::open") << "Backend " << backend.name << " declined " << path.filename();
+		MIKAN_MT_LOG_INFO("MovieWriter::open") << "Backend " << backend.name << " declined " << path.filename();
 		std::filesystem::remove(path, ec);
 	}
 
-	MIKAN_LOG_ERROR("MovieWriter::open") << "No video writer backend could open " << stemPath;
+	MIKAN_MT_LOG_ERROR("MovieWriter::open") << "No video writer backend could open " << stemPath;
 	return false;
 }
 
@@ -77,8 +77,8 @@ bool MovieWriter::write(const cv::Mat& bgr)
 
 	if (bgr.type() != CV_8UC3 || bgr.cols != m_width || bgr.rows != m_height)
 	{
-		MIKAN_LOG_ERROR("MovieWriter::write") << "Frame " << bgr.cols << "x" << bgr.rows << " type " << bgr.type()
-											  << " does not match the movie " << m_width << "x" << m_height;
+		MIKAN_MT_LOG_ERROR("MovieWriter::write") << "Frame " << bgr.cols << "x" << bgr.rows << " type " << bgr.type()
+												 << " does not match the movie " << m_width << "x" << m_height;
 		return false;
 	}
 
@@ -99,7 +99,7 @@ bool MovieWriter::close()
 		m_frameCount > 0 && std::filesystem::exists(m_path, ec) && std::filesystem::file_size(m_path, ec) > 0;
 	if (!bLanded)
 	{
-		MIKAN_LOG_ERROR("MovieWriter::close")
+		MIKAN_MT_LOG_ERROR("MovieWriter::close")
 			<< "Movie did not land: " << m_path << " after " << m_frameCount << " frame(s) through " << m_backendName;
 	}
 

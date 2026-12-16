@@ -32,8 +32,8 @@ struct AudioStemRecorderResult
 //
 // The writer thread keeps the last AudioStemAligner::k_defaultPreRollUs of samples, so a
 // segment may begin at a plate zero a little in the past. A segment ends once the stream
-// has delivered the samples up to its end, so it may end a little in the future. Segments
-// do not overlap in time, but the next one may begin before the last one has ended.
+// has delivered the samples up to its end, so it may end a little in the future. Each
+// open segment takes the same samples, so two may overlap in time.
 class AudioStemRecorder
 {
 public:

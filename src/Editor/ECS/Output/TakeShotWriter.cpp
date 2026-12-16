@@ -144,6 +144,11 @@ bool TakeShotWriter::pushFrame(TakeFramePacket&& packet)
 	return true;
 }
 
+bool TakeShotWriter::getPlateZeroUs(int64_t& outSteadyUs)
+{
+	return m_framesPushed > 0 && m_encoder.getSettledPlateZeroUs(outSteadyUs);
+}
+
 // Every frame taken is written, so the stems end one frame period after the last. With a measured rate that is
 // on the fitted arrival line the plate records follow, which starts at plate zero, so a stem lasts as long as the
 // movie at the measured rate.

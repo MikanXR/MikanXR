@@ -128,9 +128,13 @@ public:
 	bool begin(std::string& outError);
 	// False when the encoder's queue was full and dropped the frame
 	bool pushFrame(TakeFramePacket&& packet);
+	// The steady clock time the stems begin at, where movie frame 0 belongs, once the shot's first arrivals have
+	// settled it: a full window of them, or requestFinish(). False until then.
+	bool getPlateZeroUs(int64_t& outSteadyUs);
 	// The steady clock time the stems end at: one frame period after the last frame taken, on the fitted arrival
 	// line when the rate could be measured. False with no frame taken.
 	bool getAudioEndTime(int64_t& outSteadyUs);
+	// Settles plate zero, so the stems can begin before they are asked to end
 	void requestFinish();
 	bool isEncoderDone() const;
 	// Takes the encoder's result and writes the members on a worker. A shot with no frame removes its folder.
@@ -167,8 +171,10 @@ public:
 	// The pixel grids whose pixels each frame carries after the lights' bytes, in order
 	const std::vector<ShotPixelGrid>& getPixelGrids() const { return m_setup.pixelGrids; }
 
-	// The audio segment the shot's stems are in, held for the owner
+	// The audio segment the shot's stems are in, held for the owner, and whether the owner has begun it, which it
+	// does once, at plate zero
 	int audioSegmentKey= TakeAudioStems::k_invalidSegmentKey;
+	bool bAudioSegmentBegun= false;
 
 private:
 	enum class eJob

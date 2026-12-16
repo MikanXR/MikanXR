@@ -945,6 +945,346 @@ bool take_recorder_test_stems_per_shot()
 
 namespace
 {
+// Louder than any sample of the scripted ramp
+constexpr int16_t k_testClickValue= 32000;
+
+// The scripted ramp's sample at a steady time
+int64_t steadyTimeToTestSample(int64_t steadyUs)
+{
+	return std::llround((double)(steadyUs - k_testCaptureStartUs) * (double)k_testRate / 1.0e6);
+}
+
+// Hands the listener the scripted ramp's buffers firstBuffer up to endBuffer as deliverGatedRamp does, with a click in
+// place of each sample clickSamples names
+void deliverGatedRampWithClicks(const TakeRecorderGatedStreamState& state, int firstBuffer, int endBuffer,
+								const std::vector<int64_t>& clickSamples)
+{
+	IAudioCaptureListener* listener= state.listener;
+	if (listener == nullptr)
+		return;
+
+	std::vector<int16_t> samples(k_testBufferFrames, 0);
+	for (int bufferIndex= firstBuffer; bufferIndex < endBuffer; ++bufferIndex)
+	{
+		const int64_t firstSample= (int64_t)bufferIndex * (int64_t)k_testBufferFrames;
+		for (uint64_t frame= 0; frame < k_testBufferFrames; ++frame)
+		{
+			samples[frame]= takeRecorderRampValue(firstSample + frame);
+		}
+		for (const int64_t clickSample : clickSamples)
+		{
+			if (clickSample >= firstSample && clickSample < firstSample + (int64_t)k_testBufferFrames)
+			{
+				samples[clickSample - firstSample]= k_testClickValue;
+			}
+		}
+
+		AudioCaptureBuffer buffer;
+		buffer.frames= samples.data();
+		buffer.frameCount= k_testBufferFrames;
+		buffer.firstSampleTimeUs= k_testCaptureStartUs + bufferIndex * k_testBufferUs;
+		listener->onAudioBuffer(buffer);
+	}
+}
+
+// Writes a frame through compositorId at each arrival, frame indices counting from firstFrameIndex, calling
+// beforeFrame with each arrival first. Each frame waits for the encoder to write the one before, as in writeTestShot.
+void writeTestFramesAt(TakeRecorderOutputComponent& recorder, MikanCompositorID compositorId, int64_t firstFrameIndex,
+					   const std::vector<int64_t>& arrivalsUs, const std::function<void(int64_t)>& beforeFrame)
+{
+	for (size_t index= 0; index < arrivalsUs.size(); ++index)
+	{
+		if (beforeFrame)
+		{
+			beforeFrame(arrivalsUs[index]);
+		}
+
+		const int64_t framesBefore= recorder.getFramesWritten();
+		recorder.writeFrame(makeTestFrame(compositorId, firstFrameIndex + (int64_t)index, arrivalsUs[index]));
+		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (recorder.getFramesWritten() == framesBefore && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	}
+}
+
+// The plate time of a stem frame through the stem's anchors, interpolated between the two around it, or carried on
+// from the nearest two past either end
+double convertTestStemFrameToPlateUs(const configuru::Config& anchors, int64_t frameIndex)
+{
+	const size_t anchorCount= anchors.array_size();
+	if (anchorCount == 0)
+		return 0.0;
+	if (anchorCount == 1)
+		return (double)anchors[0][1].as_integer<int64_t>()
+			   + (double)(frameIndex - anchors[0][0].as_integer<int64_t>()) * 1.0e6 / (double)k_testRate;
+
+	size_t after= 1;
+	while (after + 1 < anchorCount && anchors[after][0].as_integer<int64_t>() < frameIndex)
+	{
+		++after;
+	}
+	const double frameBefore= (double)anchors[after - 1][0].as_integer<int64_t>();
+	const double timeBefore= (double)anchors[after - 1][1].as_integer<int64_t>();
+	const double frameAfter= (double)anchors[after][0].as_integer<int64_t>();
+	const double timeAfter= (double)anchors[after][1].as_integer<int64_t>();
+	return timeBefore + ((double)frameIndex - frameBefore) * (timeAfter - timeBefore) / (frameAfter - frameBefore);
+}
+
+// The stem sample holding the one click, -1 with none or several
+int64_t findTestClick(const std::vector<int16_t>& samples)
+{
+	int64_t found= -1;
+	for (size_t index= 0; index < samples.size(); ++index)
+	{
+		if (samples[index] != k_testClickValue)
+			continue;
+		if (found >= 0)
+			return -1;
+		found= (int64_t)index;
+	}
+	return found;
+}
+
+// The plate zero a shot's arrivals settle
+int64_t settleTestPlateZero(const std::vector<int64_t>& arrivalsUs)
+{
+	TakeArrivalFit fit;
+	for (size_t index= 0; index < arrivalsUs.size(); ++index)
+	{
+		fit.addArrival((int64_t)index, arrivalsUs[index]);
+	}
+	fit.settle();
+	int64_t plateZeroUs= 0;
+	fit.getPlateZeroUs(plateZeroUs);
+	return plateZeroUs;
+}
+
+// The stem is the scripted ramp from the sample at a steady time, the device's sample on either side of it
+bool isTakeRecorderRampFromTime(const std::vector<int16_t>& samples, int64_t steadyUs)
+{
+	const int64_t sample= (int64_t)std::floor((double)(steadyUs - k_testCaptureStartUs) * (double)k_testRate / 1.0e6);
+	return !samples.empty()
+		   && (isTakeRecorderRampFrom(samples, (uint64_t)sample)
+			   || isTakeRecorderRampFrom(samples, (uint64_t)sample + 1));
+}
+
+bool hasZeroFirstAnchor(const configuru::Config& shot)
+{
+	if (!shot.is_object() || !shot.has_key("audio") || shot["audio"]["stems"].array_size() != 1)
+		return false;
+	const configuru::Config& anchors= shot["audio"]["stems"][0]["anchors"];
+	return anchors.array_size() > 0 && anchors[0][0].as_integer<int64_t>() == 0
+		   && anchors[0][1].as_integer<int64_t>() == 0;
+}
+} // namespace
+
+bool take_recorder_test_stem_follows_the_steady_run_after_a_stall()
+{
+	UNIT_TEST_BEGIN("a shot whose first frame arrived 500 ms before the rest, and the next shot after a scene switch "
+					"whose first frame is followed by a stall, each put a click at a plate frame's steady time on "
+					"that frame through the stem's anchors")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streamState= std::make_shared<TakeRecorderGatedStreamState>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, streamState, {makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
+
+	// Two shots of 40 frames, enough to measure the rate, with a millisecond and a half of jitter
+	const int shotFrames= 40;
+	const int clickFrame= 20;
+	auto jitterUs= [](int64_t index) -> int64_t { return ((index * 7919) % 3001) - 1500; };
+	const int64_t firstRunUs= k_testCaptureStartUs + 600000;
+	std::vector<int64_t> firstArrivals;
+	for (int index= 0; index < shotFrames; ++index)
+	{
+		firstArrivals.push_back(index == 0 ? firstRunUs - 500000
+										   : firstRunUs + index * k_testFramePeriodUs + jitterUs(index));
+	}
+	const int64_t secondFirstArrivalUs= firstRunUs + shotFrames * k_testFramePeriodUs + jitterUs(shotFrames);
+	const int64_t secondRunUs= secondFirstArrivalUs + 500000 - k_testFramePeriodUs;
+	std::vector<int64_t> secondArrivals;
+	for (int index= 0; index < shotFrames; ++index)
+	{
+		secondArrivals.push_back(index == 0 ? secondFirstArrivalUs
+											: secondRunUs + index * k_testFramePeriodUs + jitterUs(shotFrames + index));
+	}
+	const std::vector<int64_t> clickSamples= {steadyTimeToTestSample(firstRunUs + clickFrame * k_testFramePeriodUs),
+											  steadyTimeToTestSample(secondRunUs + clickFrame * k_testFramePeriodUs)};
+
+	// The audio arrives up to each frame's arrival before the frame does
+	int nextBuffer= 0;
+	auto deliverAudioUntil= [&](int64_t untilUs)
+	{
+		const int endBuffer= (int)((untilUs - k_testCaptureStartUs) / k_testBufferUs) + 1;
+		if (endBuffer > nextBuffer)
+		{
+			deliverGatedRampWithClicks(*streamState, nextBuffer, endBuffer, clickSamples);
+			nextBuffer= endBuffer;
+		}
+	};
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	writeTestFramesAt(*recorder, 1, 100, firstArrivals, deliverAudioUntil);
+	writeTestFramesAt(*recorder, 2, 200, secondArrivals, deliverAudioUntil);
+	deliverAudioUntil(secondArrivals.back() + 300000);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	success&= UNIT_TEST_CHECK(recorder->getFramesDropped() == 0);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const char* shotFolders[2]= {"shot_01_Scene_1", "shot_02_Scene_2"};
+	for (int shotIndex= 0; shotIndex < 2; ++shotIndex)
+	{
+		const std::filesystem::path shotFolder= recordingFolder / shotFolders[shotIndex];
+		const std::vector<int16_t> samples= readTakeRecorderStemSamples(shotFolder / "audio" / "mic.wav");
+		const int64_t clickStemFrame= findTestClick(samples);
+		const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+		success&= UNIT_TEST_CHECK(clickStemFrame >= 0);
+		success&= UNIT_TEST_CHECK(hasZeroFirstAnchor(shot));
+		if (clickStemFrame < 0 || !hasZeroFirstAnchor(shot))
+			continue;
+
+		const double frameRate= shot["frame_rate"].as_double();
+		const double clickPlateUs= convertTestStemFrameToPlateUs(shot["audio"]["stems"][0]["anchors"], clickStemFrame);
+		const double framePlateUs= (double)clickFrame * 1.0e6 / frameRate;
+		printf("      shot %d at %.6f fps: the click lands %.3f ms from plate frame %d\n", shotIndex + 1, frameRate,
+			   (clickPlateUs - framePlateUs) / 1000.0, clickFrame);
+		success&= UNIT_TEST_CHECK(std::abs(clickPlateUs - framePlateUs) < 3000.0);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_consecutive_stems_may_overlap()
+{
+	UNIT_TEST_BEGIN("a shot whose first arrivals put its plate zero a few milliseconds before the last shot's stem "
+					"ends gets a whole stem from the samples the recorder holds, overlapping the last one")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streamState= std::make_shared<TakeRecorderGatedStreamState>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, streamState, {makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	deliverGatedRamp(*streamState, 0, 75);
+
+	// The first shot runs steady and ends one period past its last frame. The second's run starts 5 ms before that,
+	// and its first frame arrives 6 ms late on it.
+	const int64_t firstZeroUs= k_testCaptureStartUs + 100000;
+	const int64_t firstEndUs= firstZeroUs + k_testShotFrames * k_testFramePeriodUs;
+	const int64_t secondRunUs= firstEndUs - 5000;
+	std::vector<int64_t> secondArrivals;
+	for (int index= 0; index < k_testShotFrames; ++index)
+	{
+		secondArrivals.push_back(secondRunUs + index * k_testFramePeriodUs + (index == 0 ? 6000 : 0));
+	}
+	const int64_t secondZeroUs= settleTestPlateZero(secondArrivals);
+	const int64_t secondEndUs= secondArrivals.back() + k_testFramePeriodUs;
+
+	writeTestShot(*recorder, 1, 100, firstZeroUs);
+	writeTestFramesAt(*recorder, 2, 200, secondArrivals, nullptr);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	success&= UNIT_TEST_CHECK(recorder->getFramesDropped() == 0);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::vector<int16_t> firstSamples=
+		readTakeRecorderStemSamples(recordingFolder / "shot_01_Scene_1" / "audio" / "mic.wav");
+	const std::vector<int16_t> secondSamples=
+		readTakeRecorderStemSamples(recordingFolder / "shot_02_Scene_2" / "audio" / "mic.wav");
+	printf("      the second stem begins %.3f ms before the first ends\n", (firstEndUs - secondZeroUs) / 1000.0);
+	success&= UNIT_TEST_CHECK(secondZeroUs < firstEndUs - 1000);
+	success&= UNIT_TEST_CHECK(firstSamples.size()
+							  == (size_t)(steadyTimeToTestSample(firstEndUs) - steadyTimeToTestSample(firstZeroUs)));
+	success&= UNIT_TEST_CHECK(isTakeRecorderRampFromTime(firstSamples, firstZeroUs));
+	success&= UNIT_TEST_CHECK(std::abs((int64_t)secondSamples.size()
+									   - (steadyTimeToTestSample(secondEndUs) - steadyTimeToTestSample(secondZeroUs)))
+							  <= 1);
+	success&= UNIT_TEST_CHECK(isTakeRecorderRampFromTime(secondSamples, secondZeroUs));
+	success&= UNIT_TEST_CHECK(
+		hasZeroFirstAnchor(parseTakeRecorderJsonFile(recordingFolder / "shot_01_Scene_1" / "shot.json")));
+	success&= UNIT_TEST_CHECK(
+		hasZeroFirstAnchor(parseTakeRecorderJsonFile(recordingFolder / "shot_02_Scene_2" / "shot.json")));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_three_frame_shot_has_a_whole_stem()
+{
+	UNIT_TEST_BEGIN("a shot of three frames, too short to fill its window, settles its plate zero as it ends and gets "
+					"a whole stem from there whose first anchor is [0, 0]")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streamState= std::make_shared<TakeRecorderGatedStreamState>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeScriptedTakeRecorder(system, streamState, {makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	deliverGatedRamp(*streamState, 0, 50);
+
+	// The first frame arrives 12 ms early, so plate zero is not its arrival. All three lie within half a period of
+	// the median line, and plate zero is the intercept of their least-squares line: against the run they are at
+	// -12000, 40800 and 79400, a slope of 45700 and an intercept of -9633.
+	const int64_t runUs= k_testCaptureStartUs + 100000;
+	const std::vector<int64_t> arrivals= {runUs - 12000, runUs + k_testFramePeriodUs + 800,
+										  runUs + 2 * k_testFramePeriodUs - 600};
+	const int64_t plateZeroUs= runUs - 9633;
+	const int64_t endUs= arrivals.back() + k_testFramePeriodUs;
+	writeTestFramesAt(*recorder, 1, 100, arrivals, nullptr);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+	const std::vector<int16_t> samples= readTakeRecorderStemSamples(shotFolder / "audio" / "mic.wav");
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot["frame_count"].as_integer<int64_t>() == 3);
+	success&= UNIT_TEST_CHECK(hasZeroFirstAnchor(shot));
+	success&= UNIT_TEST_CHECK(isTakeRecorderRampFromTime(samples, plateZeroUs));
+	success&= UNIT_TEST_CHECK(
+		std::abs((int64_t)samples.size() - (steadyTimeToTestSample(endUs) - steadyTimeToTestSample(plateZeroUs))) <= 1);
+	if (hasZeroFirstAnchor(shot))
+	{
+		success&=
+			UNIT_TEST_CHECK(shot["audio"]["stems"][0]["frame_count"].as_integer<int64_t>() == (int64_t)samples.size());
+	}
+	// The recorder settles the same plate zero the fit does
+	success&= UNIT_TEST_CHECK(settleTestPlateZero(arrivals) == plateZeroUs);
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
 // Records shotCount scripted shots whose scenes show the two test texture sources, and hands back the recording
 // folder, empty when the recording failed
 std::filesystem::path recordShotsWithSources(
@@ -2473,6 +2813,9 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_two_compositors_make_two_shots);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_zero_frame_shot_leaves_nothing);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_stems_per_shot);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_stem_follows_the_steady_run_after_a_stall);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_consecutive_stems_may_overlap);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_three_frame_shot_has_a_whole_stem);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_per_shot);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_without_pictures_is_black);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_that_fails_costs_only_its_binding);

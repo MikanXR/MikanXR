@@ -1598,17 +1598,29 @@ void TakeRecorderOutputComponent::pushShotFrame(const cv::Mat& bgr, std::vector<
 	packet.focusDistance= pending.focusDistance;
 	packet.apertureDiameterMM= pending.apertureDiameterMM;
 	// A full queue drops the frame and counts it. The queue is empty for the first frame, so the first frame taken
-	// is the movie's frame 0 and the shot's plate zero.
-	if (!shot->pushFrame(std::move(packet)) || shot->getFramesPushed() != 1)
+	// is the movie's frame 0.
+	if (!shot->pushFrame(std::move(packet)))
 		return;
 
-	shot->audioSegmentKey= m_audioStems.beginSegment(shot->getAudioWorkingFolder(), pending.arrivalTimeUs);
-	if (shot->getShotIndex() == 0)
+	if (shot->getFramesPushed() == 1 && shot->getShotIndex() == 0)
 	{
 		MIKAN_LOG_INFO("TakeRecorderOutputComponent::pushShotFrame")
 			<< "The take's first frame arrived " << (pending.arrivalTimeUs - m_armedTimeUs) / 1000
 			<< " ms after the arming";
 	}
+	beginShotAudioAtPlateZero(*shot);
+}
+
+// Plate zero is settled by the shot's first arrivals, so the segment begins up to a few seconds after it, which the
+// stems' history of past samples covers
+void TakeRecorderOutputComponent::beginShotAudioAtPlateZero(TakeShotWriter& shot)
+{
+	int64_t plateZeroUs= 0;
+	if (shot.bAudioSegmentBegun || !shot.getPlateZeroUs(plateZeroUs))
+		return;
+
+	shot.audioSegmentKey= m_audioStems.beginSegment(shot.getAudioWorkingFolder(), plateZeroUs);
+	shot.bAudioSegmentBegun= true;
 }
 
 // The readback still holds the last frame blitted, and copying again without a blit hands it back
@@ -1640,12 +1652,15 @@ void TakeRecorderOutputComponent::endShot()
 	if (!shot)
 		return;
 
+	// The finish settles plate zero for a shot shorter than its window, so a shot with frames has its segment
+	// before the segment is asked to end
+	shot->requestFinish();
+	beginShotAudioAtPlateZero(*shot);
 	int64_t audioEndUs= 0;
 	if (shot->audioSegmentKey != TakeAudioStems::k_invalidSegmentKey && shot->getAudioEndTime(audioEndUs))
 	{
 		m_audioStems.requestSegmentEnd(shot->audioSegmentKey, audioEndUs);
 	}
-	shot->requestFinish();
 
 	if (TakeRecorderOutputSystemPtr ownerSystem= findOwnerSystem())
 	{

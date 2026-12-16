@@ -293,6 +293,8 @@ bool VideoSourceRecorder::beginJob(const char* stem, bool bStill, bool bWantPose
 		job->fps= m_fallbackFps;
 	else
 		job->fps= k_defaultFps;
+	// The source's rate is nominal, and its frames arrive at their own
+	job->bStampMeasuredRate= !bStill;
 
 	// The recorder's own view: CPU undistortion into a BGR buffer, no grayscale pass
 	m_view= std::make_shared<VideoFrameDistortionView>(videoSource, eVideoFrameProcessorMode::CALIBRATION);
