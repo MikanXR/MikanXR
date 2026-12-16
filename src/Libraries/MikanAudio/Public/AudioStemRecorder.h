@@ -76,6 +76,10 @@ public:
 	// Stops capturing. A segment not yet ended is dropped and its file removed.
 	void close();
 
+	// The largest linear peak the stream delivered since the last call, 0 when nothing
+	// arrived. Measured on the writer thread, whether or not a segment is open.
+	float takePeak();
+
 private:
 	struct Impl;
 	std::unique_ptr<Impl> m_impl;

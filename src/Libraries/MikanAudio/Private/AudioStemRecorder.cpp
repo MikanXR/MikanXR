@@ -1,4 +1,5 @@
 #include "AudioStemRecorder.h"
+#include "AudioPeak.h"
 #include "AudioStemAligner.h"
 #include "AudioStemWriter.h"
 #include "Logger.h"
@@ -337,6 +338,13 @@ struct AudioStemRecorder::Impl : public IAudioCaptureListener
 			history.pop_front();
 		}
 
+		// Kept as the largest since the last take, against a take on the owner's thread
+		const float entryPeak= measureAudioPeak(entry.bytes.data(), entry.frameCount, format);
+		float heldPeak= peak.load();
+		while (entryPeak > heldPeak && !peak.compare_exchange_weak(heldPeak, entryPeak))
+		{
+		}
+
 		lastSampleEndUs=
 			entry.firstSampleTimeUs
 			+ static_cast<int64_t>(entry.frameCount * 1000000ull / std::max<uint32_t>(format.sampleRate, 1));
@@ -462,6 +470,8 @@ struct AudioStemRecorder::Impl : public IAudioCaptureListener
 	std::atomic<uint64_t> buffersDropped= 0;
 	std::atomic<bool> bDeviceLost= false;
 	std::atomic<int64_t> firstSampleTimeUs= AudioStemRecorder::k_noSampleTimeUs;
+	// Raised by the writer thread, and cleared by each take
+	std::atomic<float> peak= 0.f;
 	// Capture thread only
 	bool bDropPending= false;
 };
@@ -523,3 +533,5 @@ AudioStemRecorderResult AudioStemRecorder::endSegment(int segmentId, int64_t end
 }
 
 void AudioStemRecorder::close() { m_impl->close(); }
+
+float AudioStemRecorder::takePeak() { return m_impl->peak.exchange(0.f); }

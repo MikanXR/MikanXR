@@ -716,6 +716,15 @@ private:
 	bool m_bHasNextSampleTime= false;
 	int64_t m_nextSampleTimeUs= 0;
 };
+
+std::string readDefaultDeviceId(IMMDeviceEnumerator* enumerator, EDataFlow dataFlow)
+{
+	ScopedComPtr<IMMDevice> defaultDevice;
+	if (FAILED(enumerator->GetDefaultAudioEndpoint(dataFlow, eConsole, defaultDevice.put())))
+		return std::string();
+
+	return getDeviceId(defaultDevice.get());
+}
 } // namespace
 
 namespace AudioCapture
@@ -734,17 +743,13 @@ std::vector<AudioDeviceInfo> listDevices(eAudioStemKind kind)
 	ScopedComPtr<IMMDeviceEnumerator> enumerator;
 	if (!createDeviceEnumerator(enumerator, error))
 	{
-		MIKAN_LOG_WARNING("AudioCapture::listDevices") << error;
+		// Listing runs on worker threads as well as the main thread
+		MIKAN_MT_LOG_WARNING("AudioCapture::listDevices") << error;
 		return devices;
 	}
 
 	const EDataFlow dataFlow= getDataFlow(kind);
-	std::string defaultId;
-	ScopedComPtr<IMMDevice> defaultDevice;
-	if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(dataFlow, eConsole, defaultDevice.put())))
-	{
-		defaultId= getDeviceId(defaultDevice.get());
-	}
+	const std::string defaultId= readDefaultDeviceId(enumerator.get(), dataFlow);
 
 	ScopedComPtr<IMMDeviceCollection> collection;
 	UINT deviceCount= 0;
@@ -769,6 +774,23 @@ std::vector<AudioDeviceInfo> listDevices(eAudioStemKind kind)
 	}
 
 	return devices;
+}
+
+std::string getDefaultDeviceId(eAudioStemKind kind)
+{
+	if (kind != eAudioStemKind::Input && kind != eAudioStemKind::Loopback)
+		return std::string();
+
+	ScopedComApartment comApartment;
+	if (!comApartment.isUsable())
+		return std::string();
+
+	std::string error;
+	ScopedComPtr<IMMDeviceEnumerator> enumerator;
+	if (!createDeviceEnumerator(enumerator, error))
+		return std::string();
+
+	return readDefaultDeviceId(enumerator.get(), getDataFlow(kind));
 }
 
 std::unique_ptr<IAudioCaptureStream> openStream(const AudioCaptureRequest& request, std::string& outError)
