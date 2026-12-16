@@ -354,11 +354,17 @@ static bool arkit_video_source_system_test_dispose_blocks_on_inflight_init_and_i
 	// regardless of whether that load would have succeeded or failed.
 	system.dispose();
 	success&= UNIT_TEST_CHECK(system.getARKitVideoDeviceManager() == nullptr);
+	success&= UNIT_TEST_CHECK(!system.isLoading());
 
 	// Calling it again (and letting the destructor call it a third time) must
 	// also be safe.
 	system.dispose();
 	success&= UNIT_TEST_CHECK(system.getARKitVideoDeviceManager() == nullptr);
+
+	// A disposed loader starts over rather than polling the future dispose() emptied
+	const bool reachedTerminalState=
+		pollUntil(system, [&] { return isTerminalState(system.getARKitVideoManagerState()); });
+	success&= UNIT_TEST_CHECK(reachedTerminalState);
 
 	UNIT_TEST_COMPLETE()
 }

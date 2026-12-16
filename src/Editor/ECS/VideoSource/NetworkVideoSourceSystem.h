@@ -36,6 +36,7 @@ public:
 										NetworkVideoSourceSystem, NetworkVideoSourceSystemDefinition>;
 
 	NetworkVideoSourceSystem(ProjectManagerPtr ownerObjectSystem);
+	virtual ~NetworkVideoSourceSystem();
 
 	inline static const std::string k_objectSystemClassName= "NetworkVideoObjectSystem";
 	virtual std::string getObjectSystemClassName() const { return k_objectSystemClassName; }
@@ -61,7 +62,7 @@ public:
 	VideoSourceIdList getVideoSourceIdList() const;
 
 	// RTP video senders come from the module this system owns, so they are created
-	// here and closed before the system goes away
+	// here and closed when the project unloads
 	IRtpVideoSenderPtr createRtpVideoSender();
 	// False while the module is still loading or failed to load, with the reason
 	bool isRtpVideoSenderAvailable(std::string& outReason);

@@ -56,6 +56,7 @@
 
 #include "ModelRepositoryTests.h"
 #include "ModelGeometryRouteTests.h"
+#include "NetworkVideoSourceSystemTests.h"
 #include "NodeGraphHistoryTests.h"
 #include "NodeConfigValueTextTests.h"
 #include "NodeGraphPropertyNameTests.h"
@@ -170,6 +171,7 @@ bool run_all_editor_unit_tests()
 	success&= run_model_geometry_route_tests();
 
 	success&= run_model_repository_tests();
+	success&= run_network_video_source_system_tests();
 	success&= run_node_graph_history_tests();
 	success&= run_node_config_value_text_tests();
 	success&= run_node_graph_property_name_tests();
