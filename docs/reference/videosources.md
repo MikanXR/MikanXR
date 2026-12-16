@@ -140,7 +140,7 @@ Playback is a runtime state (`playback_state`, `playback_time`, `duration_second
 
 Intrinsics are seeded when the media opens: from the movie track's first record when there is one, else from the marker track's, whose pinhole values are the camera's even when the camera is treated as fixed, otherwise a default set from the frame size when the definition holds none, so a trackless still can enter the align stages, which require valid intrinsics. A calibration the operator ran is never overwritten. `VideoFrameDistortionView` rereads the intrinsics whenever the source's intrinsics revision moves (`VideoSourceComponent::getIntrinsicsRevision`, raised by every projection recompute), not only when the frame size changes, so new media of the same size rebuilds its undistortion map.
 
-A media path that does not resolve, or media that fails to open, leaves the source with a log line, the failed streaming status, a stopped playback state, and no duration, size, or rate from the media it had before.
+A media path that does not resolve, or media that fails to open, leaves the source with a log line, the failed streaming status, a stopped playback state, and no duration, size, or rate from the media it had before. It also closes the previous capture, its override track and its matte (`clearLoadedMedia`, which every load and close goes through), so no session id, alignment reference or matte answers for media that is no longer there.
 
 ### Capture archives
 

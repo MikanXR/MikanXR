@@ -309,6 +309,9 @@ private:
 	// Opens the capture when the media names one and loads the override track.
 	// Returns false when the capture cannot be opened.
 	bool loadMedia();
+	// Closes the capture, the override track and the matte, and forgets the alignment
+	// and height snap state they offered
+	void clearLoadedMedia();
 	// Opens the matte sidecar beside a trackcamera capture when one is there
 	// and matches the capture's own track; the reader stays closed otherwise
 	void openOcclusionMatte(const std::filesystem::path& mediaPath);

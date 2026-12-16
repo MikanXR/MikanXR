@@ -2,11 +2,13 @@
 #include "unit_test.h"
 
 #include "CameraMath.h"
+#include "CapturePacker.h"
 #include "MikanVideoSourceTypes.h"
 #include "PlaybackTime.h"
 #include "MovieDecoder.h"
 #include "PoseTrack.h"
 #include "FileVideoSourceComponent.h"
+#include "MatteTrack.h"
 #include "ShotExport.h"
 
 #include "opencv2/opencv.hpp"
@@ -179,6 +181,83 @@ bool writeMoviePoseTrackFixture(const std::filesystem::path& path)
 					  60.0, 60.0, 0.5 * k_movieWidth, 0.5 * k_movieHeight);
 	}
 	return writer.writeToFile(path);
+}
+
+const char* k_captureSessionId= "3e9b5d10-3333-4c4c-8d8d-0123456789ab";
+
+// A pose track for the movie fixture recorded in the given session
+bool writeMovieSessionTrack(const std::filesystem::path& path, const std::string& sessionId)
+{
+	const int64_t framePeriodUs= (int64_t)std::llround(1000000.0 / k_movieFps);
+	PoseTrackWriter writer(sessionId, k_movieWidth, k_movieHeight);
+	for (int frameIndex= 0; frameIndex < k_movieFrameCount; ++frameIndex)
+	{
+		writer.append(frameIndex * framePeriodUs, 1000000 + frameIndex * framePeriodUs, makeMovieFramePose(frameIndex),
+					  60.0, 60.0, 0.5 * k_movieWidth, 0.5 * k_movieHeight);
+	}
+	return writer.writeToFile(path);
+}
+
+// An ARKit-space trackcamera capture of the movie fixture with a marker shot, so
+// it offers an alignment reference, and an occlusion matte sidecar of all keep
+// records beside it
+bool writeMattedCaptureFixture(const std::filesystem::path& root, std::filesystem::path& outCapturePath)
+{
+	const std::filesystem::path workingDir= root / ".capture";
+	std::filesystem::create_directories(workingDir);
+	if (!writeMovieFixture(workingDir / "movie.avi")
+		|| !writeMovieSessionTrack(workingDir / "movie.pose.json", k_captureSessionId))
+		return false;
+
+	const cv::Mat markerImage(k_movieHeight, k_movieWidth, CV_8UC3, cv::Scalar(90, 90, 90));
+	if (!cv::imwrite((workingDir / "marker.png").string(), markerImage))
+		return false;
+	PoseTrackWriter markerTrack(k_captureSessionId, k_movieWidth, k_movieHeight);
+	markerTrack.append(0, 1000, makeMovieFramePose(0), 60.0, 60.0, 0.5 * k_movieWidth, 0.5 * k_movieHeight);
+	if (!markerTrack.writeToFile(workingDir / "marker.pose.json"))
+		return false;
+
+	CapturePackRequest request;
+	request.kind= eCaptureKind::trackcamera;
+	request.workingDir= workingDir;
+	request.outputPath= root / "take.trackcamera";
+	request.sessionId= k_captureSessionId;
+	request.poseSpace= eCapturePoseSpace::arkit_world;
+	std::string error;
+	if (!CapturePacker::pack(request, error))
+		return false;
+
+	MatteTrackHeader header;
+	header.sessionId= k_captureSessionId;
+	header.imageWidth= k_movieWidth;
+	header.imageHeight= k_movieHeight;
+	header.matteWidth= k_movieWidth / 4;
+	header.matteHeight= k_movieHeight / 4;
+	header.bandPx= 4;
+	header.recordCount= k_movieFrameCount;
+	header.model= "test-model";
+	MatteTrackWriter matteWriter;
+	if (!matteWriter.open(MatteTrack::sidecarPathForCapture(request.outputPath), header))
+		return false;
+	const cv::Mat keepLabels(header.matteHeight, header.matteWidth, CV_8UC1, cv::Scalar((int)eMatteLabel::keep));
+	for (int recordIndex= 0; recordIndex < k_movieFrameCount; ++recordIndex)
+	{
+		if (!matteWriter.writeRecord(recordIndex, keepLabels))
+			return false;
+	}
+	if (!matteWriter.finish())
+		return false;
+
+	outCapturePath= request.outputPath;
+	return true;
+}
+
+bool hasLatestFrameMatte(const HeadlessFileVideoSource& source)
+{
+	cv::Mat labels;
+	int64_t frameKey= 0;
+	const IOcclusionMatteSource& matteSource= source;
+	return matteSource.tryGetLatestFrameMatte({0, 128, 255}, labels, frameKey);
 }
 
 // Ticks the source until it shows a movie frame with that frame's pose, or the time runs out
@@ -636,6 +715,28 @@ bool file_video_source_test_media_reopen()
 	definition->setMediaPath(moviePath);
 	source->notifyMediaPathChanged();
 	success&= UNIT_TEST_CHECK(waitForMovieFrame(*source, 0));
+
+	// A capture with an override track and a matte answers for its session, its
+	// marker shot and its matte while it plays
+	std::filesystem::path capturePath;
+	success&= UNIT_TEST_CHECK(writeMattedCaptureFixture(fixtures.root, capturePath));
+	const std::filesystem::path overridePath= fixtures.root / "take.refined.pose.json";
+	success&= UNIT_TEST_CHECK(writeMovieSessionTrack(overridePath, k_captureSessionId));
+	definition->setMediaPath(capturePath);
+	definition->setPoseTrackPath(overridePath);
+	source->notifyMediaPathChanged();
+	success&= UNIT_TEST_CHECK(source->getPoseSessionId() == k_captureSessionId);
+	success&= UNIT_TEST_CHECK(source->hasAlignmentReference());
+	success&= UNIT_TEST_CHECK(waitForMovieFrame(*source, 0));
+	success&= UNIT_TEST_CHECK(hasLatestFrameMatte(*source));
+
+	// A path that names nothing forgets the capture, its override track and its matte
+	definition->setMediaPath(fixtures.root / "missing.trackcamera");
+	source->notifyMediaPathChanged();
+	success&= UNIT_TEST_CHECK(source->getVideoStreamingStatus() == eVideoStreamingStatus::failed);
+	success&= UNIT_TEST_CHECK(source->getPoseSessionId().empty());
+	success&= UNIT_TEST_CHECK(!source->hasAlignmentReference());
+	success&= UNIT_TEST_CHECK(!hasLatestFrameMatte(*source));
 
 	source->closeVideoSource();
 
