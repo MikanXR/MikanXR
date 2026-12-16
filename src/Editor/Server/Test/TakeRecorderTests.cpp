@@ -29,6 +29,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <condition_variable>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -392,6 +393,25 @@ bool waitForTakeRecorderIdle(TakeRecorderOutputComponent& recorder)
 	return false;
 }
 
+// Updates the recorder until every audio source of its arming has opened or failed
+bool settleTakeRecorderAudio(TakeRecorderOutputComponent& recorder)
+{
+	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (recorder.isAudioOpening() && std::chrono::steady_clock::now() < deadline)
+	{
+		recorder.update(0.f);
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	recorder.update(0.f);
+	return !recorder.isAudioOpening();
+}
+
+// Arms the recorder and waits for its audio sources to settle, as a recorder armed with sources that open at once
+bool startTakeRecorderAndSettle(TakeRecorderOutputComponent& recorder)
+{
+	return recorder.startRecording() && settleTakeRecorderAudio(recorder);
+}
+
 configuru::Config parseTakeRecorderJsonFile(const std::filesystem::path& path)
 {
 	try
@@ -634,7 +654,7 @@ bool take_recorder_test_arming_opens_stems_and_disarming_leaves_nothing()
 		makeUnownedTakeRecorderWithSources({makeTakeAudioSource("", eAudioStemKind::Input, "mic"),
 											makeTakeAudioSource("", eAudioStemKind::Loopback, "desk")});
 
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem, desk failed");
 
 	success&= UNIT_TEST_CHECK(recorder->stopRecording());
@@ -662,7 +682,7 @@ bool take_recorder_test_recording_waits_for_the_first_audio()
 		makeUnownedTakeRecorderWithSources({makeTakeAudioSource("", eAudioStemKind::Input, "mic"),
 											makeTakeAudioSource("", eAudioStemKind::Loopback, "desk")});
 	recorder->setAudioStreamOpener(makeGatedStreamOpener(streamState));
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 
 	const int64_t firstSampleTimeUs= getTestSteadyClockUs();
 	OutputFrame earlyFrame;
@@ -703,8 +723,9 @@ bool take_recorder_test_recording_begins_when_the_audio_wait_times_out()
 	TakeRecorderOutputComponentPtr recorder=
 		makeUnownedTakeRecorderWithSources({makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
 	recorder->setAudioStreamOpener(makeGatedStreamOpener(streamState));
+	// The wait counts from the settling, which is no earlier than this
 	const auto armedTime= std::chrono::steady_clock::now();
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 
 	recorder->writeFrame(OutputFrame());
 	const auto firstFrameTime= std::chrono::steady_clock::now();
@@ -889,7 +910,7 @@ bool take_recorder_test_stems_per_shot()
 	TakeRecorderOutputComponentPtr recorder=
 		makeScriptedTakeRecorder(system, streamState, {makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
 
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 	// 1.5 s of the ramp, held before the first frame arrives
 	deliverGatedRamp(*streamState, 0, 75);
 
@@ -1127,7 +1148,7 @@ bool take_recorder_test_stem_follows_the_steady_run_after_a_stall()
 		}
 	};
 
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 	writeTestFramesAt(*recorder, 1, 100, firstArrivals, deliverAudioUntil);
 	writeTestFramesAt(*recorder, 2, 200, secondArrivals, deliverAudioUntil);
 	deliverAudioUntil(secondArrivals.back() + 300000);
@@ -1178,7 +1199,7 @@ bool take_recorder_test_consecutive_stems_may_overlap()
 	TakeRecorderOutputComponentPtr recorder=
 		makeScriptedTakeRecorder(system, streamState, {makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
 
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 	deliverGatedRamp(*streamState, 0, 75);
 
 	// The first shot runs steady and ends one period past its last frame. The second's run starts 5 ms before that,
@@ -1241,7 +1262,7 @@ bool take_recorder_test_three_frame_shot_has_a_whole_stem()
 	TakeRecorderOutputComponentPtr recorder=
 		makeScriptedTakeRecorder(system, streamState, {makeTakeAudioSource("", eAudioStemKind::Input, "mic")});
 
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 	deliverGatedRamp(*streamState, 0, 50);
 
 	// The first frame arrives 12 ms early, so plate zero is not its arrival. All three lie within half a period of
@@ -2400,7 +2421,7 @@ bool take_recorder_test_muted_source_records_no_stem()
 								 makeTakeAudioSource("desk-device", eAudioStemKind::Input, "desktop")});
 	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("desktop", true));
 
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem, desktop muted");
 	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 1);
 	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "desk-device") == 0);
@@ -2494,7 +2515,7 @@ bool take_recorder_test_status_names_muted_sources()
 								 makeTakeAudioSource("missing", eAudioStemKind::Input, "room"),
 								 makeTakeAudioSource("desk-device", eAudioStemKind::Loopback, "desktop")});
 	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("desktop", true));
-	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
 	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem, room failed, desktop muted");
 	success&= UNIT_TEST_CHECK(recorder->stopRecording());
 
@@ -2801,6 +2822,384 @@ bool take_recorder_test_meter_levels_match_the_amplitude()
 	UNIT_TEST_COMPLETE()
 }
 
+namespace
+{
+// Holds the opens of a device until the test releases it. The first blockCount opens wait, and any later one goes
+// through at once. An open waits k_testOpenGateLimit at most, so a test whose check fails does not hang.
+struct TakeRecorderOpenGate
+{
+	std::mutex mutex;
+	std::condition_variable condition;
+	int blockCount= 1;
+	int blockedCount= 0;
+	bool bReleased= false;
+
+	void release()
+	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			bReleased= true;
+		}
+		condition.notify_all();
+	}
+};
+
+constexpr auto k_testOpenGateLimit= std::chrono::seconds(4);
+// What a call that returns at once takes, with room for a loaded machine
+constexpr auto k_testPromptCallLimit= std::chrono::milliseconds(200);
+
+using TakeRecorderOpenGates= std::map<std::string, std::shared_ptr<TakeRecorderOpenGate>>;
+
+// Opens the test's meter streams, holding the opens of each gated device at its gate
+TakeAudioStems::StreamOpener makeGatedOpenStreamOpener(std::shared_ptr<TakeRecorderMeterStreams> streams,
+													   TakeRecorderOpenGates gates)
+{
+	TakeAudioStems::StreamOpener streamOpener= makeMeterStreamOpener(streams);
+	return [streamOpener, gates](const AudioCaptureRequest& request,
+								 std::string& outError) -> std::unique_ptr<IAudioCaptureStream>
+	{
+		auto gateIt= gates.find(request.deviceId);
+		if (gateIt != gates.end())
+		{
+			TakeRecorderOpenGate& gate= *gateIt->second;
+			std::unique_lock<std::mutex> lock(gate.mutex);
+			if (gate.blockedCount < gate.blockCount)
+			{
+				++gate.blockedCount;
+				gate.condition.wait_for(lock, k_testOpenGateLimit, [&gate]() { return gate.bReleased; });
+			}
+		}
+		return streamOpener(request, outError);
+	};
+}
+
+// A metered recorder whose sources' opens wait at the gates
+TakeRecorderOutputComponentPtr makeGatedTakeRecorder(TakeRecorderOutputSystemPtr system,
+													 std::shared_ptr<TakeRecorderMeterStreams> streams,
+													 const TakeRecorderOpenGates& gates,
+													 const std::vector<TakeAudioSource>& sources)
+{
+	TakeRecorderOutputComponentPtr component= makeMeteredTakeRecorder(system, streams, sources);
+	component->setAudioStreamOpener(makeGatedOpenStreamOpener(streams, gates));
+	return component;
+}
+
+bool isPromptCall(std::chrono::steady_clock::time_point callStart)
+{
+	return std::chrono::steady_clock::now() - callStart < k_testPromptCallLimit;
+}
+} // namespace
+
+bool take_recorder_test_arming_does_not_wait_for_an_open()
+{
+	UNIT_TEST_BEGIN("arming returns at once while a source's open blocks, names it in the status, takes no frame while "
+					"it opens, and records its stem once it has opened")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	auto micGate= std::make_shared<TakeRecorderOpenGate>();
+	TakeRecorderOutputComponentPtr recorder= makeGatedTakeRecorder(
+		system, streams, {{"mic-device", micGate}}, {makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")});
+
+	const auto startTime= std::chrono::steady_clock::now();
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(isPromptCall(startTime));
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::armed);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 0 audio stems, opening mic");
+
+	// The frames that arrive while the source opens begin nothing
+	for (int index= 0; index < 5; ++index)
+	{
+		recorder->writeFrame(makeTestFrame(1, 90 + index, getTestSteadyClockUs()));
+		recorder->update(0.f);
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	}
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::armed);
+	success&= UNIT_TEST_CHECK(recorder->isAudioOpening());
+	success&= UNIT_TEST_CHECK(recorder->getFramesWritten() == 0);
+
+	micGate->release();
+	success&= UNIT_TEST_CHECK(settleTakeRecorderAudio(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem");
+
+	deliverMeterBuffers(*streams, "mic-device", 75, k_testHalfScaleSample);
+	writeTestShot(*recorder, 1, 100, k_testCaptureStartUs + 100000);
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::recording);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (recordingFolder.empty())
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "audio" / "mic.wav"));
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot["audio"]["stems"].array_size() == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_stems_keep_the_order_of_their_sources()
+{
+	UNIT_TEST_BEGIN("two sources whose opens finish in the reverse order hold their stems in the order of the sources")
+
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	auto micGate= std::make_shared<TakeRecorderOpenGate>();
+	auto deskGate= std::make_shared<TakeRecorderOpenGate>();
+	TakeAudioStems stems;
+	stems.setStreamOpener(makeGatedOpenStreamOpener(streams, {{"mic-device", micGate}, {"desk-device", deskGate}}));
+	auto updateUntil= [&stems](const std::function<bool()>& condition)
+	{
+		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (std::chrono::steady_clock::now() < deadline)
+		{
+			stems.update();
+			if (condition())
+				return true;
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		return false;
+	};
+
+	stems.open({makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic"),
+				makeTakeAudioSource("desk-device", eAudioStemKind::Input, "desktop")});
+	success&= UNIT_TEST_CHECK(stems.getOpeningLabels() == std::vector<std::string>({"mic", "desktop"}));
+
+	deskGate->release();
+	success&= UNIT_TEST_CHECK(
+		updateUntil([&stems]() { return stems.getOpenLabels() == std::vector<std::string>({"desktop"}); }));
+	success&= UNIT_TEST_CHECK(stems.getOpeningLabels() == std::vector<std::string>({"mic"}));
+
+	micGate->release();
+	success&= UNIT_TEST_CHECK(updateUntil([&stems]() { return !stems.isOpening(); }));
+	success&= UNIT_TEST_CHECK(stems.getOpenLabels() == std::vector<std::string>({"mic", "desktop"}));
+
+	stems.shutdown();
+	success&= UNIT_TEST_CHECK(stems.getOpenThreadCount() == 0);
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 0
+							  && countOpenMeterStreams(*streams, "desk-device") == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_stop_while_a_source_opens()
+{
+	UNIT_TEST_BEGIN("stopping while a source opens returns at once and leaves nothing, a new arming records while the "
+					"abandoned open still runs, and the stream it opens late is closed and its thread reaped")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	auto micGate= std::make_shared<TakeRecorderOpenGate>();
+	TakeRecorderOutputComponentPtr recorder= makeGatedTakeRecorder(
+		system, streams, {{"mic-device", micGate}}, {makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->isAudioOpening());
+	const auto stopTime= std::chrono::steady_clock::now();
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(isPromptCall(stopTime));
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "idle");
+	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
+	success&= UNIT_TEST_CHECK(recorder->getAudioOpenThreadCount() == 1);
+
+	// The gate holds only the first open, so the next arming's open goes through while the first still waits
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem");
+	deliverMeterBuffers(*streams, "mic-device", 75, k_testHalfScaleSample);
+	writeTestShot(*recorder, 1, 100, k_testCaptureStartUs + 100000);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(recordingFolder / "shot_01_Scene_1" / "audio" / "mic.wav"));
+	success&= UNIT_TEST_CHECK(recorder->getAudioOpenThreadCount() == 1);
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 0);
+
+	micGate->release();
+	success&= UNIT_TEST_CHECK(
+		updateTakeRecorderUntil(*recorder, false, nullptr, [&]() { return recorder->getAudioOpenThreadCount() == 0; }));
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_source_left_out_after_the_open_timeout()
+{
+	UNIT_TEST_BEGIN("a source still opening after the open timeout is left out and named failed, the recording begins "
+					"with the other stem, and the stream that opens after is closed")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	auto micGate= std::make_shared<TakeRecorderOpenGate>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeGatedTakeRecorder(system, streams, {{"mic-device", micGate}},
+							  {makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic"),
+							   makeTakeAudioSource("desk-device", eAudioStemKind::Input, "desktop")});
+	recorder->setAudioOpenTimeoutUs(300000);
+
+	success&= UNIT_TEST_CHECK(startTakeRecorderAndSettle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem, mic failed");
+
+	deliverMeterBuffers(*streams, "desk-device", 75, k_testHalfScaleSample);
+	writeTestShot(*recorder, 1, 100, k_testCaptureStartUs + 100000);
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::recording);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (!recordingFolder.empty())
+	{
+		const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+		success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "audio" / "desktop.wav"));
+		success&= UNIT_TEST_CHECK(!containsFileNamed(recordingFolder, "mic.wav"));
+		const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+		success&= UNIT_TEST_CHECK(shot.is_object() && shot["audio"]["stems"].array_size() == 1);
+	}
+
+	micGate->release();
+	success&= UNIT_TEST_CHECK(
+		updateTakeRecorderUntil(*recorder, false, nullptr, [&]() { return recorder->getAudioOpenThreadCount() == 0; }));
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_dispose_waits_for_an_open()
+{
+	UNIT_TEST_BEGIN("disposing a recorder while a source opens waits for the open and ends with its stream closed")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto object= std::make_shared<MikanObject>(system);
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	auto micGate= std::make_shared<TakeRecorderOpenGate>();
+	auto recorder= std::make_shared<TakeRecorderOutputComponent>(object);
+	recorder->setDefinition(std::make_shared<TakeRecorderOutputDefinition>());
+	recorder->setAudioStreamOpener(makeGatedOpenStreamOpener(streams, {{"mic-device", micGate}}));
+	recorder->setAudioSources({makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->isAudioOpening());
+
+	const auto releaseDelay= std::chrono::milliseconds(300);
+	std::thread releaser(
+		[micGate, releaseDelay]()
+		{
+			std::this_thread::sleep_for(releaseDelay);
+			micGate->release();
+		});
+	const auto disposeTime= std::chrono::steady_clock::now();
+	recorder->dispose();
+	const auto disposeDuration= std::chrono::steady_clock::now() - disposeTime;
+	releaser.join();
+
+	success&= UNIT_TEST_CHECK(disposeDuration >= releaseDelay - std::chrono::milliseconds(50));
+	success&= UNIT_TEST_CHECK(recorder->getAudioOpenThreadCount() == 0);
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 0);
+	success&= UNIT_TEST_CHECK(std::filesystem::is_empty(fixture.root / "recordings"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_meter_of_an_opening_source()
+{
+	UNIT_TEST_BEGIN("the meter of a source whose stem is opening reads opening with no error and opens no device of "
+					"its own")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	auto micGate= std::make_shared<TakeRecorderOpenGate>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeGatedTakeRecorder(TakeRecorderOutputSystemPtr(), streams, {{"mic-device", micGate}},
+							  {makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")});
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	// Past the silence a stem is allowed, so an opening source is not mistaken for a silent stream
+	const auto meterUntil=
+		std::chrono::steady_clock::now() + std::chrono::microseconds(AudioLevelMonitor::k_silentStreamUs + 200000);
+	while (std::chrono::steady_clock::now() < meterUntil)
+	{
+		recorder->requestAudioMeters();
+		recorder->update(0.01f);
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	TakeAudioLevel level;
+	success&= UNIT_TEST_CHECK(recorder->isAudioOpening());
+	success&= UNIT_TEST_CHECK(recorder->getAudioLevel("mic", level));
+	success&= UNIT_TEST_CHECK(level.state == eAudioLevelMonitorState::Opening && level.error.empty());
+	success&= UNIT_TEST_CHECK(!recorder->hasAudioMeterMonitor("mic") && recorder->getAudioMeterMonitorCount() == 0);
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 0);
+
+	micGate->release();
+	success&= UNIT_TEST_CHECK(settleTakeRecorderAudio(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_audio_wait_counts_from_the_last_open()
+{
+	UNIT_TEST_BEGIN("the wait for the stems' first audio counts from the moment the last source opened, not from the "
+					"arming")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	auto micGate= std::make_shared<TakeRecorderOpenGate>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeUnownedTakeRecorderWithSources({makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")});
+	recorder->setAudioStreamOpener(makeGatedOpenStreamOpener(streams, {{"mic-device", micGate}}));
+
+	// The source opens longer after the arming than the wait lasts
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	const auto openUntil= std::chrono::steady_clock::now()
+						  + std::chrono::microseconds(TakeRecorderOutputComponent::k_audioStartTimeoutUs + 200000);
+	while (std::chrono::steady_clock::now() < openUntil)
+	{
+		recorder->writeFrame(OutputFrame());
+		recorder->update(0.f);
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::armed);
+
+	// No audio has arrived, and the wait has just begun
+	const auto openedTime= std::chrono::steady_clock::now();
+	micGate->release();
+	success&= UNIT_TEST_CHECK(settleTakeRecorderAudio(*recorder));
+	recorder->writeFrame(OutputFrame());
+	if (std::chrono::steady_clock::now() - openedTime
+		< std::chrono::microseconds(TakeRecorderOutputComponent::k_audioStartTimeoutUs))
+	{
+		success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::armed);
+	}
+
+	// Once it has run out the recording begins, which this unowned recorder refuses for want of a camera
+	std::this_thread::sleep_for(std::chrono::microseconds(TakeRecorderOutputComponent::k_audioStartTimeoutUs + 50000));
+	recorder->writeFrame(OutputFrame());
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::idle);
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::noCamera);
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_take_recorder_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("take_recorder")
@@ -2832,5 +3231,12 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_mute_and_level_properties);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_meter_monitors_follow_requests_and_stems);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_meter_levels_match_the_amplitude);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_arming_does_not_wait_for_an_open);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_stems_keep_the_order_of_their_sources);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_stop_while_a_source_opens);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_source_left_out_after_the_open_timeout);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_dispose_waits_for_an_open);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_meter_of_an_opening_source);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_audio_wait_counts_from_the_last_open);
 	UNIT_TEST_MODULE_END()
 }

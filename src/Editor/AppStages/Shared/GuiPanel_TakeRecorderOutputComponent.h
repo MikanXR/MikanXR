@@ -1,10 +1,8 @@
 #pragma once
 
-#include "AudioCapture.h"
+#include "AudioDeviceList.h"
 #include "ComponentFwd.h"
 #include "Shared/GuiPanel_MikanComponent.h"
-
-#include <vector>
 
 struct TakeAudioLevel;
 struct TakeAudioSource;
@@ -37,11 +35,10 @@ protected:
 	// A bar from the meter floor to 0 dB with its held peak and a tick scale under it, or words in place of the
 	// level while there is none to show. A null level reads as opening.
 	void drawAudioMeter(const TakeAudioLevel* level, bool bMuted);
-	// Device enumeration asks the audio system, so it runs on construction and on request
-	void refreshDevices();
 	TakeRecorderOutputComponentPtr getTakeRecorderOutputComponent() const;
 
 private:
-	std::vector<AudioDeviceInfo> m_inputDevices;
-	std::vector<AudioDeviceInfo> m_loopbackDevices;
+	// Asking the audio system for its devices can take as long as a driver holds it up, so the lists are read on a
+	// thread of their own, once on construction and again on request
+	AudioDeviceList m_deviceList;
 };

@@ -93,8 +93,10 @@ private:
 // were when the shot began, the track of those lights' color, the tracks of the items that moved, the lens keys, the
 // audio stems, and the avatars clients upload for it.
 //
-// A recording is armed by startRecording() and begins on the next frame that arrived no earlier than every audio
-// stem's first sample, or once k_audioStartTimeoutUs has passed. Each frame's video texture is read back through a
+// A recording is armed by startRecording(), which starts opening the audio sources and returns at once. It begins on
+// the next frame once every source has opened, failed, or been left out after the open timeout, and then only with a
+// frame that arrived no earlier than every open stem's first sample, or once k_audioStartTimeoutUs has passed since
+// the last source settled. Each frame's video texture is read back through a
 // pixel buffer object, so its pixels arrive one frame later and are paired with the metadata kept from that frame.
 // The picture of each texture source the scene's quad shapes draw is read back the same way beside it, and rides in
 // the same packet, so the texture movies keep the plate's frames. Each spot light's and pixel grid's channel bytes,
@@ -103,7 +105,7 @@ private:
 // shot ends. Each shot's encoder and member writer run on threads of their own, which update() polls, and the recording
 // is over once every shot is written.
 //
-// Each audio source records from the moment the recorder is armed until the recording is over, and
+// Each audio source records from the moment its open completes after the arming until the recording is over, and
 // each shot is one segment of every stem. The first frame a shot's encoder takes is its movie's frame 0, since only a
 // full queue drops one. The shot's plate zero, where frame 0 belongs, is the time the shot's first arrivals agree on,
 // so a stall right after the first frame does not move it, and the segment begins once that is settled: after a window
@@ -128,9 +130,10 @@ public:
 	virtual void dispose() override;
 
 	// Arms the recorder. Only from idle, only while enabled, and only when the output folder exists or can be
-	// created.
+	// created. Returns without waiting for the audio sources to open.
 	bool startRecording();
-	// Disarms an armed recorder, or finishes the recording in progress
+	// Disarms an armed recorder, or finishes the recording in progress. Returns without waiting for an audio source
+	// still opening.
 	bool stopRecording();
 
 	// The audio sources and the output folder are fixed while a take is armed or recording
@@ -164,13 +167,19 @@ public:
 	// The folder the output folder names, empty with no project to resolve it against
 	std::filesystem::path resolveOutputFolder() const;
 	inline static const std::string k_defaultOutputFolderName= "recordings";
-	// How long an armed recorder waits for a frame that arrived after every open stem's first sample before it
-	// begins the recording anyway
+	// How long an armed recorder waits, from the moment its last audio source settled, for a frame that arrived after
+	// every open stem's first sample before it begins the recording anyway
 	static constexpr int64_t k_audioStartTimeoutUs= 500000;
+	// An audio source of the arming is still opening
+	bool isAudioOpening() const { return m_audioStems.isOpening(); }
+	// The threads opening audio sources that have not been reaped, the abandoned ones included
+	size_t getAudioOpenThreadCount() const { return m_audioStems.getOpenThreadCount(); }
 
 	// -- Test seams ----
 	// Lets a test record stems and meter levels from streams of its own in place of the sound devices
 	void setAudioStreamOpener(TakeAudioStems::StreamOpener opener);
+	// Lets a test shorten how long a source may take to open before it is left out
+	void setAudioOpenTimeoutUs(int64_t timeoutUs) { m_audioStems.setOpenTimeoutUs(timeoutUs); }
 	// Lets a test name the default devices and the meters' retry interval
 	void setAudioMeterDefaultDeviceReader(TakeAudioMeters::DefaultDeviceReader reader);
 	void setAudioMeterRetryIntervalUs(int64_t retryIntervalUs);
@@ -229,8 +238,8 @@ public:
 	// The recording in progress, empty when none is
 	const std::string& getRecordingId() const { return m_recordingId; }
 	// "off", "idle", "armed", "recording N frames (D dropped)" with ", shot K" past the first shot, "finishing",
-	// or the last error when idle after a failure. Armed and recording add the stems held and each source that
-	// failed, lost its device, or is muted.
+	// or the last error when idle after a failure. Armed and recording add the stems held, the sources still
+	// opening, and each source that failed, lost its device, or is muted.
 	std::string getStatusText() const;
 	static const char* getErrorText(eTakeRecorderError error);
 
@@ -364,8 +373,10 @@ private:
 	// Ends the recording once a stop is requested and every shot is written
 	void tryCompleteRecording();
 	void completeRecording();
-	// Whether an armed recorder may begin with this frame: it arrived no earlier than the first sample of every
-	// open stem, or the wait has timed out, which is logged
+	// Collects the audio sources' opens, and notes the moment the last of an arming's sources settled
+	void updateAudioOpening();
+	// Whether an armed recorder may begin with this frame: every source has settled, and the frame arrived no
+	// earlier than the first sample of every open stem or the wait has timed out, which is logged
 	bool isAudioReadyToBegin(const OutputFrame& frame);
 	void discardArming();
 	void appendAudioStatus(std::ostringstream& stream) const;
@@ -417,8 +428,12 @@ private:
 	float m_shotFocusDistance= 1.f;
 	float m_shotApertureDiameterMM= 0.f;
 	PendingFrame m_pendingFrame;
-	// Steady clock time of the arming, which the wait for the stems' first audio runs from
+	// Steady clock time of the arming
 	int64_t m_armedTimeUs= 0;
+	// Whether every audio source of the arming has opened or failed, and the steady clock time the last one did,
+	// which the wait for the stems' first audio runs from
+	bool m_bAudioSettled= false;
+	int64_t m_audioSettledTimeUs= 0;
 
 	TakeAudioStems m_audioStems;
 	// Declared after the stems, so the meters stop before the stems they read from go

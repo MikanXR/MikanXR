@@ -56,13 +56,14 @@ void GuiPanel_TakeRecorderOutputComponent::onConstruct()
 {
 	GuiPanel_MikanComponent::onConstruct();
 
-	refreshDevices();
+	m_deviceList.requestRefresh();
 }
 
 void GuiPanel_TakeRecorderOutputComponent::onGui()
 {
 	GuiPanel_MikanComponent::onGui();
 
+	m_deviceList.update();
 	drawOutputFolder();
 	drawAudioSources();
 }
@@ -223,7 +224,8 @@ void GuiPanel_TakeRecorderOutputComponent::drawAudioSources()
 	ImGui::SameLine();
 	if (ImGui::Button(locLabel("componentPanel.audioRefreshDevices")))
 	{
-		refreshDevices();
+		// The lists shown stay until the new read arrives
+		m_deviceList.requestRefresh();
 	}
 	ImGui::EndDisabled();
 
@@ -366,17 +368,27 @@ void GuiPanel_TakeRecorderOutputComponent::drawAudioMeter(const TakeAudioLevel* 
 
 bool GuiPanel_TakeRecorderOutputComponent::drawDevicePicker(TakeAudioSource& source)
 {
-	const std::vector<AudioDeviceInfo>& devices=
-		source.kind == eAudioStemKind::Loopback ? m_loopbackDevices : m_inputDevices;
+	const std::vector<AudioDeviceInfo>& devices= m_deviceList.getDevices(source.kind);
 
-	// A stored device that is not plugged in stays stored, and says so
+	// A stored device that is not plugged in stays stored, and says so. Until the first lists arrive it shows as
+	// stored, since nothing says it is missing yet.
 	std::string preview= locText("componentPanel.audioDefaultDevice");
 	if (!source.deviceId.empty())
 	{
 		auto deviceIt= std::find_if(devices.begin(), devices.end(),
 									[&source](const AudioDeviceInfo& device) { return device.id == source.deviceId; });
-		preview= deviceIt != devices.end() ? deviceIt->name
-										   : locFormat("componentPanel.audioMissingDeviceFmt", source.deviceId.c_str());
+		if (deviceIt != devices.end())
+		{
+			preview= deviceIt->name;
+		}
+		else if (m_deviceList.hasLoaded())
+		{
+			preview= locFormat("componentPanel.audioMissingDeviceFmt", source.deviceId.c_str());
+		}
+		else
+		{
+			preview= source.deviceId;
+		}
 	}
 
 	bool bChanged= false;
@@ -405,12 +417,6 @@ bool GuiPanel_TakeRecorderOutputComponent::drawDevicePicker(TakeAudioSource& sou
 	}
 
 	return bChanged;
-}
-
-void GuiPanel_TakeRecorderOutputComponent::refreshDevices()
-{
-	m_inputDevices= AudioCapture::listDevices(eAudioStemKind::Input);
-	m_loopbackDevices= AudioCapture::listDevices(eAudioStemKind::Loopback);
 }
 
 TakeRecorderOutputComponentPtr GuiPanel_TakeRecorderOutputComponent::getTakeRecorderOutputComponent() const

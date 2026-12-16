@@ -696,6 +696,8 @@ void TakeRecorderOutputComponent::update(float deltaSeconds)
 {
 	OutputComponent::update(deltaSeconds);
 
+	// Runs whatever the recorder's state, so the threads of abandoned opens are reaped when nothing records
+	updateAudioOpening();
 	updateShots();
 
 	// Runs whether or not the output is enabled, so the meters work on a disabled output too
@@ -735,7 +737,8 @@ void TakeRecorderOutputComponent::dispose()
 		}
 	}
 	tryCompleteRecording();
-	m_audioStems.cancel();
+	// Waits for the threads of the opens, abandoned or not, so none outlives the component
+	m_audioStems.shutdown();
 	m_shots.clear();
 	m_recordingShots.clear();
 
@@ -774,9 +777,9 @@ bool TakeRecorderOutputComponent::startRecording()
 		return false;
 	}
 
-	// The stems start with the arming, and the recording waits for their first audio, so the samples before the
-	// first frame are held when it arrives. A muted source opens no recorder, and with every source muted the
-	// recording begins on the next frame.
+	// The stems start opening with the arming, each on a thread of its own, and the recording waits for every open
+	// to settle and then for their first audio, so the samples before the first frame are held when it arrives. A
+	// muted source opens no recorder, and with every source muted the recording begins on the next frame.
 	std::vector<TakeAudioSource> sources;
 	for (const TakeAudioSource& source : getTakeRecorderOutputDefinition()->getAudioSources())
 	{
@@ -785,12 +788,18 @@ bool TakeRecorderOutputComponent::startRecording()
 			sources.push_back(source);
 		}
 	}
+	m_armedTimeUs= getSteadyClockUs();
 	if (!sources.empty())
 	{
 		m_audioStems.open(sources);
+		m_bAudioSettled= false;
+	}
+	else
+	{
+		m_bAudioSettled= true;
+		m_audioSettledTimeUs= m_armedTimeUs;
 	}
 
-	m_armedTimeUs= getSteadyClockUs();
 	m_state= eTakeRecorderState::armed;
 	return true;
 }
@@ -952,7 +961,8 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 	if (m_state == eTakeRecorderState::armed)
 	{
 		// A frame that arrived before the stems hear their devices is not recorded, as one composited before the
-		// arming is not
+		// arming is not. An open may have finished since the last update.
+		updateAudioOpening();
 		if (!isAudioReadyToBegin(frame))
 			return;
 
@@ -1013,18 +1023,45 @@ void TakeRecorderOutputComponent::writeFrame(const OutputFrame& frame)
 	recordFrame(frame);
 }
 
-// A device delivers its first sample some tens of milliseconds after it starts, and a frame's arrival time is when
-// it was queued, before the compositor held it for the clients' renders. A take that began with the first frame
-// after the arming would open every stem with the silence between that frame's arrival and the device's first
-// sample.
+void TakeRecorderOutputComponent::updateAudioOpening()
+{
+	m_audioStems.update();
+	if (m_state != eTakeRecorderState::armed || m_bAudioSettled || m_audioStems.isOpening())
+		return;
+
+	m_bAudioSettled= true;
+	m_audioSettledTimeUs= getSteadyClockUs();
+
+	auto joinLabels= [](const std::vector<std::string>& labels)
+	{
+		std::string joined;
+		for (const std::string& label : labels)
+		{
+			joined+= (joined.empty() ? "" : ", ") + label;
+		}
+		return joined.empty() ? std::string("none") : joined;
+	};
+	MIKAN_LOG_INFO("TakeRecorderOutputComponent::updateAudioOpening")
+		<< "The take's audio sources settled " << (m_audioSettledTimeUs - m_armedTimeUs) / 1000
+		<< " ms after the arming: open " << joinLabels(m_audioStems.getOpenLabels()) << ", failed "
+		<< joinLabels(m_audioStems.getFailedLabels());
+}
+
+// A source can take seconds to open, and a device delivers its first sample some tens of milliseconds after it
+// opens, and a frame's arrival time is when it was queued, before the compositor held it for the clients' renders. A
+// take that began with the first frame after the arming would open every stem with the silence between that frame's
+// arrival and the device's first sample.
 bool TakeRecorderOutputComponent::isAudioReadyToBegin(const OutputFrame& frame)
 {
+	if (!m_bAudioSettled)
+		return false;
+
 	int64_t latestFirstSampleUs= 0;
 	const bool bAllHaveAudio= m_audioStems.getLatestFirstSampleTime(latestFirstSampleUs);
 	if (bAllHaveAudio && frame.arrivalTimeUs >= latestFirstSampleUs)
 		return true;
 
-	if (getSteadyClockUs() - m_armedTimeUs < k_audioStartTimeoutUs)
+	if (getSteadyClockUs() - m_audioSettledTimeUs < k_audioStartTimeoutUs)
 		return false;
 
 	const std::vector<std::string> awaitingLabels= m_audioStems.getLabelsAwaitingAudio();
@@ -2042,16 +2079,21 @@ std::string TakeRecorderOutputComponent::getStatusText() const
 	return "idle";
 }
 
-// ", 2 audio stems, room failed, mic device lost, desktop muted", or nothing with no sources
+// ", 2 audio stems, opening desktop, room failed, mic device lost, music muted", or nothing with no sources
 void TakeRecorderOutputComponent::appendAudioStatus(std::ostringstream& stream) const
 {
 	const std::vector<std::string> openLabels= m_audioStems.getOpenLabels();
-	const std::vector<std::string>& failedLabels= m_audioStems.getFailedLabels();
+	const std::vector<std::string> openingLabels= m_audioStems.getOpeningLabels();
+	const std::vector<std::string> failedLabels= m_audioStems.getFailedLabels();
 	const std::vector<std::string> mutedLabels= getMutedAudioLabels();
-	if (openLabels.empty() && failedLabels.empty() && mutedLabels.empty())
+	if (openLabels.empty() && openingLabels.empty() && failedLabels.empty() && mutedLabels.empty())
 		return;
 
 	stream << ", " << openLabels.size() << (openLabels.size() == 1 ? " audio stem" : " audio stems");
+	for (const std::string& label : openingLabels)
+	{
+		stream << ", opening " << label;
+	}
 	for (const std::string& label : failedLabels)
 	{
 		stream << ", " << label << " failed";
