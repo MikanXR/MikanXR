@@ -26,7 +26,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 	- [ ] `MikanXR_UE` has recorded no morph weight other than zero: nothing drove the morphs of the VRM 0.x character checked on Unreal 5.5, and the VRM4U copy in its test project imports no morph targets on Unreal 5.8
 	- [ ] `MikanXR_UE`'s Linux and macOS client SDK binaries are per machine and older than its refreshed headers until rebuilt and fetched there
 	- [ ] `MikanXR_UE`'s frame capture actor now ticks after animation, with no before and after picture taken. Its test project's demo character makes that check possible
-	- [ ] `app open` of a project from the main menu died once with an unhandled C++ exception right after `postInit`, and opened on the retry. It happened again on 2026-12-13 through the automation `app open`, before any recording code ran. Not reproduced on demand, and not in the export's code path. The crash reports are the ones dated 2026-12-12 and 2026-12-13
 - [ ] Marker alignment accuracy, [marker-alignment-accuracy.md](./proposals/marker-alignment-accuracy.md): a take's marker shot catches ARKit's world at one instant, millimetres from the world its mesh is averaged in.
 	- [ ] Phone guidance: the marker shot under 0.45 m, with the distance shown while framing
 	- [ ] Live alignment that follows the world's wander, decided after the take work lands

@@ -72,6 +72,9 @@ void ARKitVideoDeviceManagerLoader::dispose()
 	}
 
 	disposeARKitVideoDeviceManager();
+
+	// The future and the manager are gone, so a later update() has to start a new load
+	m_arkitVideoManagerState= eARKitVideoManagerState::uninitialized;
 }
 
 void ARKitVideoDeviceManagerLoader::addManagerReadyCallback(std::function<void()> callback)

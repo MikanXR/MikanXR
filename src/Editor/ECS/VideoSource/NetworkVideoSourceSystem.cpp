@@ -86,18 +86,11 @@ void NetworkVideoSourceSystem::update(float deltaTime)
 	}
 }
 
+// The device manager and its plugin live for the process, not the project, so a
+// load still in flight here is left for the next project's update() to pick up
 void NetworkVideoSourceSystem::dispose()
 {
-	// If async init is still in-flight, block until it completes so we can
-	// safely clean up whatever it allocated
-	if (m_networkVideoManagerFuture.valid())
-	{
-		auto result= m_networkVideoManagerFuture.get();
-		m_networkVideoDeviceModule= result.module;
-		m_networkVideoDeviceManager= result.manager;
-	}
-
-	// A sender's code lives in the module, so none may keep running past this system
+	// A sender belongs to the project's outputs, and none may keep running once the module unloads
 	for (const auto& weakSender : m_rtpVideoSenders)
 	{
 		if (IRtpVideoSenderPtr sender= weakSender.lock())
@@ -108,6 +101,19 @@ void NetworkVideoSourceSystem::dispose()
 	m_rtpVideoSenders.clear();
 
 	Super::dispose();
+}
+
+NetworkVideoSourceSystem::~NetworkVideoSourceSystem()
+{
+	// If async init is still in-flight, block until it completes so we can safely clean up
+	if (m_networkVideoManagerFuture.valid())
+	{
+		auto result= m_networkVideoManagerFuture.get();
+		m_networkVideoDeviceModule= result.module;
+		m_networkVideoDeviceManager= result.manager;
+	}
+
+	disposeNetworkVideoDeviceManager();
 }
 
 VideoSourceIdList NetworkVideoSourceSystem::getVideoSourceIdList() const
