@@ -107,7 +107,14 @@ These reach every object system and component through the property and function 
 
 - `system list` replies one object system class name per line
 - `component list <system> [componentClass]` replies `<componentId> <componentClass>` per live component
-- `component create <system> <componentClass>` creates an object of the system's primary component type with a default definition, replying the new component id. Creating a `SceneComponent` also creates the compositor it owns, and `CompositorObjectSystem` refuses a create of its own
+- `component create <system> <componentClass> [parentId]` creates an object and replies the new component id. Without a parent id it is the raw constructor: the system's primary component type with a default definition, under no parent, and a fixture at universe 1, channel 1. Creating a `SceneComponent` also creates the compositor it owns, and `CompositorObjectSystem` refuses a create of its own
+- With a parent id the object is made by the same function as the outliner's add button, so it comes out as the button makes it: a spot light or pixel grid on the first DMX channels no other fixture of the project uses, a stencil or shape at the button's size. The class decides the parent it takes:
+	- a stage for `RGBSpotLightComponent`, `RGBPixelGridComponent`, `DMXFixtureGroupComponent`, `CameraComponent` and `SceneComponent`
+	- a scene, anchor, stencil or shape for `AnchorComponent`, the quad, box and model stencils, and the quad, box, model and surface shapes
+	- a light group for `DMXPresetComponent` and `DMXSequenceComponent`
+	- a VR or marker tracking volume for `StageComponent`
+	- a VR tracking volume for `TrackingMountComponent`
+- A parented create fails without creating anything when the class takes no parent, the system does not own the class, the id is not a number or names no component, or the parent is of the wrong kind. The error names what was expected (`parent 12 is a 'CameraComponent', expected a stage (StageComponent)`)
 - `component destroy <system> <componentId>` destroys the object owning the component. A system whose objects another object owns refuses (`MikanObjectSystem::allowsObjectDestroyRequests`): a compositor goes only with its scene
 - `property list [system] [componentClass]` replies `<system> <componentClass> <name> <type> <ro|rw>` per property
 - `property get <system> <componentId> <name>` replies the value as text

@@ -29,6 +29,9 @@ public:
 	virtual bool readFromInitParams(MikanObjectSystem* ownerObjectSystem,
 									const Serialization::PolymorphicObjectPtr& initParams) override;
 
+	// A spot light sends one red, green and blue byte
+	static constexpr int k_dmxChannelCount= 3;
+
 	static const std::string k_coneAngleDegreesPropertyId;
 	float getConeAngleDegrees() const { return m_coneAngleDegrees; }
 	void setConeAngleDegrees(float deg);

@@ -6,4 +6,6 @@
 //   - unterminated quotes report a parse error
 //   - replies frame as a count line plus exactly that many content lines
 //   - entries with embedded newlines split so the count stays accurate
+//   - component create with a parent id accepts the parents the outliner's
+//     add buttons use, and refuses with an error naming what was expected
 bool run_automation_protocol_tests();
