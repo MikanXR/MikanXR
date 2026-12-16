@@ -1,5 +1,8 @@
 //-- includes -----
 #include "AudioCapture.h"
+#include "AudioLevelMeter.h"
+#include "AudioLevelMonitor.h"
+#include "AudioPeak.h"
 #include "AudioStemAligner.h"
 #include "AudioStemAnchor.h"
 #include "AudioStemKind.h"
@@ -10,16 +13,21 @@
 #include "PathUtils.h"
 #include "unit_test.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -1166,6 +1174,78 @@ static bool audio_stem_recorder_test_segment_in_the_past()
 	UNIT_TEST_COMPLETE()
 }
 
+// Takes the recorder's peak until it reaches expectedPeak, keeping the largest taken, which is
+// the largest the writer thread measured over every take
+static float takeAudioTestPeakUntil(AudioStemRecorder& recorder, float expectedPeak)
+{
+	float largestPeak= 0.f;
+	const std::chrono::steady_clock::time_point deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (largestPeak < expectedPeak && std::chrono::steady_clock::now() < deadline)
+	{
+		largestPeak= std::max(largestPeak, recorder.takePeak());
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	return largestPeak;
+}
+
+static bool audio_stem_recorder_test_peak_without_segment()
+{
+	UNIT_TEST_BEGIN("the peak is measured with no segment open, and taking it clears it")
+
+	auto gatedState= std::make_shared<AudioTestGatedState>();
+	AudioStemRecorder recorder;
+	std::string error;
+	success&= UNIT_TEST_CHECK(recorder.takePeak() == 0.f);
+	success&= UNIT_TEST_CHECK(recorder.open(std::make_unique<AudioTestGatedStream>(gatedState), error));
+	success&= UNIT_TEST_CHECK(recorder.takePeak() == 0.f);
+
+	// Ten buffers of the rising ramp, whose last sample is the loudest
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 0, 10);
+	const float expectedPeak= static_cast<float>(audioTestRampValue(10 * k_audioTestBufferFrames - 1)) / 32768.f;
+	success&= UNIT_TEST_CHECK(takeAudioTestPeakUntil(recorder, expectedPeak) == expectedPeak);
+	// The loudest buffer was the last, so every buffer has been measured and nothing is left
+	success&= UNIT_TEST_CHECK(recorder.takePeak() == 0.f);
+
+	recorder.close();
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_stem_recorder_test_peak_with_segment()
+{
+	UNIT_TEST_BEGIN("taking the peak while a segment is open leaves its stem as it was")
+
+	const std::filesystem::path path= getAudioTestDirectory() / "recorder_peak.wav";
+	auto gatedState= std::make_shared<AudioTestGatedState>();
+
+	AudioStemRecorder recorder;
+	std::string error;
+	success&= UNIT_TEST_CHECK(recorder.open(std::make_unique<AudioTestGatedStream>(gatedState), error));
+
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 0, 30);
+	const int segmentId= recorder.beginSegment(path, k_audioTestPlateZeroUs, error);
+	success&= UNIT_TEST_CHECK(segmentId != AudioStemRecorder::k_invalidSegmentId);
+	float largestPeak= recorder.takePeak();
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 30, 80);
+	largestPeak= std::max(largestPeak, recorder.takePeak());
+	deliverAudioTestBuffers(*gatedState, k_audioTestCaptureStartUs, 80, 130);
+	// The ramp wraps after 30000 samples, so its loudest sample is 30000
+	largestPeak= std::max(largestPeak, takeAudioTestPeakUntil(recorder, 30000.f / 32768.f));
+	success&= UNIT_TEST_CHECK(largestPeak == 30000.f / 32768.f);
+
+	const AudioStemRecorderResult result= recorder.endSegment(segmentId, k_audioTestPlateEndUs);
+	recorder.close();
+	success&= UNIT_TEST_CHECK(result.bSuccess);
+	success&= UNIT_TEST_CHECK(result.frameCount == 48000);
+	success&= UNIT_TEST_CHECK(result.silenceFramesInserted == 0);
+
+	const std::vector<int16_t> samples= readAudioTestStemSamples(path);
+	success&= UNIT_TEST_CHECK(samples.size() == 48000);
+	success&= UNIT_TEST_CHECK(isAudioTestRampFrom(samples, k_audioTestPlateZeroSample));
+
+	UNIT_TEST_COMPLETE()
+}
+
 //-- capture tests -----
 static bool audio_capture_test_list_devices()
 {
@@ -1269,6 +1349,588 @@ static bool audio_anchor_conversion_test_interpolation()
 	UNIT_TEST_COMPLETE()
 }
 
+//-- peak tests -----
+static void appendAudioTestS24(std::vector<uint8_t>& bytes, int32_t value)
+{
+	const uint32_t bits= static_cast<uint32_t>(value);
+	bytes.push_back(static_cast<uint8_t>(bits & 0xFF));
+	bytes.push_back(static_cast<uint8_t>((bits >> 8) & 0xFF));
+	bytes.push_back(static_cast<uint8_t>((bits >> 16) & 0xFF));
+}
+
+static bool audio_peak_test_formats()
+{
+	UNIT_TEST_BEGIN("each sample kind reads its known peak, and silence reads 0")
+
+	const AudioStreamFormat s16Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Int16);
+	const int16_t s16Samples[4]= {100, -8192, 4096, 0};
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s16Samples, 4, s16Format) == 0.25f);
+
+	const AudioStreamFormat s24Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Int24Packed);
+	std::vector<uint8_t> s24Bytes;
+	appendAudioTestS24(s24Bytes, 0x100000);
+	appendAudioTestS24(s24Bytes, -0x200000);
+	appendAudioTestS24(s24Bytes, 0x1000);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s24Bytes.data(), 3, s24Format) == 0.25f);
+
+	const AudioStreamFormat s32Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Int32);
+	const int32_t s32Samples[3]= {1 << 28, -(1 << 30), 5};
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s32Samples, 3, s32Format) == 0.5f);
+
+	const AudioStreamFormat f32Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Float32);
+	const float f32Samples[3]= {0.125f, -0.75f, 0.5f};
+	success&= UNIT_TEST_CHECK(measureAudioPeak(f32Samples, 3, f32Format) == 0.75f);
+	// Float has headroom above full scale
+	const float loudSamples[2]= {0.5f, -1.5f};
+	success&= UNIT_TEST_CHECK(measureAudioPeak(loudSamples, 2, f32Format) == 1.5f);
+
+	const int16_t s16Silence[8]= {};
+	const float f32Silence[8]= {};
+	const std::vector<uint8_t> s24Silence(24, 0);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s16Silence, 8, s16Format) == 0.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s24Silence.data(), 8, s24Format) == 0.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(f32Silence, 8, f32Format) == 0.f);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_peak_test_full_scale()
+{
+	UNIT_TEST_BEGIN("full scale reads 1, and the most negative integer reads exactly 1")
+
+	const int16_t s16Max[1]= {INT16_MAX};
+	const int16_t s16Min[1]= {INT16_MIN};
+	const AudioStreamFormat s16Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Int16);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s16Max, 1, s16Format) == 32767.f / 32768.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s16Min, 1, s16Format) == 1.f);
+
+	std::vector<uint8_t> s24Min;
+	appendAudioTestS24(s24Min, -0x800000);
+	std::vector<uint8_t> s24Max;
+	appendAudioTestS24(s24Max, 0x7FFFFF);
+	const AudioStreamFormat s24Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Int24Packed);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s24Min.data(), 1, s24Format) == 1.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s24Max.data(), 1, s24Format) < 1.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s24Max.data(), 1, s24Format) > 0.9999f);
+
+	const int32_t s32Min[1]= {INT32_MIN};
+	const AudioStreamFormat s32Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Int32);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(s32Min, 1, s32Format) == 1.f);
+
+	const float f32Full[2]= {-1.f, 0.5f};
+	const AudioStreamFormat f32Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Float32);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(f32Full, 2, f32Format) == 1.f);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_peak_test_channels_and_invalid()
+{
+	UNIT_TEST_BEGIN("the loudest channel wins, NaN is skipped, and nothing to measure reads 0")
+
+	// Stereo frames whose right channel is the loud one
+	const int16_t stereoSamples[6]= {100, -16384, -200, 300, 50, 0};
+	const AudioStreamFormat stereoFormat= makeAudioTestFormat(48000, 2, eAudioSampleKind::Int16);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(stereoSamples, 3, stereoFormat) == 0.5f);
+
+	const float nan= std::numeric_limits<float>::quiet_NaN();
+	const float nanSamples[4]= {0.25f, nan, -0.5f, nan};
+	const AudioStreamFormat f32Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Float32);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(nanSamples, 4, f32Format) == 0.5f);
+	const float allNan[2]= {nan, nan};
+	success&= UNIT_TEST_CHECK(measureAudioPeak(allNan, 2, f32Format) == 0.f);
+
+	const int16_t loud[2]= {INT16_MIN, INT16_MAX};
+	const AudioStreamFormat s16Format= makeAudioTestFormat(48000, 1, eAudioSampleKind::Int16);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(nullptr, 2, s16Format) == 0.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(loud, 0, s16Format) == 0.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(loud, 2, AudioStreamFormat()) == 0.f);
+	success&= UNIT_TEST_CHECK(measureAudioPeak(loud, 2, makeAudioTestFormat(48000, 0, eAudioSampleKind::Int16)) == 0.f);
+
+	UNIT_TEST_COMPLETE()
+}
+
+//-- level meter tests -----
+static bool isAudioTestDbNear(float value, float expected) { return std::fabs(value - expected) < 0.001f; }
+
+static bool audio_level_meter_test_rise_and_fall()
+{
+	UNIT_TEST_BEGIN("the level rises at once and falls at 20 dB a second, never below the new peak")
+
+	AudioLevelMeter meter;
+	success&= UNIT_TEST_CHECK(meter.getLevelDb() == AudioLevelMeter::k_floorDb);
+	success&= UNIT_TEST_CHECK(meter.getHeldPeakDb() == AudioLevelMeter::k_floorDb);
+
+	// From the floor to -20 dB in one short update
+	meter.update(0.1f, 0.001f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -20.f));
+	meter.update(1.f, 0.001f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), 0.f));
+
+	meter.update(0.f, 0.5f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -10.f));
+	meter.update(0.f, 0.25f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -15.f));
+	// A peak of -20 dB stops the fall there
+	meter.update(0.1f, 1.f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -20.f));
+	// A peak above the falling level lifts it
+	meter.update(0.5f, 0.1f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), AudioLevelMeter::linearToDb(0.5f)));
+
+	meter.reset();
+	success&= UNIT_TEST_CHECK(meter.getLevelDb() == AudioLevelMeter::k_floorDb);
+	success&= UNIT_TEST_CHECK(meter.getHeldPeakDb() == AudioLevelMeter::k_floorDb);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_meter_test_hold()
+{
+	UNIT_TEST_BEGIN("the held peak holds for 1.5 s, then falls, never below the level, and takes a louder level")
+
+	AudioLevelMeter meter;
+	meter.update(1.f, 0.001f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), 0.f));
+
+	meter.update(0.f, 1.f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -20.f));
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), 0.f));
+	meter.update(0.f, 0.5f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), 0.f));
+	// The hold has run out, and the held peak falls at the level's rate
+	meter.update(0.f, 0.5f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -40.f));
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), -10.f));
+
+	// A level above the falling held peak takes it and restarts the hold
+	meter.update(std::pow(10.f, -9.f / 20.f), 0.001f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), -9.f));
+	meter.update(0.f, 1.4f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), -9.f));
+	// 0.1 s of hold is left, and the other 0.5 s falls
+	meter.update(0.f, 0.6f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), -19.f));
+
+	// A held peak falling onto a held-up level stays on it
+	meter.update(std::pow(10.f, -25.f / 20.f), 0.001f);
+	meter.update(std::pow(10.f, -25.f / 20.f), 1.f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -25.f));
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), -25.f));
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_meter_test_clamps()
+{
+	UNIT_TEST_BEGIN("the level and the held peak stay within -60 dB and 0 dB")
+
+	success&= UNIT_TEST_CHECK(AudioLevelMeter::linearToDb(0.f) == -60.f);
+	success&= UNIT_TEST_CHECK(AudioLevelMeter::linearToDb(-1.f) == -60.f);
+	success&= UNIT_TEST_CHECK(AudioLevelMeter::linearToDb(std::numeric_limits<float>::quiet_NaN()) == -60.f);
+	success&= UNIT_TEST_CHECK(AudioLevelMeter::linearToDb(1e-6f) == -60.f);
+	success&= UNIT_TEST_CHECK(AudioLevelMeter::linearToDb(4.f) == 0.f);
+	success&= UNIT_TEST_CHECK(isAudioTestDbNear(AudioLevelMeter::linearToDb(0.5f), -6.0206f));
+
+	AudioLevelMeter meter;
+	meter.update(8.f, 0.01f);
+	success&= UNIT_TEST_CHECK(meter.getLevelDb() == 0.f);
+	success&= UNIT_TEST_CHECK(meter.getHeldPeakDb() == 0.f);
+	meter.update(0.f, 100.f);
+	success&= UNIT_TEST_CHECK(meter.getLevelDb() == -60.f);
+	success&= UNIT_TEST_CHECK(meter.getHeldPeakDb() == -60.f);
+	meter.update(std::numeric_limits<float>::quiet_NaN(), 0.01f);
+	success&= UNIT_TEST_CHECK(meter.getLevelDb() == -60.f);
+	success&= UNIT_TEST_CHECK(meter.getHeldPeakDb() == -60.f);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_meter_test_split_updates()
+{
+	UNIT_TEST_BEGIN("for a constant input the meter does not depend on how the time is split into updates")
+
+	// From a 0 dB peak, 2 s of a constant -20 dB input: the level reaches -20 dB after 1 s, and
+	// the held peak holds 1.5 s, then falls for 0.5 s to -10 dB
+	const float inputPeak= 0.1f;
+	const std::vector<std::vector<float>> splits= {
+		{2.f},
+		std::vector<float>(200, 0.01f),
+		{0.7f, 0.05f, 0.75f, 0.01f, 0.49f},
+		{1.5f, 0.5f},
+		{0.3f, 0.3f, 0.3f, 0.3f, 0.3f, 0.3f, 0.2f},
+	};
+
+	for (const std::vector<float>& split : splits)
+	{
+		AudioLevelMeter meter;
+		meter.update(1.f, 0.f);
+		for (const float deltaSeconds : split)
+		{
+			meter.update(inputPeak, deltaSeconds);
+		}
+		success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getLevelDb(), -20.f));
+		success&= UNIT_TEST_CHECK(isAudioTestDbNear(meter.getHeldPeakDb(), -10.f));
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+//-- level monitor tests -----
+constexpr int16_t k_audioTestMonitorSample= -16384;
+constexpr int64_t k_audioTestMonitorRetryUs= 50000;
+
+// What the fake opener and default device reader do, and what a test sees of them
+struct AudioTestMonitorControl
+{
+	// Under the mutex
+	std::mutex mutex;
+	std::condition_variable condition;
+	bool bBlockOpen= false;
+	int failedOpensLeft= 0;
+	std::string defaultDeviceId= "test-device-a";
+	AudioCaptureRequest lastRequest;
+
+	std::atomic<int> openCalls= 0;
+	std::atomic<int> streamsOpened= 0;
+	std::atomic<int> liveStreams= 0;
+	std::atomic<int> defaultReads= 0;
+	std::atomic<bool> bDeliver= true;
+	std::atomic<bool> bLoseDevice= false;
+	std::atomic<bool> bDestroyedOnTestThread= false;
+	std::thread::id testThreadId= std::this_thread::get_id();
+};
+using AudioTestMonitorControlPtr= std::shared_ptr<AudioTestMonitorControl>;
+
+// Delivers a buffer of one constant sample every few milliseconds from its own thread, while
+// the control says to, and loses its device when told
+class AudioTestMonitorStream : public IAudioCaptureStream
+{
+public:
+	explicit AudioTestMonitorStream(AudioTestMonitorControlPtr control)
+		: m_control(std::move(control))
+	{
+		m_format= makeAudioTestFormat(k_audioTestRate, 1, eAudioSampleKind::Int16);
+		++m_control->liveStreams;
+	}
+
+	~AudioTestMonitorStream() override
+	{
+		AudioTestMonitorStream::stop();
+		if (std::this_thread::get_id() == m_control->testThreadId)
+		{
+			m_control->bDestroyedOnTestThread= true;
+		}
+		--m_control->liveStreams;
+	}
+
+	const AudioStreamFormat& getFormat() const override { return m_format; }
+	const std::string& getDeviceName() const override { return m_deviceName; }
+
+	bool start(IAudioCaptureListener* listener) override
+	{
+		m_thread= std::thread(
+			[this, listener]()
+			{
+				const std::vector<int16_t> samples(k_audioTestBufferFrames, k_audioTestMonitorSample);
+				while (!m_bStopRequested)
+				{
+					if (m_control->bLoseDevice.exchange(false))
+					{
+						m_bDeviceLost= true;
+						listener->onAudioDeviceLost(0);
+						return;
+					}
+
+					if (m_control->bDeliver)
+					{
+						AudioCaptureBuffer buffer;
+						buffer.frames= samples.data();
+						buffer.frameCount= k_audioTestBufferFrames;
+						listener->onAudioBuffer(buffer);
+					}
+					std::this_thread::sleep_for(std::chrono::milliseconds(5));
+				}
+			});
+		return true;
+	}
+
+	void stop() override
+	{
+		m_bStopRequested= true;
+		if (m_thread.joinable())
+		{
+			m_thread.join();
+		}
+	}
+
+	bool isDeviceLost() const override { return m_bDeviceLost; }
+
+private:
+	AudioTestMonitorControlPtr m_control;
+	AudioStreamFormat m_format;
+	std::string m_deviceName= "Monitor Test Device";
+	std::thread m_thread;
+	std::atomic<bool> m_bStopRequested= false;
+	std::atomic<bool> m_bDeviceLost= false;
+};
+
+static AudioLevelMonitor::StreamOpener makeAudioTestMonitorOpener(AudioTestMonitorControlPtr control)
+{
+	return [control](const AudioCaptureRequest& request, std::string& outError) -> std::unique_ptr<IAudioCaptureStream>
+	{
+		++control->openCalls;
+		{
+			std::unique_lock<std::mutex> lock(control->mutex);
+			control->lastRequest= request;
+			control->condition.wait(lock, [&control]() { return !control->bBlockOpen; });
+			if (control->failedOpensLeft > 0)
+			{
+				--control->failedOpensLeft;
+				outError= "The test device is unavailable";
+				return nullptr;
+			}
+		}
+
+		++control->streamsOpened;
+		return std::make_unique<AudioTestMonitorStream>(control);
+	};
+}
+
+static AudioLevelMonitor::DefaultDeviceReader makeAudioTestDefaultReader(AudioTestMonitorControlPtr control)
+{
+	return [control](eAudioStemKind /*kind*/)
+	{
+		++control->defaultReads;
+		std::lock_guard<std::mutex> lock(control->mutex);
+		return control->defaultDeviceId;
+	};
+}
+
+static AudioCaptureRequest makeAudioTestMonitorRequest(eAudioStemKind kind, const std::string& deviceId)
+{
+	AudioCaptureRequest request;
+	request.kind= kind;
+	request.deviceId= deviceId;
+	return request;
+}
+
+static bool waitForAudioTestCondition(const std::function<bool()>& condition)
+{
+	const std::chrono::steady_clock::time_point deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (!condition())
+	{
+		if (std::chrono::steady_clock::now() > deadline)
+			return false;
+
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	return true;
+}
+
+static bool audio_level_monitor_test_receives()
+{
+	UNIT_TEST_BEGIN("a monitor opens its device off the owner's thread, meters it, and closes it there")
+
+	auto control= std::make_shared<AudioTestMonitorControl>();
+	{
+		AudioLevelMonitor monitor(makeAudioTestMonitorRequest(eAudioStemKind::Input, "test-device-a"),
+								  makeAudioTestMonitorOpener(control), makeAudioTestDefaultReader(control),
+								  k_audioTestMonitorRetryUs);
+		success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+			[&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+		success&= UNIT_TEST_CHECK(monitor.getError().empty());
+		success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&monitor]() { return monitor.takePeak() == 0.5f; }));
+		success&= UNIT_TEST_CHECK(!monitor.isStopped());
+		success&= UNIT_TEST_CHECK(control->streamsOpened == 1);
+		success&= UNIT_TEST_CHECK(control->liveStreams == 1);
+	}
+	success&= UNIT_TEST_CHECK(control->liveStreams == 0);
+	success&= UNIT_TEST_CHECK(!control->bDestroyedOnTestThread);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_monitor_test_failed_open()
+{
+	UNIT_TEST_BEGIN("a failed open is failed with its reason, retried, and recovers")
+
+	auto control= std::make_shared<AudioTestMonitorControl>();
+	control->failedOpensLeft= 1000;
+	AudioLevelMonitor monitor(makeAudioTestMonitorRequest(eAudioStemKind::Input, "test-device-a"),
+							  makeAudioTestMonitorOpener(control), makeAudioTestDefaultReader(control),
+							  k_audioTestMonitorRetryUs);
+
+	success&= UNIT_TEST_CHECK(
+		waitForAudioTestCondition([&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Failed; }));
+	success&= UNIT_TEST_CHECK(monitor.getError() == "The test device is unavailable");
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&control]() { return control->openCalls >= 3; }));
+	success&= UNIT_TEST_CHECK(monitor.takePeak() == 0.f);
+
+	{
+		std::lock_guard<std::mutex> lock(control->mutex);
+		control->failedOpensLeft= 0;
+	}
+	success&= UNIT_TEST_CHECK(
+		waitForAudioTestCondition([&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+	success&= UNIT_TEST_CHECK(monitor.getError().empty());
+	success&= UNIT_TEST_CHECK(control->streamsOpened == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_monitor_test_lost_device()
+{
+	UNIT_TEST_BEGIN("a lost device is failed until it reopens on the next retry")
+
+	// A longer retry, so the failed state lasts long enough to see
+	auto control= std::make_shared<AudioTestMonitorControl>();
+	AudioLevelMonitor monitor(makeAudioTestMonitorRequest(eAudioStemKind::Input, "test-device-a"),
+							  makeAudioTestMonitorOpener(control), makeAudioTestDefaultReader(control), 1000000);
+	success&= UNIT_TEST_CHECK(
+		waitForAudioTestCondition([&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+
+	control->bLoseDevice= true;
+	success&= UNIT_TEST_CHECK(
+		waitForAudioTestCondition([&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Failed; }));
+	success&= UNIT_TEST_CHECK(monitor.getError() == "Lost Monitor Test Device");
+	success&= UNIT_TEST_CHECK(control->liveStreams == 0);
+	success&= UNIT_TEST_CHECK(monitor.takePeak() == 0.f);
+
+	success&= UNIT_TEST_CHECK(
+		waitForAudioTestCondition([&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+	success&= UNIT_TEST_CHECK(control->streamsOpened == 2);
+	success&= UNIT_TEST_CHECK(monitor.getError().empty());
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_monitor_test_default_device()
+{
+	UNIT_TEST_BEGIN("a default device change reopens the stream, and a fixed device never asks for the default")
+
+	auto control= std::make_shared<AudioTestMonitorControl>();
+	{
+		AudioLevelMonitor monitor(makeAudioTestMonitorRequest(eAudioStemKind::Loopback, ""),
+								  makeAudioTestMonitorOpener(control), makeAudioTestDefaultReader(control),
+								  k_audioTestMonitorRetryUs);
+		success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+			[&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+		// The same default, and then no default at all, leave the stream as it is
+		const int readsBefore= control->defaultReads;
+		success&= UNIT_TEST_CHECK(
+			waitForAudioTestCondition([&control, readsBefore]() { return control->defaultReads >= readsBefore + 3; }));
+		{
+			std::lock_guard<std::mutex> lock(control->mutex);
+			control->defaultDeviceId.clear();
+		}
+		const int emptyReadsBefore= control->defaultReads;
+		success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&control, emptyReadsBefore]()
+															{ return control->defaultReads >= emptyReadsBefore + 3; }));
+		success&= UNIT_TEST_CHECK(control->streamsOpened == 1);
+
+		{
+			std::lock_guard<std::mutex> lock(control->mutex);
+			control->defaultDeviceId= "test-device-b";
+		}
+		success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&control]() { return control->streamsOpened == 2; }));
+		success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+			[&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+		success&= UNIT_TEST_CHECK(control->liveStreams == 1);
+	}
+
+	auto fixedControl= std::make_shared<AudioTestMonitorControl>();
+	{
+		AudioLevelMonitor monitor(makeAudioTestMonitorRequest(eAudioStemKind::Loopback, "test-device-a"),
+								  makeAudioTestMonitorOpener(fixedControl), makeAudioTestDefaultReader(fixedControl),
+								  k_audioTestMonitorRetryUs);
+		success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+			[&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+		// Several retry intervals pass with the stream open
+		std::this_thread::sleep_for(std::chrono::microseconds(5 * k_audioTestMonitorRetryUs));
+	}
+	success&= UNIT_TEST_CHECK(fixedControl->defaultReads == 0);
+	success&= UNIT_TEST_CHECK(fixedControl->streamsOpened == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_monitor_test_no_render_silence()
+{
+	UNIT_TEST_BEGIN("a monitor opens its stream without rendering silence")
+
+	auto control= std::make_shared<AudioTestMonitorControl>();
+	AudioCaptureRequest request= makeAudioTestMonitorRequest(eAudioStemKind::Loopback, "test-device-a");
+	request.bRenderSilence= true;
+	AudioLevelMonitor monitor(request, makeAudioTestMonitorOpener(control), makeAudioTestDefaultReader(control),
+							  k_audioTestMonitorRetryUs);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&control]() { return control->streamsOpened == 1; }));
+
+	std::lock_guard<std::mutex> lock(control->mutex);
+	success&= UNIT_TEST_CHECK(control->lastRequest.kind == eAudioStemKind::Loopback);
+	success&= UNIT_TEST_CHECK(control->lastRequest.deviceId == "test-device-a");
+	success&= UNIT_TEST_CHECK(!control->lastRequest.bRenderSilence);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_monitor_test_silent_stream()
+{
+	UNIT_TEST_BEGIN("an open stream that delivers nothing is silent, and leaves no stale peak")
+
+	auto control= std::make_shared<AudioTestMonitorControl>();
+	control->bDeliver= false;
+	AudioLevelMonitor monitor(makeAudioTestMonitorRequest(eAudioStemKind::Loopback, "test-device-a"),
+							  makeAudioTestMonitorOpener(control), makeAudioTestDefaultReader(control),
+							  k_audioTestMonitorRetryUs);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&monitor]() { return monitor.getState() == eAudioLevelMonitorState::SilentStream; }));
+	success&= UNIT_TEST_CHECK(monitor.takePeak() == 0.f);
+
+	control->bDeliver= true;
+	success&= UNIT_TEST_CHECK(
+		waitForAudioTestCondition([&monitor]() { return monitor.getState() == eAudioLevelMonitorState::Receiving; }));
+
+	// The peak of the last buffers is not taken before they stop
+	control->bDeliver= false;
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition(
+		[&monitor]() { return monitor.getState() == eAudioLevelMonitorState::SilentStream; }));
+	success&= UNIT_TEST_CHECK(monitor.takePeak() == 0.f);
+	success&= UNIT_TEST_CHECK(control->streamsOpened == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
+static bool audio_level_monitor_test_stop_while_opening()
+{
+	UNIT_TEST_BEGIN("a stop returns while the open blocks, and the monitor finishes once the open returns")
+
+	auto control= std::make_shared<AudioTestMonitorControl>();
+	control->bBlockOpen= true;
+	AudioLevelMonitor monitor(makeAudioTestMonitorRequest(eAudioStemKind::Input, "test-device-a"),
+							  makeAudioTestMonitorOpener(control), makeAudioTestDefaultReader(control),
+							  k_audioTestMonitorRetryUs);
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&control]() { return control->openCalls == 1; }));
+	success&= UNIT_TEST_CHECK(monitor.getState() == eAudioLevelMonitorState::Opening);
+
+	monitor.requestStop();
+	success&= UNIT_TEST_CHECK(!monitor.isStopped());
+
+	{
+		std::lock_guard<std::mutex> lock(control->mutex);
+		control->bBlockOpen= false;
+	}
+	control->condition.notify_all();
+	success&= UNIT_TEST_CHECK(waitForAudioTestCondition([&monitor]() { return monitor.isStopped(); }));
+	// The stream the open returned was never started, and went on the monitor's thread
+	success&= UNIT_TEST_CHECK(control->streamsOpened == 1);
+	success&= UNIT_TEST_CHECK(control->liveStreams == 0);
+	success&= UNIT_TEST_CHECK(!control->bDestroyedOnTestThread);
+	success&= UNIT_TEST_CHECK(control->openCalls == 1);
+
+	UNIT_TEST_COMPLETE()
+}
+
 //-- public interface -----
 bool run_audio_stem_writer_unit_tests()
 {
@@ -1315,6 +1977,8 @@ bool run_audio_stem_recorder_unit_tests()
 	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_unopenable_path);
 	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_back_to_back_segments);
 	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_segment_in_the_past);
+	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_peak_without_segment);
+	UNIT_TEST_MODULE_CALL_TEST(audio_stem_recorder_test_peak_with_segment);
 	UNIT_TEST_MODULE_END()
 }
 
@@ -1346,5 +2010,37 @@ bool run_audio_anchor_conversion_unit_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("audio_anchor_conversion")
 	UNIT_TEST_MODULE_CALL_TEST(audio_anchor_conversion_test_interpolation);
+	UNIT_TEST_MODULE_END()
+}
+
+bool run_audio_peak_unit_tests()
+{
+	UNIT_TEST_MODULE_BEGIN("audio_peak")
+	UNIT_TEST_MODULE_CALL_TEST(audio_peak_test_formats);
+	UNIT_TEST_MODULE_CALL_TEST(audio_peak_test_full_scale);
+	UNIT_TEST_MODULE_CALL_TEST(audio_peak_test_channels_and_invalid);
+	UNIT_TEST_MODULE_END()
+}
+
+bool run_audio_level_meter_unit_tests()
+{
+	UNIT_TEST_MODULE_BEGIN("audio_level_meter")
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_meter_test_rise_and_fall);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_meter_test_hold);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_meter_test_clamps);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_meter_test_split_updates);
+	UNIT_TEST_MODULE_END()
+}
+
+bool run_audio_level_monitor_unit_tests()
+{
+	UNIT_TEST_MODULE_BEGIN("audio_level_monitor")
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_receives);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_failed_open);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_lost_device);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_default_device);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_no_render_silence);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_silent_stream);
+	UNIT_TEST_MODULE_CALL_TEST(audio_level_monitor_test_stop_while_opening);
 	UNIT_TEST_MODULE_END()
 }

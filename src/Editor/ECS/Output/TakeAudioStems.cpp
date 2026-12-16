@@ -218,6 +218,33 @@ std::vector<std::string> TakeAudioStems::getLostLabels() const
 	return labels;
 }
 
+bool TakeAudioStems::holdsSource(const std::string& label) const { return findStem(label) != nullptr; }
+
+float TakeAudioStems::takePeak(const std::string& label)
+{
+	const Stem* stem= findStem(label);
+	return stem != nullptr ? stem->recorder->takePeak() : 0.f;
+}
+
+bool TakeAudioStems::hasAudioArrived(const std::string& label) const
+{
+	const Stem* stem= findStem(label);
+	return stem != nullptr && stem->recorder->getFirstSampleTimeUs() != AudioStemRecorder::k_noSampleTimeUs;
+}
+
+bool TakeAudioStems::isDeviceLost(const std::string& label) const
+{
+	const Stem* stem= findStem(label);
+	return stem != nullptr && stem->recorder->isDeviceLost();
+}
+
+const TakeAudioStems::Stem* TakeAudioStems::findStem(const std::string& label) const
+{
+	auto stemIt=
+		std::find_if(m_stems.begin(), m_stems.end(), [&label](const Stem& stem) { return stem.source.label == label; });
+	return stemIt != m_stems.end() ? &*stemIt : nullptr;
+}
+
 // The recorders outlive the thread: close() joins every ending before it closes them
 void TakeAudioStems::startEndThread(Segment& segment, int64_t endSteadyUs)
 {

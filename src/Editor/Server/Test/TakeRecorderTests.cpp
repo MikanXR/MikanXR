@@ -23,6 +23,7 @@
 #include <configuru.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -31,8 +32,11 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -1846,6 +1850,617 @@ bool take_recorder_test_color_alpha_movies()
 	UNIT_TEST_COMPLETE()
 }
 
+namespace
+{
+// The streams a test opens per device id. Each delivers only what the test hands it, and the
+// registry counts the streams alive per device, so a test sees a device opened twice.
+struct TakeRecorderMeterStreams
+{
+	std::mutex mutex;
+	std::map<std::string, std::vector<IAudioCaptureListener*>> listeners;
+	std::map<std::string, int> openCounts;
+	std::map<std::string, int> nextBuffers;
+};
+
+class TakeRecorderMeterStream : public IAudioCaptureStream
+{
+public:
+	TakeRecorderMeterStream(std::shared_ptr<TakeRecorderMeterStreams> streams, const std::string& deviceId)
+		: m_streams(std::move(streams))
+		, m_deviceId(deviceId)
+	{
+		m_format.sampleRate= k_testRate;
+		m_format.channelCount= 1;
+		m_format.sampleKind= eAudioSampleKind::Int16;
+
+		std::lock_guard<std::mutex> lock(m_streams->mutex);
+		++m_streams->openCounts[m_deviceId];
+	}
+
+	~TakeRecorderMeterStream() override
+	{
+		stop();
+		std::lock_guard<std::mutex> lock(m_streams->mutex);
+		--m_streams->openCounts[m_deviceId];
+	}
+
+	const AudioStreamFormat& getFormat() const override { return m_format; }
+	const std::string& getDeviceName() const override { return m_deviceId; }
+
+	bool start(IAudioCaptureListener* listener) override
+	{
+		std::lock_guard<std::mutex> lock(m_streams->mutex);
+		m_listener= listener;
+		m_streams->listeners[m_deviceId].push_back(listener);
+		return true;
+	}
+
+	// Delivery holds the same lock, so no listener call follows the return
+	void stop() override
+	{
+		std::lock_guard<std::mutex> lock(m_streams->mutex);
+		if (m_listener == nullptr)
+			return;
+
+		std::vector<IAudioCaptureListener*>& deviceListeners= m_streams->listeners[m_deviceId];
+		deviceListeners.erase(std::remove(deviceListeners.begin(), deviceListeners.end(), m_listener),
+							  deviceListeners.end());
+		m_listener= nullptr;
+	}
+
+	bool isDeviceLost() const override { return false; }
+
+private:
+	std::shared_ptr<TakeRecorderMeterStreams> m_streams;
+	std::string m_deviceId;
+	AudioStreamFormat m_format;
+	IAudioCaptureListener* m_listener= nullptr;
+};
+
+// The device "missing" cannot be opened
+TakeAudioStems::StreamOpener makeMeterStreamOpener(std::shared_ptr<TakeRecorderMeterStreams> streams)
+{
+	return [streams](const AudioCaptureRequest& request, std::string& outError) -> std::unique_ptr<IAudioCaptureStream>
+	{
+		if (request.deviceId == "missing")
+		{
+			outError= "no such device";
+			return nullptr;
+		}
+		return std::make_unique<TakeRecorderMeterStream>(streams, request.deviceId);
+	};
+}
+
+int countOpenMeterStreams(TakeRecorderMeterStreams& streams, const std::string& deviceId)
+{
+	std::lock_guard<std::mutex> lock(streams.mutex);
+	return streams.openCounts[deviceId];
+}
+
+// Hands every started stream of a device bufferCount buffers of a constant sample, each
+// taken one buffer period after the last the device delivered, from k_testCaptureStartUs
+void deliverMeterBuffers(TakeRecorderMeterStreams& streams, const std::string& deviceId, int bufferCount,
+						 int16_t sampleValue)
+{
+	const std::vector<int16_t> samples(k_testBufferFrames, sampleValue);
+	std::lock_guard<std::mutex> lock(streams.mutex);
+	int& nextBuffer= streams.nextBuffers[deviceId];
+	for (int index= 0; index < bufferCount; ++index, ++nextBuffer)
+	{
+		AudioCaptureBuffer buffer;
+		buffer.frames= samples.data();
+		buffer.frameCount= k_testBufferFrames;
+		buffer.firstSampleTimeUs= k_testCaptureStartUs + nextBuffer * k_testBufferUs;
+		for (IAudioCaptureListener* listener : streams.listeners[deviceId])
+		{
+			listener->onAudioBuffer(buffer);
+		}
+	}
+}
+
+// A scripted recorder whose stems and meters open the test's streams, with no default device to follow and a
+// short retry interval
+TakeRecorderOutputComponentPtr makeMeteredTakeRecorder(TakeRecorderOutputSystemPtr system,
+													   std::shared_ptr<TakeRecorderMeterStreams> streams,
+													   const std::vector<TakeAudioSource>& sources)
+{
+	TakeRecorderOutputComponentPtr component=
+		makeScriptedTakeRecorder(system, std::make_shared<TakeRecorderGatedStreamState>(), sources);
+	component->setAudioStreamOpener(makeMeterStreamOpener(streams));
+	component->setAudioMeterDefaultDeviceReader([](eAudioStemKind) { return std::string(); });
+	component->setAudioMeterRetryIntervalUs(50000);
+	return component;
+}
+
+// Updates the recorder every 10 ms, requesting the meters first when bRequestMeters and running the step before
+// each update, until the condition holds or 10 seconds pass
+bool updateTakeRecorderUntil(TakeRecorderOutputComponent& recorder, bool bRequestMeters,
+							 const std::function<void()>& step, const std::function<bool()>& condition)
+{
+	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (std::chrono::steady_clock::now() < deadline)
+	{
+		if (bRequestMeters)
+		{
+			recorder.requestAudioMeters();
+		}
+		if (step)
+		{
+			step();
+		}
+		recorder.update(0.01f);
+		if (condition())
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	return false;
+}
+
+// The names a definition notifies
+struct TakeRecorderNotificationLog
+{
+	void onPropertyChanged(CommonConfigPtr configPtr, const ConfigPropertyChangeSet& changedPropertySet)
+	{
+		for (const std::string& name : changedPropertySet.getSet())
+		{
+			names.push_back(name);
+		}
+	}
+
+	std::vector<std::string> names;
+};
+
+bool setTakeRecorderStringProperty(TakeRecorderOutputComponent& recorder, const std::string& propertyName,
+								   const std::string& text)
+{
+	MikanVariant value;
+	value.setValue(text);
+	return recorder.setPropertyValue(propertyName, value);
+}
+
+std::string getTakeRecorderStringProperty(const TakeRecorderOutputComponent& recorder, const std::string& propertyName)
+{
+	MikanVariant value;
+	if (!recorder.getPropertyValue(propertyName, value) || value.value_type != MikanVariantType::STRING)
+		return std::string();
+	return value.getUtf8Value();
+}
+
+// Whether any file under a folder has the name
+bool containsFileNamed(const std::filesystem::path& folder, const std::string& fileName)
+{
+	std::error_code ec;
+	for (std::filesystem::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+	{
+		if (it->path().filename() == fileName)
+			return true;
+	}
+	return false;
+}
+
+// 16384 of full scale 32768, which reads -6.02 dB, and half of it, -12.04 dB
+constexpr int16_t k_testHalfScaleSample= 16384;
+constexpr int16_t k_testQuarterScaleSample= 8192;
+constexpr float k_testHalfScaleDb= -6.0206f;
+constexpr float k_testQuarterScaleDb= -12.0412f;
+} // namespace
+
+bool take_recorder_test_muted_source_records_no_stem()
+{
+	UNIT_TEST_BEGIN("a muted source opens no stem and is absent from the shot folder and its manifest while the other "
+					"source records")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeMeteredTakeRecorder(system, streams,
+								{makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic"),
+								 makeTakeAudioSource("desk-device", eAudioStemKind::Input, "desktop")});
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("desktop", true));
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem, desktop muted");
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 1);
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "desk-device") == 0);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	deliverMeterBuffers(*streams, "mic-device", 75, k_testHalfScaleSample);
+	deliverMeterBuffers(*streams, "desk-device", 75, k_testHalfScaleSample);
+	writeTestShot(*recorder, 1, 100, k_testCaptureStartUs + 100000);
+	success&= UNIT_TEST_CHECK(recorder->getStatusText().find(", 1 audio stem, desktop muted") != std::string::npos);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (recordingFolder.empty())
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const std::filesystem::path shotFolder= recordingFolder / "shot_01_Scene_1";
+	success&= UNIT_TEST_CHECK(std::filesystem::exists(shotFolder / "audio" / "mic.wav"));
+	success&= UNIT_TEST_CHECK(!containsFileNamed(recordingFolder, "desktop.wav"));
+	const configuru::Config shot= parseTakeRecorderJsonFile(shotFolder / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && shot["audio"]["stems"].array_size() == 1);
+	if (shot.is_object() && shot["audio"]["stems"].array_size() == 1)
+	{
+		success&= UNIT_TEST_CHECK(shot["audio"]["stems"][0]["label"].as_string() == "mic");
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_all_muted_records_without_audio()
+{
+	UNIT_TEST_BEGIN("with every source muted the recording begins on the first frame with no audio wait and records "
+					"no audio")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeMeteredTakeRecorder(system, streams, {makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")});
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("mic", true));
+
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "mic-device") == 0);
+
+	// No audio was delivered, and the first frame begins the recording at once
+	recorder->writeFrame(makeTestFrame(1, 100, getTestSteadyClockUs()));
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::recording);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	writeTestShot(*recorder, 1, 101, getTestSteadyClockUs());
+	success&= UNIT_TEST_CHECK(recorder->getStatusText().find(", 0 audio stems, mic muted") != std::string::npos);
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
+	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
+
+	const std::filesystem::path recordingFolder= findOnlyFolder(fixture.root / "recordings");
+	success&= UNIT_TEST_CHECK(!recordingFolder.empty());
+	if (recordingFolder.empty())
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	const configuru::Config shot= parseTakeRecorderJsonFile(recordingFolder / "shot_01_Scene_1" / "shot.json");
+	success&= UNIT_TEST_CHECK(shot.is_object() && !shot.has_key("audio"));
+	success&= UNIT_TEST_CHECK(!containsFileNamed(recordingFolder, "mic.wav"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_status_names_muted_sources()
+{
+	UNIT_TEST_BEGIN("the status of an armed recorder names each muted source after the failed ones")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeMeteredTakeRecorder(TakeRecorderOutputSystemPtr(), streams,
+								{makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic"),
+								 makeTakeAudioSource("missing", eAudioStemKind::Input, "room"),
+								 makeTakeAudioSource("desk-device", eAudioStemKind::Loopback, "desktop")});
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("desktop", true));
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 1 audio stem, room failed, desktop muted");
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+
+	// Every source muted still names the stem count
+	success&=
+		UNIT_TEST_CHECK(recorder->setAudioSources({makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")}));
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("mic", true));
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "armed, 0 audio stems, mic muted");
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(recorder->getStatusText() == "idle");
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_mutes_follow_their_rows()
+{
+	UNIT_TEST_BEGIN("a mute follows its row through a rename and a kind change, goes with a removed source, is refused "
+					"while armed and for an unknown label, and never marks the project changed")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	const TakeAudioSource mic= makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic");
+	const TakeAudioSource desktop= makeTakeAudioSource("desk-device", eAudioStemKind::Input, "desktop");
+	TakeRecorderOutputComponentPtr recorder=
+		makeMeteredTakeRecorder(TakeRecorderOutputSystemPtr(), streams, {mic, desktop});
+	TakeRecorderOutputDefinitionPtr definition= recorder->getTakeRecorderOutputDefinition();
+	TakeRecorderNotificationLog notifications;
+	definition->OnPropertyChanged+= MakeDelegate(&notifications, &TakeRecorderNotificationLog::onPropertyChanged);
+
+	// A mute alone notifies nothing, so it reaches neither undo nor the project file
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("desktop", true));
+	success&= UNIT_TEST_CHECK(recorder->isAudioSourceMuted("desktop") && !recorder->isAudioSourceMuted("mic"));
+	success&= UNIT_TEST_CHECK(setTakeRecorderStringProperty(
+		*recorder, TakeRecorderOutputComponent::k_mutedAudioSourcesPropertyId, "[\"desktop\"]"));
+	success&= UNIT_TEST_CHECK(notifications.names.empty());
+	success&= UNIT_TEST_CHECK(!recorder->setAudioSourceMuted("nothing", true));
+	success&= UNIT_TEST_CHECK(!recorder->isAudioSourceMuted("nothing"));
+
+	// The panel writes the list with a flag per row, so a rename keeps the row's mute
+	std::vector<TakeAudioSource> rows= definition->getAudioSources();
+	rows[1].label= "music";
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourcesWithMutes(rows, {false, true}));
+	success&= UNIT_TEST_CHECK(recorder->isAudioSourceMuted("music") && !recorder->isAudioSourceMuted("desktop"));
+	success&= UNIT_TEST_CHECK(recorder->getMutedAudioLabels() == std::vector<std::string>({"music"}));
+
+	// A label the list sanitizes keeps the mute of its row too
+	rows= definition->getAudioSources();
+	rows[1].label= "my music";
+	rows[1].kind= eAudioStemKind::Loopback;
+	rows[1].deviceId.clear();
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourcesWithMutes(rows, {false, true}));
+	success&= UNIT_TEST_CHECK(recorder->getMutedAudioLabels() == std::vector<std::string>({"my_music"}));
+
+	// A removed source loses its mute, and a source added later with its label is not muted
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourcesWithMutes({mic}, {false}));
+	success&= UNIT_TEST_CHECK(recorder->getMutedAudioLabels().empty());
+	success&=
+		UNIT_TEST_CHECK(recorder->setAudioSources({mic, makeTakeAudioSource("", eAudioStemKind::Input, "my_music")}));
+	success&= UNIT_TEST_CHECK(!recorder->isAudioSourceMuted("my_music"));
+
+	// The same through the automation property
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("my_music", true));
+	success&= UNIT_TEST_CHECK(
+		setTakeRecorderStringProperty(*recorder, TakeRecorderOutputDefinition::k_audioSourcesPropertyId,
+									  "[{\"device_id\":\"mic-device\",\"kind\":\"input\",\"label\":\"mic\"}]"));
+	success&= UNIT_TEST_CHECK(!recorder->isAudioSourceMuted("my_music"));
+	success&=
+		UNIT_TEST_CHECK(recorder->setAudioSources({mic, makeTakeAudioSource("", eAudioStemKind::Input, "my_music")}));
+	success&= UNIT_TEST_CHECK(!recorder->isAudioSourceMuted("my_music"));
+
+	// Fixed while armed, whichever way it is asked
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(!recorder->setAudioSourceMuted("mic", true));
+	success&= UNIT_TEST_CHECK(!recorder->setAudioSourcesWithMutes(definition->getAudioSources(), {true, true}));
+	success&= UNIT_TEST_CHECK(!setTakeRecorderStringProperty(
+		*recorder, TakeRecorderOutputComponent::k_mutedAudioSourcesPropertyId, "[\"mic\"]"));
+	success&= UNIT_TEST_CHECK(recorder->getMutedAudioLabels().empty());
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+
+	// Only the list changes notified, never a mute
+	notifications.names.clear();
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("mic", true));
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourcesWithMutes(definition->getAudioSources(), {false, true}));
+	success&= UNIT_TEST_CHECK(recorder->getMutedAudioLabels() == std::vector<std::string>({"my_music"}));
+	success&= UNIT_TEST_CHECK(notifications.names.empty());
+
+	definition->OnPropertyChanged-= MakeDelegate(&notifications, &TakeRecorderNotificationLog::onPropertyChanged);
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_mute_and_level_properties()
+{
+	UNIT_TEST_BEGIN("muted_audio_sources refuses anything but an array of known labels, and audio_levels reads each "
+					"source's meter as JSON")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeMeteredTakeRecorder(TakeRecorderOutputSystemPtr(), streams,
+								{makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic"),
+								 makeTakeAudioSource("missing", eAudioStemKind::Input, "room"),
+								 makeTakeAudioSource("desk-device", eAudioStemKind::Input, "desktop")});
+	const std::string& mutedId= TakeRecorderOutputComponent::k_mutedAudioSourcesPropertyId;
+
+	success&= UNIT_TEST_CHECK(getTakeRecorderStringProperty(*recorder, mutedId) == "[]");
+	success&= UNIT_TEST_CHECK(setTakeRecorderStringProperty(*recorder, mutedId, "[\"desktop\"]"));
+	success&= UNIT_TEST_CHECK(getTakeRecorderStringProperty(*recorder, mutedId) == "[\"desktop\"]");
+	for (const char* refused : {"{}", "[1]", "[\"desktop\", 2]", "not json", "[\"nothing\"]", "[\"mic\", \"nothing\"]"})
+	{
+		success&= UNIT_TEST_CHECK(!setTakeRecorderStringProperty(*recorder, mutedId, refused));
+		success&= UNIT_TEST_CHECK(getTakeRecorderStringProperty(*recorder, mutedId) == "[\"desktop\"]");
+	}
+
+	// Reading the levels runs the meters, so the drive needs no panel
+	nlohmann::json levels;
+	auto readLevels= [&]()
+	{
+		levels= nlohmann::json::parse(
+			getTakeRecorderStringProperty(*recorder, TakeRecorderOutputComponent::k_audioLevelsPropertyId), nullptr,
+			false);
+	};
+	auto findLevel= [&](const std::string& label) -> nlohmann::json
+	{
+		if (levels.is_array())
+		{
+			for (const nlohmann::json& level : levels)
+			{
+				if (level.value("label", "") == label)
+					return level;
+			}
+		}
+		return nlohmann::json::object();
+	};
+	readLevels();
+	success&= UNIT_TEST_CHECK(levels.is_array() && levels.size() == 3);
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(
+		*recorder, false,
+		[&]()
+		{
+			deliverMeterBuffers(*streams, "mic-device", 1, k_testHalfScaleSample);
+			readLevels();
+		},
+		[&]()
+		{
+			const nlohmann::json mic= findLevel("mic");
+			const nlohmann::json room= findLevel("room");
+			return mic.value("state", "") == "receiving" && room.value("state", "") == "failed";
+		}));
+
+	const nlohmann::json mic= findLevel("mic");
+	success&= UNIT_TEST_CHECK(std::abs(mic.value("level_db", 0.f) - k_testHalfScaleDb) < 0.1f);
+	success&= UNIT_TEST_CHECK(std::abs(mic.value("peak_db", 0.f) - k_testHalfScaleDb) < 0.1f);
+	success&= UNIT_TEST_CHECK(mic.value("muted", true) == false && !mic.contains("error"));
+	const nlohmann::json room= findLevel("room");
+	success&= UNIT_TEST_CHECK(!room.value("error", std::string()).empty());
+	success&= UNIT_TEST_CHECK(room.value("level_db", 0.f) == AudioLevelMeter::k_floorDb);
+	const nlohmann::json desktop= findLevel("desktop");
+	success&= UNIT_TEST_CHECK(desktop.value("muted", false) == true);
+	success&= UNIT_TEST_CHECK(desktop.value("state", "") == "opening" || desktop.value("state", "") == "no_audio");
+
+	// Fixed while armed
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(!setTakeRecorderStringProperty(*recorder, mutedId, "[]"));
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(setTakeRecorderStringProperty(*recorder, mutedId, "[]"));
+	success&= UNIT_TEST_CHECK(getTakeRecorderStringProperty(*recorder, mutedId) == "[]");
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_meter_monitors_follow_requests_and_stems()
+{
+	UNIT_TEST_BEGIN("meter monitors open on a request and close after the last one, hand a source over to its stem "
+					"while recording and take it back after, and a muted source keeps its monitor throughout")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto system= std::make_shared<TakeRecorderOutputSystem>(ProjectManagerPtr());
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	TakeRecorderOutputComponentPtr recorder=
+		makeMeteredTakeRecorder(system, streams,
+								{makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic"),
+								 makeTakeAudioSource("desk-device", eAudioStemKind::Input, "desktop")});
+	TakeRecorderOutputComponent& meters= *recorder;
+	auto streamsOpen= [&](int micCount, int deskCount)
+	{
+		return countOpenMeterStreams(*streams, "mic-device") == micCount
+			   && countOpenMeterStreams(*streams, "desk-device") == deskCount;
+	};
+
+	// Nothing opens without a request
+	recorder->update(0.01f);
+	success&= UNIT_TEST_CHECK(meters.getAudioMeterMonitorCount() == 0 && streamsOpen(0, 0));
+
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(
+		*recorder, true, nullptr, [&]()
+		{ return meters.hasAudioMeterMonitor("mic") && meters.hasAudioMeterMonitor("desktop") && streamsOpen(1, 1); }));
+
+	// The meters stop once the requests do
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(*recorder, false, nullptr,
+													  [&]()
+													  {
+														  return meters.getAudioMeterMonitorCount() == 0
+																 && meters.getStoppingAudioMeterMonitorCount() == 0
+																 && streamsOpen(0, 0);
+													  }));
+
+	// Armed, the stem meters the unmuted source and the muted one keeps its monitor, one stream per device
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourceMuted("desktop", true));
+	success&= UNIT_TEST_CHECK(
+		updateTakeRecorderUntil(*recorder, true, nullptr, [&]() { return meters.getAudioMeterMonitorCount() == 2; }));
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(*recorder, true, nullptr,
+													  [&]()
+													  {
+														  return !meters.hasAudioMeterMonitor("mic")
+																 && meters.hasAudioMeterMonitor("desktop")
+																 && meters.getStoppingAudioMeterMonitorCount() == 0
+																 && streamsOpen(1, 1);
+													  }));
+
+	// Through a recording
+	deliverMeterBuffers(*streams, "mic-device", 75, k_testHalfScaleSample);
+	writeTestShot(*recorder, 1, 100, k_testCaptureStartUs + 100000);
+	success&= UNIT_TEST_CHECK(recorder->getState() == eTakeRecorderState::recording);
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(*recorder, true, nullptr,
+													  [&]()
+													  {
+														  return !meters.hasAudioMeterMonitor("mic")
+																 && meters.hasAudioMeterMonitor("desktop")
+																 && streamsOpen(1, 1);
+													  }));
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(*recorder, true, nullptr, [&]()
+													  { return recorder->getState() == eTakeRecorderState::idle; }));
+
+	// After the recording the monitor takes the source back
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(*recorder, true, nullptr,
+													  [&]()
+													  {
+														  return meters.hasAudioMeterMonitor("mic")
+																 && meters.hasAudioMeterMonitor("desktop")
+																 && meters.getStoppingAudioMeterMonitorCount() == 0
+																 && streamsOpen(1, 1);
+													  }));
+
+	// A rename keeps the source's monitor, and a new device replaces it
+	std::vector<TakeAudioSource> rows= recorder->getTakeRecorderOutputDefinition()->getAudioSources();
+	rows[0].label= "voice";
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourcesWithMutes(rows, {false, true}));
+	recorder->requestAudioMeters();
+	recorder->update(0.01f);
+	success&= UNIT_TEST_CHECK(meters.hasAudioMeterMonitor("voice") && meters.getStoppingAudioMeterMonitorCount() == 0);
+	rows[0].deviceId= "voice-device";
+	success&= UNIT_TEST_CHECK(recorder->setAudioSourcesWithMutes(rows, {false, true}));
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(*recorder, true, nullptr,
+													  [&]()
+													  {
+														  return meters.hasAudioMeterMonitor("voice")
+																 && countOpenMeterStreams(*streams, "voice-device") == 1
+																 && countOpenMeterStreams(*streams, "mic-device") == 0;
+													  }));
+
+	// The recorder's end waits for every monitor to stop
+	recorder.reset();
+	success&= UNIT_TEST_CHECK(countOpenMeterStreams(*streams, "voice-device") == 0
+							  && countOpenMeterStreams(*streams, "desk-device") == 0);
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool take_recorder_test_meter_levels_match_the_amplitude()
+{
+	UNIT_TEST_BEGIN("the level a monitor stream and a stem stream read matches the amplitude delivered")
+
+	TakeRecorderFixtureDir fixture;
+	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
+	auto streams= std::make_shared<TakeRecorderMeterStreams>();
+	TakeRecorderOutputComponentPtr recorder= makeMeteredTakeRecorder(
+		TakeRecorderOutputSystemPtr(), streams, {makeTakeAudioSource("mic-device", eAudioStemKind::Input, "mic")});
+
+	TakeAudioLevel level;
+	auto levelIs= [&](float expectedDb)
+	{
+		return recorder->getAudioLevel("mic", level) && level.state == eAudioLevelMonitorState::Receiving
+			   && std::abs(level.levelDb - expectedDb) < 0.1f && std::abs(level.heldPeakDb - expectedDb) < 0.1f;
+	};
+
+	// From the monitor
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(
+		*recorder, true, [&]() { deliverMeterBuffers(*streams, "mic-device", 1, k_testHalfScaleSample); },
+		[&]() { return recorder->hasAudioMeterMonitor("mic") && levelIs(k_testHalfScaleDb); }));
+
+	// From the stem, at a quarter of full scale, once the meter has fallen to it and the held peak has followed
+	success&= UNIT_TEST_CHECK(recorder->startRecording());
+	success&= UNIT_TEST_CHECK(updateTakeRecorderUntil(
+		*recorder, true, [&]() { deliverMeterBuffers(*streams, "mic-device", 1, k_testQuarterScaleSample); },
+		[&]() { return !recorder->hasAudioMeterMonitor("mic") && levelIs(k_testQuarterScaleDb); }));
+	success&= UNIT_TEST_CHECK(recorder->stopRecording());
+
+	UNIT_TEST_COMPLETE()
+}
+
 bool run_take_recorder_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("take_recorder")
@@ -1867,5 +2482,12 @@ bool run_take_recorder_tests()
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_movie_size_rule);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_texture_source_layout_rule);
 	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_color_alpha_movies);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_muted_source_records_no_stem);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_all_muted_records_without_audio);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_status_names_muted_sources);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_mutes_follow_their_rows);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_mute_and_level_properties);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_meter_monitors_follow_requests_and_stems);
+	UNIT_TEST_MODULE_CALL_TEST(take_recorder_test_meter_levels_match_the_amplitude);
 	UNIT_TEST_MODULE_END()
 }

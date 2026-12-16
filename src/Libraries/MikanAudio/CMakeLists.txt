@@ -2,7 +2,8 @@
 ## ==========================
 ## Audio stem recording: the WAV/RF64 stem writer, the rule that aligns timestamped
 ## capture buffers to plate time, the stem kinds and labels, the stem recorder and its
-## segments, and the platform capture backend behind AudioCapture.h. No Editor/ECS
+## segments, the platform capture backend behind AudioCapture.h, and the peak measure,
+## meter ballistics and level monitor of a dB meter per source. No Editor/ECS
 ## dependencies - only the logger from MikanCoreApp.
 
 MESSAGE(STATUS "Generating MikanAudio Static Library")

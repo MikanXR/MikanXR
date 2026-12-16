@@ -74,6 +74,10 @@ namespace AudioCapture
 // platform has no backend.
 std::vector<AudioDeviceInfo> listDevices(eAudioStemKind kind);
 
+// The id of the default device of a kind, read without listing the others. Empty when
+// there is none or the platform has no backend.
+std::string getDefaultDeviceId(eAudioStemKind kind);
+
 // Null with the reason in outError when the device cannot be opened
 std::unique_ptr<IAudioCaptureStream> openStream(const AudioCaptureRequest& request, std::string& outError);
 }; // namespace AudioCapture

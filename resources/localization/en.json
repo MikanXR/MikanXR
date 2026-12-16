@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1494,
-		"translatedCount": 1494,
-		"reviewedCount": 1494
+		"stringCount": 1499,
+		"translatedCount": 1499,
+		"reviewedCount": 1499
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -207,11 +207,16 @@
 		"audioKindInput": "Input",
 		"audioKindLoopback": "Loopback",
 		"audioLabel": "Label",
+		"audioMeterFailed": "The device could not be opened",
+		"audioMeterNoAudio": "No audio arriving",
+		"audioMeterOpening": "Opening...",
 		"audioMissingDeviceFmt": "Missing: %s",
+		"audioMuteTooltip": "Mute: leave this source out of the takes",
 		"audioRefreshDevices": "Refresh Devices",
 		"audioRemoveSource": "Remove",
 		"audioSources": "Audio Sources",
 		"audioSourcesLocked": "The audio sources cannot change while a take is armed or recording.",
+		"audioUnmuteTooltip": "Unmute: record this source in the takes",
 		"blue": "Blue",
 		"camera": "Camera",
 		"charucoMount": "Charuco Mount",

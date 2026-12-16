@@ -1050,9 +1050,29 @@ msgid "Label"
 msgstr ""
 
 #. Section: componentPanel
+msgctxt "componentPanel.audioMeterFailed"
+msgid "The device could not be opened"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioMeterNoAudio"
+msgid "No audio arriving"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioMeterOpening"
+msgid "Opening..."
+msgstr ""
+
+#. Section: componentPanel
 #, c-format
 msgctxt "componentPanel.audioMissingDeviceFmt"
 msgid "Missing: %s"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioMuteTooltip"
+msgid "Mute: leave this source out of the takes"
 msgstr ""
 
 #. Section: componentPanel
@@ -1073,6 +1093,11 @@ msgstr ""
 #. Section: componentPanel
 msgctxt "componentPanel.audioSourcesLocked"
 msgid "The audio sources cannot change while a take is armed or recording."
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.audioUnmuteTooltip"
+msgid "Unmute: record this source in the takes"
 msgstr ""
 
 #. Section: componentPanel

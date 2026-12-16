@@ -54,6 +54,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <random>
 #include <sstream>
 #include <system_error>
@@ -676,6 +677,8 @@ void TakeRecorderOutputDefinition::setOutputFolder(const std::string& folder)
 // -- TakeRecorderOutputComponent -----
 const std::string TakeRecorderOutputComponent::k_takeRecorderStatusPropertyId= "take_recorder_status";
 const std::string TakeRecorderOutputComponent::k_lastRecordingPathPropertyId= "last_recording_path";
+const std::string TakeRecorderOutputComponent::k_mutedAudioSourcesPropertyId= "muted_audio_sources";
+const std::string TakeRecorderOutputComponent::k_audioLevelsPropertyId= "audio_levels";
 const std::string TakeRecorderOutputComponent::k_startRecordingFunctionId= "start_recording";
 const std::string TakeRecorderOutputComponent::k_stopRecordingFunctionId= "stop_recording";
 
@@ -694,12 +697,21 @@ void TakeRecorderOutputComponent::update(float deltaSeconds)
 	OutputComponent::update(deltaSeconds);
 
 	updateShots();
+
+	// Runs whether or not the output is enabled, so the meters work on a disabled output too
+	const bool bMetersWanted=
+		m_lastAudioMeterRequestUs != 0 && getSteadyClockUs() - m_lastAudioMeterRequestUs < k_audioMeterRequestHoldUs;
+	m_audioMeters.update(deltaSeconds, getTakeRecorderOutputDefinition()->getAudioSources(), m_audioStems,
+						 bMetersWanted);
 }
 
 // Finishes synchronously, since a disposed component gets no further update to poll from, and the shots taken so
 // far are written rather than discarded
 void TakeRecorderOutputComponent::dispose()
 {
+	// The meters stop first, while the stems they read and whatever their stream opener refers to are still here
+	m_audioMeters.shutdown();
+
 	if (m_state == eTakeRecorderState::armed)
 	{
 		discardArming();
@@ -763,8 +775,16 @@ bool TakeRecorderOutputComponent::startRecording()
 	}
 
 	// The stems start with the arming, and the recording waits for their first audio, so the samples before the
-	// first frame are held when it arrives
-	const std::vector<TakeAudioSource>& sources= getTakeRecorderOutputDefinition()->getAudioSources();
+	// first frame are held when it arrives. A muted source opens no recorder, and with every source muted the
+	// recording begins on the next frame.
+	std::vector<TakeAudioSource> sources;
+	for (const TakeAudioSource& source : getTakeRecorderOutputDefinition()->getAudioSources())
+	{
+		if (!isAudioSourceMuted(source.label))
+		{
+			sources.push_back(source);
+		}
+	}
 	if (!sources.empty())
 	{
 		m_audioStems.open(sources);
@@ -803,7 +823,88 @@ bool TakeRecorderOutputComponent::setAudioSources(const std::vector<TakeAudioSou
 		return false;
 
 	getTakeRecorderOutputDefinition()->setAudioSources(sources);
+	pruneAudioSourceMutes();
 	return true;
+}
+
+bool TakeRecorderOutputComponent::setAudioSourcesWithMutes(const std::vector<TakeAudioSource>& sources,
+														   const std::vector<bool>& mutedRows)
+{
+	if (!canEditRecordingSettings())
+		return false;
+
+	getTakeRecorderOutputDefinition()->setAudioSources(sources);
+
+	// The stored list keeps the rows' order and count, so a row's flag goes with the label its row was given
+	const std::vector<TakeAudioSource>& storedSources= getTakeRecorderOutputDefinition()->getAudioSources();
+	m_mutedAudioLabels.clear();
+	for (size_t rowIndex= 0; rowIndex < storedSources.size() && rowIndex < mutedRows.size(); ++rowIndex)
+	{
+		if (mutedRows[rowIndex])
+		{
+			m_mutedAudioLabels.insert(storedSources[rowIndex].label);
+		}
+	}
+	return true;
+}
+
+bool TakeRecorderOutputComponent::isAudioSourceMuted(const std::string& label) const
+{
+	return m_mutedAudioLabels.count(label) > 0;
+}
+
+bool TakeRecorderOutputComponent::setAudioSourceMuted(const std::string& label, bool bMuted)
+{
+	if (!canEditRecordingSettings())
+		return false;
+
+	const std::vector<TakeAudioSource>& sources= getTakeRecorderOutputDefinition()->getAudioSources();
+	if (std::none_of(sources.begin(), sources.end(),
+					 [&label](const TakeAudioSource& source) { return source.label == label; }))
+		return false;
+
+	if (bMuted)
+	{
+		m_mutedAudioLabels.insert(label);
+	}
+	else
+	{
+		m_mutedAudioLabels.erase(label);
+	}
+	return true;
+}
+
+std::vector<std::string> TakeRecorderOutputComponent::getMutedAudioLabels() const
+{
+	std::vector<std::string> labels;
+	for (const TakeAudioSource& source : getTakeRecorderOutputDefinition()->getAudioSources())
+	{
+		if (isAudioSourceMuted(source.label))
+		{
+			labels.push_back(source.label);
+		}
+	}
+	return labels;
+}
+
+void TakeRecorderOutputComponent::pruneAudioSourceMutes()
+{
+	std::set<std::string> keptLabels;
+	for (const TakeAudioSource& source : getTakeRecorderOutputDefinition()->getAudioSources())
+	{
+		if (isAudioSourceMuted(source.label))
+		{
+			keptLabels.insert(source.label);
+		}
+	}
+	m_mutedAudioLabels.swap(keptLabels);
+}
+
+void TakeRecorderOutputComponent::requestAudioMeters() const { m_lastAudioMeterRequestUs= getSteadyClockUs(); }
+
+bool TakeRecorderOutputComponent::getAudioLevel(const std::string& label, TakeAudioLevel& outLevel) const
+{
+	return m_audioMeters.getLevel(label, outLevel);
 }
 
 bool TakeRecorderOutputComponent::setOutputFolder(const std::string& folder)
@@ -831,7 +932,18 @@ std::filesystem::path TakeRecorderOutputComponent::resolveOutputFolder() const
 
 void TakeRecorderOutputComponent::setAudioStreamOpener(TakeAudioStems::StreamOpener opener)
 {
+	m_audioMeters.setStreamOpener(opener);
 	m_audioStems.setStreamOpener(std::move(opener));
+}
+
+void TakeRecorderOutputComponent::setAudioMeterDefaultDeviceReader(TakeAudioMeters::DefaultDeviceReader reader)
+{
+	m_audioMeters.setDefaultDeviceReader(std::move(reader));
+}
+
+void TakeRecorderOutputComponent::setAudioMeterRetryIntervalUs(int64_t retryIntervalUs)
+{
+	m_audioMeters.setRetryIntervalUs(retryIntervalUs);
 }
 
 // -- Output interface ----
@@ -1915,12 +2027,13 @@ std::string TakeRecorderOutputComponent::getStatusText() const
 	return "idle";
 }
 
-// ", 2 audio stems, room failed, mic device lost", or nothing with no sources
+// ", 2 audio stems, room failed, mic device lost, desktop muted", or nothing with no sources
 void TakeRecorderOutputComponent::appendAudioStatus(std::ostringstream& stream) const
 {
 	const std::vector<std::string> openLabels= m_audioStems.getOpenLabels();
 	const std::vector<std::string>& failedLabels= m_audioStems.getFailedLabels();
-	if (openLabels.empty() && failedLabels.empty())
+	const std::vector<std::string> mutedLabels= getMutedAudioLabels();
+	if (openLabels.empty() && failedLabels.empty() && mutedLabels.empty())
 		return;
 
 	stream << ", " << openLabels.size() << (openLabels.size() == 1 ? " audio stem" : " audio stems");
@@ -1931,6 +2044,10 @@ void TakeRecorderOutputComponent::appendAudioStatus(std::ostringstream& stream) 
 	for (const std::string& label : m_audioStems.getLostLabels())
 	{
 		stream << ", " << label << " device lost";
+	}
+	for (const std::string& label : mutedLabels)
+	{
+		stream << ", " << label << " muted";
 	}
 }
 
@@ -1965,6 +2082,17 @@ void TakeRecorderOutputComponent::getPropertyDescriptors(std::vector<PropertyDes
 								 TakeRecorderOutputDefinition::k_outputFolderPropertyId, MikanVariantType::STRING)
 								 ->setUIHidden()
 								 ->setClientAPIHidden());
+	// The panel draws a mute button per source. The mutes live on the component for the session, never in the
+	// definition, so a set notifies nothing and makes no undo entry.
+	outDescriptors.push_back(
+		std::make_shared<PropertyDescriptor>(k_mutedAudioSourcesPropertyId, MikanVariantType::STRING)
+			->setUIHidden()
+			->setClientAPIHidden());
+	// Reading it keeps the meters running, so it is for automation alone
+	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(k_audioLevelsPropertyId, MikanVariantType::STRING)
+								 ->setReadOnly()
+								 ->setUIHidden()
+								 ->setClientAPIHidden());
 }
 
 bool TakeRecorderOutputComponent::getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const
@@ -1989,6 +2117,17 @@ bool TakeRecorderOutputComponent::getPropertyValue(const std::string& propertyNa
 		outValue= getTakeRecorderOutputDefinition()->getOutputFolder();
 		return true;
 	}
+	else if (propertyName == k_mutedAudioSourcesPropertyId)
+	{
+		outValue= mutedAudioSourcesToJsonString();
+		return true;
+	}
+	else if (propertyName == k_audioLevelsPropertyId)
+	{
+		requestAudioMeters();
+		outValue= audioLevelsToJsonString();
+		return true;
+	}
 
 	return OutputComponent::getPropertyValue(propertyName, outValue);
 }
@@ -2004,7 +2143,22 @@ bool TakeRecorderOutputComponent::setPropertyValue(const std::string& propertyNa
 			return false;
 		}
 
-		return getTakeRecorderOutputDefinition()->audioSourcesFromJsonString(inValue.getUtf8Value());
+		if (!getTakeRecorderOutputDefinition()->audioSourcesFromJsonString(inValue.getUtf8Value()))
+			return false;
+
+		pruneAudioSourceMutes();
+		return true;
+	}
+	else if (propertyName == k_mutedAudioSourcesPropertyId)
+	{
+		if (!canEditRecordingSettings())
+		{
+			MIKAN_LOG_WARNING("TakeRecorderOutputComponent::setPropertyValue")
+				<< "The muted audio sources cannot change while a take is armed or recording";
+			return false;
+		}
+
+		return mutedAudioSourcesFromJsonString(inValue.getUtf8Value());
 	}
 	else if (propertyName == TakeRecorderOutputDefinition::k_outputFolderPropertyId)
 	{
@@ -2020,6 +2174,114 @@ bool TakeRecorderOutputComponent::setPropertyValue(const std::string& propertyNa
 	}
 
 	return OutputComponent::setPropertyValue(propertyName, inValue);
+}
+
+void TakeRecorderOutputComponent::onDefinitionMarkedDirty(CommonConfigPtr configPtr,
+														  const ConfigPropertyChangeSet& changedPropertySet)
+{
+	OutputComponent::onDefinitionMarkedDirty(configPtr, changedPropertySet);
+
+	// An undo restores the list through setPropertyValue, and this catches any other writer of the definition
+	if (changedPropertySet.hasPropertyName(TakeRecorderOutputDefinition::k_audioSourcesPropertyId))
+	{
+		pruneAudioSourceMutes();
+	}
+}
+
+// An array of labels, each one in the source list, replacing every mute. Anything else changes nothing.
+bool TakeRecorderOutputComponent::mutedAudioSourcesFromJsonString(const std::string& jsonText)
+{
+	std::set<std::string> labels;
+	try
+	{
+		const configuru::Config rows=
+			configuru::parse_string(jsonText.c_str(), configuru::JSON, "TakeRecorderOutputComponent");
+		if (!rows.is_array())
+			return false;
+
+		for (const configuru::Config& row : rows.as_array())
+		{
+			if (!row.is_string())
+				return false;
+			labels.insert(row.as_string());
+		}
+	}
+	catch (const std::exception&)
+	{
+		return false;
+	}
+
+	const std::vector<TakeAudioSource>& sources= getTakeRecorderOutputDefinition()->getAudioSources();
+	for (const std::string& label : labels)
+	{
+		if (std::none_of(sources.begin(), sources.end(),
+						 [&label](const TakeAudioSource& source) { return source.label == label; }))
+		{
+			MIKAN_LOG_WARNING("TakeRecorderOutputComponent::setPropertyValue")
+				<< "There is no audio source " << label << " to mute";
+			return false;
+		}
+	}
+
+	m_mutedAudioLabels.swap(labels);
+	return true;
+}
+
+std::string TakeRecorderOutputComponent::mutedAudioSourcesToJsonString() const
+{
+	configuru::Config rows= configuru::Config::array();
+	for (const std::string& label : getMutedAudioLabels())
+	{
+		rows.push_back(label);
+	}
+
+	configuru::FormatOptions options= configuru::make_json_options();
+	options.indentation= "";
+	return configuru::dump_string(rows, options);
+}
+
+// [{"label", "state", "level_db", "peak_db", "muted"}, with "error" when failed] per source in the list's order
+std::string TakeRecorderOutputComponent::audioLevelsToJsonString() const
+{
+	configuru::Config rows= configuru::Config::array();
+	for (const TakeAudioSource& source : getTakeRecorderOutputDefinition()->getAudioSources())
+	{
+		// A source the meters have not reached yet reads as opening
+		TakeAudioLevel level;
+		m_audioMeters.getLevel(source.label, level);
+
+		const char* stateName= "opening";
+		switch (level.state)
+		{
+		case eAudioLevelMonitorState::Receiving:
+			stateName= "receiving";
+			break;
+		case eAudioLevelMonitorState::SilentStream:
+			stateName= "no_audio";
+			break;
+		case eAudioLevelMonitorState::Failed:
+			stateName= "failed";
+			break;
+		default:
+			break;
+		}
+
+		configuru::Config row= configuru::Config::object();
+		row["label"]= source.label;
+		row["state"]= std::string(stateName);
+		row["level_db"]= std::round(level.levelDb * 10.f) / 10.f;
+		row["peak_db"]= std::round(level.heldPeakDb * 10.f) / 10.f;
+		row["muted"]= isAudioSourceMuted(source.label);
+		if (level.state == eAudioLevelMonitorState::Failed)
+		{
+			row["error"]= level.error;
+		}
+		rows.push_back(row);
+	}
+
+	configuru::FormatOptions options= configuru::make_json_options();
+	options.indentation= "";
+	return configuru::dump_string(rows, options);
 }
 
 // -- IFunctionInterface ----

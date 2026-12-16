@@ -105,6 +105,15 @@ public:
 	// The open sources whose device went away, by label
 	std::vector<std::string> getLostLabels() const;
 
+	// What a meter reads of the open source with a label. A label that is not open holds
+	// no source, takes a peak of 0, has no audio and no lost device.
+	bool holdsSource(const std::string& label) const;
+	// The largest linear peak the source's stream delivered since the last call
+	float takePeak(const std::string& label);
+	// The source's device has delivered a buffer
+	bool hasAudioArrived(const std::string& label) const;
+	bool isDeviceLost(const std::string& label) const;
+
 	// Moves each stem of a segment that finished whole into <shotFolder>/audio/<label>.wav and
 	// describes it with its anchors converted to plate time through the shot's movie frames.
 	// A stem that did not finish whole is left out with a log line, and its file removed.
@@ -138,6 +147,7 @@ private:
 		TakeAudioStemsResult result;
 	};
 
+	const Stem* findStem(const std::string& label) const;
 	void startEndThread(Segment& segment, int64_t endSteadyUs);
 	void joinEndThreads();
 

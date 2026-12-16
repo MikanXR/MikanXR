@@ -45,6 +45,9 @@ int main(int argc, char* argv[])
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_capture_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_stem_labels_unit_tests);
 	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_anchor_conversion_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_peak_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_level_meter_unit_tests);
+	UNIT_TEST_SUITE_CALL_CPP_MODULE(run_audio_level_monitor_unit_tests);
 	UNIT_TEST_SUITE_END()
 
 	return success ? EXIT_SUCCESS : EXIT_FAILURE;

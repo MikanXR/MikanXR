@@ -59,11 +59,14 @@ static const std::set<std::string> k_skippedPropertyNames= {
 // - RGBSpotLightComponent red/green/blue are runtime-only members with no
 //   definition backing, so they cannot notify or persist
 // - display_tracking_space is a runtime-only viewport display toggle
+// - muted_audio_sources is the take recorder's session-only mute list, kept out
+//   of undo and the project file by design
 static const std::set<std::string> k_noNotifyAllowlist= {
 	"RGBSpotLightComponent/red",
 	"RGBSpotLightComponent/green",
 	"RGBSpotLightComponent/blue",
 	"VRTrackingVolumeComponent/display_tracking_space",
+	"TakeRecorderOutputComponent/muted_audio_sources",
 };
 
 // Collector for the names a definition notifies during one set call

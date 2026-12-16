@@ -193,6 +193,11 @@ void TransactionHistory::seedShadowMap()
 		if (!system)
 			continue;
 
+		// A read-only property is never recorded, and reading one may have an effect (reading a take recorder's
+		// audio levels opens its devices for metering)
+		if (entry.descriptor->isReadOnly())
+			continue;
+
 		const std::string& propertyName= entry.descriptor->getName();
 
 		if (entry.componentClassName.empty())
@@ -734,6 +739,9 @@ void TransactionHistory::seedComponentShadow(const std::string& systemName, cons
 	for (const MikanPropertyEntry& entry : propertyDatabase->getAllProperties())
 	{
 		if (entry.systemName != systemName || entry.componentClassName != componentClassName)
+			continue;
+		// As in seedShadowMap
+		if (entry.descriptor->isReadOnly())
 			continue;
 
 		const std::string& propertyName= entry.descriptor->getName();

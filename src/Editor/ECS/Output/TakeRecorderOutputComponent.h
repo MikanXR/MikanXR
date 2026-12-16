@@ -6,6 +6,7 @@
 #include "ObjectSystemFwd.h"
 #include "OutputComponent.h"
 #include "SceneFwd.h"
+#include "TakeAudioMeters.h"
 #include "TakeAudioStems.h"
 #include "TakeShotWriter.h"
 
@@ -18,6 +19,7 @@
 #include <initializer_list>
 #include <iosfwd>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -132,6 +134,28 @@ public:
 	bool canEditRecordingSettings() const;
 	// False and nothing changed while the sources are fixed
 	bool setAudioSources(const std::vector<TakeAudioSource>& sources);
+	// As setAudioSources, with each source muted by its row's flag, so a mute follows its row through a rename or a
+	// change of device or kind. A row with no flag is not muted.
+	bool setAudioSourcesWithMutes(const std::vector<TakeAudioSource>& sources, const std::vector<bool>& mutedRows);
+
+	// A muted source records no stem: no recorder opens for it and its shots list none. Mutes last for the session
+	// only. They are not saved, make no undo entry, and are dropped with their source when the list loses it.
+	bool isAudioSourceMuted(const std::string& label) const;
+	// False and nothing changed while the sources are fixed or for a label not in the list
+	bool setAudioSourceMuted(const std::string& label, bool bMuted);
+	// The muted labels in the order of the list
+	std::vector<std::string> getMutedAudioLabels() const;
+
+	// Keeps the level meters running until k_audioMeterRequestHoldUs after the last request. A meter's source with
+	// no stem open is opened for metering alone while they run.
+	void requestAudioMeters() const;
+	static constexpr int64_t k_audioMeterRequestHoldUs= 500000;
+	// The meter of a source as the last update read it, false for a label it has not metered
+	bool getAudioLevel(const std::string& label, TakeAudioLevel& outLevel) const;
+	// Whether a source has a stream open for metering alone, and how many such streams are open or still closing
+	bool hasAudioMeterMonitor(const std::string& label) const { return m_audioMeters.hasMonitor(label); }
+	size_t getAudioMeterMonitorCount() const { return m_audioMeters.getMonitorCount(); }
+	size_t getStoppingAudioMeterMonitorCount() const { return m_audioMeters.getStoppingMonitorCount(); }
 	// False and nothing changed while the folder is fixed
 	bool setOutputFolder(const std::string& folder);
 	// The folder the output folder names, empty with no project to resolve it against
@@ -142,8 +166,11 @@ public:
 	static constexpr int64_t k_audioStartTimeoutUs= 500000;
 
 	// -- Test seams ----
-	// Lets a test record stems from streams of its own in place of the sound devices
+	// Lets a test record stems and meter levels from streams of its own in place of the sound devices
 	void setAudioStreamOpener(TakeAudioStems::StreamOpener opener);
+	// Lets a test name the default devices and the meters' retry interval
+	void setAudioMeterDefaultDeviceReader(TakeAudioMeters::DefaultDeviceReader reader);
+	void setAudioMeterRetryIntervalUs(int64_t retryIntervalUs);
 	// Reads what a shot records through from its frame in place of the compositor's scene and camera. False with
 	// the error refuses the shot.
 	using ShotSetupResolver=
@@ -200,7 +227,7 @@ public:
 	const std::string& getRecordingId() const { return m_recordingId; }
 	// "off", "idle", "armed", "recording N frames (D dropped)" with ", shot K" past the first shot, "finishing",
 	// or the last error when idle after a failure. Armed and recording add the stems held and each source that
-	// failed or lost its device.
+	// failed, lost its device, or is muted.
 	std::string getStatusText() const;
 	static const char* getErrorText(eTakeRecorderError error);
 
@@ -228,6 +255,8 @@ public:
 	// -- IPropertyInterface ----
 	static const std::string k_takeRecorderStatusPropertyId;
 	static const std::string k_lastRecordingPathPropertyId;
+	static const std::string k_mutedAudioSourcesPropertyId;
+	static const std::string k_audioLevelsPropertyId;
 	static void getPropertyDescriptors(std::vector<PropertyDescriptorConstPtr>& outDescriptors);
 	virtual bool getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const override;
 	virtual bool setPropertyValue(const std::string& propertyName, const MikanVariant& inValue) override;
@@ -240,6 +269,10 @@ public:
 
 	// -- Lua Binding ----
 	static void bindLuaFunctions(struct lua_State* L);
+
+protected:
+	virtual void onDefinitionMarkedDirty(CommonConfigPtr configPtr,
+										 const ConfigPropertyChangeSet& changedPropertySet) override;
 
 private:
 	// The metadata of the frame whose pixels the next readback hands back
@@ -331,6 +364,11 @@ private:
 	bool isAudioReadyToBegin(const OutputFrame& frame);
 	void discardArming();
 	void appendAudioStatus(std::ostringstream& stream) const;
+	// Drops the mutes of labels the source list no longer holds
+	void pruneAudioSourceMutes();
+	bool mutedAudioSourcesFromJsonString(const std::string& jsonText);
+	std::string mutedAudioSourcesToJsonString() const;
+	std::string audioLevelsToJsonString() const;
 	void onAvatarTrackUploaded(const struct TakeRecordingShotInfo& shot, const std::string& clientId,
 							   const std::filesystem::path& trackPath);
 	void onAvatarModelUploaded(const std::string& recordingId, const std::string& modelSha256,
@@ -378,6 +416,12 @@ private:
 	int64_t m_armedTimeUs= 0;
 
 	TakeAudioStems m_audioStems;
+	// Declared after the stems, so the meters stop before the stems they read from go
+	TakeAudioMeters m_audioMeters;
+	std::set<std::string> m_mutedAudioLabels;
+	// Steady clock time of the last request for the meters, 0 before any. Requests come from readers, which hold
+	// the component const.
+	mutable int64_t m_lastAudioMeterRequestUs= 0;
 
 	ShotSetupResolver m_shotSetupResolver;
 	FramePixelReader m_framePixelReader;
