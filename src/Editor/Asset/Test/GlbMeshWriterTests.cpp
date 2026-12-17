@@ -523,6 +523,57 @@ bool glb_mesh_writer_test_embedded_image_to_bytes()
 	UNIT_TEST_COMPLETE()
 }
 
+// Normals are written at unit length. One with no direction takes the normal of a triangle that uses
+// the vertex, or up when that triangle has no area.
+bool glb_mesh_writer_test_normals_are_unit()
+{
+	UNIT_TEST_BEGIN("zero and long normals are written as unit normals")
+
+	std::vector<GlbMeshWriter::MeshData> meshes(1);
+	meshes[0].name= "bad_normals";
+	// A triangle facing +Z, then one whose corners share a position
+	meshes[0].vertices= {glm::vec3(0.f, 0.f, 0.f), glm::vec3(1.f, 0.f, 0.f), glm::vec3(0.f, 1.f, 0.f),
+						 glm::vec3(2.f, 0.f, 0.f), glm::vec3(2.f, 0.f, 0.f), glm::vec3(2.f, 0.f, 0.f)};
+	meshes[0].normals= {glm::vec3(0.f), glm::vec3(5.f, 0.f, 0.f), glm::vec3(0.f, 0.f, 1.f),
+						glm::vec3(0.f), glm::vec3(0.f),           glm::vec3(0.f)};
+	meshes[0].indices= {0, 1, 2, 3, 4, 5};
+	const glm::vec3 k_up(0.f, 1.f, 0.f);
+	const std::vector<glm::vec3> expectedNormals= {
+		glm::vec3(0.f, 0.f, 1.f), glm::vec3(1.f, 0.f, 0.f), glm::vec3(0.f, 0.f, 1.f), k_up, k_up, k_up};
+
+	std::vector<uint8_t> bytes;
+	GlbTestDocument document;
+	if (!GlbMeshWriter::writeToBytes(meshes, {}, bytes) || !document.loadFromMemory(bytes))
+	{
+		fprintf(stdout, "    the mesh did not round trip\n");
+		success= false;
+	}
+
+	if (success)
+	{
+		const cgltf_accessor* normals=
+			cgltf_find_accessor(&document.get()->meshes[0].primitives[0], cgltf_attribute_type_normal, 0);
+		if (normals == nullptr || normals->count != expectedNormals.size())
+		{
+			fprintf(stdout, "    expected one normal per vertex\n");
+			success= false;
+		}
+
+		for (size_t index= 0; success && index < expectedNormals.size(); ++index)
+		{
+			glm::vec3 normal(0.f);
+			cgltf_accessor_read_float(normals, index, &normal.x, 3);
+			if (normal != expectedNormals[index])
+			{
+				fprintf(stdout, "    normal %zu is (%g, %g, %g)\n", index, normal.x, normal.y, normal.z);
+				success= false;
+			}
+		}
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
 // An image index past the image list is refused rather than written dangling
 bool glb_mesh_writer_test_bad_image_index_fails()
 {
@@ -583,6 +634,7 @@ bool run_glb_mesh_writer_tests()
 	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_texture_reference);
 	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_missing_directory_fails);
 	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_embedded_image_to_bytes);
+	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_normals_are_unit);
 	UNIT_TEST_MODULE_CALL_TEST(glb_mesh_writer_test_bad_image_index_fails);
 	std::filesystem::remove_all(outputDirectory, errorCode);
 	UNIT_TEST_MODULE_END()
