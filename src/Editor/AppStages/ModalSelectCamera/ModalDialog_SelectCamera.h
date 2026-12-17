@@ -26,6 +26,9 @@ public:
 
 	virtual void onGui() override;
 
+	// Answers the dialog as if the user had chosen the camera. False when it isn't in the list.
+	bool selectCameraById(MikanCameraID cameraId);
+
 protected:
 	SelectCallback m_selectCallback;
 	CancelCallback m_cancelCallback;

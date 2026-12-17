@@ -108,11 +108,27 @@ A fourth flow builds its marker finders with `VideoFramePatternFinder::createFor
 
 - `AppStage_AnchorTriangulation` / `AnchorTriangulator`: the user clicks the same physical point from two tracked camera poses; `computeCameraRayAtPixel()` builds a stage-space ray per click and the triangulated point is the ray intersection. Three triangulated points (origin, +X, +Y by convention) define the anchor transform, applied via the anchor component/definition `setWorldTransform`/`setRelativeTransform`.
 
-- `AppStage_StencilAlignment` / `StencilAligner`: the user pairs clicked video pixels with clicked model vertices on a `ModelStencilComponent`; `computeStencilTransform()` solves the model pose with `computeOpenCVCameraRelativePatternTransform()` (`cv::solvePnP` over the pixel/vertex correspondences).
+- `AppStage_StencilAlignment` / `StencilAligner` / `StencilPoseSolver`: places a `ModelStencilComponent` on the real object it was modeled from, from one held video frame. See [Stencil alignment](#stencil-alignment).
 
 - `AppStage_PointCloudAlignment`: model-to-video alignment without manual correspondences. `NaturalFeatureCloudBuilder` tracks natural features across frames from a tracked camera (`cv::goodFeaturesToTrack` + `cv::calcOpticalFlowPyrLK`), triangulating a stage-space feature cloud with reprojection-error and parallax stats. `ModelPointCloudAligner` then runs trimmed-correspondence ICP (SVD-based rigid fit via `cv::SVD::compute`, optional uniform scale, voxel downsampling, optional dominant-plane removal) to produce an `IcpResult` whose `modelWorldTransform` is applied to the `ModelStencilComponent`.
 
 All of these persist through the component definitions into the project `*.mikanproj` file; none write separate calibration files.
+
+### Stencil alignment
+
+Beginning holds the video frame and takes the camera's undistorted intrinsics and world pose for it, so every mark belongs to one picture. The stencil does not move until the result is applied. `StencilPoseSolver` (`src/Editor/Calibration/StencilPoseSolver.h`) holds the math and needs neither GL nor components. It solves a rigid pose, so `StencilAligner` scales the model's vertices by the stencil's scale first and puts the scale back on the result.
+
+The pose comes from either or both of two kinds of marks:
+
+- Points: clicked pixels paired with clicked model vertices, as many as wanted. Every pair pulls on the solve and reports its own error in pixels. A pair more than 3 pixels off pulls with a constant force, so a bad click shows as the largest error instead of spreading over the others. The starts come from `cv::solvePnPGeneric` with `SOLVEPNP_SQPNP`, and the fit is Levenberg-Marquardt over all pairs.
+
+- Outline: open lines traced along the object's edges in the picture. The refine starts from the pose the points gave, or the stencil's present pose, and has to start close. It matches each traced sample to the nearest model edge that runs the same way, moves the model, and repeats with a shrinking reach. It also starts from a few poses nearby, since two edges side by side can be mistaken for each other. One more start only looks close by, so a good pose is not pulled away by a line that fits no edge. Trace crisp edges and leave out soft fabric seams, which the model rarely has in the same place. Clicked pairs stay in the fit.
+
+The model edges are the silhouette and the creases over 30 degrees, less those the model itself hides (`DepthRasterizer`). A noisy scanned mesh has creases everywhere, so the outline suits modeled objects.
+
+Keeping the tilt solves only the position and the turn about the world's up axis, and leaves the stencil's present tilt exactly as it is. It is on at the start when one of the stencil's axes points straight up. Two pairs are enough then, against four.
+
+Each solve reports how far one pixel of error could move the model in its least constrained direction. When that passes half the model's radius the solve is refused as undetermined, which is what a single straight line or points along one line give. Depth is the weakest direction for a small object far from the camera.
 
 ---
 

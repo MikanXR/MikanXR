@@ -30,9 +30,14 @@ public:
 	virtual void onGui() override;
 	virtual void render(IMkViewportPtr targetViewport) override;
 
+	// -- IRemoteControllable Interface -- //
+	virtual bool handleRemoteControlCommand(const std::string& command, const std::vector<std::string>& parameters,
+											std::vector<std::string>& outResults) override;
+
 protected:
 	void setupStencilAligner();
-	void updateXRCamera();
+	bool isFrameHeld() const;
+	void fitViewportBesidePanel();
 	void updateVRCamera();
 	void renderStencilScene();
 	void setMenuState(eStencilAlignmentMenuState newState);
@@ -41,10 +46,13 @@ protected:
 	void onMouseRayChanged(const glm::vec3& rayOrigin, const glm::vec3& rayDir);
 	void onMouseRayButtonUp(const glm::vec3& rayOrigin, const glm::vec3& rayDir, int button);
 
-	// Calibration Model UI Events
-	void onOkEvent();
-	void onRedoEvent();
+	// Panel Events
+	void onBeginEvent();
+	void onRestartEvent();
+	void onApplyEvent();
 	void onCancelEvent();
+
+	void appendResultLines(std::vector<std::string>& outResults) const;
 
 private:
 	class GuiPanel_StencilAlignment* m_calibrationPanel= nullptr;

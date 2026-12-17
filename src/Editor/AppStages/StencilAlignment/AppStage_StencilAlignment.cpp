@@ -47,8 +47,14 @@
 #include "imgui.h"
 #include "MkGuiDrawUtils.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
 //-- statics ----
 const char* AppStage_StencilAlignment::APP_STAGE_NAME= "StencilAlignment";
+
+static float getPanelWidth() { return 415.f * MkGui::getUiScale(); }
 
 //-- public methods -----
 AppStage_StencilAlignment::AppStage_StencilAlignment(IEditorWindow* ownerWindow)
@@ -121,9 +127,12 @@ void AppStage_StencilAlignment::enter()
 	// (Auto cleaned up on app state exit)
 	{
 		m_calibrationPanel= addGuiPanel<GuiPanel_StencilAlignment>();
-		m_calibrationPanel->OnOkEvent= [this]() { onOkEvent(); };
-		m_calibrationPanel->OnRedoEvent= [this]() { onRedoEvent(); };
+		m_calibrationPanel->OnBeginEvent= [this]() { onBeginEvent(); };
+		m_calibrationPanel->OnRestartEvent= [this]() { onRestartEvent(); };
+		m_calibrationPanel->OnApplyEvent= [this]() { onApplyEvent(); };
 		m_calibrationPanel->OnCancelEvent= [this]() { onCancelEvent(); };
+		m_calibrationPanel->OnChangeStateEvent= [this](eStencilAlignmentMenuState newMenuState)
+		{ setMenuState(newMenuState); };
 	}
 
 	setMenuState(newState);
@@ -184,17 +193,27 @@ void AppStage_StencilAlignment::setupStencilAligner()
 	// Create a aligner to calibrate the stencil
 	// (m_monoDistortionView is already created in enter())
 	m_stencilAligner= new StencilAligner(m_cameraComponent, m_monoDistortionView, m_targetStencilComponent);
+	m_calibrationPanel->setStencilAligner(m_stencilAligner);
 }
 
-void AppStage_StencilAlignment::updateXRCamera()
+void AppStage_StencilAlignment::fitViewportBesidePanel()
 {
-	// Update the transform of the camera so that vr models align over the tracking puck.
-	// World space: the stencil wireframe meshes in m_scene carry world transforms.
-	glm::mat4 cameraPose;
-	if (m_cameraComponent->getWorldSpaceAperturePose(cameraPose))
-	{
-		m_mkCamera->setCameraTransform(cameraPose);
-	}
+	// The panel would hide a third of the picture, so the picture takes the space left of it,
+	// at its own aspect ratio
+	const float areaWidth= std::max(m_ownerWindow->getWidth() - getPanelWidth(), 1.f);
+	const float areaHeight= std::max((float)m_ownerWindow->getHeight(), 1.f);
+	const float pictureWidth= (float)m_frameBuffer->getWidth();
+	const float pictureHeight= (float)m_frameBuffer->getHeight();
+	const float scale= std::min(areaWidth / pictureWidth, areaHeight / pictureHeight);
+
+	const glm::vec2 viewportSize(pictureWidth * scale, pictureHeight * scale);
+	const glm::vec2 viewportOrigin= (glm::vec2(areaWidth, areaHeight) - viewportSize) * 0.5f;
+	getFirstViewport()->setViewport(glm::i32vec2(viewportOrigin), glm::i32vec2(viewportSize));
+}
+
+bool AppStage_StencilAlignment::isFrameHeld() const
+{
+	return m_calibrationPanel->getMenuState() >= eStencilAlignmentMenuState::capturePixel;
 }
 
 void AppStage_StencilAlignment::updateVRCamera()
@@ -238,6 +257,9 @@ void AppStage_StencilAlignment::update(float deltaSeconds)
 {
 	AppStage::update(deltaSeconds);
 
+	// Every frame, since the window can be resized and the UI scale changed
+	fitViewportBesidePanel();
+
 	switch (m_calibrationPanel->getMenuState())
 	{
 	case eStencilAlignmentMenuState::pendingVideoStart:
@@ -255,28 +277,13 @@ void AppStage_StencilAlignment::update(float deltaSeconds)
 	}
 	break;
 	case eStencilAlignmentMenuState::verifyInitialCameraSetup:
-	case eStencilAlignmentMenuState::verifyPointsCapture:
-	case eStencilAlignmentMenuState::captureOriginPixel:
-	case eStencilAlignmentMenuState::captureXAxisPixel:
-	case eStencilAlignmentMenuState::captureYAxisPixel:
-	case eStencilAlignmentMenuState::captureZAxisPixel:
-	{
-		m_monoDistortionView->readAndProcessVideoFrame();
-		updateXRCamera();
-	}
-	break;
-	case eStencilAlignmentMenuState::captureOriginVertex:
-	case eStencilAlignmentMenuState::captureXAxisVertex:
-	case eStencilAlignmentMenuState::captureYAxisVertex:
-	case eStencilAlignmentMenuState::captureZAxisVertex:
-	{
-	}
-	break;
-	case eStencilAlignmentMenuState::testCalibration:
 	{
 		m_monoDistortionView->readAndProcessVideoFrame();
 	}
 	break;
+	default:
+		// The last frame stays up while the user marks it
+		break;
 	}
 }
 
@@ -295,32 +302,26 @@ void AppStage_StencilAlignment::render(IMkViewportPtr targetViewport)
 			switch (m_calibrationPanel->getMenuState())
 			{
 			case eStencilAlignmentMenuState::verifyInitialCameraSetup:
-			case eStencilAlignmentMenuState::verifyPointsCapture:
-			case eStencilAlignmentMenuState::captureOriginPixel:
-			case eStencilAlignmentMenuState::captureXAxisPixel:
-			case eStencilAlignmentMenuState::captureYAxisPixel:
-			case eStencilAlignmentMenuState::captureZAxisPixel:
 			{
 				m_monoDistortionView->renderSelectedVideoBuffers();
-				m_stencilAligner->renderPixelSamples();
 			}
 			break;
-			case eStencilAlignmentMenuState::captureOriginVertex:
-			case eStencilAlignmentMenuState::captureXAxisVertex:
-			case eStencilAlignmentMenuState::captureYAxisVertex:
-			case eStencilAlignmentMenuState::captureZAxisVertex:
-			{
-				renderStencilScene();
-				m_stencilAligner->renderVertexSamples();
-			}
-			break;
-			case eStencilAlignmentMenuState::testCalibration:
+			case eStencilAlignmentMenuState::capturePixel:
+			case eStencilAlignmentMenuState::traceOutline:
+			case eStencilAlignmentMenuState::review:
 			{
 				m_monoDistortionView->renderSelectedVideoBuffers();
-				m_stencilAligner->renderVertexSamples();
-				renderStencilScene();
+				m_stencilAligner->renderPictureMarks();
 			}
 			break;
+			case eStencilAlignmentMenuState::captureVertex:
+			{
+				renderStencilScene();
+				m_stencilAligner->renderModelMarks();
+			}
+			break;
+			default:
+				break;
 			}
 
 			// Render any lines and text that were added to the scene by the calibrator in the frame buffer's viewport
@@ -372,9 +373,11 @@ void AppStage_StencilAlignment::renderStencilScene()
 			drawSegment(graphicsContext, glm::mat4(1.f), m_hoverResult.hitLocation,
 						m_hoverResult.hitLocation + m_hoverResult.hitNormal * 0.01f, Colors::Green);
 
-			// Draw the closest vertex to the collision point
-			drawSegment(graphicsContext, glm::mat4(1.f), m_hoverResult.closestVertexWorld,
-						m_hoverResult.closestVertexWorld + m_hoverResult.hitNormal * 0.01f, Colors::Yellow);
+			// Mark the vertex a click would take
+			if (m_hoverResult.closestVertexValid)
+			{
+				drawPoint(graphicsContext, glm::mat4(1.f), m_hoverResult.closestVertexWorld, Colors::Orange, 10.f);
+			}
 		}
 	}
 }
@@ -383,7 +386,7 @@ void AppStage_StencilAlignment::onGui()
 {
 	AppStage::onGui();
 
-	const float panelWidth= 415.f * MkGui::getUiScale();
+	const float panelWidth= getPanelWidth();
 	const float displayWidth= m_ownerWindow->getWidth();
 	const float displayHeight= m_ownerWindow->getHeight();
 	// ImGui positions are desktop pixels, so the panel anchors to the main window
@@ -410,15 +413,15 @@ void AppStage_StencilAlignment::setMenuState(eStencilAlignmentMenuState newState
 	{
 		switch (newState)
 		{
-		case eStencilAlignmentMenuState::captureOriginVertex:
-		case eStencilAlignmentMenuState::captureXAxisVertex:
-		case eStencilAlignmentMenuState::captureYAxisVertex:
-		case eStencilAlignmentMenuState::captureZAxisVertex:
+		case eStencilAlignmentMenuState::captureVertex:
 			m_mkCamera->setCameraMovementMode(eCameraMovementMode::orbit);
 			break;
 		default:
 			m_mkCamera->setCameraMovementMode(eCameraMovementMode::stationary);
 		}
+
+		// The vertex under the cursor was found in the view being left
+		m_hoverResult= ColliderRaycastHitResult();
 
 		// Update menu state on the data models
 		m_calibrationPanel->setMenuState(newState);
@@ -429,10 +432,7 @@ void AppStage_StencilAlignment::setMenuState(eStencilAlignmentMenuState newState
 void AppStage_StencilAlignment::onMouseRayChanged(const glm::vec3& rayOrigin, const glm::vec3& rayDir)
 {
 	eStencilAlignmentMenuState menuState= m_calibrationPanel->getMenuState();
-	if (menuState == eStencilAlignmentMenuState::captureOriginVertex
-		|| menuState == eStencilAlignmentMenuState::captureXAxisVertex
-		|| menuState == eStencilAlignmentMenuState::captureYAxisVertex
-		|| menuState == eStencilAlignmentMenuState::captureZAxisVertex)
+	if (menuState == eStencilAlignmentMenuState::captureVertex)
 	{
 		m_hoverResult= ColliderRaycastHitResult();
 
@@ -468,99 +468,235 @@ void AppStage_StencilAlignment::onMouseRayButtonUp(const glm::vec3& rayOrigin, c
 	if (button != MkMouseButton::LEFT)
 		return;
 
-	eStencilAlignmentMenuState menuState= m_calibrationPanel->getMenuState();
-	if (menuState >= eStencilAlignmentMenuState::captureOriginPixel
-		&& menuState <= eStencilAlignmentMenuState::captureZAxisVertex)
-	{
-		bool bValidSample= false;
-
-		switch (menuState)
-		{
-		case eStencilAlignmentMenuState::captureOriginPixel:
-		case eStencilAlignmentMenuState::captureXAxisPixel:
-		case eStencilAlignmentMenuState::captureYAxisPixel:
-		case eStencilAlignmentMenuState::captureZAxisPixel:
-		{
-			MikanViewportPtr viewport= getFirstViewport();
-
-			// Get the cursor position in the window viewport
-			glm::vec2 viewportPixel;
-			if (viewport->getCursorViewportPixelPos(viewportPixel))
-			{
-				// Remap from window viewport size to the frame buffer size
-				glm::i32vec2 windowViewportSize= viewport->getViewportSize();
-				glm::vec2 frameBufferPixel=
-					remapPointIntoTarget((float)windowViewportSize.x, (float)windowViewportSize.y, 0.f, 0.f,
-										 m_frameBuffer->getWidth(), m_frameBuffer->getHeight(), viewportPixel);
-
-				// Record the pixel location sample
-				m_stencilAligner->samplePixel(frameBufferPixel);
-				bValidSample= true;
-			}
-		}
-		break;
-		case eStencilAlignmentMenuState::captureOriginVertex:
-		case eStencilAlignmentMenuState::captureXAxisVertex:
-		case eStencilAlignmentMenuState::captureYAxisVertex:
-		case eStencilAlignmentMenuState::captureZAxisVertex:
-			if (m_hoverResult.closestVertexValid)
-			{
-				m_stencilAligner->sampleVertex(m_hoverResult.closestVertexLocal);
-				bValidSample= true;
-			}
-			break;
-		}
-
-		if (bValidSample)
-		{
-			eStencilAlignmentMenuState newMenuState= (eStencilAlignmentMenuState)((int)menuState + 1);
-
-			setMenuState(newMenuState);
-		}
-	}
-}
-
-// Calibration Model UI Events
-void AppStage_StencilAlignment::onOkEvent()
-{
 	switch (m_calibrationPanel->getMenuState())
 	{
-	case eStencilAlignmentMenuState::verifyInitialCameraSetup:
+	case eStencilAlignmentMenuState::capturePixel:
+	case eStencilAlignmentMenuState::traceOutline:
 	{
-		// Clear out all of the calibration data we recorded
-		m_stencilAligner->resetCalibrationState();
+		MikanViewportPtr viewport= getFirstViewport();
 
-		setMenuState(eStencilAlignmentMenuState::captureOriginPixel);
-	}
-	break;
-	case eStencilAlignmentMenuState::verifyPointsCapture:
-	{
-
-		glm::mat4 newStencilTransform;
-		if (m_stencilAligner->computeStencilTransform(newStencilTransform))
+		// Get the cursor position in the window viewport
+		glm::vec2 viewportPixel;
+		if (viewport->getCursorViewportPixelPos(viewportPixel))
 		{
-			m_targetStencilComponent->setWorldTransform(newStencilTransform);
-		}
+			// Remap from window viewport size to the frame buffer size
+			glm::i32vec2 windowViewportSize= viewport->getViewportSize();
+			glm::vec2 frameBufferPixel=
+				remapPointIntoTarget((float)windowViewportSize.x, (float)windowViewportSize.y, 0.f, 0.f,
+									 m_frameBuffer->getWidth(), m_frameBuffer->getHeight(), viewportPixel);
 
-		setMenuState(eStencilAlignmentMenuState::testCalibration);
+			if (m_calibrationPanel->getMenuState() == eStencilAlignmentMenuState::capturePixel)
+			{
+				m_stencilAligner->samplePixel(frameBufferPixel);
+				setMenuState(eStencilAlignmentMenuState::captureVertex);
+			}
+			else
+			{
+				m_stencilAligner->addOutlinePoint(frameBufferPixel);
+			}
+		}
 	}
 	break;
-	case eStencilAlignmentMenuState::testCalibration:
-	case eStencilAlignmentMenuState::failedVideoStartStreamRequest:
+	case eStencilAlignmentMenuState::captureVertex:
 	{
-		m_ownerWindow->popAppState();
+		if (m_hoverResult.closestVertexValid)
+		{
+			m_stencilAligner->sampleVertex(m_hoverResult.closestVertexLocal);
+			setMenuState(eStencilAlignmentMenuState::capturePixel);
+		}
 	}
 	break;
+	default:
+		break;
 	}
 }
 
-void AppStage_StencilAlignment::onRedoEvent()
+// Panel Events
+void AppStage_StencilAlignment::onBeginEvent()
 {
-	// Clear out all of the calibration data we recorded
-	m_stencilAligner->resetCalibrationState();
+	const bool bCaptured= m_stencilAligner->beginCapture();
 
-	// Return to the capture state
+	m_calibrationPanel->setCaptureFailed(!bCaptured);
+	if (bCaptured)
+	{
+		setMenuState(eStencilAlignmentMenuState::capturePixel);
+	}
+}
+
+void AppStage_StencilAlignment::onRestartEvent()
+{
+	// Back to live video. Beginning again discards what was marked.
 	setMenuState(eStencilAlignmentMenuState::verifyInitialCameraSetup);
 }
 
+void AppStage_StencilAlignment::onApplyEvent()
+{
+	m_targetStencilComponent->setWorldTransform(m_stencilAligner->getStencilTransform());
+	m_ownerWindow->popAppState();
+}
+
 void AppStage_StencilAlignment::onCancelEvent() { m_ownerWindow->popAppState(); }
+
+// -- IRemoteControllable Interface -- //
+static bool parse_floats(const std::vector<std::string>& parameters, std::vector<float>& outValues)
+{
+	for (const std::string& parameter : parameters)
+	{
+		char* end= nullptr;
+		const float value= std::strtof(parameter.c_str(), &end);
+		if (end == parameter.c_str() || *end != '\0' || !std::isfinite(value))
+			return false;
+		outValues.push_back(value);
+	}
+	return true;
+}
+
+void AppStage_StencilAlignment::appendResultLines(std::vector<std::string>& outResults) const
+{
+	static const char* k_statusNames[(int)eStencilPoseStatus::COUNT]= {"solved", "not_enough_input", "undetermined",
+																	   "no_fit"};
+	static const char* k_sourceNames[(int)StencilAligner::ePoseSource::COUNT]= {"original", "points", "outline"};
+
+	const StencilPoseResult& result= m_stencilAligner->getResult();
+	const bool bHasResult= result.status != eStencilPoseStatus::INVALID;
+	outResults.push_back(std::string("status ") + (bHasResult ? k_statusNames[(int)result.status] : "none"));
+	outResults.push_back(std::string("pose_source ") + k_sourceNames[(int)m_stencilAligner->getPoseSource()]);
+	outResults.push_back(std::string("upright ") + (m_stencilAligner->getUpright() ? "1" : "0"));
+	outResults.push_back(StringUtils::stringify("points ", m_stencilAligner->getPairCount()));
+
+	std::string errorLine= "point_errors";
+	for (double error : result.pairErrors)
+	{
+		errorLine+= StringUtils::stringify(" ", error);
+	}
+	outResults.push_back(errorLine);
+	outResults.push_back(StringUtils::stringify("mean_point_error ", result.meanPairError));
+	outResults.push_back(StringUtils::stringify("mean_outline_error ", result.meanOutlineError));
+	outResults.push_back(StringUtils::stringify("mm_per_pixel_error ", result.metersPerPixelError * 1000.0));
+
+	const glm::mat4 transform= m_stencilAligner->getStencilTransform();
+	const glm::mat3 rotation(glm::normalize(glm::vec3(transform[0])), glm::normalize(glm::vec3(transform[1])),
+							 glm::normalize(glm::vec3(transform[2])));
+	const glm::quat orientation= glm::quat_cast(rotation);
+	outResults.push_back(StringUtils::stringify("position ", transform[3].x, " ", transform[3].y, " ", transform[3].z));
+	outResults.push_back(
+		StringUtils::stringify("rotation ", orientation.w, " ", orientation.x, " ", orientation.y, " ", orientation.z));
+}
+
+bool AppStage_StencilAlignment::handleRemoteControlCommand(const std::string& command,
+														   const std::vector<std::string>& parameters,
+														   std::vector<std::string>& outResults)
+{
+	if (command == "get_state")
+	{
+		outResults.push_back(k_StencilAlignmentMenuStateStrings[(int)m_calibrationPanel->getMenuState()]);
+		return true;
+	}
+	else if (command == "begin")
+	{
+		if (m_calibrationPanel->getMenuState() == eStencilAlignmentMenuState::verifyInitialCameraSetup)
+		{
+			onBeginEvent();
+		}
+		outResults.push_back(isFrameHeld() ? IRemoteControllable::k_success : IRemoteControllable::k_failure);
+		return true;
+	}
+	else if (command == "cancel")
+	{
+		onCancelEvent();
+		return true;
+	}
+
+	static const std::vector<std::string> k_heldFrameCommands= {"add_pair",    "remove_pair",   "set_upright",
+																"add_outline", "clear_outline", "refine",
+																"get_result",  "apply",         "restart"};
+	if (std::find(k_heldFrameCommands.begin(), k_heldFrameCommands.end(), command) == k_heldFrameCommands.end())
+	{
+		return AppStage::handleRemoteControlCommand(command, parameters, outResults);
+	}
+	if (!isFrameHeld())
+	{
+		outResults.push_back("no frame is held, call begin first");
+		return false;
+	}
+
+	std::vector<float> values;
+	if (!parse_floats(parameters, values))
+	{
+		outResults.push_back("parameters must be numbers");
+		return false;
+	}
+
+	if (command == "add_pair")
+	{
+		if (values.size() != 5)
+		{
+			outResults.push_back("usage: add_pair <pixel.x> <pixel.y> <vertex.x> <vertex.y> <vertex.z>");
+			return false;
+		}
+		m_stencilAligner->samplePixel(glm::vec2(values[0], values[1]));
+		m_stencilAligner->sampleVertex(glm::vec3(values[2], values[3], values[4]));
+		setMenuState(eStencilAlignmentMenuState::review);
+	}
+	else if (command == "remove_pair")
+	{
+		if (values.size() != 1 || values[0] < 0.f || (int)values[0] >= m_stencilAligner->getPairCount())
+		{
+			outResults.push_back("usage: remove_pair <index from 0>");
+			return false;
+		}
+		m_stencilAligner->removePair((int)values[0]);
+	}
+	else if (command == "set_upright")
+	{
+		if (values.size() != 1)
+		{
+			outResults.push_back("usage: set_upright <0|1>");
+			return false;
+		}
+		m_stencilAligner->setUpright(values[0] != 0.f);
+	}
+	else if (command == "add_outline")
+	{
+		if (values.size() < 4 || values.size() % 2 != 0)
+		{
+			outResults.push_back("usage: add_outline <x0> <y0> <x1> <y1> [...]");
+			return false;
+		}
+		m_stencilAligner->finishOutlineLine();
+		for (size_t i= 0; i < values.size(); i+= 2)
+		{
+			m_stencilAligner->addOutlinePoint(glm::vec2(values[i], values[i + 1]));
+		}
+		m_stencilAligner->finishOutlineLine();
+		setMenuState(eStencilAlignmentMenuState::review);
+		return true;
+	}
+	else if (command == "clear_outline")
+	{
+		m_stencilAligner->clearOutline();
+		return true;
+	}
+	else if (command == "refine")
+	{
+		m_stencilAligner->refineWithOutline();
+	}
+	else if (command == "apply")
+	{
+		if (m_stencilAligner->getPoseSource() == StencilAligner::ePoseSource::original)
+		{
+			outResults.push_back("nothing has been solved");
+			return false;
+		}
+		onApplyEvent();
+		return true;
+	}
+	else if (command == "restart")
+	{
+		onRestartEvent();
+		return true;
+	}
+
+	appendResultLines(outResults);
+	return true;
+}

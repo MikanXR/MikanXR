@@ -19,10 +19,22 @@ public:
 	eStencilAlignmentMenuState getMenuState() const { return m_menuState; }
 	void setMenuState(eStencilAlignmentMenuState newState) { m_menuState= newState; }
 
-	std::function<void()> OnOkEvent;
-	std::function<void()> OnRedoEvent;
+	// What the panel lists and edits while a frame is held. The stage owns it.
+	void setStencilAligner(class StencilAligner* stencilAligner) { m_stencilAligner= stencilAligner; }
+	void setCaptureFailed(bool bCaptureFailed) { m_bCaptureFailed= bCaptureFailed; }
+
+	std::function<void()> OnBeginEvent;
+	std::function<void()> OnRestartEvent;
+	std::function<void()> OnApplyEvent;
 	std::function<void()> OnCancelEvent;
+	std::function<void(eStencilAlignmentMenuState)> OnChangeStateEvent;
 
 private:
+	void drawCaptureStep();
+	void drawPointList();
+	void drawResult();
+
 	eStencilAlignmentMenuState m_menuState= eStencilAlignmentMenuState::inactive;
+	class StencilAligner* m_stencilAligner= nullptr;
+	bool m_bCaptureFailed= false;
 };

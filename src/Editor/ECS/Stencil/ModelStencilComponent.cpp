@@ -576,6 +576,7 @@ bool ModelStencilComponent::invokeFunction(const std::string& functionName)
 	if (functionName == ModelStencilComponent::k_alignStencilFunctionId)
 	{
 		alignStencil();
+		return true;
 	}
 
 	return StencilComponent::invokeFunction(functionName);

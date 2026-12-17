@@ -74,7 +74,7 @@ Reach it with `function invoke <VideoSourceSystem> <componentId> show_video_sour
 - `status` replies `buffer`, `has_texture` and `size` lines for the chosen buffer, and for a remote source a `standing` line: `not_invited`, `waiting_for_client`, `client_waiting`, `connecting`, `no_picture`, `link_too_slow`, `receiving` or `ended`
 - `return` pops the stage
 
-Reach it with `function invoke <TextureSourceSystem> <componentId> show_texture_source_settings`, since `app push TextureSourceSettings` gives the stage no source. A local client source asks for a camera in a dialog first, which no command answers. The remote sources and the Spout source ask nothing. `screenshot window` captures what the stage draws.
+Reach it with `function invoke <TextureSourceSystem> <componentId> show_texture_source_settings`, since `app push TextureSourceSettings` gives the stage no source. A local client source asks for a camera in a dialog first, which `stage select_camera <cameraId>` answers. The remote sources and the Spout source ask nothing. `screenshot window` captures what the stage draws.
 
 `OcclusionMeshBuild` fuses a file video source's LiDAR take into a model stencil ([occlusion-mesh.md](./occlusion-mesh.md)):
 
@@ -100,6 +100,19 @@ Reach it with `function invoke FileVideoSourceSystem <componentId> build_occlusi
 - `cancel` stops a build in progress or discards a result, `return` pops the stage
 
 Reach it with `function invoke FileVideoSourceSystem <componentId> build_occlusion_matte`, which refuses a source not playing a `trackcamera` capture with a movie, one without a solved alignment, or a project with no enabled model stencil, through a message box rather than entering the stage. The segmenter's model is fetched through the model download dialog on the first build, so a scripted run installs it beforehand with `MikanCmd.exe -fetchModels -model=sam2_small`. A finished build reopens the source's matte reader, so playback uses it at once.
+
+`StencilAlignment` places a model stencil on the object it was modeled from ([calibration.md](./calibration.md)). Pixels are in the undistorted picture at the camera's calibrated size, from the top-left, and vertices are in the stencil's local space:
+
+- `get_state` replies the menu state (`pendingVideoStart`, `verifyInitialCameraSetup`, `capturePixel`, `captureVertex`, `traceOutline`, `review`, ...)
+- `begin` holds the video frame, failing unless the stage is in `verifyInitialCameraSetup` and the camera has a lens calibration and a pose
+- `add_pair <pixel.x> <pixel.y> <vertex.x> <vertex.y> <vertex.z>` adds a point pair and solves, and `remove_pair <index>` removes one by its index from 0
+- `set_upright <0|1>` chooses whether the stencil's tilt is kept
+- `add_outline <x0> <y0> <x1> <y1> [...]` adds one traced line, and `clear_outline` removes them all
+- `refine` fits the model's edges to the traced lines
+- `get_result` replies `status` (`none`, `solved`, `not_enough_input`, `undetermined`, `no_fit`), `pose_source` (`original`, `points`, `outline`), `upright`, `points`, `point_errors`, `mean_point_error`, `mean_outline_error`, `mm_per_pixel_error`, `position` and `rotation` (w x y z) lines. The commands that solve reply the same.
+- `apply` moves the stencil and pops the stage, `restart` returns to live video, `cancel` pops the stage and leaves the stencil where it was
+
+Reach it with `function invoke ModelStencilSystem <componentId> align_stencil`, which asks for a camera in a dialog, then `stage select_camera <cameraId>` to answer it. The project stage's `select_camera` answers that dialog for any function that opens it, and replies an error when none is open.
 
 ### Scene introspection (system, component, property, function)
 

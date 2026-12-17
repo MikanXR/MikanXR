@@ -7,6 +7,7 @@
 
 #include "imgui.h"
 
+#include <algorithm>
 #include <assert.h>
 
 //-- public methods -----
@@ -108,6 +109,17 @@ void ModalDialog_SelectCamera::onGui()
 		else if (cancelled)
 			onCancel();
 	}
+}
+
+bool ModalDialog_SelectCamera::selectCameraById(MikanCameraID cameraId)
+{
+	const auto it= std::find(m_cameraIds.begin(), m_cameraIds.end(), cameraId);
+	if (it == m_cameraIds.end())
+		return false;
+
+	m_selectedIndex= (int)(it - m_cameraIds.begin());
+	onSelectCamera();
+	return true;
 }
 
 void ModalDialog_SelectCamera::onSelectCamera()

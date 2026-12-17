@@ -80,6 +80,7 @@
 #include "ShapeGraphBindingsTests.h"
 #include "ShapeShadowMathTests.h"
 #include "SharedTextureReceiverFactoryTests.h"
+#include "StencilPoseSolverTests.h"
 #include "SurfaceProfileMeshTests.h"
 #include "SurfaceShapeComponentTests.h"
 #include "TakeRecorderTests.h"
@@ -197,6 +198,7 @@ bool run_all_editor_unit_tests()
 	success&= run_shape_graph_bindings_tests();
 	success&= run_shape_shadow_math_tests();
 	success&= run_shared_texture_receiver_factory_tests();
+	success&= run_stencil_pose_solver_unit_tests();
 	success&= run_surface_profile_mesh_tests();
 	success&= run_surface_shape_component_tests();
 	success&= run_take_recorder_tests();

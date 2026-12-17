@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1496,
-		"translatedCount": 1496,
-		"reviewedCount": 1496
+		"stringCount": 1513,
+		"translatedCount": 1513,
+		"reviewedCount": 1513
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1470,20 +1470,37 @@
 		"title": "MikanXR Cannot Launch"
 	},
 	"stencilAlignment": {
-		"alignmentComplete": "Stencil alignment complete!",
-		"captureOriginPixel": "Click the pixel in the camera image that corresponds to the stencil origin.",
-		"captureOriginVertex": "Click the vertex on the stencil mesh that corresponds to the origin.",
-		"captureXAxisPixel": "Click the pixel in the camera image along the X axis direction.",
-		"captureXAxisVertex": "Click the vertex on the stencil mesh along the X axis.",
-		"captureYAxisPixel": "Click the pixel in the camera image along the Y axis direction.",
-		"captureYAxisVertex": "Click the vertex on the stencil mesh along the Y axis.",
-		"captureZAxisPixel": "Click the pixel in the camera image along the Z axis direction.",
-		"captureZAxisVertex": "Click the vertex on the stencil mesh along the Z axis.",
+		"addPoints": "Add points",
+		"apply": "Apply",
+		"captureFailed": "This can't start yet. The camera needs a lens calibration and a position, and the stencil needs a model.",
+		"capturePixel": "Click a spot in the picture that you can also find on the model, such as a corner.",
+		"captureVertex": "Click the same spot on the model. Hold the right mouse button to turn the model.",
+		"clearLines": "Clear lines",
+		"done": "Done",
 		"failedVideoStart": "Error: Failed to start video stream.",
-		"redo": "Redo",
+		"keepTilt": "Keep the stencil's tilt",
+		"keepTiltTooltip": "Solves only the position and the turn about the up axis. Use it when the real object stands the way the stencil does now. Two points are enough.",
+		"meanOutlineErrorFmt": "Average outline error: %.1f px",
+		"meanPointErrorFmt": "Average point error: %.1f px",
+		"newLine": "New line",
+		"outlineNoFit": "The traced lines don't match the model's edges. Move the stencil closer by adding points, or trace the edges again.",
+		"outlineUndetermined": "The traced lines don't fix the model's position. Trace edges that run in other directions, or add points.",
+		"pointCountFmt": "Points: %d",
+		"pointErrorFmt": "%d: %.1f px",
+		"pointsNeededFmt": "Add at least %d points, or trace edges if the stencil is already close.",
+		"pointsNoFit": "No position of the model fits these points. Check that each one was clicked on the same spot of the model.",
+		"pointsUndetermined": "These points don't fix the model's position. Add points that are spread out, not along one line.",
+		"refine": "Refine",
+		"removePoint": "Remove",
+		"restart": "Restart",
+		"retakePixel": "Pick another spot",
+		"review": "The lines over the picture show where the model's edges would be. Add points or trace edges until they match.",
+		"sensitivityFmt": "One pixel of error could move the model %.1f mm.",
 		"startingVideoStream": "Starting video stream...",
-		"verifyInitialCameraSetup": "Verify that the camera is positioned and video stream is running.",
-		"verifyPointsCapture": "Verify the captured alignment points look correct."
+		"traceEdges": "Trace edges",
+		"traceOutline": "Click along an edge of the object. Start a new line for each separate edge, and leave out the parts you can't see. Then press Refine.",
+		"undoPoint": "Undo point",
+		"verifyInitialCameraSetup": "Verify that the camera is positioned and video stream is running."
 	},
 	"surfaceShape": {
 		"addPoint": "Add Point",

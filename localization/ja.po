@@ -7879,58 +7879,39 @@ msgid "MikanXR Cannot Launch"
 msgstr ""
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.alignmentComplete"
-msgid "Stencil alignment complete!"
-msgstr "ステンシルの位置合わせが完了しました！"
+msgctxt "stencilAlignment.addPoints"
+msgid "Add points"
+msgstr ""
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureOriginPixel"
-msgid "Click the pixel in the camera image that corresponds to the stencil origin."
-msgstr "カメラ画像内で、ステンシルの原点に対応するピクセルをクリックしてください。"
+msgctxt "stencilAlignment.apply"
+msgid "Apply"
+msgstr ""
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureOriginVertex"
-msgid "Click the vertex on the stencil mesh that corresponds to the origin."
-msgstr "ステンシルメッシュ上で、原点に対応する頂点をクリックしてください。"
+msgctxt "stencilAlignment.captureFailed"
+msgid "This can't start yet. The camera needs a lens calibration and a position, and the stencil needs a model."
+msgstr ""
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureXAxisPixel"
-msgid "Click the pixel in the camera image along the X axis direction."
-msgstr "カメラ画像内で、X軸方向に沿ったピクセルをクリックしてください。"
+msgctxt "stencilAlignment.capturePixel"
+msgid "Click a spot in the picture that you can also find on the model, such as a corner."
+msgstr ""
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureXAxisVertex"
-msgid "Click the vertex on the stencil mesh along the X axis."
-msgstr "ステンシルメッシュ上で、X軸に沿った頂点をクリックしてください。"
+msgctxt "stencilAlignment.captureVertex"
+msgid "Click the same spot on the model. Hold the right mouse button to turn the model."
+msgstr ""
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureYAxisPixel"
-msgid "Click the pixel in the camera image along the Y axis direction."
-msgstr "カメラ画像内で、Y軸方向に沿ったピクセルをクリックしてください。"
+msgctxt "stencilAlignment.clearLines"
+msgid "Clear lines"
+msgstr ""
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureYAxisVertex"
-msgid "Click the vertex on the stencil mesh along the Y axis."
-msgstr "ステンシルメッシュ上で、Y軸に沿った頂点をクリックしてください。"
-
-#. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureZAxisPixel"
-msgid "Click the pixel in the camera image along the Z axis direction."
-msgstr "カメラ画像内で、Z軸方向に沿ったピクセルをクリックしてください。"
-
-#. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.captureZAxisVertex"
-msgid "Click the vertex on the stencil mesh along the Z axis."
-msgstr "ステンシルメッシュ上で、Z軸に沿った頂点をクリックしてください。"
+msgctxt "stencilAlignment.done"
+msgid "Done"
+msgstr ""
 
 #. Section: stencilAlignment
 #, fuzzy
@@ -7939,10 +7920,100 @@ msgid "Error: Failed to start video stream."
 msgstr "エラー: 映像ストリームの開始に失敗しました。"
 
 #. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.redo"
-msgid "Redo"
-msgstr "やり直し"
+msgctxt "stencilAlignment.keepTilt"
+msgid "Keep the stencil's tilt"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.keepTiltTooltip"
+msgid "Solves only the position and the turn about the up axis. Use it when the real object stands the way the stencil does now. Two points are enough."
+msgstr ""
+
+#. Section: stencilAlignment
+#, c-format
+msgctxt "stencilAlignment.meanOutlineErrorFmt"
+msgid "Average outline error: %.1f px"
+msgstr ""
+
+#. Section: stencilAlignment
+#, c-format
+msgctxt "stencilAlignment.meanPointErrorFmt"
+msgid "Average point error: %.1f px"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.newLine"
+msgid "New line"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.outlineNoFit"
+msgid "The traced lines don't match the model's edges. Move the stencil closer by adding points, or trace the edges again."
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.outlineUndetermined"
+msgid "The traced lines don't fix the model's position. Trace edges that run in other directions, or add points."
+msgstr ""
+
+#. Section: stencilAlignment
+#, c-format
+msgctxt "stencilAlignment.pointCountFmt"
+msgid "Points: %d"
+msgstr ""
+
+#. Section: stencilAlignment
+#, c-format
+msgctxt "stencilAlignment.pointErrorFmt"
+msgid "%d: %.1f px"
+msgstr ""
+
+#. Section: stencilAlignment
+#, c-format
+msgctxt "stencilAlignment.pointsNeededFmt"
+msgid "Add at least %d points, or trace edges if the stencil is already close."
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.pointsNoFit"
+msgid "No position of the model fits these points. Check that each one was clicked on the same spot of the model."
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.pointsUndetermined"
+msgid "These points don't fix the model's position. Add points that are spread out, not along one line."
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.refine"
+msgid "Refine"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.removePoint"
+msgid "Remove"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.restart"
+msgid "Restart"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.retakePixel"
+msgid "Pick another spot"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.review"
+msgid "The lines over the picture show where the model's edges would be. Add points or trace edges until they match."
+msgstr ""
+
+#. Section: stencilAlignment
+#, c-format
+msgctxt "stencilAlignment.sensitivityFmt"
+msgid "One pixel of error could move the model %.1f mm."
+msgstr ""
 
 #. Section: stencilAlignment
 #, fuzzy
@@ -7951,16 +8022,25 @@ msgid "Starting video stream..."
 msgstr "映像ストリームを開始しています..."
 
 #. Section: stencilAlignment
+msgctxt "stencilAlignment.traceEdges"
+msgid "Trace edges"
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.traceOutline"
+msgid "Click along an edge of the object. Start a new line for each separate edge, and leave out the parts you can't see. Then press Refine."
+msgstr ""
+
+#. Section: stencilAlignment
+msgctxt "stencilAlignment.undoPoint"
+msgid "Undo point"
+msgstr ""
+
+#. Section: stencilAlignment
 #, fuzzy
 msgctxt "stencilAlignment.verifyInitialCameraSetup"
 msgid "Verify that the camera is positioned and video stream is running."
 msgstr "カメラの位置と映像ストリームが正しく動作していることを確認してください。"
-
-#. Section: stencilAlignment
-#, fuzzy
-msgctxt "stencilAlignment.verifyPointsCapture"
-msgid "Verify the captured alignment points look correct."
-msgstr "取得した位置合わせポイントが正しいか確認してください。"
 
 #. Section: surfaceShape
 msgctxt "surfaceShape.addPoint"
@@ -8668,6 +8748,61 @@ msgstr "カメラを選択"
 #~ msgctxt "properties.tracking_frame_delay"
 #~ msgid "Tracking Frame Delay"
 #~ msgstr "トラッキングのフレーム遅延"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.alignmentComplete"
+#~ msgid "Stencil alignment complete!"
+#~ msgstr "ステンシルの位置合わせが完了しました！"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureOriginPixel"
+#~ msgid "Click the pixel in the camera image that corresponds to the stencil origin."
+#~ msgstr "カメラ画像内で、ステンシルの原点に対応するピクセルをクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureOriginVertex"
+#~ msgid "Click the vertex on the stencil mesh that corresponds to the origin."
+#~ msgstr "ステンシルメッシュ上で、原点に対応する頂点をクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureXAxisPixel"
+#~ msgid "Click the pixel in the camera image along the X axis direction."
+#~ msgstr "カメラ画像内で、X軸方向に沿ったピクセルをクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureXAxisVertex"
+#~ msgid "Click the vertex on the stencil mesh along the X axis."
+#~ msgstr "ステンシルメッシュ上で、X軸に沿った頂点をクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureYAxisPixel"
+#~ msgid "Click the pixel in the camera image along the Y axis direction."
+#~ msgstr "カメラ画像内で、Y軸方向に沿ったピクセルをクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureYAxisVertex"
+#~ msgid "Click the vertex on the stencil mesh along the Y axis."
+#~ msgstr "ステンシルメッシュ上で、Y軸に沿った頂点をクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureZAxisPixel"
+#~ msgid "Click the pixel in the camera image along the Z axis direction."
+#~ msgstr "カメラ画像内で、Z軸方向に沿ったピクセルをクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.captureZAxisVertex"
+#~ msgid "Click the vertex on the stencil mesh along the Z axis."
+#~ msgstr "ステンシルメッシュ上で、Z軸に沿った頂点をクリックしてください。"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.redo"
+#~ msgid "Redo"
+#~ msgstr "やり直し"
+
+#, fuzzy
+#~ msgctxt "stencilAlignment.verifyPointsCapture"
+#~ msgid "Verify the captured alignment points look correct."
+#~ msgstr "取得した位置合わせポイントが正しいか確認してください。"
 
 #, fuzzy
 #~ msgctxt "windows.addCompositor"
