@@ -6,7 +6,8 @@
 // module error text, the concrete class a component pushes as, and the
 // ScriptBehavior class model (class discovery, one instance per script,
 // parameter reflection, triggers, message handlers, sequence methods, and
-// the error reporting that keeps the state alive).
+// the error reporting that keeps the state alive), and the httpGet and
+// getTimeSeconds helpers.
 bool run_script_context_tests();
 
 bool script_module_test_resolves_project_scripts();
@@ -30,5 +31,12 @@ bool script_behavior_test_message_handler_order();
 bool script_behavior_test_http_trigger_names();
 bool script_behavior_test_call_behavior_method();
 bool script_behavior_test_component_ref_refresh();
+bool script_http_test_get_calls_back();
+bool script_http_test_unreachable_server_calls_back();
+bool script_http_test_dispose_abandons_request();
+bool script_http_test_callback_error_keeps_state();
+bool script_http_test_rejects_bad_arguments();
+bool script_time_test_is_a_real_clock();
+
 bool script_error_test_parse_location();
 bool script_error_test_resolves_project_then_bundled();

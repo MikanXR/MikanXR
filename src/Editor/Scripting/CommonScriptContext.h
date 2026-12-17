@@ -211,6 +211,10 @@ protected:
 									const LuaArgPusher& pushArgs, int resultCount, std::string& outError,
 									eScriptErrorKind errorKind);
 	void releaseBehaviorReferences();
+	// ScriptContext.httpGet(url, callback)
+	static int luaHttpGet(lua_State* L);
+	// Run the callback of every httpGet whose response has arrived
+	void dispatchHttpResponses();
 
 	std::vector<LoadedScript> m_loadedScripts;
 	std::vector<VariableBinding> m_variables;
@@ -224,5 +228,9 @@ protected:
 	std::map<std::string, ComponentPushFunction> m_componentPushFunctions;
 	// The script whose chunk is executing, so class creation can be attributed
 	MikanScriptID m_loadingScriptId= INVALID_MIKAN_ID;
+	// The state's httpGet requests, made with the first one
+	std::unique_ptr<ScriptHttpClient> m_httpClient;
+	// Callback registry references by request id
+	std::map<int, int> m_httpCallbackRefs;
 	lua_State* m_luaState= nullptr;
 };

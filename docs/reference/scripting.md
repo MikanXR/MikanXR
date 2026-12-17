@@ -114,7 +114,16 @@ A behavior declares its entry points by method name. `CommonScriptContext::colle
 - `OnMessage(self, message)`: receives a client script message and returns true when it handled it, which stops the message reaching later scripts
 - `SequenceStart(self, sequence)`, `SequenceUpdate(self, sequence, timeSinceStart, deltaSeconds)`, `SequenceStop(self, sequence)`: drive a `DMXSequenceComponent` (below)
 
-`ScriptContext.broadcastMessage(message)` emits a message to connected clients, and `ScriptContext.CullMode` carries the stencil cull enum. Those are the only two things left on the `ScriptContext` namespace.
+The `ScriptContext` namespace holds what belongs to no object system:
+
+- `broadcastMessage(message)`: emits a message to connected clients
+- `httpGet(url, callback)`: sends an HTTP GET to another program or device (below)
+- `getTimeSeconds()`: seconds on a steady clock
+- `CullMode`: the stencil cull enum
+
+`httpGet` returns at once, and `callback(ok, status, body)` runs on the main thread in a later frame, ahead of that frame's coroutines. `ok` is true for a 2xx status. A server that never answers gives status 0 with the reason in `body`. `ScriptHttpClient` (`Scripting/ScriptHttpClient.h`) runs the requests on one worker thread, one at a time in the order they were made, so a script's commands to a device never overtake each other. It waits 2 seconds for a connection and 5 for a reply. Disposing the state cancels the request in flight and drops the callbacks still waiting, so a reload never calls into the old state.
+
+`wait_seconds` and `get_frame_delta_seconds` count frames and assume 60 of them a second. A motion that has to keep real time, such as one matched to a physical device, reads `getTimeSeconds()` each frame instead.
 
 Every method call goes through `CommonScriptContext::callBehaviorMethod(scriptId, methodName, argPusher, outError, kind)`, which pushes the instance as `self`, runs `lua_pcall` under a traceback message handler, and on failure fills `outError`, logs, and raises `OnScriptError` without disposing the state. A missing method is not an error. `ScriptComponent::getTriggerNames()` reads the instance's trigger list and `invokeTrigger()` fires its own instance only. A trigger run from the panel button or the `script trigger` automation command is bracketed as one transaction gesture ([transactions.md](./transactions.md)).
 
@@ -157,7 +166,7 @@ A sequence whose `content_source` is not `Script` is rasterized by the editor in
 
 ### Script errors
 
-Every Lua failure becomes a `ScriptError` (`Scripting/ScriptError.h`): its kind (load, trigger, HTTP trigger, message, sequence, coroutine), the script id, the chunk name and line parsed from the message, the file that chunk name resolves to, the message with its location prefix stripped, the traceback, and the method or trigger that was running. `CommonScriptContext::reportLuaError` builds it from the message the traceback handler left on the stack, logs it, and raises `OnScriptError`. Chunk names are project-relative paths (or absolute for a script outside the project), which `resolveScriptErrorPath` tries against the project folder, then the bundled resources. Lua shortens a long source name to `...<tail>`, which the resolver matches by suffix against the loaded scripts and then the two script folders. `parseLuaErrorLocation` skips a Windows drive colon, since a line number is digits between two colons.
+Every Lua failure becomes a `ScriptError` (`Scripting/ScriptError.h`): its kind (load, trigger, HTTP trigger, message, sequence, coroutine, HTTP response), the script id, the chunk name and line parsed from the message, the file that chunk name resolves to, the message with its location prefix stripped, the traceback, and the method or trigger that was running. `CommonScriptContext::reportLuaError` builds it from the message the traceback handler left on the stack, logs it, and raises `OnScriptError`. Chunk names are project-relative paths (or absolute for a script outside the project), which `resolveScriptErrorPath` tries against the project folder, then the bundled resources. Lua shortens a long source name to `...<tail>`, which the resolver matches by suffix against the loaded scripts and then the two script folders. `parseLuaErrorLocation` skips a Windows drive colon, since a line number is digits between two colons.
 
 A load error (a chunk that fails to compile or run, a file with no class, an `init` that throws, a `ComponentRef` of an unbound class) fails the reload and disposes the state. Every other kind leaves the state running. `ScriptObjectSystem` forwards `OnScriptError` and holds the load errors of the last reload, and `AppStage_Project` subscribes on enter and drains those, since the first reload happens while the project loads, before the stage exists. Errors open `ModalDialog_ScriptErrors` (`AppStages/ModalMessageBox/`), one dialog that collects every error reported while it is open, so a burst never stacks dialogs. An entry whose file and line resolved draws its location as a button that opens the script editor there through `ScriptAssetReference::openScriptInEditor`. A successful reload closes a dialog that holds only load errors, so fixing the file and saving clears it. Runtime errors stay listed until the dialog is closed. The log panel receives every error as well.
 

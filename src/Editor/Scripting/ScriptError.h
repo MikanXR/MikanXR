@@ -16,6 +16,7 @@ enum class eScriptErrorKind : int
 	message,
 	sequence,
 	coroutine,
+	httpResponse,
 };
 
 // One Lua error, parsed from the message Lua raised. chunkName and line are

@@ -7058,6 +7058,11 @@ msgid "Coroutine error"
 msgstr ""
 
 #. Section: scriptErrors
+msgctxt "scriptErrors.kindHttpResponse"
+msgid "HTTP response error"
+msgstr ""
+
+#. Section: scriptErrors
 msgctxt "scriptErrors.kindHttpTrigger"
 msgid "HTTP trigger error"
 msgstr ""
