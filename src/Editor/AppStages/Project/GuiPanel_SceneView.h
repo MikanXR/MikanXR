@@ -30,6 +30,8 @@ public:
 
 private:
 	bool ensureFrameBuffer(int width, int height);
+	// Draws the light and camera icons over the image
+	void drawViewportIcons(const ImVec2& imagePos, const ImVec2& imageSize);
 	// The overlays reply whether one of their items is under the cursor
 	bool drawViewModeCombo(const ImVec2& imagePos);
 	bool drawGizmoToolbar(const ImVec2& imagePos);

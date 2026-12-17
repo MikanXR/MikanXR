@@ -13,6 +13,7 @@
 #include "SceneFwd.h"
 #include "SelectionOutlineRenderer.h"
 #include "TransformGizmo.h"
+#include "ViewportIcons.h"
 
 #include <array>
 #include <map>
@@ -74,8 +75,7 @@ struct EditorSettings
 	float cameraSpeed= 1.f;
 
 	// Floor grid + measurement snapping (world units are meters)
-	float gridExtent= 10.f;    // total width/depth of the floor grid
-	float gridCellSize= 0.5f;  // size of a single grid cell
+	float gridCellSize= 0.5f;  // spacing the grid divides and multiplies by ten as the view zooms
 	float snapIncrement= 0.1f; // ruler / measurement snap increment
 	bool bSnapEnabled= false;  // ruler and gizmo snap baseline; hold Shift to invert it
 	// Transform gizmo: the handles it shows, the space its axes follow, and the
@@ -165,10 +165,6 @@ public:
 	static const std::string k_cameraSpeedPropertyId;
 	float getCameraSpeed() const { return m_editorSettings.cameraSpeed; }
 	void setCameraSpeed(float speed);
-
-	static const std::string k_gridExtentPropertyId;
-	float getGridExtent() const { return m_editorSettings.gridExtent; }
-	void setGridExtent(float extent);
 
 	static const std::string k_gridCellSizePropertyId;
 	float getGridCellSize() const { return m_editorSettings.gridCellSize; }
@@ -282,6 +278,17 @@ public:
 	// with its object's outline state. Objects the filter rejects contribute nothing.
 	void getSelectionOutlineTargets(const RenderableObjectFilter& objectFilter,
 									std::vector<SelectionOutlineTarget>& outTargets) const;
+	// The icons of every pickable object the viewport is drawing, the highlighted ones last so
+	// they draw over the rest
+	void getViewportIcons(std::vector<ViewportIconTarget>& outIcons) const;
+	// The side of a viewport icon in viewport pixels, reported by the panel that draws them
+	float getViewportIconSize() const { return m_viewportIconSize; }
+	void setViewportIconSize(float size) { m_viewportIconSize= size; }
+	// The world size an icon at this position covers in the primary viewport, 0 behind its eye
+	float getViewportIconWorldSize(const glm::vec3& worldPosition) const;
+	// How much of its cone or view volume an unselected object at this position shows, in meters.
+	// It follows the icon's size, so it stays short on a tabletop stage as well as in a room.
+	float getViewportStubLength(const glm::vec3& worldPosition) const;
 	MulticastDelegate<void()> OnSelectionChanged;
 	// Delete or Backspace pressed while no ImGui window holds the keyboard. The
 	// outliner owns the delete itself (confirmation and cascade rules), since its
@@ -290,6 +297,8 @@ public:
 
 	// The transform gizmo bound to the selection, drawn by the scene panel
 	TransformGizmo* getTransformGizmo() const { return m_transformGizmo.get(); }
+	// Binds or unbinds the gizmo after the selected component's gizmo permission changed
+	void refreshTransformGizmoBinding(SelectionComponentPtr changedComponentPtr);
 	MikanViewportPtr getPrimaryViewport() const;
 	MikanCameraPtr getPrimaryCamera() const;
 
@@ -316,6 +325,7 @@ protected:
 	SelectionComponentWeakPtr m_selectedComponentWeakPtr;
 
 	std::unique_ptr<TransformGizmo> m_transformGizmo;
+	float m_viewportIconSize= 0.f;
 
 	// App Events
 	void onAppStageEntered(class AppStage* oldAppStage, class AppStage* newAppStage);

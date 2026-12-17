@@ -217,15 +217,6 @@ void GuiPanel_ProjectSettings::onGui()
 	// -- Grid & Measurement ----
 	if (MkGui::drawPropertySheetHeader(m_defaultGuiStyle, locText("projectSettings.gridAndMeasurement")))
 	{
-		float gridExtent= editorConfig->getGridExtent();
-		if (ImGui::InputFloat(locLabel("projectSettings.gridExtent"), &gridExtent, 0.5f, 1.f, "%.2f"))
-		{
-			if (gridExtent < 0.1f)
-				gridExtent= 0.1f;
-			addDeferredGuiEvent([this, gridExtent]()
-								{ m_editorSystem.lock()->getEditorSystemConfig()->setGridExtent(gridExtent); });
-		}
-
 		float gridCellSize= editorConfig->getGridCellSize();
 		if (ImGui::InputFloat(locLabel("projectSettings.gridCellSize"), &gridCellSize, 0.05f, 0.1f, "%.3f"))
 		{

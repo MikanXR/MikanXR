@@ -179,26 +179,6 @@ void drawTransformedSpiralArc(IMkGraphicsContext* graphicsContext, const glm::ma
 	lineRenderer->addSegment3d(transform, glm::vec3(0.f), color, prevPoint, color, size, size);
 }
 
-void drawGrid(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float xSize, float zSize, int xSubDiv,
-			  int zSubDiv, const glm::vec3& color)
-{
-	IMkLineRenderer* lineRenderer= graphicsContext->getLineRenderer();
-
-	int x0= -xSize / 2.f;
-	int x1= xSize / 2.f;
-	for (float z= -zSize / 2.f; z <= zSize / 2.f; z+= (zSize / (float)zSubDiv))
-	{
-		lineRenderer->addSegment3d(transform, glm::vec3(x0, 0.f, z), color, glm::vec3(x1, 0.f, z), color);
-	}
-
-	int z0= -zSize / 2.f;
-	int z1= zSize / 2.f;
-	for (float x= -xSize / 2.f; x <= xSize / 2.f; x+= (xSize / (float)xSubDiv))
-	{
-		lineRenderer->addSegment3d(transform, glm::vec3(x, 0.f, z0), color, glm::vec3(x, 0.f, z1), color);
-	}
-}
-
 void drawTransformedQuad(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float xSize, float ySize,
 						 const glm::vec3& color)
 {
@@ -310,4 +290,45 @@ void drawTransformedFrustum(IMkGraphicsContext* graphicsContext, const glm::mat4
 	lineRenderer->addSegment3d(transform, cameraOrigin, color, far3, color);
 
 	lineRenderer->addSegment3d(transform, cameraOrigin, color, nearCenter, color);
+}
+
+void drawTransformedPyramid(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float hfovRadians,
+							float vfovRadians, float length, const glm::vec3& color)
+{
+	IMkLineRenderer* lineRenderer= graphicsContext->getLineRenderer();
+
+	const float halfWidth= tanf(hfovRadians * 0.5f) * length;
+	const float halfHeight= tanf(vfovRadians * 0.5f) * length;
+	const glm::vec3 corners[4]= {{halfWidth, halfHeight, -length},
+								 {-halfWidth, halfHeight, -length},
+								 {-halfWidth, -halfHeight, -length},
+								 {halfWidth, -halfHeight, -length}};
+
+	for (int i= 0; i < 4; ++i)
+	{
+		lineRenderer->addSegment3d(transform, glm::vec3(0.f), color, corners[i], color);
+		lineRenderer->addSegment3d(transform, corners[i], color, corners[(i + 1) % 4], color);
+	}
+}
+
+void drawTransformedCone(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float coneAngleRadians,
+						 float length, const glm::vec3& color)
+{
+	IMkLineRenderer* lineRenderer= graphicsContext->getLineRenderer();
+
+	const int k_rimSegmentCount= 24;
+	const int k_spokeStride= k_rimSegmentCount / 4;
+	const float radius= tanf(coneAngleRadians * 0.5f) * length;
+
+	glm::vec3 prevPoint(radius, 0.f, -length);
+	for (int i= 1; i <= k_rimSegmentCount; ++i)
+	{
+		const float angle= k_real_two_pi * (float)i / (float)k_rimSegmentCount;
+		const glm::vec3 nextPoint(cosf(angle) * radius, sinf(angle) * radius, -length);
+
+		lineRenderer->addSegment3d(transform, prevPoint, color, nextPoint, color);
+		if (i % k_spokeStride == 0)
+			lineRenderer->addSegment3d(transform, glm::vec3(0.f), color, nextPoint, color);
+		prevPoint= nextPoint;
+	}
 }

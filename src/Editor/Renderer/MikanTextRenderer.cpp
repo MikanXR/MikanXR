@@ -22,8 +22,9 @@
 #include <stdarg.h>
 
 //-- Drawing Methods -----
-void drawTextAtWorldPosition(IMkGraphicsContext* graphicsContext, const TextStyle& style, const glm::vec3& position,
-							 const wchar_t* format, ...)
+static void drawTextAtWorldPositionArgs(IMkGraphicsContext* graphicsContext, const TextStyle& style,
+										const glm::vec3& position, const glm::vec2& pixelOffset, const wchar_t* format,
+										va_list args)
 {
 	IMkTextRenderer* textRenderer= graphicsContext->getTextRenderer();
 	if (textRenderer == nullptr)
@@ -41,13 +42,28 @@ void drawTextAtWorldPosition(IMkGraphicsContext* graphicsContext, const TextStyl
 
 	// Bake out the text string
 	wchar_t text[1024];
-	va_list args;
-	va_start(args, format);
 	vswprintf(text, std::size(text), format, args);
 	text[std::size(text) - 1]= L'\0';
-	va_end(args);
 
-	textRenderer->addTextAtScreenPosition(style, glm::vec2(screenCoords.x, screenCoords.y), text);
+	textRenderer->addTextAtScreenPosition(style, glm::vec2(screenCoords) + pixelOffset, text);
+}
+
+void drawTextAtWorldPosition(IMkGraphicsContext* graphicsContext, const TextStyle& style, const glm::vec3& position,
+							 const wchar_t* format, ...)
+{
+	va_list args;
+	va_start(args, format);
+	drawTextAtWorldPositionArgs(graphicsContext, style, position, glm::vec2(0.f), format, args);
+	va_end(args);
+}
+
+void drawTextBelowWorldPosition(IMkGraphicsContext* graphicsContext, const TextStyle& style, const glm::vec3& position,
+								float pixelsBelow, const wchar_t* format, ...)
+{
+	va_list args;
+	va_start(args, format);
+	drawTextAtWorldPositionArgs(graphicsContext, style, position, glm::vec2(0.f, pixelsBelow), format, args);
+	va_end(args);
 }
 
 void drawTextAtScreenPosition(IMkGraphicsContext* graphicsContext, const TextStyle& style,

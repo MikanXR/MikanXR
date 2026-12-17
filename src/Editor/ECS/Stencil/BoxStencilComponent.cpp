@@ -148,8 +148,6 @@ void BoxStencilComponent::customRender(IMkGraphicsContext* graphicsContext, Mika
 		}
 
 		drawTransformedBox(graphicsContext, xform, half_extents, color);
-		if (!selectionComponent || !selectionComponent->getIsSelected())
-			drawTransformedAxes(graphicsContext, xform, 0.1f, 0.1f, 0.1f);
 		if (getObjectSystemOfType<EditorObjectSystem>()->getEditorSettings().bRenderComponentNames)
 		{
 			wchar_t wszName[256];

@@ -2,8 +2,8 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1513,
-		"translatedCount": 857,
+		"stringCount": 1512,
+		"translatedCount": 856,
 		"reviewedCount": 1
 	},
 	"CEFTextureSourceComponent": {
@@ -1130,7 +1130,6 @@
 		"editBundledResourcesTooltip": "開発者向けの設定です。付属リソースは各プロジェクトの背後に読み取り専用アセットとして表示されます。\nオン: エディターは付属のグラフ、マテリアル、スクリプトをその場で保存し、削除もできます。\nオフ (既定): 付属アセットを保存すると、それを上書き表示するプロジェクトコピーが書き出されます。",
 		"gridAndMeasurement": "グリッドと計測",
 		"gridCellSize": "グリッドセルサイズ (m)",
-		"gridExtent": "グリッド範囲 (m)",
 		"language": "言語",
 		"modelStencilDisplay": "モデルステンシル表示",
 		"renderAnchors": "アンカーを表示",

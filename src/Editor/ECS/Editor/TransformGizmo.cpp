@@ -189,7 +189,10 @@ void TransformGizmo::drawGui(const ImVec2& rectPos, const ImVec2& rectSize, Mika
 	applyGizmoStyle();
 
 	TransformComponentPtr target= m_transformTarget.lock();
-	if (!target || !camera)
+	SelectionComponentPtr selectionTarget= m_selectionTarget.lock();
+	const bool bIsModeAllowed=
+		selectionTarget && (getMode() != eGizmoMode::scale || selectionTarget->getIsGizmoScaleAllowed());
+	if (!target || !camera || !bIsModeAllowed)
 	{
 		setDragging(false);
 		m_bHovered= false;

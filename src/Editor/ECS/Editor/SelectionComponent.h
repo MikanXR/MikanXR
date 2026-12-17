@@ -20,6 +20,10 @@ public:
 	inline bool getIsTransformGizmoAllowed() const { return m_bIsTransformGizmoAllowed; }
 	inline void setIsTransformGizmoAllowed(bool bAllowed) { m_bIsTransformGizmoAllowed= bAllowed; }
 
+	// Whether the transform gizmo offers its scale handles on this object
+	inline bool getIsGizmoScaleAllowed() const { return m_bIsGizmoScaleAllowed; }
+	inline void setIsGizmoScaleAllowed(bool bAllowed) { m_bIsGizmoScaleAllowed= bAllowed; }
+
 	void rebindColliders();
 
 	void notifyHoverEnter(const ColliderRaycastHitResult& hitResult);
@@ -52,6 +56,7 @@ protected:
 	std::vector<ColliderComponentWeakPtr> m_colliders;
 	// Interaction Permissions
 	bool m_bIsTransformGizmoAllowed= true;
+	bool m_bIsGizmoScaleAllowed= true;
 	// Interaction Flags
 	bool m_bIsHovered= false;
 	bool m_bIsGrabbed= false;

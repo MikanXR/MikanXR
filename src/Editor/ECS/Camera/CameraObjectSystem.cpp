@@ -1,4 +1,7 @@
 #include "CameraObjectSystem.h"
+#include "IconColliderComponent.h"
+#include "MikanObject.h"
+#include "SelectionComponent.h"
 
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
@@ -14,6 +17,16 @@ CameraObjectSystemDefinition::CameraObjectSystemDefinition(const std::string& co
 CameraObjectSystem::CameraObjectSystem(ProjectManagerPtr ownerObjectSystem)
 	: Super::MikanTypedObjectSystem(ownerObjectSystem)
 {
+}
+
+void CameraObjectSystem::additionalComponentFactory(MikanObjectPtr ownerComponentObject,
+													ComponentDefinitionPtr componentDefinition)
+{
+	// Scaling a camera would scale its view matrix, so the gizmo only moves and turns it
+	SelectionComponentPtr selectionComponent= ownerComponentObject->addComponent<SelectionComponent>();
+	selectionComponent->setIsGizmoScaleAllowed(false);
+
+	IconColliderComponent::addToObject(ownerComponentObject);
 }
 
 // -- Lua Binding ----

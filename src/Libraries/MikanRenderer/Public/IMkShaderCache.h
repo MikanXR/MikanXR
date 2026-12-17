@@ -52,6 +52,8 @@
 #define INTERNAL_MATERIAL_PT_PM5544_TEST_CARD "Internal_PT_PM5544TestCard"
 #define INTERNAL_MATERIAL_PT_TEXTURED "Internal_PT_Textured"
 #define INTERNAL_MATERIAL_P_CONE_VOLUME "Internal_P_ConeVolume"
+// The project viewport's reference grid, one quad whose lines come from the pixel footprint
+#define INTERNAL_MATERIAL_P_WORLD_GRID "Internal_P_WorldGrid"
 #define INTERNAL_MATERIAL_P_SH_ENVIRONMENT "Internal_P_SHEnvironment"
 #define INTERNAL_MATERIAL_PT_LINEARIZE_RGB "Internal_PT_LinearizeRGB"
 #define INTERNAL_MATERIAL_PT_LINEAR_TO_SRGB "Internal_PT_LinearToSRGB"

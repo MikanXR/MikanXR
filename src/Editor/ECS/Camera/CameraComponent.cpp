@@ -464,6 +464,7 @@ void CameraComponent::init()
 
 	// Watch selection changes
 	m_selectionComponent= getOwnerObject()->getComponentOfType<SelectionComponent>();
+	refreshTransformGizmoAllowed();
 
 	// Refresh the pose view for the tracking mount
 	rebuildStageSpacePoseView();
@@ -586,20 +587,43 @@ void CameraComponent::updateAperturePoseFromTrackingMount()
 	}
 }
 
+void CameraComponent::refreshTransformGizmoAllowed()
+{
+	SelectionComponentPtr selectionComponent= m_selectionComponent.lock();
+	const bool bAllowed= !getCameraDefinition()->getIsPoseDrivenPerFrame();
+	if (!selectionComponent || selectionComponent->getIsTransformGizmoAllowed() == bAllowed)
+		return;
+
+	selectionComponent->setIsTransformGizmoAllowed(bAllowed);
+	getObjectSystemOfType<EditorObjectSystem>()->refreshTransformGizmoBinding(selectionComponent);
+}
+
+// -- IViewportIconSource ----
+bool CameraComponent::getViewportIcon(ViewportIcon& outIcon) const
+{
+	outIcon.kind= eViewportIconKind::camera;
+	outIcon.worldPosition= getWorldLocation();
+	outIcon.color= Colors::LightGray;
+	outIcon.alpha= 1.f;
+	return true;
+}
+
 void CameraComponent::customRender(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const
 {
 	CameraDefinitionPtr cameraDefinition= getCameraDefinition();
 	const glm::mat4 glmCameraXform= getWorldTransform();
 	glm::vec3 cameraPos(glmCameraXform[3]);
 
-	// Draw the camera name at the camera position
-	if (getObjectSystemOfType<EditorObjectSystem>()->getEditorSettings().bRenderComponentNames)
+	// Draw the camera name below the camera icon
+	EditorObjectSystemPtr editorSystem= getObjectSystemOfType<EditorObjectSystem>();
+	if (editorSystem->getEditorSettings().bRenderComponentNames)
 	{
 		TextStyle style= getDefaultTextStyle();
 		wchar_t wszCameraName[256];
 		StringUtils::convertMbsToWcs(cameraDefinition->getComponentName().c_str(), wszCameraName,
 									 sizeof(wszCameraName));
-		drawTextAtWorldPosition(graphicsContext, style, cameraPos, L"%s", wszCameraName);
+		drawTextBelowWorldPosition(graphicsContext, style, cameraPos, editorSystem->getViewportIconSize(), L"%s",
+								   wszCameraName);
 	}
 
 	// Render the camera frustum if the camera has calibrated intrinsics
@@ -607,19 +631,24 @@ void CameraComponent::customRender(IMkGraphicsContext* graphicsContext, MikanCam
 	if (getApertureIntrinsics(intrinsics))
 	{
 		const auto monoIntrinsics= intrinsics.getMonoIntrinsics();
-
-		// Draw the frustum for the camera
 		const float hfov_radians= degrees_to_radians(monoIntrinsics.hfov);
 		const float vfov_radians= degrees_to_radians(monoIntrinsics.vfov);
-		const float zNear= fmaxf(monoIntrinsics.znear, 0.1f);
-		const float zFar= fminf(monoIntrinsics.zfar, 2.0f);
 
-		drawTransformedFrustum(graphicsContext, glmCameraXform, hfov_radians, vfov_radians, zNear, zFar,
-							   Colors::Yellow);
+		SelectionComponentPtr selectionComponent= m_selectionComponent.lock();
+		if (selectionComponent && selectionComponent->getIsSelected())
+		{
+			const float zNear= fmaxf(monoIntrinsics.znear, 0.1f);
+			const float zFar= fminf(monoIntrinsics.zfar, 2.0f);
+
+			drawTransformedFrustum(graphicsContext, glmCameraXform, hfov_radians, vfov_radians, zNear, zFar,
+								   Colors::Yellow);
+		}
+		else
+		{
+			drawTransformedPyramid(graphicsContext, glmCameraXform, hfov_radians, vfov_radians,
+								   editorSystem->getViewportStubLength(cameraPos), Colors::LightGray);
+		}
 	}
-
-	// Draw the camera transform
-	drawTransformedAxes(graphicsContext, glmCameraXform, 0.1f);
 }
 
 // -- TransformComponent ----
@@ -1140,6 +1169,11 @@ void CameraComponent::onDefinitionChanged(CommonConfigPtr configPtr, const Confi
 	if (changedPropertySet.hasPropertyName(CameraDefinition::k_trackingMountIdPropertyId))
 	{
 		rebuildStageSpacePoseView();
+	}
+
+	if (changedPropertySet.hasPropertyName(CameraDefinition::k_poseDrivenPerFramePropertyId))
+	{
+		refreshTransformGizmoAllowed();
 	}
 }
 

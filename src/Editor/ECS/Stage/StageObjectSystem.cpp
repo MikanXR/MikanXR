@@ -1,6 +1,7 @@
 #include "App.h"
 #include "MikanObject.h"
 #include "MikanPropertyDatabase.h"
+#include "SelectionComponent.h"
 #include "StageComponent.h"
 #include "StageObjectSystem.h"
 #include "ProjectConfig.h"
@@ -19,6 +20,15 @@ StageObjectSystemDefinition::StageObjectSystemDefinition(const std::string& conf
 StageObjectSystem::StageObjectSystem(ProjectManagerPtr ownerObjectSystem)
 	: Super::MikanTypedObjectSystem(ownerObjectSystem)
 {
+}
+
+void StageObjectSystem::additionalComponentFactory(MikanObjectPtr ownerComponentObject,
+												   ComponentDefinitionPtr componentDefinition)
+{
+	// Selectable from the outliner only: a stage has no collider, and no gizmo since moving it
+	// moves everything on it
+	SelectionComponentPtr selectionComponent= ownerComponentObject->addComponent<SelectionComponent>();
+	selectionComponent->setIsTransformGizmoAllowed(false);
 }
 
 // -- Lua Binding ----

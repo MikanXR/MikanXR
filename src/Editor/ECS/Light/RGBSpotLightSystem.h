@@ -53,7 +53,7 @@ public:
 	// Whether a light belongs to that set: not disabled, and owned by that stage, which is a valid id
 	static bool isEnabledStageLight(const RGBSpotLightDefinition& definition, MikanStageID stageId);
 
-	// Every light's additive cone, for the translucent pass after the scene
+	// The selected light's additive cone, for the translucent pass after the scene
 	void renderConeVolumes(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const;
 
 	// -- Lua Binding ----

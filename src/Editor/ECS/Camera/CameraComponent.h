@@ -3,6 +3,7 @@
 #include "CommonConfig.h"
 #include "ComponentFwd.h"
 #include "IFrameCoupledPoseProvider.h"
+#include "IViewportIconSource.h"
 #include "TransformComponent.h"
 #include "MikanTypeFwd.h"
 #include "MikanCameraTypes.h"
@@ -198,7 +199,7 @@ private:
 	bool m_bPoseDrivenPerFrame= false;
 };
 
-class CameraComponent : public TransformComponent
+class CameraComponent : public TransformComponent, public IViewportIconSource
 {
 public:
 	CameraComponent(MikanObjectWeakPtr owner);
@@ -227,6 +228,9 @@ public:
 	VRDevicePoseViewPtr makeTrackingMountPoseView(eVRDevicePoseSpace space) const;
 	VideoSourceComponentPtr getVideoSourceComponent() const;
 	void setVideoSourceById(MikanVideoSourceID videoSourceId);
+
+	// -- IViewportIconSource ----
+	virtual bool getViewportIcon(ViewportIcon& outIcon) const override;
 
 	// -- TransformComponent ----
 	virtual bool canAttachToParent(TransformComponentConstPtr newParentComponent) const override;
@@ -297,6 +301,8 @@ protected:
 	void rebuildStageSpacePoseView();
 	void updateAperturePoseFromTrackingMount();
 	void onActiveDeviceListChanged(eTrackingRuntime runtime);
+	// The transform gizmo moves a camera only while nothing else writes its pose
+	void refreshTransformGizmoAllowed();
 
 	// Frame-coupled pose (ticket E4) - only applies latest intrinsics to the video
 	// source if they changed meaningfully (>1% relative fx/fy), avoiding an

@@ -89,6 +89,8 @@ void StageComponentDefinition::setStageBoundsMaxMM(const MikanVector3f& maxMM)
 }
 
 // -- StageComponent -----
+static const float k_stageAxesLength= 0.5f;
+
 StageComponent::StageComponent(MikanObjectWeakPtr owner)
 	: TransformComponent(owner)
 {
@@ -108,14 +110,20 @@ void StageComponent::init() { TransformComponent::init(); }
 
 void StageComponent::dispose() { TransformComponent::dispose(); }
 
-void StageComponent::renderStageBounds(IMkGraphicsContext* graphicsContext, const glm::mat4& transform) const
+void StageComponent::customRender(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const
 {
+	SelectionComponentPtr selectionComponent= getOwnerObject()->getComponentOfType<SelectionComponent>();
+	if (!selectionComponent || !selectionComponent->getIsSelected())
+		return;
+
 	StageComponentDefinitionConstPtr definition= getStageComponentDefinitionConst();
+	const glm::mat4 transform= getWorldTransform();
 
 	const glm::vec3 box_min= MikanVector3f_to_glm_vec3(definition->getStageBoundsMinMM()) * k_centimeters_to_meters;
 	const glm::vec3 box_max= MikanVector3f_to_glm_vec3(definition->getStageBoundsMaxMM()) * k_centimeters_to_meters;
 
 	drawTransformedBox(graphicsContext, transform, box_min, box_max, Colors::Yellow);
+	drawTransformedAxes(graphicsContext, transform, k_stageAxesLength);
 }
 
 void StageComponent::getPropertyDescriptors(std::vector<PropertyDescriptorConstPtr>& outDescriptors)

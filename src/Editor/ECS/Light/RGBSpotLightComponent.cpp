@@ -1,36 +1,31 @@
 #include "RGBSpotLightComponent.h"
 #include "EditorObjectSystem.h"
-#include "Colors.h"
 #include "DMXFixtureComponent.h"
 #include "DMXObjectSystem.h"
 #include "IEditorWindow.h"
 #include "IDMXManager.h"
 #include "IMkGraphicsContext.h"
 #include "IMkState.h"
-#include "IMkStaticMeshInstance.h"
 #include "IMkTriangulatedMesh.h"
-#include "IMkWireframeMesh.h"
 #include "MkStateModifiers.h"
 #include "MkStateStack.h"
-#include "MeshColliderComponent.h"
+#include "MainWindow.h"
+#include "MathUtility.h"
 #include "MikanCamera.h"
 #include "MikanLineRenderer.h"
-#include "MikanModelResourceManager.h"
 #include "MikanObject.h"
-#include "MikanRenderModelResource.h"
 #include "MikanShaderCache.h"
-#include "MikanTextureCache.h"
 #include "MikanTextRenderer.h"
 #include "MikanLightTypes.h"
 #include "MikanVariantTypes.h"
 #include "MkMaterialInstance.h"
-#include "PathUtils.h"
 #include "SelectionComponent.h"
-#include "StaticMeshComponent.h"
 #include "StringUtils.h"
 #include "TextStyle.h"
 
 #include <cmath>
+
+#include "glm/common.hpp"
 
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
@@ -103,145 +98,47 @@ RGBSpotLightComponent::RGBSpotLightComponent(MikanObjectWeakPtr owner)
 {
 }
 
-static const std::filesystem::path k_spotLightModelRelPath=
-	std::filesystem::path("models") / "spot_light" / "spot_light.obj";
+namespace
+{
+// The floor each channel of the drawn color is lifted to, clear of the dark background
+const float k_minVisibleColorLevel= 0.5f;
+// How far a disabled light fades into the background
+const float k_disabledAlpha= 0.5f;
+} // namespace
 
 void RGBSpotLightComponent::init()
 {
 	DMXFixtureComponent::init();
 
-	SelectionComponentPtr selectionComponentPtr= getOwnerObject()->getComponentOfType<SelectionComponent>();
-	if (selectionComponentPtr)
-	{
-		selectionComponentPtr->OnTransformGizmoBound+=
-			MakeDelegate(this, &RGBSpotLightComponent::onTransformGizmoBound);
-		selectionComponentPtr->OnTransformGizmoUnbound+=
-			MakeDelegate(this, &RGBSpotLightComponent::onTransformGizmoUnbound);
-
-		m_selectionComponent= selectionComponentPtr;
-	}
+	m_selectionComponent= getOwnerObject()->getComponentOfType<SelectionComponent>();
 
 	propogateWorldTransformChange(eTransformChangeType::propogateWorldTransform);
 }
 
-void RGBSpotLightComponent::dispose()
+bool RGBSpotLightComponent::getIsSelected() const
 {
-	SelectionComponentPtr selectionComponentPtr= m_selectionComponent.lock();
-	if (selectionComponentPtr)
-	{
-		selectionComponentPtr->OnTransformGizmoBound-=
-			MakeDelegate(this, &RGBSpotLightComponent::onTransformGizmoBound);
-		selectionComponentPtr->OnTransformGizmoUnbound-=
-			MakeDelegate(this, &RGBSpotLightComponent::onTransformGizmoUnbound);
-	}
-
-	DMXFixtureComponent::dispose();
+	SelectionComponentPtr selectionComponent= m_selectionComponent.lock();
+	return selectionComponent && selectionComponent->getIsSelected();
 }
 
-void RGBSpotLightComponent::disposeMeshComponents()
+glm::vec3 RGBSpotLightComponent::getVisibleColor() const
 {
-	while (m_meshComponents.size() > 0)
-	{
-		TransformComponentPtr componentPtr= m_meshComponents[m_meshComponents.size() - 1];
-		componentPtr->dispose();
-		m_meshComponents.pop_back();
-	}
-
-	m_colliderComponents.clear();
-	m_triMeshComponents.clear();
-	m_wireframeMeshes.clear();
-	m_coneMesh= nullptr;
+	const glm::vec3 color(m_red / 255.f, m_green / 255.f, m_blue / 255.f);
+	return glm::max(color, glm::vec3(k_minVisibleColorLevel));
 }
 
-void RGBSpotLightComponent::rebuildMeshComponents()
+// -- IViewportIconSource ----
+bool RGBSpotLightComponent::getViewportIcon(ViewportIcon& outIcon) const
 {
-	MikanObjectPtr ownerObject= getOwnerObject();
-	RGBSpotLightComponentPtr selfPtr= getSelfPtr<RGBSpotLightComponent>();
+	RGBSpotLightDefinitionPtr def= getRGBSpotLightDefinition();
+	if (!def)
+		return false;
 
-	disposeMeshComponents();
-
-	IEditorWindow* ownerWindow= getOwnerEditorWindow();
-	IMkGraphicsContextPtr graphicsContext= ownerWindow->getGraphicsContext();
-	MikanModelResourceManager* modelResourceManager= ownerWindow->getModelResourceManager();
-	MikanTextureCache* textureCache= ownerWindow->getTextureCache();
-	IMkTexturePtr texture= textureCache->tryGetTextureByName(INTERNAL_TEXTURE_BLACK_RGB);
-	MkMaterialConstPtr material=
-		graphicsContext->getShaderCache()->getMaterialByName(INTERNAL_MATERIAL_PNT_TEXTURED_LIT_COLORED);
-
-	const std::filesystem::path modelPath= PathUtils::makeAbsoluteResourceFilePath(k_spotLightModelRelPath);
-	MikanRenderModelResourcePtr modelResourcePtr= modelResourceManager->fetchRenderModel(modelPath, material);
-
-	if (modelResourcePtr)
-	{
-		// Add static tri meshes + colliders
-		for (int meshIndex= 0; meshIndex < modelResourcePtr->getTriangulatedMeshCount(); ++meshIndex)
-		{
-			IMkTriangulatedMeshPtr triMeshPtr= modelResourcePtr->getTriangulatedMesh(meshIndex);
-
-			IMkStaticMeshInstancePtr triMeshInstancePtr= createMkStaticMeshInstance(triMeshPtr->getName(), triMeshPtr);
-			triMeshInstancePtr->setVisible(true);
-			triMeshInstancePtr->getMaterialInstance()->setTextureBySemantic(eUniformSemantic::diffuseTexture, texture);
-
-			StaticMeshComponentPtr meshComponentPtr= ownerObject->addComponent<StaticMeshComponent>();
-			meshComponentPtr->setName(triMeshPtr->getName());
-			meshComponentPtr->setStaticMesh(triMeshInstancePtr);
-			meshComponentPtr->attachToComponent(selfPtr);
-			m_meshComponents.push_back(meshComponentPtr);
-			m_triMeshComponents.push_back(meshComponentPtr);
-
-			MeshColliderComponentPtr colliderPtr= ownerObject->addComponent<MeshColliderComponent>();
-			colliderPtr->setName(triMeshPtr->getName());
-			colliderPtr->setStaticMeshComponent(meshComponentPtr);
-			colliderPtr->attachToComponent(selfPtr);
-			m_colliderComponents.push_back(colliderPtr);
-			m_meshComponents.push_back(colliderPtr);
-		}
-
-		// Add wireframe meshes
-		for (int meshIndex= 0; meshIndex < modelResourcePtr->getWireframeMeshCount(); ++meshIndex)
-		{
-			IMkWireframeMeshPtr wireframeMeshPtr= modelResourcePtr->getWireframeMesh(meshIndex);
-
-			IMkStaticMeshInstancePtr wireframeMeshInstancePtr=
-				createMkStaticMeshInstance("wireframe", wireframeMeshPtr);
-			m_wireframeMeshes.push_back(wireframeMeshInstancePtr);
-
-			StaticMeshComponentPtr meshComponentPtr= ownerObject->addComponent<StaticMeshComponent>();
-			meshComponentPtr->setName(wireframeMeshPtr->getName());
-			meshComponentPtr->setStaticMesh(wireframeMeshInstancePtr);
-			meshComponentPtr->attachToComponent(selfPtr);
-			m_meshComponents.push_back(meshComponentPtr);
-		}
-
-		updateWireframeMeshColor();
-
-		for (TransformComponentPtr childComponentPtr : m_meshComponents)
-			childComponentPtr->init();
-
-		for (TransformComponentPtr childComponentPtr : m_meshComponents)
-			childComponentPtr->postInit();
-	}
-
-	// Rebuild the collider list on the selection component
-	SelectionComponentPtr selectionComponentPtr= m_selectionComponent.lock();
-	if (selectionComponentPtr)
-		selectionComponentPtr->rebindColliders();
-
-	rebuildConeMesh();
-}
-
-void RGBSpotLightComponent::updateWireframeMeshColor()
-{
-	// The wireframe shows the light's color. Selection is shown by the viewport's outline.
-	const float r= m_red / 255.0f;
-	const float g= m_green / 255.0f;
-	const float b= m_blue / 255.0f;
-	const glm::vec3 color= (r + g + b > 0.01f) ? glm::vec3(r, g, b) : Colors::DarkGray;
-
-	for (IMkStaticMeshInstancePtr meshPtr : m_wireframeMeshes)
-	{
-		meshPtr->getMaterialInstance()->setVec4BySemantic(eUniformSemantic::diffuseColorRGBA, glm::vec4(color, 1.f));
-	}
+	outIcon.kind= eViewportIconKind::spotLight;
+	outIcon.worldPosition= getWorldLocation();
+	outIcon.color= getVisibleColor();
+	outIcon.alpha= def->getIsDisabled() ? k_disabledAlpha : 1.f;
+	return true;
 }
 
 void RGBSpotLightComponent::rebuildConeMesh()
@@ -307,23 +204,6 @@ void RGBSpotLightComponent::updateConeColor()
 	m_coneMesh->getMaterialInstance()->setVec4BySemantic(eUniformSemantic::diffuseColorRGBA, col);
 }
 
-void RGBSpotLightComponent::onTransformGizmoBound() { m_bIsTransformGizmoBound= true; }
-
-void RGBSpotLightComponent::onTransformGizmoUnbound() { m_bIsTransformGizmoBound= false; }
-
-// -- ISelectionOutlineSource ----
-void RGBSpotLightComponent::getSelectionOutlineRenderables(
-	std::vector<IMkSceneRenderableConstPtr>& outRenderables) const
-{
-	for (const StaticMeshComponentPtr& triMeshComponent : m_triMeshComponents)
-	{
-		if (IMkStaticMeshInstancePtr triMeshInstance= triMeshComponent->getStaticMesh())
-		{
-			outRenderables.push_back(triMeshInstance);
-		}
-	}
-}
-
 void RGBSpotLightComponent::setRed(uint8_t v) { setRGB(v, m_green, m_blue); }
 
 void RGBSpotLightComponent::setGreen(uint8_t v) { setRGB(m_red, v, m_blue); }
@@ -338,7 +218,6 @@ void RGBSpotLightComponent::setRGB(uint8_t r, uint8_t g, uint8_t b)
 		m_green= g;
 		m_blue= b;
 
-		updateWireframeMeshColor();
 		updateConeColor();
 		sendDMXData();
 	}
@@ -481,32 +360,34 @@ bool RGBSpotLightComponent::setPropertyValue(const std::string& propertyName, co
 void RGBSpotLightComponent::customRender(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const
 {
 	RGBSpotLightDefinitionPtr def= getRGBSpotLightDefinition();
-	if (!def || def->getIsDisabled())
+	if (!def)
 		return;
 
-	if (!m_bIsTransformGizmoBound)
+	EditorObjectSystemPtr editorSystem= getObjectSystemOfType<EditorObjectSystem>();
+	const float range= def->getConeRangeMeters();
+	const float coneLength=
+		getIsSelected() ? range : fminf(range, editorSystem->getViewportStubLength(getWorldLocation()));
+	const glm::vec3 color= def->getIsDisabled()
+							   ? glm::mix(glm::vec3(MainWindow::k_clearColor), getVisibleColor(), k_disabledAlpha)
+							   : getVisibleColor();
+	drawTransformedCone(graphicsContext, getWorldTransform(), degrees_to_radians(def->getConeAngleDegrees()),
+						coneLength, color);
+
+	if (editorSystem->getEditorSettings().bRenderComponentNames && !def->getIsDisabled())
 	{
-		const glm::mat4 xform= getWorldTransform();
-		const glm::vec3 position= glm::vec3(xform[3]);
-
-		drawTransformedAxes(graphicsContext, xform, 0.05f, 0.05f, 0.05f);
-
-		if (getObjectSystemOfType<EditorObjectSystem>()->getEditorSettings().bRenderComponentNames)
-		{
-			TextStyle style= getDefaultTextStyle();
-			wchar_t wszName[256];
-			StringUtils::convertMbsToWcs(def->getComponentName().c_str(), wszName, sizeof(wszName));
-			drawTextAtWorldPosition(graphicsContext, style, position, L"%s [%d,%d,%d]", wszName,
-									static_cast<int>(getRed()), static_cast<int>(getGreen()),
-									static_cast<int>(getBlue()));
-		}
+		TextStyle style= getDefaultTextStyle();
+		wchar_t wszName[256];
+		StringUtils::convertMbsToWcs(def->getComponentName().c_str(), wszName, sizeof(wszName));
+		drawTextBelowWorldPosition(graphicsContext, style, getWorldLocation(), editorSystem->getViewportIconSize(),
+								   L"%s [%d,%d,%d]", wszName, static_cast<int>(getRed()), static_cast<int>(getGreen()),
+								   static_cast<int>(getBlue()));
 	}
 }
 
 void RGBSpotLightComponent::renderConeVolume(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const
 {
 	RGBSpotLightDefinitionPtr def= getRGBSpotLightDefinition();
-	if (!def || def->getIsDisabled())
+	if (!def || def->getIsDisabled() || !getIsSelected())
 		return;
 
 	if (m_coneMesh)
