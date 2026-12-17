@@ -267,9 +267,9 @@ int64_t TakeShotWriter::getFramesWritten() const
 																					   : m_framesWritten;
 }
 
-int64_t TakeShotWriter::getArrivalsAwaitingPlace()
+bool TakeShotWriter::hasFramesToWrite()
 {
-	return m_state == eTakeShotState::recording ? m_encoder.getArrivalsAwaitingPlace() : 0;
+	return m_state == eTakeShotState::recording && m_encoder.getFramesWritten() <= m_encoder.getLastTakenPosition();
 }
 
 int64_t TakeShotWriter::getFramesDropped() const

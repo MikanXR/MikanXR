@@ -157,8 +157,8 @@ public:
 	// The movie frames written, the held ones included
 	int64_t getFramesWritten() const;
 	int64_t getFramesDropped() const;
-	// The frames pushed while recording that wait for the encoder's timeline to place them
-	int64_t getArrivalsAwaitingPlace();
+	// Whether frames the encoder took, or the held frames before them, are still to be written
+	bool hasFramesToWrite();
 	// recording.json's entry for a finished shot
 	RecordingManifestShot getManifestEntry() const;
 

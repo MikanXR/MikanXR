@@ -1013,16 +1013,17 @@ void deliverGatedRampWithClicks(const TakeRecorderGatedStreamState& state, int f
 	}
 }
 
-// Whether the frames after a pause wait for the shot's timeline to place them, outside the encoder's queue
-bool hasTestFramesAwaitingPlace(const TakeRecorderOutputComponent& recorder)
+// Whether the encoder has frames left to write. The frames after a pause that wait for the shot's timeline to place
+// them are outside its queue, so they do not count.
+bool hasTestFramesToWrite(const TakeRecorderOutputComponent& recorder)
 {
 	const std::shared_ptr<TakeShotWriter> shot= recorder.getCurrentShotWriter().lock();
-	return shot && shot->getArrivalsAwaitingPlace() > 0;
+	return shot && shot->hasFramesToWrite();
 }
 
 // Writes a frame through compositorId at each arrival, frame indices counting from firstFrameIndex, calling
-// beforeFrame with each arrival first. Each frame waits for the encoder to write the one before, as in writeTestShot,
-// unless it waits outside the queue for its place.
+// beforeFrame with each arrival first. The encoder's queue drains between frames, so the batch a pause held back
+// never leaves it full and drops one.
 void writeTestFramesAt(TakeRecorderOutputComponent& recorder, MikanCompositorID compositorId, int64_t firstFrameIndex,
 					   const std::vector<int64_t>& arrivalsUs, const std::function<void(int64_t)>& beforeFrame)
 {
@@ -1033,11 +1034,9 @@ void writeTestFramesAt(TakeRecorderOutputComponent& recorder, MikanCompositorID 
 			beforeFrame(arrivalsUs[index]);
 		}
 
-		const int64_t framesBefore= recorder.getFramesWritten();
 		recorder.writeFrame(makeTestFrame(compositorId, firstFrameIndex + (int64_t)index, arrivalsUs[index]));
 		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
-		while (recorder.getFramesWritten() == framesBefore && !hasTestFramesAwaitingPlace(recorder)
-			   && std::chrono::steady_clock::now() < deadline)
+		while (hasTestFramesToWrite(recorder) && std::chrono::steady_clock::now() < deadline)
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
