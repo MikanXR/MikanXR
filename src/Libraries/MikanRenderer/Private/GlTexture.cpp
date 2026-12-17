@@ -944,7 +944,7 @@ IMkExternalTexturePtr CreateMkExternalTexture(void* platformTexture)
 	return std::make_shared<GlExternalTexture>(platformTexture);
 }
 
-bool saveMkTextureToPNG(IMkTexturePtr texture, const char* filename)
+bool saveMkTextureToPNG(IMkTexturePtr texture, const char* filename, bool bVFlipped)
 {
 	int channels= 0;
 	bool bIsBGR= false;
@@ -1035,7 +1035,9 @@ bool saveMkTextureToPNG(IMkTexturePtr texture, const char* filename)
 	}
 
 	const int stride= width * channels;
-	const bool bSuccess= stbi_write_png(filename, width, height, channels, pngBuffer, stride) != 0;
+	// A negative stride from the last row writes the rows in reverse
+	const uint8_t* topRow= bVFlipped ? pngBuffer + (size_t)stride * (height - 1) : pngBuffer;
+	const bool bSuccess= stbi_write_png(filename, width, height, channels, topRow, bVFlipped ? -stride : stride) != 0;
 
 	delete[] pngBuffer;
 

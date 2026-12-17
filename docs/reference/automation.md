@@ -158,6 +158,7 @@ Value syntax for `property get`/`set`:
 ### Screenshots (screenshot)
 
 - `screenshot compositor [componentId] [path]` writes the composited frame to a PNG and replies the absolute path. Without a component id it captures the current scene's compositor. Without a path it writes `mikan_compositor.png` in the working directory, overwritten each capture.
+- `screenshot video [componentId] [path]` writes the camera picture under that composite instead: the latest undistorted video frame, with no layers drawn over it. It needs the compositor to be running, but no client. Default `mikan_video.png`.
 - `screenshot window [windowIndex] [path]` writes a window's back buffer (the editor UI included) at the end of that window's frame render, replying the absolute path once the capture lands. The index comes from `window list`; omitting it means the main window. Default `mikan_window.png`.
 - `screenshot viewport <viewportId> [path]` writes a torn-out panel's OS window the same way, read between its render and its swap in the main window's platform window pass. The id comes from `gui viewports`, and the image is that window's client area, so its pixels are the coordinates `input ... viewport` takes. The main viewport's id captures the main window. A viewport that does not render that frame (closed, hidden, minimized) answers with an error. Default `mikan_viewport.png`.
 

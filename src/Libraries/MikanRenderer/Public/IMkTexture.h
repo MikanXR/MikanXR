@@ -96,7 +96,8 @@ MIKAN_RENDERER_FUNC(IMkTexturePtr) CreateMkTexture(uint16_t width, uint16_t heig
 MIKAN_RENDERER_FUNC(IMkExternalTexturePtr) CreateMkExternalTexture();
 MIKAN_RENDERER_FUNC(IMkExternalTexturePtr) CreateMkExternalTexture(void* platformTexture);
 
-MIKAN_RENDERER_FUNC(bool) saveMkTextureToPNG(IMkTexturePtr texture, const char* filename);
+/// Writes the texture with the row at v=0 on top. Pass bVFlipped for a texture that holds its top row at v=1.
+MIKAN_RENDERER_FUNC(bool) saveMkTextureToPNG(IMkTexturePtr texture, const char* filename, bool bVFlipped= false);
 
 /// Read the default framebuffer's back buffer and write it as a PNG.
 /// Call with the target window's GL context bound, after rendering completes

@@ -558,8 +558,8 @@ void AutomationServer::registerCoreNamespaces()
 		std::bind(&AutomationServer::handleFunctionCommand, this, _1, _2, _3));
 
 	registerCommandNamespace("screenshot",
-							 {"screenshot compositor [componentId] [path]", "screenshot window [windowIndex] [path]",
-							  "screenshot viewport <viewportId> [path]"},
+							 {"screenshot compositor [componentId] [path]", "screenshot video [componentId] [path]",
+							  "screenshot window [windowIndex] [path]", "screenshot viewport <viewportId> [path]"},
 							 std::bind(&AutomationServer::handleScreenshotCommand, this, _1, _2, _3));
 
 	registerCommandNamespace("gui", {"gui viewports", "gui float <windowId> <x> <y> [<width> <height>]"},
@@ -1064,20 +1064,23 @@ bool AutomationServer::handleScreenshotCommand(const std::vector<std::string>& a
 {
 	if (args.empty())
 	{
-		outError= "usage: screenshot compositor|window [path]";
+		outError= "usage: screenshot compositor|video|window|viewport [path]";
 		return false;
 	}
 
 	const std::string& verb= args[0];
 
-	if (verb == "compositor")
+	if (verb == "compositor" || verb == "video")
 	{
+		const bool bVideoFrame= verb == "video";
+
 		// Optional compositor component id, then optional output path
 		size_t nextArg= 1;
 		int compositorId= -1;
 		if (args.size() > nextArg && parseComponentId(args[nextArg], compositorId))
 			++nextArg;
-		const std::string path= args.size() > nextArg ? args[nextArg] : "mikan_compositor.png";
+		const std::string path=
+			args.size() > nextArg ? args[nextArg] : (bVideoFrame ? "mikan_video.png" : "mikan_compositor.png");
 
 		auto compositorSystem= m_mainWindow->getProjectManager()->getSystemOfType<CompositorObjectSystem>();
 		if (!compositorSystem)
@@ -1096,14 +1099,17 @@ bool AutomationServer::handleScreenshotCommand(const std::vector<std::string>& a
 			return false;
 		}
 
-		IMkTexturePtr frameTexture= compositor->getCompositedFrameTextureMutable();
+		// The video frame is the undistorted camera picture the compositor draws under every layer.
+		// Unlike the composite, it holds its top row at v=1.
+		IMkTexturePtr frameTexture= bVideoFrame ? compositor->getVideoSourceTexture(eVideoTextureSource::video_texture)
+												: compositor->getCompositedFrameTextureMutable();
 		if (!frameTexture)
 		{
-			outError= "no composited frame available";
+			outError= bVideoFrame ? "no video frame available" : "no composited frame available";
 			return false;
 		}
 
-		if (!saveMkTextureToPNG(frameTexture, path.c_str()))
+		if (!saveMkTextureToPNG(frameTexture, path.c_str(), bVideoFrame))
 		{
 			outError= "failed to write '" + path + "'";
 			return false;
