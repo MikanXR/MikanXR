@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1495,
+		"stringCount": 1496,
 		"translatedCount": 868,
 		"reviewedCount": 1
 	},
@@ -1455,6 +1455,7 @@
 	"scriptErrors": {
 		"close": "Close",
 		"kindCoroutine": "Coroutine error",
+		"kindHttpResponse": "HTTP response error",
 		"kindHttpTrigger": "HTTP trigger error",
 		"kindLoad": "Load error",
 		"kindMessage": "Message handler error",

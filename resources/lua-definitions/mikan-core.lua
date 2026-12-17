@@ -202,6 +202,21 @@ ScriptContext = {}
 ---@param message string
 function ScriptContext.broadcastMessage(message) end
 
+--- Send an HTTP GET without waiting for it. The callback runs in a later
+--- frame: `ok` is true for a 2xx status, `status` is the HTTP status or 0 when
+--- the server never answered, and `body` is the reply, or what went wrong when
+--- there was none. Requests run one at a time in the order they were made. A
+--- script reload drops the callbacks still waiting.
+---@param url string
+---@param callback fun(ok: boolean, status: integer, body: string)
+function ScriptContext.httpGet(url, callback) end
+
+--- Seconds on a steady clock with an arbitrary start. Subtract two readings to
+--- time a motion by real time, since the scheduler counts frames and assumes 60
+--- of them a second.
+---@return number
+function ScriptContext.getTimeSeconds() end
+
 ------------------------------------------------------------------------
 -- ScriptContext.CullMode enum
 ------------------------------------------------------------------------

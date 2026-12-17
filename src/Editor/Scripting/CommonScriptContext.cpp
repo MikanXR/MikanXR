@@ -6,10 +6,12 @@
 #include "Logger.h"
 #include "MikanComponent.h"
 #include "PathUtils.h"
+#include "ScriptHttpClient.h"
 #include "ScriptVariableTable.h"
 
 #include <algorithm>
 #include <assert.h>
+#include <chrono>
 #include <fstream>
 #include <filesystem>
 
@@ -38,6 +40,8 @@ const char* scriptErrorKindToString(eScriptErrorKind kind)
 		return "sequence";
 	case eScriptErrorKind::coroutine:
 		return "coroutine";
+	case eScriptErrorKind::httpResponse:
+		return "http response";
 	default:
 		return "unknown";
 	}
@@ -430,6 +434,9 @@ void CommonScriptContext::updateScript(float deltaSeconds)
 	if (m_luaState == nullptr)
 		return;
 
+	// Before the scheduler, so a coroutine waiting on a response sees it this frame
+	dispatchHttpResponses();
+
 	// A coroutine that fails is reported like the trigger that started it,
 	// and the scheduler drops it, so the state stays usable
 	const int baseTop= lua_gettop(m_luaState);
@@ -439,6 +446,54 @@ void CommonScriptContext::updateScript(float deltaSeconds)
 		reportLuaError(eScriptErrorKind::coroutine, INVALID_MIKAN_ID, "update_scheduler");
 	}
 	lua_settop(m_luaState, baseTop);
+}
+
+int CommonScriptContext::luaHttpGet(lua_State* L)
+{
+	// A failed check leaves through longjmp, so both come before any C++ object
+	const char* url= luaL_checkstring(L, 1);
+	luaL_checktype(L, 2, LUA_TFUNCTION);
+
+	CommonScriptContext* context= getFromLuaState(L);
+	if (context == nullptr)
+		return 0;
+
+	if (!context->m_httpClient)
+		context->m_httpClient= std::make_unique<ScriptHttpClient>();
+
+	lua_pushvalue(L, 2);
+	const int callbackRef= luaL_ref(L, LUA_REGISTRYINDEX);
+	context->m_httpCallbackRefs[context->m_httpClient->get(url)]= callbackRef;
+
+	return 0;
+}
+
+void CommonScriptContext::dispatchHttpResponses()
+{
+	if (!m_httpClient)
+		return;
+
+	for (const ScriptHttpClient::Response& response : m_httpClient->takeResponses())
+	{
+		const auto callbackIt= m_httpCallbackRefs.find(response.requestId);
+		if (callbackIt == m_httpCallbackRefs.end())
+			continue;
+
+		const int callbackRef= callbackIt->second;
+		m_httpCallbackRefs.erase(callbackIt);
+
+		const int baseTop= lua_gettop(m_luaState);
+		lua_rawgeti(m_luaState, LUA_REGISTRYINDEX, callbackRef);
+		luaL_unref(m_luaState, LUA_REGISTRYINDEX, callbackRef);
+		lua_pushboolean(m_luaState, response.bSuccess);
+		lua_pushinteger(m_luaState, response.statusCode);
+		lua_pushlstring(m_luaState, response.body.data(), response.body.size());
+		if (pcallWithTraceback(3, 0) != LUA_OK)
+		{
+			reportLuaError(eScriptErrorKind::httpResponse, INVALID_MIKAN_ID, "httpGet callback");
+		}
+		lua_settop(m_luaState, baseTop);
+	}
 }
 
 bool CommonScriptContext::bindContextFunctions()
@@ -1654,6 +1709,16 @@ void CommonScriptContext::bindCommonScriptFunctions()
 										 OnScriptMessage(message);
 								 });
 
+	// Returns at once. callback(ok, status, body) runs on the main thread in a
+	// later frame, or never when the state is disposed first.
+	contextNamespace.addFunction("httpGet", &CommonScriptContext::luaHttpGet);
+
+	// Seconds on a steady clock, for timing a motion by real time rather than
+	// by the scheduler's frame count
+	contextNamespace.addFunction(
+		"getTimeSeconds", []() -> double
+		{ return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); });
+
 	// Register enums
 	addEnumToLua<eStencilCullMode>(contextNamespace, "CullMode", k_stencilCullModeStrings);
 
@@ -1686,6 +1751,10 @@ void CommonScriptContext::disposeScriptState()
 	m_loadedScripts.clear();
 	m_variables.clear();
 	m_componentPushFunctions.clear();
+
+	// Stops the worker. The callback references go with the state.
+	m_httpClient= nullptr;
+	m_httpCallbackRefs.clear();
 
 	// Instances and classes are registry references, released while the state
 	// is alive

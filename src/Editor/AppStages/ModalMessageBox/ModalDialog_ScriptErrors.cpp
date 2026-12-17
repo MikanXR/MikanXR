@@ -28,6 +28,8 @@ const char* kindLocKey(eScriptErrorKind kind)
 		return "scriptErrors.kindSequence";
 	case eScriptErrorKind::coroutine:
 		return "scriptErrors.kindCoroutine";
+	case eScriptErrorKind::httpResponse:
+		return "scriptErrors.kindHttpResponse";
 	default:
 		return "scriptErrors.kindLoad";
 	}

@@ -2,6 +2,7 @@
 #include "unit_test.h"
 
 #include "CommonScriptContext.h"
+#include "HttpInterprocessMessageServer.h"
 #include "Light/DMXFixtureComponent.h"
 #include "Light/DMXFixtureGroupComponent.h"
 #include "Light/RGBPixelGridComponent.h"
@@ -13,11 +14,15 @@
 #include "lua.hpp"
 #include "LuaBridge/LuaBridge.h"
 
+#include <atomic>
+#include <chrono>
 #include <fstream>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <stdio.h>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -125,6 +130,47 @@ bool evalEquals(const std::shared_ptr<CommonScriptContext>& context, const std::
 	return true;
 }
 
+// A loopback server on a port of a small fixed range, since ix::SocketServer
+// cannot report an ephemeral one. 0 when none in the range was free.
+int bindScriptTestServer(HttpInterprocessMessageServer& server)
+{
+	for (int port= 28110; port < 28120; ++port)
+	{
+		if (server.initialize(port, false))
+		{
+			return port;
+		}
+	}
+
+	return 0;
+}
+
+std::string makeHttpGetScript(int port, const std::string& path)
+{
+	return "ScriptContext.httpGet('http://127.0.0.1:" + std::to_string(port) + path
+		   + "', function(ok, status, body) got_ok, got_status, got_body = ok, status, body end)";
+}
+
+// Tick the context as the editor does until the expression is true
+bool updateUntil(const std::shared_ptr<CommonScriptContext>& context, const std::function<bool()>& isDone)
+{
+	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (!isDone() && std::chrono::steady_clock::now() < deadline)
+	{
+		context->updateScript(1.f / 60.f);
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	return isDone();
+}
+
+bool isGlobalSet(const std::shared_ptr<CommonScriptContext>& context, const char* globalName)
+{
+	lua_State* L= context->getLuaState();
+	const bool bIsSet= lua_getglobal(L, globalName) != LUA_TNIL;
+	lua_pop(L, 1);
+	return bIsSet;
+}
+
 void bindPixelGridClass(const std::shared_ptr<CommonScriptContext>& context)
 {
 	lua_State* L= context->getLuaState();
@@ -164,6 +210,12 @@ bool run_script_context_tests()
 	UNIT_TEST_MODULE_CALL_TEST(script_behavior_test_http_trigger_names);
 	UNIT_TEST_MODULE_CALL_TEST(script_behavior_test_call_behavior_method);
 	UNIT_TEST_MODULE_CALL_TEST(script_behavior_test_component_ref_refresh);
+	UNIT_TEST_MODULE_CALL_TEST(script_http_test_get_calls_back);
+	UNIT_TEST_MODULE_CALL_TEST(script_http_test_unreachable_server_calls_back);
+	UNIT_TEST_MODULE_CALL_TEST(script_http_test_dispose_abandons_request);
+	UNIT_TEST_MODULE_CALL_TEST(script_http_test_callback_error_keeps_state);
+	UNIT_TEST_MODULE_CALL_TEST(script_http_test_rejects_bad_arguments);
+	UNIT_TEST_MODULE_CALL_TEST(script_time_test_is_a_real_clock);
 	UNIT_TEST_MODULE_CALL_TEST(script_error_test_parse_location);
 	UNIT_TEST_MODULE_CALL_TEST(script_error_test_resolves_project_then_bundled);
 	UNIT_TEST_MODULE_END()
@@ -911,6 +963,184 @@ bool script_behavior_test_component_ref_refresh()
 			  && evalEquals(context, "return test_inst.grid == nil", "true");
 	success&= UNIT_TEST_CHECK(context->setVariableValue(1, "grid", MikanVariant(1008))
 							  && evalEquals(context, "return test_inst.grid.columns", "6"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool script_http_test_get_calls_back()
+{
+	UNIT_TEST_BEGIN("httpGet returns at once and calls back on a later update with the reply")
+
+	HttpInterprocessMessageServer server;
+	const int port= bindScriptTestServer(server);
+	success&= UNIT_TEST_CHECK(port != 0);
+	server.setBackgroundRouteHandler("/seat", [](const HttpRouteRequest& request)
+									 { return HttpRouteResponse{200, "angle " + request.queryArgs.at("angle")}; });
+	server.setBackgroundRouteHandler("/refuse",
+									 [](const HttpRouteRequest&) { return HttpRouteResponse{503, "unplugged"}; });
+
+	auto context= std::make_shared<CommonScriptContext>();
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string result;
+	success&= UNIT_TEST_CHECK(context->evalString(makeHttpGetScript(port, "/seat?angle=75"), result));
+	success&= UNIT_TEST_CHECK(!isGlobalSet(context, "got_ok"));
+	success&= UNIT_TEST_CHECK(updateUntil(context, [&]() { return isGlobalSet(context, "got_ok"); }));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_ok", "true"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_status", "200"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_body", "angle 75"));
+
+	// A status outside 2xx is not ok, and still carries the reply
+	success&= UNIT_TEST_CHECK(context->evalString("got_ok = nil", result));
+	success&= UNIT_TEST_CHECK(context->evalString(makeHttpGetScript(port, "/refuse"), result));
+	success&= UNIT_TEST_CHECK(updateUntil(context, [&]() { return isGlobalSet(context, "got_ok"); }));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_ok", "false"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_status", "503"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_body", "unplugged"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool script_http_test_unreachable_server_calls_back()
+{
+	UNIT_TEST_BEGIN("httpGet calls back with status 0 when nothing answers")
+
+	// A port that was just free has no listener once its server is gone
+	int port= 0;
+	{
+		HttpInterprocessMessageServer server;
+		port= bindScriptTestServer(server);
+		server.dispose();
+	}
+	success&= UNIT_TEST_CHECK(port != 0);
+
+	auto context= std::make_shared<CommonScriptContext>();
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string result;
+	success&= UNIT_TEST_CHECK(context->evalString(makeHttpGetScript(port, "/seat"), result));
+	success&= UNIT_TEST_CHECK(updateUntil(context, [&]() { return isGlobalSet(context, "got_ok"); }));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_ok", "false"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_status", "0"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return #got_body > 0", "true"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool script_http_test_dispose_abandons_request()
+{
+	UNIT_TEST_BEGIN("disposing the state abandons a request in flight and its callback")
+
+	HttpInterprocessMessageServer server;
+	const int port= bindScriptTestServer(server);
+	success&= UNIT_TEST_CHECK(port != 0);
+	std::atomic<bool> bRequestArrived{false};
+	server.setBackgroundRouteHandler("/slow",
+									 [&bRequestArrived](const HttpRouteRequest&)
+									 {
+										 bRequestArrived= true;
+										 std::this_thread::sleep_for(std::chrono::seconds(3));
+										 return HttpRouteResponse{200, "late"};
+									 });
+
+	auto context= std::make_shared<CommonScriptContext>();
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string result;
+	success&= UNIT_TEST_CHECK(context->evalString(makeHttpGetScript(port, "/slow"), result));
+	success&= UNIT_TEST_CHECK(context->evalString(makeHttpGetScript(port, "/slow"), result));
+	success&= UNIT_TEST_CHECK(updateUntil(context, [&]() { return bRequestArrived.load(); }));
+
+	const auto disposeStart= std::chrono::steady_clock::now();
+	context->disposeScriptState();
+	success&= UNIT_TEST_CHECK(std::chrono::steady_clock::now() - disposeStart < std::chrono::seconds(2));
+
+	// The next state starts clean and never hears from the old requests
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	context->updateScript(1.f / 60.f);
+	success&= UNIT_TEST_CHECK(context->hasLoadedScript() && !isGlobalSet(context, "got_ok"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool script_http_test_callback_error_keeps_state()
+{
+	UNIT_TEST_BEGIN("an httpGet callback error is reported and the next callback still runs")
+
+	HttpInterprocessMessageServer server;
+	const int port= bindScriptTestServer(server);
+	success&= UNIT_TEST_CHECK(port != 0);
+	server.setBackgroundRouteHandler("/seat", [](const HttpRouteRequest&) { return HttpRouteResponse{200, "fine"}; });
+
+	auto context= std::make_shared<CommonScriptContext>();
+	ScriptErrorListener listener;
+	context->OnScriptError+= MakeDelegate(&listener, &ScriptErrorListener::onScriptError);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string result;
+	success&= UNIT_TEST_CHECK(context->evalString("ScriptContext.httpGet('http://127.0.0.1:" + std::to_string(port)
+													  + "/seat', function() error('boom') end)",
+												  result));
+	success&= UNIT_TEST_CHECK(context->evalString(makeHttpGetScript(port, "/seat"), result));
+	success&= UNIT_TEST_CHECK(updateUntil(context, [&]() { return isGlobalSet(context, "got_ok"); }));
+	success&= UNIT_TEST_CHECK(listener.errors.size() == 1 && listener.errors[0].kind == eScriptErrorKind::httpResponse
+							  && listener.errors[0].message.find("boom") != std::string::npos);
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return got_body", "fine"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool script_http_test_rejects_bad_arguments()
+{
+	UNIT_TEST_BEGIN("httpGet raises a Lua error without a url and a callback function")
+
+	auto context= std::make_shared<CommonScriptContext>();
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string result;
+	success&= UNIT_TEST_CHECK(!context->evalString("ScriptContext.httpGet('http://127.0.0.1:1/')", result));
+	success&= UNIT_TEST_CHECK(!context->evalString("ScriptContext.httpGet(nil, function() end)", result));
+	success&= UNIT_TEST_CHECK(context->hasLoadedScript());
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool script_time_test_is_a_real_clock()
+{
+	UNIT_TEST_BEGIN("getTimeSeconds follows real time whatever the update rate")
+
+	auto context= std::make_shared<CommonScriptContext>();
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string result;
+	success&= UNIT_TEST_CHECK(context->evalString("start_time = ScriptContext.getTimeSeconds()", result));
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	success&= UNIT_TEST_CHECK(context->evalString("elapsed = ScriptContext.getTimeSeconds() - start_time", result));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return elapsed >= 0.09 and elapsed < 5.0", "true"));
 
 	UNIT_TEST_COMPLETE()
 }

@@ -15,4 +15,5 @@ using ProjectScriptContextConstPtr= std::shared_ptr<const ProjectScriptContext>;
 using ProjectScriptContextWeakPtr= std::weak_ptr<ProjectScriptContext>;
 
 class IScriptVariableStore;
+class ScriptHttpClient;
 class ScriptVariableTable;
