@@ -932,6 +932,102 @@ IMkShaderCodeConstPtr getPNTTexturedColoredShaderCode()
 	return x_shaderCode;
 }
 
+IMkShaderCodeConstPtr getPNTSurfaceGridShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_PNT_SURFACE_GRID,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec3 aPos;
+				layout (location = 1) in vec3 aNormal;
+				layout (location = 2) in vec2 aTexCoords;
+
+				uniform mat4 modelMatrix;
+				uniform mat4 viewMatrix;
+				uniform mat4 projMatrix;
+
+				out vec3 GridPosition;
+				out vec3 GridNormal;
+				out vec3 ViewPosition;
+				out vec3 ViewNormal;
+
+				void main()
+				{
+					// The grid turns with the mesh, but its spacing stays in meters under any scale
+					vec3 scale= vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
+					mat4 mvMatrix= viewMatrix * modelMatrix;
+					vec4 viewPosition= mvMatrix * vec4(aPos, 1.0);
+
+					GridPosition= aPos * scale;
+					GridNormal= aNormal / scale;
+					ViewPosition= viewPosition.xyz;
+					ViewNormal= transpose(inverse(mat3(mvMatrix))) * aNormal;
+
+					gl_Position= projMatrix * viewPosition;
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+				out vec4 FragColor;
+
+				in vec3 GridPosition;
+				in vec3 GridNormal;
+				in vec3 ViewPosition;
+				in vec3 ViewNormal;
+
+				// How much of this pixel the lines of one spacing cover, zero once the lines crowd together
+				float gridCoverage(vec2 position, float spacing, float lineWidthPixels)
+				{
+					vec2 cell= position / spacing;
+					vec2 cellsPerPixel= max(fwidth(cell), vec2(1e-6));
+					vec2 pixelsToLine= (0.5 - abs(fract(cell) - 0.5)) / cellsPerPixel;
+					vec2 coverage= 1.0 - smoothstep(0.5 * lineWidthPixels, 0.5 * lineWidthPixels + 1.0, pixelsToLine);
+					coverage*= 1.0 - smoothstep(0.1, 0.3, cellsPerPixel);
+
+					return max(coverage.x, coverage.y);
+				}
+
+				// Lines every centimeter, stronger every ten, strongest every meter
+				float gridOnPlane(vec2 position)
+				{
+					float fine= 0.45 * gridCoverage(position, 0.01, 1.0);
+					float medium= 0.7 * gridCoverage(position, 0.1, 1.5);
+					float coarse= 0.9 * gridCoverage(position, 1.0, 2.0);
+
+					return max(fine, max(medium, coarse));
+				}
+
+				void main()
+				{
+					// Blend the three axis planes by how squarely the surface faces each
+					vec3 weights= pow(abs(normalize(GridNormal)), vec3(8.0));
+					weights/= weights.x + weights.y + weights.z;
+					float grid= weights.x * gridOnPlane(GridPosition.yz) + weights.y * gridOnPlane(GridPosition.xz)
+								+ weights.z * gridOnPlane(GridPosition.xy);
+
+					// Lit from the viewer on both sides, so every visible face shows its slope
+					float facing= abs(dot(normalize(ViewNormal), normalize(-ViewPosition)));
+					vec3 surfaceColor= vec3(0.68, 0.7, 0.73) * mix(0.35, 1.0, facing);
+
+					FragColor= vec4(mix(surfaceColor, vec3(0.06, 0.09, 0.14), grid), 1.0);
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec3, eVertexSemantic::position);
+		x_shaderCode->addVertexAttribute("aNormal", eVertexDataType::datatype_vec3, eVertexSemantic::normal);
+		x_shaderCode->addVertexAttribute("aTexCoords", eVertexDataType::datatype_vec2, eVertexSemantic::texCoord);
+		x_shaderCode->addUniform("modelMatrix", eUniformSemantic::modelMatrix);
+		x_shaderCode->addUniform("viewMatrix", eUniformSemantic::viewMatrix);
+		x_shaderCode->addUniform("projMatrix", eUniformSemantic::projectionMatrix);
+	}
+
+	return x_shaderCode;
+}
+
 IMkShaderCodeConstPtr getPLinearDepthShaderCode()
 {
 	static IMkShaderCodePtr x_shaderCode= nullptr;
@@ -2605,6 +2701,7 @@ bool registerInternalShaders(GlShaderCache* shaderCache)
 		getPTTexturedShaderCode(),
 		getPNTTexturedShaderCode(),
 		getPNTTexturedColoredShaderCode(),
+		getPNTSurfaceGridShaderCode(),
 		getPLinearDepthShaderCode(),
 		getPTLinearDepthCutoutShaderCode(),
 		getPTVisualizeGLDepthShaderCode(),

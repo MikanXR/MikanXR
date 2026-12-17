@@ -8,6 +8,7 @@
 #include "IEditorWindow.h"
 #include "IMkGraphicsContext.h"
 #include "IMkLineRenderer.h"
+#include "IMkTextureCache.h"
 #include "MkMaterialInstance.h"
 #include "MikanModelResourceManager.h"
 #include "PathUtils.h"
@@ -15,6 +16,7 @@
 #include "IMkTriangulatedMesh.h"
 #include "IMkTextRenderer.h"
 #include "MikanShaderCache.h"
+#include "MikanTextureCache.h"
 #include "IMkStaticMeshInstance.h"
 #include "IMkWireframeMesh.h"
 #include "AnchorComponent.h"
@@ -59,6 +61,28 @@ namespace
 // The persisted spelling, indexed by eModelStencilCaptureKind
 const std::string g_modelStencilCaptureKindStrings[(int)eModelStencilCaptureKind::COUNT]= {"none", "depth_proxy",
 																						   "occlusion_mesh"};
+
+// The mesh instance the scene view draws for a part of the model. A part with no texture was imported
+// with the white fallback, which unlit hides its shape, so it is drawn with a shaded grid instead.
+IMkStaticMeshInstancePtr createSolidMeshInstance(IMkGraphicsContext* graphicsContext, IMkTriangulatedMeshPtr triMesh)
+{
+	IMkTextureConstPtr diffuseTexture;
+	triMesh->getMaterialInstance()->getTextureBySemantic(eUniformSemantic::diffuseTexture, diffuseTexture);
+	const IMkTextureConstPtr whiteTexture=
+		graphicsContext->getTextureCache()->tryGetTextureByName(INTERNAL_TEXTURE_WHITE_RGB);
+
+	if (!diffuseTexture || diffuseTexture == whiteTexture)
+	{
+		MkMaterialConstPtr gridMaterial=
+			graphicsContext->getShaderCache()->getMaterialByName(INTERNAL_MATERIAL_PNT_SURFACE_GRID);
+		if (gridMaterial)
+		{
+			return createMkStaticMeshInstance(triMesh->getName(), triMesh, createMkMaterialInstance(gridMaterial));
+		}
+	}
+
+	return createMkStaticMeshInstance(triMesh->getName(), triMesh);
+}
 } // namespace
 
 ModelStencilDefinition::ModelStencilDefinition()
@@ -379,7 +403,8 @@ void ModelStencilComponent::rebuildMeshComponents()
 			IMkTriangulatedMeshPtr triMeshPtr= modelResourcePtr->getTriangulatedMesh(meshIndex);
 
 			// Create a new static mesh instance from the mesh resources
-			IMkStaticMeshInstancePtr triMeshInstancePtr= createMkStaticMeshInstance(triMeshPtr->getName(), triMeshPtr);
+			IMkStaticMeshInstancePtr triMeshInstancePtr=
+				createSolidMeshInstance(ownerWindow->getGraphicsContext().get(), triMeshPtr);
 			triMeshInstancePtr->setVisible(true);
 
 			// Create a static mesh component to hold the mesh instance
