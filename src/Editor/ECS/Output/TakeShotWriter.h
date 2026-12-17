@@ -129,8 +129,8 @@ public:
 	// The steady clock time the stems begin at, where movie frame 0 belongs, once the shot's first arrivals have
 	// settled it: a full window of them, or requestFinish(). False until then.
 	bool getPlateZeroUs(int64_t& outSteadyUs);
-	// The steady clock time the stems end at: one frame period after the last frame taken, on the fitted arrival
-	// line when the rate could be measured. False with no frame taken.
+	// The steady clock time the stems end at: one frame period after the last frame taken, at the position after it
+	// on the fitted arrival line when the rate could be measured. False with no frame taken.
 	bool getAudioEndTime(int64_t& outSteadyUs);
 	// Settles plate zero, so the stems can begin before they are asked to end
 	void requestFinish();
@@ -154,8 +154,11 @@ public:
 	const std::filesystem::path& getShotFolder() const { return m_shotFolder; }
 	std::filesystem::path getAudioWorkingFolder() const;
 	int64_t getFramesPushed() const { return m_framesPushed; }
+	// The movie frames written, the held ones included
 	int64_t getFramesWritten() const;
 	int64_t getFramesDropped() const;
+	// The frames pushed while recording that wait for the encoder's timeline to place them
+	int64_t getArrivalsAwaitingPlace();
 	// recording.json's entry for a finished shot
 	RecordingManifestShot getManifestEntry() const;
 

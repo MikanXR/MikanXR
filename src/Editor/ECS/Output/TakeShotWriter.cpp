@@ -150,18 +150,19 @@ bool TakeShotWriter::getPlateZeroUs(int64_t& outSteadyUs)
 	return m_framesPushed > 0 && m_encoder.getSettledPlateZeroUs(outSteadyUs);
 }
 
-// Every frame taken is written, so the stems end one frame period after the last. With a measured rate that is
-// on the fitted arrival line the plate records follow, which starts at plate zero, so a stem lasts as long as the
-// movie at the measured rate.
+// Every frame taken is written, and every position before the last one taken holds a frame, so the stems end one
+// frame period after the last. With a measured rate that is on the fitted arrival line the plate records follow,
+// which starts at plate zero, so a stem lasts as long as the movie at the measured rate, its held frames included.
 bool TakeShotWriter::getAudioEndTime(int64_t& outSteadyUs)
 {
 	if (m_framesPushed == 0)
 		return false;
 
 	const TakeArrivalFit arrivalFit= m_encoder.getArrivalFit();
-	if (arrivalFit.getMeasuredRate() > 0.0)
+	const int64_t lastTakenPosition= m_encoder.getLastTakenPosition();
+	if (arrivalFit.getMeasuredRate() > 0.0 && lastTakenPosition >= 0)
 	{
-		outSteadyUs= arrivalFit.getLineTimeUs(m_encoder.getLastTakenArrivalIndex() + 1);
+		outSteadyUs= arrivalFit.getLineTimeUs(lastTakenPosition + 1);
 	}
 	else
 	{
@@ -264,6 +265,11 @@ int64_t TakeShotWriter::getFramesWritten() const
 {
 	return m_state == eTakeShotState::recording || m_state == eTakeShotState::encoding ? m_encoder.getFramesWritten()
 																					   : m_framesWritten;
+}
+
+int64_t TakeShotWriter::getArrivalsAwaitingPlace()
+{
+	return m_state == eTakeShotState::recording ? m_encoder.getArrivalsAwaitingPlace() : 0;
 }
 
 int64_t TakeShotWriter::getFramesDropped() const
@@ -440,17 +446,19 @@ bool TakeShotWriter::writeMembers()
 	}
 
 	// The stems convert to plate time through the fitted arrivals, so one frame's arrival jitter does not bend the
-	// stretch of audio around it. The first is plate zero, which the line passes through.
+	// stretch of audio around it. The first is plate zero, which the line passes through. A held frame's fitted time
+	// is the line's at its own position, so the audio runs on through a pause.
 	std::vector<AudioPlateRecord> plateRecords;
 	plateRecords.reserve(m_encoderResult.writtenFrames.size());
 	for (const TakeWrittenFrame& writtenFrame : m_encoderResult.writtenFrames)
 	{
 		plateRecords.push_back({writtenFrame.fittedTimestampUs, writtenFrame.timeUs});
 	}
+	// Every frame taken is written once, and the held frames are written besides them
 	if (!m_audioResult.stems.empty()
 		&& (m_encoderResult.writtenFrames.empty()
 			|| m_encoderResult.writtenFrames.front().captureTimestampUs != m_firstPushedArrivalUs
-			|| m_encoderResult.framesWritten != m_framesPushed))
+			|| m_encoderResult.framesWritten - m_encoderResult.framesHeld != m_framesPushed))
 	{
 		MIKAN_MT_LOG_ERROR("TakeShotWriter")
 			<< "The movie's frames are not the frames the recorder handed the encoder, so the audio stems of "

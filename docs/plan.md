@@ -146,7 +146,6 @@ The living plan: what is in flight now, what comes next, and the open questions.
 - [ ] Video recording: `eSupportedCodec` in `CompositorConstants.h` is defined but nothing records the composited output to a file. The take recorder output keeps the video under the composite, not the composite. The `OutputFrameReadback` the RTP output and the take recorder share is the natural feed for it.
 - [ ] Avatar recording, the live check: a MikanStudio recording with a real VRM, its shot read into Blender by the MikanXR_Blender add-on.
 - [ ] A hidden MikanStudio performer still records its avatar poses.
-- [ ] A stall in the middle of a shot loses the frames it covers while the movie plays the rest at a constant rate, so what follows plays early by the stall's length, against the stems and the avatars alike. A fix repeats the last frame for the time lost, in the movie and in every per-frame file
 - [ ] Audio stems, per-application capture: a source that records one program's sound, through the Windows process loopback activation, beside the device input and loopback kinds.
 - [ ] Audio stems on Linux and macOS: `MikanAudio` builds a backend there that lists no devices and opens no stream.
 - [ ] Deleting a capture from the Assets panel leaves its sidecars: `ProjectAssetCatalog::deleteAsset` removes the capture file only, so the occlusion matte stays behind in `captures`.

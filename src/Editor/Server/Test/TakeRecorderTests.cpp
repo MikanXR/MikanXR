@@ -1013,8 +1013,16 @@ void deliverGatedRampWithClicks(const TakeRecorderGatedStreamState& state, int f
 	}
 }
 
+// Whether the frames after a pause wait for the shot's timeline to place them, outside the encoder's queue
+bool hasTestFramesAwaitingPlace(const TakeRecorderOutputComponent& recorder)
+{
+	const std::shared_ptr<TakeShotWriter> shot= recorder.getCurrentShotWriter().lock();
+	return shot && shot->getArrivalsAwaitingPlace() > 0;
+}
+
 // Writes a frame through compositorId at each arrival, frame indices counting from firstFrameIndex, calling
-// beforeFrame with each arrival first. Each frame waits for the encoder to write the one before, as in writeTestShot.
+// beforeFrame with each arrival first. Each frame waits for the encoder to write the one before, as in writeTestShot,
+// unless it waits outside the queue for its place.
 void writeTestFramesAt(TakeRecorderOutputComponent& recorder, MikanCompositorID compositorId, int64_t firstFrameIndex,
 					   const std::vector<int64_t>& arrivalsUs, const std::function<void(int64_t)>& beforeFrame)
 {
@@ -1028,7 +1036,8 @@ void writeTestFramesAt(TakeRecorderOutputComponent& recorder, MikanCompositorID 
 		const int64_t framesBefore= recorder.getFramesWritten();
 		recorder.writeFrame(makeTestFrame(compositorId, firstFrameIndex + (int64_t)index, arrivalsUs[index]));
 		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
-		while (recorder.getFramesWritten() == framesBefore && std::chrono::steady_clock::now() < deadline)
+		while (recorder.getFramesWritten() == framesBefore && !hasTestFramesAwaitingPlace(recorder)
+			   && std::chrono::steady_clock::now() < deadline)
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
@@ -1104,13 +1113,18 @@ bool hasZeroFirstAnchor(const configuru::Config& shot)
 	return anchors.array_size() > 0 && anchors[0][0].as_integer<int64_t>() == 0
 		   && anchors[0][1].as_integer<int64_t>() == 0;
 }
+
+bool placeTestAvatarTrack(const std::filesystem::path& shotFolder, const std::string& recordingId, int32_t shotIndex,
+						  const std::string& clientName, int64_t firstFrameIndex, int frameCount= k_testShotFrames,
+						  int64_t frameIndexStep= 1);
 } // namespace
 
 bool take_recorder_test_stem_follows_the_steady_run_after_a_stall()
 {
 	UNIT_TEST_BEGIN("a shot whose first frame arrived 500 ms before the rest, and the next shot after a scene switch "
-					"whose first frame is followed by a stall, each put a click at a plate frame's steady time on "
-					"that frame through the stem's anchors")
+					"whose first frame is followed by a stall, each hold their first frame through the stall, put a "
+					"click at its arrival's plate frame through the stem's anchors, get a stem as long as the plate, "
+					"and join an avatar pose to every held frame")
 
 	TakeRecorderFixtureDir fixture;
 	ScopedTakeRecorderProjectDirectory projectDir(fixture.root);
@@ -1157,6 +1171,7 @@ bool take_recorder_test_stem_follows_the_steady_run_after_a_stall()
 	writeTestFramesAt(*recorder, 1, 100, firstArrivals, deliverAudioUntil);
 	writeTestFramesAt(*recorder, 2, 200, secondArrivals, deliverAudioUntil);
 	deliverAudioUntil(secondArrivals.back() + 300000);
+	const std::string recordingId= recorder->getRecordingId();
 	success&= UNIT_TEST_CHECK(recorder->stopRecording());
 	success&= UNIT_TEST_CHECK(waitForTakeRecorderIdle(*recorder));
 	success&= UNIT_TEST_CHECK(recorder->getLastError() == eTakeRecorderError::none);
@@ -1169,7 +1184,10 @@ bool take_recorder_test_stem_follows_the_steady_run_after_a_stall()
 		UNIT_TEST_COMPLETE()
 	}
 
+	// The stall before each shot's second frame lasts 12.5 periods past the first shot's first frame and 11.5 past the
+	// second's, so the timeline holds the first frame the whole periods either side of that
 	const char* shotFolders[2]= {"shot_01_Scene_1", "shot_02_Scene_2"};
+	const double stallPeriods[2]= {12.5, 11.5};
 	for (int shotIndex= 0; shotIndex < 2; ++shotIndex)
 	{
 		const std::filesystem::path shotFolder= recordingFolder / shotFolders[shotIndex];
@@ -1181,12 +1199,42 @@ bool take_recorder_test_stem_follows_the_steady_run_after_a_stall()
 		if (clickStemFrame < 0 || !hasZeroFirstAnchor(shot))
 			continue;
 
+		const int64_t frameCount= shot["frame_count"].as_integer<int64_t>();
+		const int64_t heldFrames= frameCount - shotFrames;
+		success&= UNIT_TEST_CHECK(std::abs((double)heldFrames - stallPeriods[shotIndex]) <= 0.5);
+
+		// The click rode in with arrival clickFrame, which the held frames put that many frames later on the plate
 		const double frameRate= shot["frame_rate"].as_double();
 		const double clickPlateUs= convertTestStemFrameToPlateUs(shot["audio"]["stems"][0]["anchors"], clickStemFrame);
-		const double framePlateUs= (double)clickFrame * 1.0e6 / frameRate;
-		printf("      shot %d at %.6f fps: the click lands %.3f ms from plate frame %d\n", shotIndex + 1, frameRate,
-			   (clickPlateUs - framePlateUs) / 1000.0, clickFrame);
+		const double framePlateUs= (double)(clickFrame + heldFrames) * 1.0e6 / frameRate;
+		printf("      shot %d at %.6f fps, %lld frames held: the click lands %.3f ms from plate frame %lld\n",
+			   shotIndex + 1, frameRate, (long long)heldFrames, (clickPlateUs - framePlateUs) / 1000.0,
+			   (long long)(clickFrame + heldFrames));
 		success&= UNIT_TEST_CHECK(std::abs(clickPlateUs - framePlateUs) < 3000.0);
+
+		// The stem runs on through the held frames to the plate's end
+		const double plateSamples= (double)frameCount * (double)k_testRate / frameRate;
+		printf("      shot %d: the stem holds %zu samples, the plate lasts %.1f\n", shotIndex + 1, samples.size(),
+			   plateSamples);
+		success&= UNIT_TEST_CHECK(std::abs((double)samples.size() - plateSamples) <= 2.0);
+	}
+
+	// A client's avatar posed on every frame it published joins every frame of the first shot, the held ones too,
+	// through the client frames the frame map keeps for it
+	const std::filesystem::path firstShotFolder= recordingFolder / shotFolders[0];
+	success&= UNIT_TEST_CHECK(placeTestAvatarTrack(firstShotFolder, recordingId, 0, "tester", 200, shotFrames, 2));
+	system->notifyAvatarTrackPlaced(recordingId, 0);
+	system->finishAvatarJoins();
+	const configuru::Config firstShot= parseTakeRecorderJsonFile(firstShotFolder / ShotExport::k_shotFileName);
+	const configuru::Config avatarTable= parseTakeRecorderJsonFile(firstShotFolder / ShotExport::k_avatarTableFileName);
+	success&= UNIT_TEST_CHECK(avatarTable.is_object() && avatarTable["avatars"].array_size() == 1);
+	if (success)
+	{
+		printf("      %lld avatar records joined to %lld plate frames\n",
+			   (long long)avatarTable["avatars"][0]["record_count"].as_integer<int64_t>(),
+			   (long long)firstShot["frame_count"].as_integer<int64_t>());
+		success&= UNIT_TEST_CHECK(avatarTable["avatars"][0]["record_count"].as_integer<int64_t>()
+								  == firstShot["frame_count"].as_integer<int64_t>());
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -3218,11 +3266,12 @@ namespace
 {
 const std::string k_avatarTestModelSha= "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
-// A client's avatar track for a shot, written through the client SDK with a pose on each of the shot's frame indices
-// from firstFrameIndex, and placed where its upload lands in the shot folder. The client publishes under the editor's
-// frame indices, so the join goes by frame index.
+// A client's avatar track for a shot, written through the client SDK with a pose on frameCount frame indices from
+// firstFrameIndex, frameIndexStep apart, and placed where its upload lands in the shot folder. A client the frame map
+// keeps no client frames for publishes under the editor's frame indices, so the join goes by frame index.
 bool placeTestAvatarTrack(const std::filesystem::path& shotFolder, const std::string& recordingId, int32_t shotIndex,
-						  const std::string& clientName, int64_t firstFrameIndex)
+						  const std::string& clientName, int64_t firstFrameIndex, int frameCount,
+						  int64_t frameIndexStep)
 {
 	MikanContext context= nullptr;
 	if (Mikan_Initialize(clientName.c_str(), MikanLogLevel_Error, nullptr, &context) != MikanCoreResult_Success
@@ -3243,10 +3292,11 @@ bool placeTestAvatarTrack(const std::filesystem::path& shotFolder, const std::st
 	const float root[16]= {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f};
 	bool bSuccess= Mikan_OpenAvatarDataBuffer(context, recordingId.c_str(), shotIndex) == MikanCoreResult_Success;
 	bSuccess&= Mikan_RegisterAvatar(context, &avatar) == MikanCoreResult_Success;
-	for (int index= 0; index < k_testShotFrames; ++index)
+	for (int index= 0; index < frameCount; ++index)
 	{
-		bSuccess&= Mikan_WriteAvatarPose(context, 1, firstFrameIndex + index, root, rest, 7, nullptr, 0)
-				   == MikanCoreResult_Success;
+		bSuccess&=
+			Mikan_WriteAvatarPose(context, 1, firstFrameIndex + index * frameIndexStep, root, rest, 7, nullptr, 0)
+			== MikanCoreResult_Success;
 	}
 	bSuccess&= Mikan_CloseAvatarDataBuffer(context) == MikanCoreResult_Success;
 

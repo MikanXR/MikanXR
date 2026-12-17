@@ -902,6 +902,316 @@ bool video_recording_test_plate_zero_settles_from_the_first_arrivals()
 
 namespace
 {
+// The jitter of arrival index, a few milliseconds either way
+int64_t timelineJitterUs(int64_t index) { return ((index * 7919) % 9001) - 4500; }
+
+// The slot of each arrival on a steady run: count arrivals, each pause skipping its slots before its arrival
+std::vector<int64_t> makePausedSlots(int64_t count, const std::vector<std::pair<int64_t, int64_t>>& pauses)
+{
+	std::vector<int64_t> slots;
+	int64_t slot= 0;
+	for (int64_t index= 0; index < count; ++index)
+	{
+		for (const std::pair<int64_t, int64_t>& pause : pauses)
+		{
+			if (pause.first == index)
+				slot+= pause.second;
+		}
+		slots.push_back(slot++);
+	}
+	return slots;
+}
+
+// Each slot's time at rate from startUs, with the jitter of its arrival
+std::vector<int64_t> makeSlotArrivals(const std::vector<int64_t>& slots, double rate, int64_t startUs)
+{
+	std::vector<int64_t> arrivals;
+	for (size_t index= 0; index < slots.size(); ++index)
+	{
+		arrivals.push_back(startUs + std::llround((double)slots[index] * 1.0e6 / rate)
+						   + timelineJitterUs((int64_t)index));
+	}
+	return arrivals;
+}
+
+// Feeds the arrivals to the timeline one at a time and finishes it, handing back every position in order
+std::vector<int64_t> placeOnTimeline(TakeFrameTimeline& timeline, const std::vector<int64_t>& arrivals,
+									 double nominalFps)
+{
+	timeline.reset(nominalFps, true);
+	std::vector<int64_t> positions;
+	for (const int64_t arrivalUs : arrivals)
+	{
+		timeline.addArrival(arrivalUs, positions);
+	}
+	timeline.finish(positions);
+	return positions;
+}
+} // namespace
+
+bool video_recording_test_frame_timeline_places_pauses()
+{
+	UNIT_TEST_BEGIN("the timeline skips the positions a pause lasted, a burst after it and a second pause close by "
+					"included, adds none to a steady jittered run, a 15 fps source under a nominal 30 or a 24 fps "
+					"source sampled at 60 Hz, and waits for the whole lookahead while the period is nominal")
+
+	const int64_t startUs= 2985972384012;
+	const int64_t count= 300;
+	struct PauseCase
+	{
+		const char* label;
+		std::vector<std::pair<int64_t, int64_t>> pauses;
+		// How many places the frames after the pauses may sit off their slots, all by the same count
+		int64_t toleranceSlots= 0;
+	};
+	const PauseCase pauseCases[]= {
+		{"steady", {}},
+		// 400 ms after arrival 99
+		{"one pause", {{100, 12}}},
+		// 300 ms after arrival 99 and 200 ms after arrival 103
+		{"two pauses close together", {{100, 9}, {104, 6}}},
+		// 500 ms after the first frame. The period is still nominal, so the pause is measured against the median of
+		// the nine gaps the lookahead brings, which this jitter puts 3 % short, a place over 15 periods.
+		{"a pause after the first frame", {{1, 15}}, 1},
+		// 400 ms before the last two frames
+		{"a pause just before the finish", {{298, 12}}},
+	};
+	for (const PauseCase& pauseCase : pauseCases)
+	{
+		const std::vector<int64_t> slots= makePausedSlots(count, pauseCase.pauses);
+		TakeFrameTimeline timeline;
+		const std::vector<int64_t> positions= placeOnTimeline(timeline, makeSlotArrivals(slots, 30.0, startUs), 30.0);
+		int64_t expectedSkipped= 0;
+		for (const std::pair<int64_t, int64_t>& pause : pauseCase.pauses)
+		{
+			expectedSkipped+= pause.second;
+		}
+		printf("      %s: %lld positions skipped, %.4f fps\n", pauseCase.label,
+			   (long long)timeline.getSkippedPositionCount(), timeline.getArrivalFit().getMeasuredRate());
+		success&= UNIT_TEST_CHECK(positions.size() == slots.size());
+		if (positions.size() != slots.size())
+			continue;
+		const int64_t offsetSlots= timeline.getSkippedPositionCount() - expectedSkipped;
+		success&= UNIT_TEST_CHECK(std::abs(offsetSlots) <= pauseCase.toleranceSlots);
+		for (size_t index= 0; index < slots.size(); ++index)
+		{
+			const bool bAfterPause= !pauseCase.pauses.empty() && (int64_t)index >= pauseCase.pauses.front().first;
+			success&= UNIT_TEST_CHECK(positions[index] == slots[index] + (bAfterPause ? offsetSlots : 0));
+		}
+		success&= UNIT_TEST_CHECK(timeline.getUnplacedCount() == 0 && timeline.getArrivalCount() == count);
+		// The rate is the run's, the pause left out
+		success&= UNIT_TEST_CHECK(std::abs(timeline.getArrivalFit().getMeasuredRate() - 30.0) / 30.0 < 1e-3);
+	}
+
+	// The editor stalls after arrival 99 until slot 111, four frames arrive within 6 ms, and the run goes on from
+	// slot 112: the frames after the burst land on their slots and the burst lies between
+	{
+		std::vector<int64_t> arrivals= makeSlotArrivals(makePausedSlots(100, {}), 30.0, startUs);
+		for (int64_t burst= 0; burst < 4; ++burst)
+		{
+			arrivals.push_back(startUs + std::llround(111.0 * 1.0e6 / 30.0) + burst * 2000);
+		}
+		std::vector<int64_t> runSlots;
+		for (int64_t slot= 112; slot < 300; ++slot)
+		{
+			runSlots.push_back(slot);
+		}
+		const std::vector<int64_t> runArrivals= makeSlotArrivals(runSlots, 30.0, startUs);
+		arrivals.insert(arrivals.end(), runArrivals.begin(), runArrivals.end());
+
+		TakeFrameTimeline timeline;
+		const std::vector<int64_t> positions= placeOnTimeline(timeline, arrivals, 30.0);
+		printf("      a burst after a pause: placed at %lld to %lld, %lld positions skipped\n",
+			   (long long)positions[100], (long long)positions[103], (long long)timeline.getSkippedPositionCount());
+		success&= UNIT_TEST_CHECK(positions.size() == arrivals.size());
+		for (size_t index= 0; success && index < positions.size(); ++index)
+		{
+			if (index < 100)
+			{
+				success&= UNIT_TEST_CHECK(positions[index] == (int64_t)index);
+			}
+			else if (index >= 104)
+			{
+				success&= UNIT_TEST_CHECK(positions[index] == runSlots[index - 104]);
+			}
+			else
+			{
+				success&= UNIT_TEST_CHECK(positions[index] > positions[index - 1] && positions[index] < 112);
+			}
+		}
+	}
+
+	// A steady 15 fps source under a nominal 30: every gap is a pause against the nominal period, so each waits for
+	// the whole lookahead, and the median gap then says none was
+	{
+		const std::vector<int64_t> slots= makePausedSlots(count, {});
+		std::vector<int64_t> arrivals;
+		for (size_t index= 0; index < slots.size(); ++index)
+		{
+			arrivals.push_back(startUs + std::llround((double)index * 1.0e6 / 15.0)
+							   + timelineJitterUs((int64_t)index) / 3);
+		}
+		TakeFrameTimeline timeline;
+		timeline.reset(30.0, true);
+		std::vector<int64_t> positions;
+		for (int64_t index= 0; index < k_pauseLookaheadArrivals + 1; ++index)
+		{
+			timeline.addArrival(arrivals[index], positions);
+			// The first is placed at once, the second only once the lookahead after it has arrived
+			success&= UNIT_TEST_CHECK((int64_t)positions.size() == (index < k_pauseLookaheadArrivals ? 1 : 2));
+		}
+		for (int64_t index= k_pauseLookaheadArrivals + 1; index < count; ++index)
+		{
+			timeline.addArrival(arrivals[index], positions);
+		}
+		timeline.finish(positions);
+		printf("      15 fps under a nominal 30: %lld positions skipped, %.4f fps\n",
+			   (long long)timeline.getSkippedPositionCount(), timeline.getArrivalFit().getMeasuredRate());
+		success&= UNIT_TEST_CHECK(positions == slots && timeline.getSkippedPositionCount() == 0);
+		success&= UNIT_TEST_CHECK(std::abs(timeline.getArrivalFit().getMeasuredRate() - 15.0) / 15.0 < 1e-3);
+	}
+
+	// A 24 fps source whose frames the editor takes on its 60 Hz ticks, under a nominal 60: the gaps alternate two
+	// and three ticks, every one a pause against the nominal period and none against the median gap
+	{
+		const double tickUs= 1.0e6 / 60.0;
+		std::vector<int64_t> arrivals;
+		for (int64_t index= 0; index < count; ++index)
+		{
+			arrivals.push_back(startUs + std::llround(std::ceil((double)index * 2.5) * tickUs));
+		}
+		TakeFrameTimeline timeline;
+		const std::vector<int64_t> positions= placeOnTimeline(timeline, arrivals, 60.0);
+		printf("      24 fps on 60 Hz ticks: %lld positions skipped, %.4f fps\n",
+			   (long long)timeline.getSkippedPositionCount(), timeline.getArrivalFit().getMeasuredRate());
+		success&= UNIT_TEST_CHECK(positions == makePausedSlots(count, {}));
+		success&= UNIT_TEST_CHECK(timeline.getSkippedPositionCount() == 0);
+		success&= UNIT_TEST_CHECK(std::abs(timeline.getArrivalFit().getMeasuredRate() - 24.0) / 24.0 < 1e-3);
+	}
+
+	// A take that ends three frames in, two of them 4 ms apart and then a 160 ms pause: the median gap is the 4 ms
+	// one, which would hold 40 frames where the pause lasted about 5
+	{
+		TakeFrameTimeline timeline;
+		const std::vector<int64_t> positions=
+			placeOnTimeline(timeline, {startUs, startUs + 4000, startUs + 164000}, 30.0);
+		printf("      a short take that starts with a burst: %lld positions skipped\n",
+			   (long long)timeline.getSkippedPositionCount());
+		success&= UNIT_TEST_CHECK(positions.size() == 3);
+		success&= UNIT_TEST_CHECK(timeline.getSkippedPositionCount() >= 3 && timeline.getSkippedPositionCount() <= 6);
+	}
+
+	// Without pause finding every arrival takes the next position at once
+	{
+		const std::vector<int64_t> arrivals= makeSlotArrivals(makePausedSlots(40, {{20, 12}}), 30.0, startUs);
+		TakeFrameTimeline timeline;
+		timeline.reset(30.0, false);
+		std::vector<int64_t> positions;
+		for (size_t index= 0; index < arrivals.size(); ++index)
+		{
+			timeline.addArrival(arrivals[index], positions);
+			success&= UNIT_TEST_CHECK(positions.size() == index + 1 && positions.back() == (int64_t)index);
+		}
+		success&= UNIT_TEST_CHECK(timeline.getSkippedPositionCount() == 0);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
+// The arrivals of three real takes, in microseconds from their first frame. Each has a pause of about 0.4 s after its
+// ninth frame or one of about 0.2 s later on.
+const int64_t k_realSpacing1Us[]= {
+	0,       37477,   79038,   109637,  145829,  174318,  209468,  237141,  277938,  684392,  705813,  736676,  768641,
+	799408,  831220,  864489,  898167,  929144,  961297,  994570,  1035431, 1069325, 1093045, 1134537, 1168050, 1201295,
+	1233757, 1267024, 1301517, 1334191, 1367931, 1399907, 1433304, 1467308, 1501891, 1534364, 1566804, 1599240, 1632772,
+	1665467, 1698498, 1731953, 1765159, 1798622, 1830977, 1864616, 1897742, 1931148, 1963704, 1995774, 2029161, 2062118,
+	2095109, 2127143, 2160951, 2194308, 2228377, 2261958, 2294164, 2327850, 2362075, 2394270, 2427127, 2460877, 2492075,
+	2525039, 2557836, 2591680, 2624398, 2656325, 2691122, 2724513, 2757571, 2791589, 2824200, 2858795, 2891467, 2924488,
+	2956682, 2990793, 3023055, 3054956, 3089957, 3123737, 3156109, 3190299, 3223248, 3257350, 3289917, 3321707, 3355138,
+	3387560, 3421177, 3455642, 3489092, 3523105, 3555054, 3590165, 3622822, 3656000, 3688738, 3724367, 3755750, 3788638,
+	3821762, 3854614, 3887824, 3922493, 3954300, 3986716, 4021098, 4053614, 4086277, 4119879, 4153707, 4186785, 4382999,
+	4421565, 4454861, 4489685, 4523371, 4555649, 4579831, 4622736, 4646630, 4690094, 4723297, 4756444, 4790192, 4822362,
+	4854162, 4887675, 4920614, 4953408, 4986888, 5020409, 5053513, 5084712, 5118203, 5150892, 5182898, 5214560, 5249199,
+	5283100, 5316119, 5349042, 5381477, 5416646, 5449597, 5484171, 5518067, 5550788, 5582668, 5614871, 5649204, 5683339,
+	5716331, 5749597, 5783585, 5814718, 5850224, 5883388, 5917108, 5951256, 5981891, 6014935, 6046803, 6080080, 6114124,
+	6146426, 6179314, 6212264, 6244800, 6279292, 6311619, 6343857, 6377048, 6408970, 6442107, 6474160, 6508518, 6542455,
+	6574287, 6607549, 6640105, 6671579, 6715256, 6747581, 6781017, 6812873, 6847148, 6880749, 6913603, 6945425, 6978262,
+	7012703, 7044977, 7070223, 7111762, 7144199, 7177422, 7208987, 7242534, 7273725, 7308804, 7341895, 7375225, 7408430,
+	7441209, 7475278, 7506942, 7541531, 7574242, 7606531, 7639921, 7672932, 7705139, 7740973, 7775866, 7805625, 7839543,
+	7872440, 7905798, 7939574, 7971836, 8003368, 8037609, 8073562, 8107258, 8141506, 8174249, 8207732, 8241414, 8272588,
+	8304613, 8338476, 8373912, 8404869, 8437891, 8470178, 8504374};
+const int64_t k_realSpacing2Us[]= {
+	0,       35838,   78719,   98356,   132176,  164127,  202495,  236051,  272869,  678531,  700146,  731584,  772203,
+	800881,  825134,  867636,  900238,  932850,  966042,  997838,  1032583, 1065448, 1098752, 1131298, 1164657, 1198653,
+	1233254, 1267139, 1300021, 1332399, 1366964, 1389296, 1431856, 1466306, 1488850, 1522762, 1557963, 1589215, 1622348,
+	1656215, 1697894, 1731307, 1764731, 1797897, 1832086, 1866429, 1888086, 1930537, 1963129, 1997659, 2029147, 2063003,
+	2095775, 2128825, 2161832, 2192439, 2225531, 2258990, 2293010, 2326464, 2358300, 2392263, 2426499, 2458884, 2491812,
+	2524789, 2557597, 2590531, 2623758, 2656637, 2687975, 2721441, 2755830, 2790608, 2823213, 2855643, 2888754, 2921324,
+	2955174, 2987494, 3021917, 3055919, 3086772, 3120522, 3153167, 3186701, 3361862, 3390378, 3422047, 3456537, 3488893,
+	3520963, 3553784, 3587386, 3618046, 3653307, 3685985, 3721793, 3754621, 3787006, 3819518, 3852233, 3886586, 3920832,
+	3953994, 3988278, 4020394, 4054985, 4088223, 4122448, 4155219, 4188505, 4211240, 4253342, 4287383, 4319620, 4352916,
+	4387516, 4419308, 4452370, 4485973, 4518816, 4553994, 4587882, 4620233, 4643675, 4685360, 4718639, 4751918, 4783413,
+	4816657, 4848961, 4881752, 4914955, 4948989, 4983059, 5016353, 5050149, 5083430, 5115042, 5147098, 5179733, 5212873,
+	5245758, 5279147, 5311068, 5344685, 5376674, 5410463, 5444309, 5475983, 5509709, 5542953, 5576514, 5609059, 5642337,
+	5684266, 5709596, 5751624, 5776264, 5808608, 5842367, 5874396, 5908784, 5942546, 5975296, 6009655, 6042531, 6078037,
+	6111021, 6145037, 6178210, 6210836, 6245768, 6277987, 6311143, 6343236, 6378475, 6411278, 6443824, 6477281};
+const int64_t k_realSpacing3Us[]= {
+	0,       7728,    60276,   96091,   140206,  188247,  212387,  255989,  275754,  309112,  343234,  377233,  410904,
+	443513,  475842,  508153,  540153,  575120,  608599,  642828,  677377,  710549,  743088,  775882,  808883,  840980,
+	874967,  914183,  952930,  978340,  1013075, 1043602, 1075506, 1109751, 1142504, 1175550, 1208893, 1239958, 1273188,
+	1305411, 1339763, 1373205, 1405625, 1439801, 1473707, 1506526, 1539296, 1573922, 1607004, 1639269, 1672397, 1704167,
+	1737153, 1769558, 1802648, 1838345, 1872624, 1907700, 1941220, 1971876, 2182567, 2199993, 2242349, 2276372, 2309386,
+	2342129, 2376384, 2408220, 2440914, 2474932, 2507046, 2541343, 2574622, 2607907, 2638110, 2670706, 2706050, 2737987,
+	2771969, 2806199, 2839388, 2863506, 2906740, 2940376, 2963382, 2995911, 3037660, 3070015, 3103645, 3138314, 3172641,
+	3204044, 3237466, 3270469, 3303481, 3337004, 3368610, 3401655, 3434789};
+} // namespace
+
+bool video_recording_test_frame_timeline_on_real_spacing()
+{
+	UNIT_TEST_BEGIN("on the arrival spacing of three real takes with pauses, every frame after the first 10 lands "
+					"within 40 ms of its arrival on the line through its position")
+
+	struct RealSeries
+	{
+		const int64_t* arrivalsUs;
+		size_t count;
+	};
+	const RealSeries series[]= {
+		{k_realSpacing1Us, std::size(k_realSpacing1Us)},
+		{k_realSpacing2Us, std::size(k_realSpacing2Us)},
+		{k_realSpacing3Us, std::size(k_realSpacing3Us)},
+	};
+	for (size_t seriesIndex= 0; seriesIndex < std::size(series); ++seriesIndex)
+	{
+		const std::vector<int64_t> arrivals(series[seriesIndex].arrivalsUs,
+											series[seriesIndex].arrivalsUs + series[seriesIndex].count);
+		TakeFrameTimeline timeline;
+		const std::vector<int64_t> positions= placeOnTimeline(timeline, arrivals, 30.0);
+		success&= UNIT_TEST_CHECK(positions.size() == arrivals.size());
+		if (positions.size() != arrivals.size())
+			continue;
+
+		const TakeArrivalFit& fit= timeline.getArrivalFit();
+		int64_t worstUs= 0;
+		for (size_t index= 10; index < arrivals.size(); ++index)
+		{
+			worstUs= std::max(worstUs, std::abs(arrivals[index] - fit.getLineTimeUs(positions[index])));
+			success&= UNIT_TEST_CHECK(positions[index] > positions[index - 1]);
+		}
+		printf("      take %d: %lld frames held, %.4f fps, the worst frame after the first 10 %.1f ms off\n",
+			   (int)seriesIndex + 1, (long long)timeline.getSkippedPositionCount(), fit.getMeasuredRate(),
+			   (double)worstUs / 1000.0);
+		success&= UNIT_TEST_CHECK(timeline.getSkippedPositionCount() > 0);
+		success&= UNIT_TEST_CHECK(worstUs < 40000);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+namespace
+{
 // A stamped take: the file, the pose track, the written frames and the editor's
 // own decoder all agree on the one stamped rate
 bool checkStampedTake(const TakeEncoderResult& result, const std::filesystem::path& trackPath, int frameCount)
@@ -1352,55 +1662,88 @@ TakeEncoderResult encodeArrivals(const std::filesystem::path& stemPath, double n
 
 bool video_recording_test_take_encoder_writes_frames_on_the_line()
 {
-	UNIT_TEST_BEGIN("the written frames follow the line through plate zero, a 15 fps take with a nominal 30 included, "
-					"and a take too short to measure puts frame 0 at plate zero and keeps its later arrivals")
+	UNIT_TEST_BEGIN("the written frames follow the line through plate zero, a 15 fps take with a nominal 30 and a "
+					"stall after its first frame included, and a take too short to measure puts frame 0 at plate zero, "
+					"keeps its later arrivals and spreads its held frames between them")
 
 	VideoRecordingFixtureDir fixture;
 	const int64_t startUs= 7000000;
 	const double period15Us= 1.0e6 / 15.0;
 
-	// 20 frames at 15 fps under a nominal 30, the first 500 ms before the run
+	// 20 frames at 15 fps under a nominal 30, the first 8 periods before the run's place for it, so frame 0 is held
+	// for 8 positions
+	const int64_t heldFrames= 8;
 	std::vector<int64_t> arrivals;
 	for (int index= 0; index < 20; ++index)
 	{
-		arrivals.push_back(startUs + std::llround(index * period15Us) + (index == 0 ? -500000 : 0));
+		arrivals.push_back(startUs + std::llround(index * period15Us)
+						   + (index == 0 ? -std::llround((double)heldFrames * period15Us) : 0));
 	}
 	const TakeEncoderResult result= encodeArrivals(fixture.root / "slow", 30.0, arrivals);
-	success&= UNIT_TEST_CHECK(result.bOk && result.writtenFrames.size() == arrivals.size());
-	printf("      %s: measured %.6f fps, %s %.9f fps\n", result.backendName.c_str(), result.measuredFrameRate,
-		   result.bStampedMeasuredRate ? "stamped" : "kept", result.frameRate);
+	success&= UNIT_TEST_CHECK(result.bOk && result.framesHeld == heldFrames);
+	success&= UNIT_TEST_CHECK(result.writtenFrames.size() == arrivals.size() + heldFrames);
+	printf("      %s: measured %.6f fps, %s %.9f fps, %lld frames held\n", result.backendName.c_str(),
+		   result.measuredFrameRate, result.bStampedMeasuredRate ? "stamped" : "kept", result.frameRate,
+		   (long long)result.framesHeld);
 	success&= UNIT_TEST_CHECK(std::abs(result.measuredFrameRate - 15.0) / 15.0 < 50e-6);
 	int64_t plateZeroUs= 0;
-	success&= UNIT_TEST_CHECK(result.arrivalFit.getPlateZeroUs(plateZeroUs) && std::abs(plateZeroUs - startUs) <= 1);
+	success&=
+		UNIT_TEST_CHECK(result.arrivalFit.getPlateZeroUs(plateZeroUs) && std::abs(plateZeroUs - arrivals[0]) <= 1);
 	for (size_t index= 0; success && index < result.writtenFrames.size(); ++index)
 	{
-		success&= UNIT_TEST_CHECK(result.writtenFrames[index].captureTimestampUs == arrivals[index]);
-		success&= UNIT_TEST_CHECK(
-			std::abs(result.writtenFrames[index].fittedTimestampUs - startUs - std::llround((double)index * period15Us))
-			<= 2);
+		// Frame 0 and the frames that hold it, then a frame per later arrival
+		const bool bHeld= index >= 1 && index <= (size_t)heldFrames;
+		const size_t arrival= index <= (size_t)heldFrames ? 0 : index - heldFrames;
+		success&= UNIT_TEST_CHECK(result.writtenFrames[index].bHeld == bHeld);
+		success&= UNIT_TEST_CHECK(result.writtenFrames[index].captureTimestampUs == arrivals[arrival]);
+		success&= UNIT_TEST_CHECK(std::abs(result.writtenFrames[index].fittedTimestampUs - arrivals[0]
+										   - std::llround((double)index * period15Us))
+								  <= 2);
 	}
 	if (result.backendName == "msmf-h264")
 	{
 		success&= UNIT_TEST_CHECK(result.bStampedMeasuredRate && std::abs(result.frameRate - 15.0) < 1e-3);
 	}
 
-	// Five frames, the first 500 ms before the rest: frame 0 sits at plate zero and the rest keep their arrivals
+	// Five frames, the first 500 ms before the rest: frame 0 sits at plate zero, the frames after keep their arrivals,
+	// and the 15 frames that hold frame 0 through the stall lie evenly between its arrival and the next
+	const int64_t shortHeldFrames= 15;
 	std::vector<int64_t> shortArrivals;
 	for (int index= 0; index < 5; ++index)
 	{
 		shortArrivals.push_back(startUs + index * 33333 + (index == 0 ? -500000 : 0));
 	}
 	const TakeEncoderResult shortResult= encodeArrivals(fixture.root / "short", 30.0, shortArrivals);
-	success&= UNIT_TEST_CHECK(shortResult.bOk && shortResult.writtenFrames.size() == shortArrivals.size());
+	success&= UNIT_TEST_CHECK(shortResult.bOk && shortResult.framesHeld == shortHeldFrames);
+	success&= UNIT_TEST_CHECK(shortResult.writtenFrames.size() == shortArrivals.size() + shortHeldFrames);
 	success&= UNIT_TEST_CHECK(shortResult.measuredFrameRate == 0.0 && shortResult.frameRate == 30.0);
 	int64_t shortPlateZeroUs= 0;
 	success&= UNIT_TEST_CHECK(shortResult.arrivalFit.getPlateZeroUs(shortPlateZeroUs)
-							  && std::abs(shortPlateZeroUs - startUs) <= 1);
+							  && std::abs(shortPlateZeroUs - shortArrivals[0]) <= 1);
 	for (size_t index= 0; success && index < shortResult.writtenFrames.size(); ++index)
 	{
 		const TakeWrittenFrame& writtenFrame= shortResult.writtenFrames[index];
+		const bool bHeld= index >= 1 && index <= (size_t)shortHeldFrames;
+		const size_t arrival= index <= (size_t)shortHeldFrames ? 0 : index - shortHeldFrames;
 		success&=
-			UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs == (index == 0 ? shortPlateZeroUs : shortArrivals[index]));
+			UNIT_TEST_CHECK(writtenFrame.bHeld == bHeld && writtenFrame.captureTimestampUs == shortArrivals[arrival]);
+		if (index == 0)
+		{
+			success&= UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs == shortPlateZeroUs);
+		}
+		else if (bHeld)
+		{
+			const int64_t evenUs= shortArrivals[0]
+								  + std::llround((double)(shortArrivals[1] - shortArrivals[0]) * (double)index
+												 / (double)(shortHeldFrames + 1));
+			success&= UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs > shortArrivals[0]
+									  && writtenFrame.fittedTimestampUs < shortArrivals[1]
+									  && std::abs(writtenFrame.fittedTimestampUs - evenUs) <= 1);
+		}
+		else
+		{
+			success&= UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs == shortArrivals[arrival]);
+		}
 		if (index > 0)
 		{
 			success&= UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs
@@ -1424,142 +1767,379 @@ bool video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate()
 {
 	UNIT_TEST_BEGIN("a frame the encoder queue drops is dropped from its extra movies, its light bytes, its item "
 					"transforms and its lens too, so they keep the movie's frames, and a packet missing its pictures "
-					"writes black")
+					"writes black. A take that stamps its measured rate fills each dropped frame's place with the "
+					"frame before it in all of them.")
 
-	VideoRecordingFixtureDir fixture;
-	const int framesPushed= 40;
 	// A size the Media Foundation encoder takes, as it does the movie's
 	const int extraWidth= 64;
 	const int extraHeight= 48;
+	const int framesPushed= 40;
+	for (const bool bStampMeasuredRate : {false, true})
+	{
+		VideoRecordingFixtureDir fixture;
+
+		TakeEncoderJob job;
+		job.stemPath= fixture.root / "movie";
+		job.sessionId= "session-extra";
+		job.fps= 30.0;
+		job.bStampMeasuredRate= bStampMeasuredRate;
+		// A queue of one fills while the encoder opens its movies on the first frame
+		job.maxQueuedFrames= 1;
+		job.maxQueuedFramesWhileOpening= 1;
+		TakeExtraMovieJob extraMovie;
+		extraMovie.stemPath= fixture.root / "extra";
+		extraMovie.width= extraWidth;
+		extraMovie.height= extraHeight;
+		job.extraMovies.push_back(extraMovie);
+
+		TakeEncoder encoder;
+		success&= UNIT_TEST_CHECK(encoder.start(job));
+		int framesTaken= 0;
+		auto makePacket= [&](int index, bool bWithPicture)
+		{
+			TakeFramePacket packet;
+			packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index % 24));
+			packet.captureTimestampUs= 1000 + index * 33333;
+			if (bWithPicture)
+			{
+				packet.extraBgr.push_back(cv::Mat(extraHeight, extraWidth, CV_8UC3, movieFrameColor(index % 24)));
+			}
+			// Two lights whose bytes name the packet they rode in
+			packet.lightBytes= {static_cast<uint8_t>(index), 7, 9, 200, static_cast<uint8_t>(index * 2), 1};
+			// Two items and a lens whose values name the packet too
+			packet.itemTransforms= {makeDropTestItemTransform(index), glm::mat4(2.f)};
+			packet.focusDistance= 1.f + static_cast<float>(index);
+			packet.apertureDiameterMM= 0.5f * static_cast<float>(index);
+			return packet;
+		};
+		for (int index= 0; index + 1 < framesPushed; ++index)
+		{
+			if (encoder.pushFrame(makePacket(index, true)))
+			{
+				++framesTaken;
+			}
+		}
+
+		// The last packet carries no picture, which the encoder writes as black. It waits for the queue to empty, so
+		// it is taken. With the stamp the frames written run to the last frame taken's position.
+		const int64_t framesBeforeLast= bStampMeasuredRate ? encoder.getLastTakenPosition() + 1 : framesTaken;
+		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (encoder.getFramesWritten() < framesBeforeLast && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		const bool bLastTaken= encoder.pushFrame(makePacket(framesPushed - 1, false));
+		success&= UNIT_TEST_CHECK(bLastTaken);
+		if (bLastTaken)
+		{
+			++framesTaken;
+		}
+		const TakeEncoderResult result= encoder.takeResult();
+		printf("      %s: %d of %d frames taken, %lld dropped, %lld held\n", bStampMeasuredRate ? "stamped" : "nominal",
+			   framesTaken, framesPushed, (long long)encoder.getFramesDropped(), (long long)result.framesHeld);
+		success&= UNIT_TEST_CHECK(encoder.getFramesDropped() == framesPushed - framesTaken);
+		success&= UNIT_TEST_CHECK(encoder.getFramesDropped() > 0);
+		if (bStampMeasuredRate)
+		{
+			// The last frame is taken, so every dropped frame's place before it holds the frame before
+			success&= UNIT_TEST_CHECK(result.bOk && result.framesWritten == framesPushed);
+			success&= UNIT_TEST_CHECK(result.framesHeld == encoder.getFramesDropped());
+		}
+		else
+		{
+			success&= UNIT_TEST_CHECK(result.bOk && result.framesWritten == framesTaken && result.framesHeld == 0);
+		}
+		success&= UNIT_TEST_CHECK(result.extraMovies.size() == 1);
+		if (!success)
+		{
+			UNIT_TEST_COMPLETE()
+		}
+
+		// Each written frame keeps the light bytes of the packet it was written from, so a dropped packet's bytes
+		// are gone with its frame, and a held frame repeats the frame before it
+		success&= UNIT_TEST_CHECK(static_cast<int64_t>(result.writtenFrames.size()) == result.framesWritten);
+		for (size_t frameIndex= 0; frameIndex < result.writtenFrames.size(); ++frameIndex)
+		{
+			const TakeWrittenFrame& writtenFrame= result.writtenFrames[frameIndex];
+			const int packetIndex= static_cast<int>((writtenFrame.captureTimestampUs - 1000) / 33333);
+			const std::vector<uint8_t> expectedBytes= {static_cast<uint8_t>(packetIndex),     7, 9, 200,
+													   static_cast<uint8_t>(packetIndex * 2), 1};
+			success&= UNIT_TEST_CHECK(writtenFrame.lightBytes == expectedBytes);
+			// The item transforms and the lens ride the same packet
+			success&= UNIT_TEST_CHECK(writtenFrame.itemTransforms.size() == 2
+									  && writtenFrame.itemTransforms[0] == makeDropTestItemTransform(packetIndex)
+									  && writtenFrame.itemTransforms[1] == glm::mat4(2.f));
+			success&= UNIT_TEST_CHECK(writtenFrame.focusDistance == 1.f + static_cast<float>(packetIndex));
+			success&= UNIT_TEST_CHECK(writtenFrame.apertureDiameterMM == 0.5f * static_cast<float>(packetIndex));
+			if (bStampMeasuredRate)
+			{
+				// A frame is written at its own place, and a held one keeps the packet of the frame before
+				success&=
+					UNIT_TEST_CHECK(writtenFrame.bHeld ? writtenFrame.captureTimestampUs
+															 == result.writtenFrames[frameIndex - 1].captureTimestampUs
+													   : packetIndex == static_cast<int>(frameIndex));
+			}
+		}
+
+		const TakeExtraMovieResult& extraResult= result.extraMovies[0];
+		success&= UNIT_TEST_CHECK(extraResult.bWhole);
+		success&= UNIT_TEST_CHECK(extraResult.framesWritten == result.framesWritten);
+
+		MovieDecoder plateDecoder;
+		MovieDecoder extraDecoder;
+		success&= UNIT_TEST_CHECK(plateDecoder.open(result.mediaPath));
+		success&= UNIT_TEST_CHECK(extraDecoder.open(extraResult.mediaPath));
+		cv::Mat frame;
+		int64_t ptsUs= 0;
+		std::vector<cv::Vec3b> plateColors;
+		while (plateDecoder.readNext(frame, ptsUs))
+		{
+			plateColors.push_back(frame.at<cv::Vec3b>(frame.rows / 2, frame.cols / 2));
+		}
+		std::vector<cv::Vec3b> extraColors;
+		double lastFrameMean= 255.0;
+		while (extraDecoder.readNext(frame, ptsUs))
+		{
+			success&= UNIT_TEST_CHECK(frame.cols == extraWidth && frame.rows == extraHeight);
+			const cv::Scalar mean= cv::mean(frame);
+			lastFrameMean= (mean[0] + mean[1] + mean[2]) / 3.0;
+			extraColors.push_back(frame.at<cv::Vec3b>(frame.rows / 2, frame.cols / 2));
+		}
+		success&= UNIT_TEST_CHECK(static_cast<int64_t>(plateColors.size()) == result.framesWritten);
+		success&= UNIT_TEST_CHECK(extraColors.size() == plateColors.size());
+
+		// Each extra frame shows the colour of the plate frame it rode with. Neighbouring frames differ by 10 in two
+		// channels, so a tolerance under that catches a picture paired with the wrong frame.
+		const int pairingTolerance= 6;
+		int largestDifference= 0;
+		const size_t pairedCount= std::min(extraColors.size(), plateColors.size());
+		for (size_t frameIndex= 0; frameIndex + 1 < pairedCount; ++frameIndex)
+		{
+			for (int channel= 0; channel < 3; ++channel)
+			{
+				largestDifference=
+					std::max(largestDifference, std::abs(static_cast<int>(extraColors[frameIndex][channel])
+														 - static_cast<int>(plateColors[frameIndex][channel])));
+			}
+		}
+		printf("      largest extra to plate colour difference: %d\n", largestDifference);
+		success&= UNIT_TEST_CHECK(largestDifference <= pairingTolerance);
+		// The last frame is the one whose packet had no picture
+		success&= UNIT_TEST_CHECK(lastFrameMean < 16.0);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_take_encoder_holds_frames_through_a_pause()
+{
+	UNIT_TEST_BEGIN("after a pause the encoder writes the frame before it again for each period the pause lasted, "
+					"into the plate, the extra movie, the pose track, the frame map and the written frames' lights, "
+					"transforms and lens alike, and the rate is the one without the pause")
+
+	VideoRecordingFixtureDir fixture;
+	const int framesPushed= 120;
+	const int pauseArrival= 60;
+	const int64_t heldFrames= 12;
+	const double rate= 30.0;
+	const int64_t startUs= 7000000;
+	// A millisecond and a half of jitter
+	auto arrivalUs= [&](int64_t slot, int64_t index)
+	{ return startUs + std::llround((double)slot * 1.0e6 / rate) + ((index * 7919) % 3001) - 1500; };
 
 	TakeEncoderJob job;
 	job.stemPath= fixture.root / "movie";
-	job.sessionId= "session-extra";
-	job.fps= 30.0;
-	// A queue of one fills while the encoder opens its movies on the first frame
-	job.maxQueuedFrames= 1;
-	job.maxQueuedFramesWhileOpening= 1;
+	job.sessionId= "session-pause";
+	job.fps= rate;
+	job.bWritePoseTrack= true;
+	job.fx= 100.0;
+	job.fy= 100.0;
+	job.cx= 64.0;
+	job.cy= 48.0;
+	job.bWriteFrameMap= true;
+	job.maxQueuedFrames= framesPushed;
+	job.bStampMeasuredRate= true;
 	TakeExtraMovieJob extraMovie;
 	extraMovie.stemPath= fixture.root / "extra";
-	extraMovie.width= extraWidth;
-	extraMovie.height= extraHeight;
+	extraMovie.width= 64;
+	extraMovie.height= 48;
 	job.extraMovies.push_back(extraMovie);
 
 	TakeEncoder encoder;
 	success&= UNIT_TEST_CHECK(encoder.start(job));
-	int framesTaken= 0;
-	auto makePacket= [&](int index, bool bWithPicture)
+	// The rate of the same frames had they arrived without the pause
+	TakeArrivalFit fitWithoutPause;
+	for (int index= 0; index < framesPushed; ++index)
 	{
+		const int64_t slot= index < pauseArrival ? index : index + heldFrames;
 		TakeFramePacket packet;
 		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor(index % 24));
-		packet.captureTimestampUs= 1000 + index * 33333;
-		if (bWithPicture)
-		{
-			packet.extraBgr.push_back(cv::Mat(extraHeight, extraWidth, CV_8UC3, movieFrameColor(index % 24)));
-		}
-		// Two lights whose bytes name the packet they rode in
-		packet.lightBytes= {static_cast<uint8_t>(index), 7, 9, 200, static_cast<uint8_t>(index * 2), 1};
-		// Two items and a lens whose values name the packet too
-		packet.itemTransforms= {makeDropTestItemTransform(index), glm::mat4(2.f)};
+		packet.extraBgr.push_back(cv::Mat(extraMovie.height, extraMovie.width, CV_8UC3, movieFrameColor(index % 24)));
+		packet.captureTimestampUs= arrivalUs(slot, index);
+		packet.bHasPose= true;
+		packet.cameraToStage= glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.f, static_cast<float>(index)));
+		packet.sourceFrameIndex= 500 + index;
+		packet.clientFrames.push_back({"client", 1000 + index});
+		packet.lightBytes= {static_cast<uint8_t>(index), 7, 9};
+		packet.itemTransforms= {makeDropTestItemTransform(index)};
 		packet.focusDistance= 1.f + static_cast<float>(index);
 		packet.apertureDiameterMM= 0.5f * static_cast<float>(index);
-		return packet;
-	};
-	for (int index= 0; index + 1 < framesPushed; ++index)
-	{
-		if (encoder.pushFrame(makePacket(index, true)))
-		{
-			++framesTaken;
-		}
-	}
-
-	// The last packet carries no picture, which the encoder writes as black. It waits for the queue to empty, so
-	// it is taken.
-	const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
-	while (encoder.getFramesWritten() < framesTaken && std::chrono::steady_clock::now() < deadline)
-	{
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-	}
-	const bool bLastTaken= encoder.pushFrame(makePacket(framesPushed - 1, false));
-	success&= UNIT_TEST_CHECK(bLastTaken);
-	if (bLastTaken)
-	{
-		++framesTaken;
+		success&= UNIT_TEST_CHECK(encoder.pushFrame(std::move(packet)));
+		fitWithoutPause.addArrival(index, arrivalUs(index, index));
 	}
 	const TakeEncoderResult result= encoder.takeResult();
-	printf("      %d of %d frames taken, %lld dropped\n", framesTaken, framesPushed,
-		   (long long)encoder.getFramesDropped());
-	success&= UNIT_TEST_CHECK(result.bOk && result.framesWritten == framesTaken);
-	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() == framesPushed - framesTaken);
-	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() > 0);
-	success&= UNIT_TEST_CHECK(result.extraMovies.size() == 1);
+	const int64_t frameCount= framesPushed + heldFrames;
+	printf("      %s: %lld frames, %lld held, measured %.6f fps, %.6f fps without the pause\n",
+		   result.backendName.c_str(), (long long)result.framesWritten, (long long)result.framesHeld,
+		   result.measuredFrameRate, fitWithoutPause.getMeasuredRate());
+	success&= UNIT_TEST_CHECK(result.bOk && encoder.getFramesDropped() == 0);
+	success&= UNIT_TEST_CHECK(result.framesWritten == frameCount && result.framesHeld == heldFrames);
+	success&= UNIT_TEST_CHECK((int64_t)result.writtenFrames.size() == frameCount);
+	success&= UNIT_TEST_CHECK(std::abs(result.measuredFrameRate - fitWithoutPause.getMeasuredRate()) / rate < 1e-4);
+	success&= UNIT_TEST_CHECK(result.extraMovies.size() == 1 && result.extraMovies[0].bWhole
+							  && result.extraMovies[0].framesWritten == frameCount);
 	if (!success)
 	{
 		UNIT_TEST_COMPLETE()
 	}
 
-	// Each written frame keeps the light bytes of the packet it was written from, so a dropped packet's bytes are gone
-	// with its frame
-	success&= UNIT_TEST_CHECK(static_cast<int64_t>(result.writtenFrames.size()) == result.framesWritten);
-	for (const TakeWrittenFrame& writtenFrame : result.writtenFrames)
+	// The held frames repeat the frame before the pause, with its arrival, and lie on the line at their own places
+	const TakeWrittenFrame& frameBefore= result.writtenFrames[pauseArrival - 1];
+	for (int64_t index= 0; index < frameCount; ++index)
 	{
-		const int packetIndex= static_cast<int>((writtenFrame.captureTimestampUs - 1000) / 33333);
-		const std::vector<uint8_t> expectedBytes= {static_cast<uint8_t>(packetIndex),     7, 9, 200,
-												   static_cast<uint8_t>(packetIndex * 2), 1};
-		success&= UNIT_TEST_CHECK(writtenFrame.lightBytes == expectedBytes);
-		// The item transforms and the lens ride the same packet
-		success&= UNIT_TEST_CHECK(writtenFrame.itemTransforms.size() == 2
-								  && writtenFrame.itemTransforms[0] == makeDropTestItemTransform(packetIndex)
-								  && writtenFrame.itemTransforms[1] == glm::mat4(2.f));
-		success&= UNIT_TEST_CHECK(writtenFrame.focusDistance == 1.f + static_cast<float>(packetIndex));
-		success&= UNIT_TEST_CHECK(writtenFrame.apertureDiameterMM == 0.5f * static_cast<float>(packetIndex));
-	}
-
-	const TakeExtraMovieResult& extraResult= result.extraMovies[0];
-	success&= UNIT_TEST_CHECK(extraResult.bWhole);
-	success&= UNIT_TEST_CHECK(extraResult.framesWritten == result.framesWritten);
-
-	MovieDecoder plateDecoder;
-	MovieDecoder extraDecoder;
-	success&= UNIT_TEST_CHECK(plateDecoder.open(result.mediaPath));
-	success&= UNIT_TEST_CHECK(extraDecoder.open(extraResult.mediaPath));
-	cv::Mat frame;
-	int64_t ptsUs= 0;
-	std::vector<cv::Vec3b> plateColors;
-	while (plateDecoder.readNext(frame, ptsUs))
-	{
-		plateColors.push_back(frame.at<cv::Vec3b>(frame.rows / 2, frame.cols / 2));
-	}
-	std::vector<cv::Vec3b> extraColors;
-	double lastFrameMean= 255.0;
-	while (extraDecoder.readNext(frame, ptsUs))
-	{
-		success&= UNIT_TEST_CHECK(frame.cols == extraWidth && frame.rows == extraHeight);
-		const cv::Scalar mean= cv::mean(frame);
-		lastFrameMean= (mean[0] + mean[1] + mean[2]) / 3.0;
-		extraColors.push_back(frame.at<cv::Vec3b>(frame.rows / 2, frame.cols / 2));
-	}
-	success&= UNIT_TEST_CHECK(static_cast<int64_t>(plateColors.size()) == result.framesWritten);
-	success&= UNIT_TEST_CHECK(extraColors.size() == plateColors.size());
-
-	// Each extra frame shows the colour of the plate frame it rode with. Neighbouring frames differ by 10 in two
-	// channels, so a tolerance under that catches a picture paired with the wrong frame.
-	const int pairingTolerance= 6;
-	int largestDifference= 0;
-	const size_t pairedCount= std::min(extraColors.size(), plateColors.size());
-	for (size_t frameIndex= 0; frameIndex + 1 < pairedCount; ++frameIndex)
-	{
-		for (int channel= 0; channel < 3; ++channel)
+		const TakeWrittenFrame& writtenFrame= result.writtenFrames[index];
+		const bool bHeld= index >= pauseArrival && index < pauseArrival + heldFrames;
+		success&= UNIT_TEST_CHECK(writtenFrame.bHeld == bHeld);
+		success&= UNIT_TEST_CHECK(writtenFrame.fittedTimestampUs == result.arrivalFit.getLineTimeUs(index));
+		if (index > 0)
 		{
-			largestDifference=
-				std::max(largestDifference, std::abs(static_cast<int>(extraColors[frameIndex][channel])
-													 - static_cast<int>(plateColors[frameIndex][channel])));
+			success&= UNIT_TEST_CHECK(writtenFrame.timeUs > result.writtenFrames[index - 1].timeUs);
+		}
+		if (bHeld)
+		{
+			success&= UNIT_TEST_CHECK(writtenFrame.captureTimestampUs == frameBefore.captureTimestampUs);
+			success&= UNIT_TEST_CHECK(writtenFrame.lightBytes == frameBefore.lightBytes);
+			success&= UNIT_TEST_CHECK(writtenFrame.itemTransforms == frameBefore.itemTransforms);
+			success&= UNIT_TEST_CHECK(writtenFrame.focusDistance == frameBefore.focusDistance
+									  && writtenFrame.apertureDiameterMM == frameBefore.apertureDiameterMM);
 		}
 	}
-	printf("      largest extra to plate colour difference: %d\n", largestDifference);
-	success&= UNIT_TEST_CHECK(largestDifference <= pairingTolerance);
-	// The last frame is the one whose packet had no picture
-	success&= UNIT_TEST_CHECK(lastFrameMean < 16.0);
+	// The frame after the pause lands within the jitter of its arrival
+	const int64_t afterPauseIndex= pauseArrival + heldFrames;
+	success&= UNIT_TEST_CHECK(std::abs(result.writtenFrames[afterPauseIndex].fittedTimestampUs
+									   - result.writtenFrames[afterPauseIndex].captureTimestampUs)
+							  < 3000);
+
+	PoseTrack track;
+	success&= UNIT_TEST_CHECK(track.loadFromFile(fixture.root / "movie.pose.json"));
+	success&= UNIT_TEST_CHECK((int64_t)track.getFrameCount() == frameCount);
+	FrameMap frameMap;
+	success&= UNIT_TEST_CHECK(frameMap.loadFromFile(fixture.root / "movie.frames.json"));
+	success&= UNIT_TEST_CHECK((int64_t)frameMap.getRecordCount() == frameCount);
+	const std::vector<int64_t>* clientFrameIndices= frameMap.findClientFrameIndices("client");
+	success&= UNIT_TEST_CHECK(clientFrameIndices != nullptr && (int64_t)clientFrameIndices->size() == frameCount);
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+	for (int64_t index= 0; index < frameCount; ++index)
+	{
+		// A held record keeps the pose, the capture time and the frame indices of the frame it holds
+		const int64_t packetIndex= index < pauseArrival                ? index
+								   : index < pauseArrival + heldFrames ? pauseArrival - 1
+																	   : index - heldFrames;
+		success&= UNIT_TEST_CHECK(track.getFrame(index).cameraToWorld[3].z == static_cast<float>(packetIndex));
+		success&=
+			UNIT_TEST_CHECK(track.getFrame(index).captureTimestampUs == result.writtenFrames[index].captureTimestampUs);
+		success&= UNIT_TEST_CHECK(track.getFrame(index).timeUs == result.writtenFrames[index].timeUs);
+		success&= UNIT_TEST_CHECK(frameMap.getFrameIndex(index) == 500 + packetIndex);
+		success&= UNIT_TEST_CHECK((*clientFrameIndices)[index] == 1000 + packetIndex);
+	}
+
+	// The plate and the extra movie show the held frame through the pause
+	for (const std::filesystem::path& moviePath : {result.mediaPath, result.extraMovies[0].mediaPath})
+	{
+		MovieDecoder decoder;
+		success&= UNIT_TEST_CHECK(decoder.open(moviePath));
+		cv::Mat frame;
+		int64_t ptsUs= 0;
+		int64_t decodedCount= 0;
+		while (decoder.readNext(frame, ptsUs))
+		{
+			const int64_t packetIndex= decodedCount < pauseArrival                ? decodedCount
+									   : decodedCount < pauseArrival + heldFrames ? pauseArrival - 1
+																				  : decodedCount - heldFrames;
+			success&= UNIT_TEST_CHECK(centrePixelMatches(frame, movieFrameColor((int)(packetIndex % 24)), 6));
+			++decodedCount;
+		}
+		success&= UNIT_TEST_CHECK(decodedCount == frameCount);
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool video_recording_test_take_encoder_takes_the_frames_after_a_pause()
+{
+	UNIT_TEST_BEGIN("the frames after a pause wait outside the queue until the timeline places them, are taken and "
+					"written, and enter the queue together without making the next frame drop")
+
+	VideoRecordingFixtureDir fixture;
+	const double rate= 30.0;
+	const int64_t startUs= 7000000;
+	const int steadyFrames= 40;
+	const int64_t heldFrames= 12;
+	auto makePacket= [&](int64_t slot, int64_t index)
+	{
+		TakeFramePacket packet;
+		packet.bgr= cv::Mat(k_movieHeight, k_movieWidth, CV_8UC3, movieFrameColor((int)(index % 24)));
+		packet.captureTimestampUs= startUs + std::llround((double)slot * 1.0e6 / rate);
+		return packet;
+	};
+
+	TakeEncoderJob job;
+	job.stemPath= fixture.root / "movie";
+	job.sessionId= "session-batch";
+	job.fps= rate;
+	job.bStampMeasuredRate= true;
+	// A queue of one, which a batch of frames entering together would fill for the frames after it
+	job.maxQueuedFrames= 1;
+	job.maxQueuedFramesWhileOpening= 1;
+
+	TakeEncoder encoder;
+	success&= UNIT_TEST_CHECK(encoder.start(job));
+	// A steady run, each frame written before the next, so the queue holds none when the pause comes
+	for (int index= 0; index < steadyFrames; ++index)
+	{
+		success&= UNIT_TEST_CHECK(encoder.pushFrame(makePacket(index, index)));
+		const auto deadline= std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (encoder.getFramesWritten() <= index && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	}
+	success&= UNIT_TEST_CHECK(encoder.getFramesWritten() == steadyFrames && !encoder.isOpening());
+
+	// The frames after a 400 ms pause wait for the lookahead, so each is taken while the queue is empty
+	int64_t index= steadyFrames;
+	for (; index < steadyFrames + k_pauseLookaheadArrivals - 1; ++index)
+	{
+		success&= UNIT_TEST_CHECK(encoder.pushFrame(makePacket(index + heldFrames, index)));
+	}
+	success&= UNIT_TEST_CHECK(encoder.getArrivalsAwaitingPlace() == k_pauseLookaheadArrivals - 1);
+	success&= UNIT_TEST_CHECK(encoder.getFramesWritten() == steadyFrames);
+	// The last arrival of the lookahead places them all, and the frame right after is still taken
+	success&= UNIT_TEST_CHECK(encoder.pushFrame(makePacket(index + heldFrames, index)));
+	++index;
+	success&= UNIT_TEST_CHECK(encoder.getArrivalsAwaitingPlace() == 0);
+	success&= UNIT_TEST_CHECK(encoder.pushFrame(makePacket(index + heldFrames, index)));
+	++index;
+
+	const TakeEncoderResult result= encoder.takeResult();
+	printf("      %lld frames written, %lld held, %lld dropped\n", (long long)result.framesWritten,
+		   (long long)result.framesHeld, (long long)encoder.getFramesDropped());
+	success&= UNIT_TEST_CHECK(encoder.getFramesDropped() == 0);
+	success&= UNIT_TEST_CHECK(result.bOk && result.framesHeld == heldFrames);
+	success&= UNIT_TEST_CHECK(result.framesWritten == index + heldFrames);
 
 	UNIT_TEST_COMPLETE()
 }
@@ -1794,10 +2374,14 @@ bool run_video_recording_tests()
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_writes_movie_track_and_map);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_measured_frame_rate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_plate_zero_settles_from_the_first_arrivals);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_timeline_places_pauses);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_frame_timeline_on_real_spacing);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_mp4_stamp_on_hand_built_movies);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_stamps_measured_rate);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_writes_frames_on_the_line);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_drops_extra_movie_frames_with_the_plate);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_holds_frames_through_a_pause);
+	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_takes_the_frames_after_a_pause);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_keeps_frames_while_movies_open);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_encoder_leaves_the_opening_queue);
 	UNIT_TEST_MODULE_CALL_TEST(video_recording_test_take_recorder_start_and_stop);
