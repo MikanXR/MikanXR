@@ -5,7 +5,9 @@
 #include "cgltf_write.h"
 
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <system_error>
@@ -129,6 +131,61 @@ bool validateMesh(const GlbMeshWriter::MeshData& mesh, size_t imageCount)
 	}
 
 	return true;
+}
+
+// Scales a vector to unit length. False when it is too short, or not finite, to have a direction.
+bool tryMakeUnit(const glm::vec3& vector, glm::vec3& outUnit)
+{
+	constexpr float k_minLength= 1e-12f;
+	const float length= glm::length(vector);
+	if (!std::isfinite(length) || length <= k_minLength)
+	{
+		return false;
+	}
+
+	outUnit= vector / length;
+	return true;
+}
+
+// glTF requires unit normals, and a strict reader refuses the whole model over one that isn't. Model
+// files carry zero ones on triangles with no area. A normal with no direction takes the normal of a
+// triangle that uses the vertex, or up when all of those have no area.
+std::vector<glm::vec3> makeUnitNormals(const GlbMeshWriter::MeshData& mesh)
+{
+	std::vector<glm::vec3> unitNormals(mesh.normals.size(), glm::vec3(0.f, 1.f, 0.f));
+	std::vector<bool> needsTriangle(mesh.normals.size(), false);
+	for (size_t vertexIndex= 0; vertexIndex < mesh.normals.size(); ++vertexIndex)
+	{
+		needsTriangle[vertexIndex]= !tryMakeUnit(mesh.normals[vertexIndex], unitNormals[vertexIndex]);
+	}
+
+	for (size_t corner= 0; corner < mesh.indices.size(); corner+= 3)
+	{
+		const uint32_t* triangle= &mesh.indices[corner];
+		if (!needsTriangle[triangle[0]] && !needsTriangle[triangle[1]] && !needsTriangle[triangle[2]])
+		{
+			continue;
+		}
+
+		const glm::vec3& origin= mesh.vertices[triangle[0]];
+		glm::vec3 triangleNormal;
+		if (!tryMakeUnit(glm::cross(mesh.vertices[triangle[1]] - origin, mesh.vertices[triangle[2]] - origin),
+						 triangleNormal))
+		{
+			continue;
+		}
+
+		for (int vertex= 0; vertex < 3; ++vertex)
+		{
+			if (needsTriangle[triangle[vertex]])
+			{
+				unitNormals[triangle[vertex]]= triangleNormal;
+				needsTriangle[triangle[vertex]]= false;
+			}
+		}
+	}
+
+	return unitNormals;
 }
 }; // namespace GlbMeshWriterUtils
 
@@ -304,9 +361,10 @@ bool GlbMeshWriter::writeToBytes(const std::vector<MeshData>& meshes, const std:
 
 		if (bHasNormals)
 		{
-			cgltf_accessor* normalAccessor= addAccessor(
-				meshData.normals.data(), meshData.normals.size() * sizeof(glm::vec3), cgltf_buffer_view_type_vertices,
-				cgltf_type_vec3, cgltf_component_type_r_32f, meshData.normals.size());
+			const std::vector<glm::vec3> unitNormals= GlbMeshWriterUtils::makeUnitNormals(meshData);
+			cgltf_accessor* normalAccessor=
+				addAccessor(unitNormals.data(), unitNormals.size() * sizeof(glm::vec3), cgltf_buffer_view_type_vertices,
+							cgltf_type_vec3, cgltf_component_type_r_32f, unitNormals.size());
 			addAttribute(normalName, cgltf_attribute_type_normal, normalAccessor);
 		}
 

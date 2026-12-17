@@ -395,6 +395,7 @@ The reply is `model/gltf-binary`, written by `GlbMeshWriter::writeToBytes` from 
 
 - one mesh and one node per triangulated mesh under one scene
 - positions in the editor's world convention with no axis conversion, the same as the occlusion mesh GLB
+- normals at unit length, as glTF requires. A zero-length one, which model files carry on triangles with no area, takes the normal of a triangle that uses the vertex, or up.
 - texcoords stored V-down, as glTF requires
 - each mesh's diffuse texture embedded in the binary chunk as an image `bufferView`, with a material naming it as `baseColorTexture` under `KHR_materials_unlit`. PNG and JPEG files are embedded as they are, other formats are re-encoded as PNG, and a mesh with no texture file has no material.
 

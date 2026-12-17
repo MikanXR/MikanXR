@@ -14,6 +14,7 @@ class GlbMeshWriter
 public:
 	// One triangle list. Positions and winding are written as given, since glTF shares the editor's
 	// right-handed Y-up frame. Normals and texcoords are written only when there is one per vertex.
+	// Normals are written at unit length, and one with no direction is replaced.
 	// Texcoords are taken V-up (the OBJ convention) and stored V-down as glTF requires.
 	struct MeshData
 	{
