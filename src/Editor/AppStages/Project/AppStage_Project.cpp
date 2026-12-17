@@ -38,6 +38,7 @@
 #include "MkStateStack.h"
 #include "ModalMessageBox/ModalDialog_MessageBox.h"
 #include "ModalMessageBox/ModalDialog_ScriptErrors.h"
+#include "ModalSelectCamera/ModalDialog_SelectCamera.h"
 #include "ProjectAssetCatalog.h"
 #include "ProjectConfig.h"
 #include "ProjectManager.h"
@@ -1470,6 +1471,15 @@ bool AppStage_Project::handleRemoteControlCommand(const std::string& command,
 	{
 		// TODO: Implement script removal - need to determine component ID parameter handling
 		return true;
+	}
+	else if (command == "select_camera")
+	{
+		// Answers the camera dialog some component functions open
+		auto* cameraDialog= dynamic_cast<ModalDialog_SelectCamera*>(getCurrentModalDialog());
+		if (cameraDialog == nullptr || parameters.size() != 1)
+			return false;
+
+		return cameraDialog->selectCameraById((MikanCameraID)std::atoi(parameters[0].c_str()));
 	}
 	else if (command == "select_asset")
 	{

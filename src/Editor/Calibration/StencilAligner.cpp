@@ -1,224 +1,309 @@
-#include "StencilComponent.h"
-#include "StencilUtils.h"
+#include "StencilAligner.h"
 #include "CalibrationRenderHelpers.h"
-#include "CalibrationPatternFinder.h"
 #include "CameraComponent.h"
 #include "CameraMath.h"
 #include "Colors.h"
+#include "IMkShader.h"
+#include "IMkStaticMeshInstance.h"
+#include "IMkTriangulatedMesh.h"
+#include "IMkVertexDefinition.h"
+#include "Logger.h"
 #include "MikanLineRenderer.h"
+#include "MikanRenderModelResource.h"
 #include "MikanTextRenderer.h"
-#include "InputManager.h"
-#include "StencilAligner.h"
-#include "MainWindow.h"
-#include "MathTypeConversion.h"
-#include "MathOpenCV.h"
-#include "MathUtility.h"
-#include "MathGLM.h"
+#include "MkMaterial.h"
+#include "MkMaterialInstance.h"
 #include "ModelStencilComponent.h"
-#include "TransformComponent.h"
 #include "TextStyle.h"
 #include "VideoFrameDistortionView.h"
 #include "VideoSourceComponent.h"
-#include "VRDeviceComponent.h"
+
+#include "glm/ext/matrix_transform.hpp"
+#include "glm/geometric.hpp"
 
 #include <algorithm>
-#include <atomic>
-#include <thread>
+#include <cmath>
 
-#include "opencv2/opencv.hpp"
-#include "opencv2/calib3d/calib3d.hpp"
-
-struct StencilAlignmentState
-{
-	// Static Input
-	MikanMonoIntrinsics inputCameraIntrinsics;
-
-	// Sample State
-	t_opencv_point2d_list pixelSamples;
-	t_opencv_point3d_list cvLocalVertexSamples;
-	std::vector<glm::vec3> glLocalVertexSamples;
-
-	void init(VideoSourceComponentPtr videoSourceComponent)
-	{
-		// Get the current mono camera intrinsics being used by the video source
-		MikanVideoSourceIntrinsics cameraIntrinsics;
-		videoSourceComponent->getCameraIntrinsics(cameraIntrinsics);
-		assert(cameraIntrinsics.intrinsics_type == MikanIntrinsicsType::MONO_CAMERA_INTRINSICS);
-		inputCameraIntrinsics= cameraIntrinsics.getMonoIntrinsics();
-
-		resetCalibration();
-	}
-
-	void resetCalibration()
-	{
-		pixelSamples.clear();
-		cvLocalVertexSamples.clear();
-		glLocalVertexSamples.clear();
-	}
-};
-
-//-- MonoDistortionCalibrator ----
 StencilAligner::StencilAligner(CameraComponentPtr cameraComponent, VideoFrameDistortionView* distortionView,
 							   ModelStencilComponentPtr modelStencil)
-	: m_calibrationState(new StencilAlignmentState)
-	, m_cameraComponent(cameraComponent)
+	: m_cameraComponent(cameraComponent)
 	, m_distortionView(distortionView)
 	, m_modelStencil(modelStencil)
 {
-	// Private calibration state
-	m_calibrationState->init(distortionView->getVideoSourceComponent());
 }
 
-StencilAligner::~StencilAligner() { delete m_calibrationState; }
-
-bool StencilAligner::hasFinishedPointSampling() const
+bool StencilAligner::beginCapture()
 {
-	return m_calibrationState->pixelSamples.size() >= DESIRED_SAMPLE_COUNT
-		   && m_calibrationState->cvLocalVertexSamples.size() >= DESIRED_SAMPLE_COUNT;
+	m_pairs.clear();
+	m_outlines.clear();
+	m_visibleEdges.clear();
+	m_bHasPendingPixel= false;
+	m_bOutlineLineOpen= false;
+	m_result= StencilPoseResult();
+	m_lastSolve= ePoseSource::original;
+
+	MikanVideoSourceIntrinsics cameraIntrinsics;
+	m_distortionView->getVideoSourceComponent()->getCameraIntrinsics(cameraIntrinsics);
+	glm::mat4 cameraPose(1.f);
+	if (cameraIntrinsics.intrinsics_type != MikanIntrinsicsType::MONO_CAMERA_INTRINSICS
+		|| !m_cameraComponent->getWorldSpaceAperturePose(cameraPose))
+	{
+		return false;
+	}
+
+	const MikanMonoIntrinsics& monoIntrinsics= cameraIntrinsics.getMonoIntrinsics();
+	m_pictureWidth= (int)monoIntrinsics.pixel_width;
+	m_pictureHeight= (int)monoIntrinsics.pixel_height;
+
+	// The distortion view shows the undistorted picture, so the clicks are in the undistorted camera
+	float fx= 0.f;
+	float fy= 0.f;
+	float cx= 0.f;
+	float cy= 0.f;
+	float skew= 0.f;
+	extractCameraIntrinsicMatrixParameters(monoIntrinsics.undistorted_camera_matrix, fx, fy, cx, cy, skew);
+	StencilPoseCamera camera;
+	camera.intrinsics= {fx, fy, cx, cy};
+	camera.cameraToWorld= glm::dmat4(cameraPose);
+	m_solver.setCamera(camera);
+
+	// Split the stencil's transform into a rigid pose and a scale
+	m_originalPose= glm::dmat4(m_modelStencil->getWorldTransform());
+	for (int axis= 0; axis < 3; ++axis)
+	{
+		m_scale[axis]= glm::length(glm::dvec3(m_originalPose[axis]));
+		if (!(m_scale[axis] > 0.0))
+			return false;
+		m_originalPose[axis]/= m_scale[axis];
+	}
+
+	TriangleMesh mesh;
+	if (!buildModelMesh(mesh) || !m_solver.setMesh(mesh))
+		return false;
+
+	// Set pieces mostly stand the way their model does, so a stencil that stands upright now
+	// starts out keeping its tilt. Any of the model's axes can be its up.
+	const double k_uprightDot= std::cos(glm::radians(1.0));
+	m_bUpright= false;
+	for (int axis= 0; axis < 3; ++axis)
+	{
+		m_bUpright|= std::abs(m_originalPose[axis].y) > k_uprightDot;
+	}
+
+	setPose(m_originalPose, ePoseSource::original);
+	return true;
 }
 
-void StencilAligner::resetCalibrationState() { m_calibrationState->resetCalibration(); }
+bool StencilAligner::buildModelMesh(TriangleMesh& outMesh) const
+{
+	MikanRenderModelResourcePtr modelResource= m_modelStencil->getRenderModelResource();
+	if (!modelResource)
+		return false;
 
+	for (int meshIndex= 0; meshIndex < modelResource->getTriangulatedMeshCount(); ++meshIndex)
+	{
+		IMkTriangulatedMeshPtr triMesh= modelResource->getTriangulatedMesh(meshIndex);
+		IMkVertexDefinitionConstPtr vertexDefinition=
+			triMesh->getMaterialInstance()->getMaterial()->getProgram()->getVertexDefinition();
+		const IMkVertexAttribute* positionAttribute=
+			vertexDefinition->getFirstAttributeBySemantic(eVertexSemantic::position);
+		if (positionAttribute == nullptr || triMesh->getIndexPerElementCount() != 3)
+		{
+			MIKAN_LOG_WARNING("StencilAligner::buildModelMesh") << "Skipping a mesh with no triangles or positions";
+			continue;
+		}
+
+		const uint32_t baseVertex= (uint32_t)outMesh.vertices.size();
+		const uint8_t* positionData= triMesh->getVertexData() + positionAttribute->getOffset();
+		for (uint32_t i= 0; i < triMesh->getVertexCount(); ++i)
+		{
+			const glm::vec3& position= *(const glm::vec3*)(positionData + i * vertexDefinition->getVertexSize());
+			outMesh.vertices.push_back(position * glm::vec3(m_scale));
+		}
+
+		const uint8_t* indexData= triMesh->getIndexData();
+		const bool bShortIndices= triMesh->getIndexSize() == sizeof(uint16_t);
+		for (size_t i= 0; i < triMesh->getElementCount() * 3; ++i)
+		{
+			const uint32_t index=
+				bShortIndices ? (uint32_t)((const uint16_t*)indexData)[i] : ((const uint32_t*)indexData)[i];
+			outMesh.indices.push_back(baseVertex + index);
+		}
+	}
+
+	return outMesh.getTriangleCount() > 0;
+}
+
+// -- Points ----
 void StencilAligner::samplePixel(const glm::vec2& pixel)
 {
-	const cv::Point2d cv_pointSample(pixel.x, pixel.y);
-
-	m_calibrationState->pixelSamples.push_back(cv_pointSample);
+	m_pendingPixel= pixel;
+	m_bHasPendingPixel= true;
 }
 
 void StencilAligner::sampleVertex(const glm::vec3& localVertex)
 {
-	// Convert the local vertex to OpenCV coordinates
-	// * Mikan units are in meters, but SolvePnP want points in millimeters
-	// * Convert from OpenGL coordinate system to OpenCV coordinate system
-	// (x, y, z) -> (x, -y, -z)
-	const cv::Point3d cv_localVertex(localVertex.x * k_meters_to_millimeters, -localVertex.y * k_meters_to_millimeters,
-									 -localVertex.z * k_meters_to_millimeters);
+	if (!m_bHasPendingPixel)
+		return;
 
-	m_calibrationState->cvLocalVertexSamples.push_back(cv_localVertex);
-	m_calibrationState->glLocalVertexSamples.push_back(localVertex);
+	StencilPointPair pair;
+	pair.pixel= glm::dvec2(m_pendingPixel);
+	pair.modelPoint= glm::dvec3(localVertex) * m_scale;
+	m_pairs.push_back(pair);
+	m_bHasPendingPixel= false;
+
+	solvePoints();
 }
 
-bool StencilAligner::computeStencilTransform(glm::mat4& outStencilTransform)
+void StencilAligner::removePair(int pairIndex)
 {
-	if (m_calibrationState->pixelSamples.size() < DESIRED_SAMPLE_COUNT
-		|| m_calibrationState->cvLocalVertexSamples.size() < DESIRED_SAMPLE_COUNT)
-		return false;
+	if (pairIndex < 0 || pairIndex >= getPairCount())
+		return;
 
-	// Make sure mono camera intrinsics are available
-	MikanVideoSourceIntrinsics cameraIntrinsics;
-	m_distortionView->getVideoSourceComponent()->getCameraIntrinsics(cameraIntrinsics);
-	if (cameraIntrinsics.intrinsics_type != MikanIntrinsicsType::MONO_CAMERA_INTRINSICS)
+	m_pairs.erase(m_pairs.begin() + pairIndex);
+	solvePoints();
+}
+
+int StencilAligner::getMinPairCount() const
+{
+	return m_bUpright ? StencilPoseSolver::k_minUprightPairs : StencilPoseSolver::k_minFreePairs;
+}
+
+void StencilAligner::solvePoints()
+{
+	// The original pose carries the tilt that upright keeps, which an earlier free solve may have lost
+	m_result= m_solver.solvePoints(m_pairs, m_originalPose, m_bUpright);
+	m_lastSolve= ePoseSource::points;
+
+	const bool bSolved= m_result.status == eStencilPoseStatus::solved;
+	setPose(bSolved ? m_result.modelToWorld : m_originalPose, bSolved ? ePoseSource::points : ePoseSource::original);
+}
+
+// -- Upright ----
+void StencilAligner::setUpright(bool bUpright)
+{
+	if (bUpright != m_bUpright)
 	{
-		return false;
+		m_bUpright= bUpright;
+		solvePoints();
 	}
+}
 
-	// Given an object model and the image points samples we could be able to compute
-	// a position and orientation of the calibration pattern relative to the camera
-	cv::Quatd cv_cameraToStencilRot;
-	cv::Vec3d cv_cameraToStencilVecMM; // Millimeters
-	const auto& monoIntrinsics= cameraIntrinsics.getMonoIntrinsics();
-	if (!computeOpenCVCameraRelativePatternTransform(monoIntrinsics, m_calibrationState->pixelSamples,
-													 m_calibrationState->cvLocalVertexSamples, cv_cameraToStencilRot,
-													 cv_cameraToStencilVecMM))
+// -- Outline ----
+void StencilAligner::addOutlinePoint(const glm::vec2& pixel)
+{
+	if (!m_bOutlineLineOpen)
 	{
-		return false;
+		m_outlines.emplace_back();
+		m_bOutlineLineOpen= true;
 	}
+	m_outlines.back().push_back(glm::dvec2(pixel));
+}
 
-	// Convert OpenCV pose (in mm) to OpenGL pose (in meters)
-	glm::dmat4 cameraToStencilXform;
-	convertOpenCVCameraRelativePoseToGLMMat(cv_cameraToStencilRot, cv_cameraToStencilVecMM, cameraToStencilXform);
+void StencilAligner::undoOutlinePoint()
+{
+	if (m_outlines.empty())
+		return;
 
-	// Compute world transform from the current camera pose
-	glm::mat4 cameraPose;
-	if (!m_cameraComponent->getWorldSpaceAperturePose(cameraPose))
+	m_outlines.back().pop_back();
+	if (m_outlines.back().empty())
 	{
-		return false;
+		m_outlines.pop_back();
 	}
+	m_bOutlineLineOpen= !m_outlines.empty();
+}
 
-	outStencilTransform= glm_composite_xform(cameraToStencilXform, cameraPose);
+void StencilAligner::clearOutline()
+{
+	m_outlines.clear();
+	m_bOutlineLineOpen= false;
+}
 
+bool StencilAligner::hasOutline() const
+{
+	return std::any_of(m_outlines.begin(), m_outlines.end(),
+					   [](const StencilOutline& outline) { return outline.size() >= 2; });
+}
+
+bool StencilAligner::refineWithOutline()
+{
+	m_result= m_solver.refineOutline(m_outlines, m_pairs, m_pose, m_bUpright);
+	m_lastSolve= ePoseSource::outline;
+	if (m_result.status != eStencilPoseStatus::solved)
+		return false;
+
+	setPose(m_result.modelToWorld, ePoseSource::outline);
 	return true;
 }
 
-void StencilAligner::renderPixelSamples()
+// -- Result ----
+void StencilAligner::setPose(const glm::dmat4& pose, ePoseSource source)
 {
-	int frameWidth= 0, frameHeight= 0;
-	if (!m_cameraComponent->getAperturePixelDimensions(frameWidth, frameHeight))
-		return;
+	m_pose= pose;
+	m_poseSource= source;
+	m_visibleEdges= m_solver.computeVisibleEdges(pose);
+}
 
+glm::mat4 StencilAligner::getStencilTransform() const { return glm::mat4(glm::scale(m_pose, m_scale)); }
+
+// -- Rendering ----
+void StencilAligner::renderPictureMarks() const
+{
 	IMkGraphicsContext* graphicsContext= m_cameraComponent->getGraphicsContext();
+	const float width= (float)m_pictureWidth;
+	const float height= (float)m_pictureHeight;
 
-	glm::vec3 glm_points[4];
-	const int pointCount= (int)m_calibrationState->pixelSamples.size();
-	assert(pointCount <= 4);
-
-	for (int i= 0; i < pointCount; i++)
+	// The model's edges, dimmer while the stencil is still where it was
+	const glm::vec3 edgeColor= m_poseSource == ePoseSource::original ? Colors::DarkGray : Colors::Green;
+	for (const StencilEdgeSegment& segment : m_visibleEdges)
 	{
-		const cv::Point2f& imagePoint= m_calibrationState->pixelSamples[i];
+		drawSegment2d(graphicsContext, width, height, glm::vec3(segment.start, 0.5), glm::vec3(segment.end, 0.5),
+					  edgeColor, edgeColor);
+	}
 
-		glm_points[i]= glm::vec3(imagePoint.x, imagePoint.y, 0.5f);
-
-		TextStyle style= getDefaultTextStyle();
-		style.horizontalAlignment= eHorizontalTextAlignment::Middle;
-		style.verticalAlignment= eVerticalTextAlignment::Bottom;
-		drawTextAtCameraPosition(graphicsContext, style, frameWidth, frameHeight, glm_points[i], L"P%d", i);
-
-		if (i > 0)
+	for (const StencilOutline& outline : m_outlines)
+	{
+		for (size_t i= 0; i < outline.size(); ++i)
 		{
-			glm::vec3 color= Colors::White;
-			switch (i)
+			const glm::vec3 point(outline[i], 0.5);
+			if (i > 0)
 			{
-			case 1:
-				color= Colors::Red;
-				break;
-			case 2:
-				color= Colors::Green;
-				break;
-			case 3:
-				color= Colors::Blue;
-				break;
+				drawSegment2d(graphicsContext, width, height, glm::vec3(outline[i - 1], 0.5), point, Colors::Magenta,
+							  Colors::Magenta);
 			}
-			drawSegment2d(graphicsContext, frameWidth, frameHeight, glm_points[0], glm_points[i], color, color);
+			drawPointList2d(graphicsContext, width, height, &point, 1, Colors::Magenta, 4.f);
 		}
 	}
 
-	drawPointList2d(graphicsContext, frameWidth, frameHeight, glm_points, pointCount, Colors::Yellow, 2.f);
+	TextStyle style= getDefaultTextStyle();
+	style.horizontalAlignment= eHorizontalTextAlignment::Middle;
+	style.verticalAlignment= eVerticalTextAlignment::Bottom;
+	for (int i= 0; i < getPairCount(); ++i)
+	{
+		const glm::vec3 point(m_pairs[i].pixel, 0.5);
+		drawPointList2d(graphicsContext, width, height, &point, 1, Colors::Yellow, 6.f);
+		drawTextAtCameraPosition(graphicsContext, style, width, height, point, L"%d", i + 1);
+	}
+	if (m_bHasPendingPixel)
+	{
+		const glm::vec3 point(m_pendingPixel, 0.5f);
+		drawPointList2d(graphicsContext, width, height, &point, 1, Colors::Orange, 6.f);
+	}
 }
 
-void StencilAligner::renderVertexSamples()
+void StencilAligner::renderModelMarks() const
 {
 	IMkGraphicsContext* graphicsContext= m_cameraComponent->getGraphicsContext();
+	const glm::mat4 scaledModelToWorld(m_originalPose);
 
-	const glm::mat4& xform= m_modelStencil->getWorldTransform();
-	const int pointCount= (int)m_calibrationState->glLocalVertexSamples.size();
-
-	for (int i= 0; i < pointCount; i++)
+	TextStyle style= getDefaultTextStyle();
+	style.horizontalAlignment= eHorizontalTextAlignment::Middle;
+	style.verticalAlignment= eVerticalTextAlignment::Bottom;
+	for (int i= 0; i < getPairCount(); ++i)
 	{
-		const glm::vec3& localVertex= m_calibrationState->glLocalVertexSamples[i];
-		glm::vec3 worldVertex= glm::vec3(xform * glm::vec4(localVertex, 1.f));
-
-		TextStyle style= getDefaultTextStyle();
-		style.horizontalAlignment= eHorizontalTextAlignment::Middle;
-		style.verticalAlignment= eVerticalTextAlignment::Bottom;
-		drawTextAtWorldPosition(graphicsContext, style, worldVertex, L"P%d", i);
-
-		if (i > 0)
-		{
-			glm::vec3 color= Colors::White;
-			switch (i)
-			{
-			case 1:
-				color= Colors::Red;
-				break;
-			case 2:
-				color= Colors::Green;
-				break;
-			case 3:
-				color= Colors::Blue;
-				break;
-			}
-			drawSegment(graphicsContext, xform, m_calibrationState->glLocalVertexSamples[0], localVertex, color, color);
-		}
+		const glm::vec3 modelPoint(m_pairs[i].modelPoint);
+		drawPoint(graphicsContext, scaledModelToWorld, modelPoint, Colors::Yellow, 6.f);
+		drawTextAtWorldPosition(graphicsContext, style, glm::vec3(scaledModelToWorld * glm::vec4(modelPoint, 1.f)),
+								L"%d", i + 1);
 	}
 }
