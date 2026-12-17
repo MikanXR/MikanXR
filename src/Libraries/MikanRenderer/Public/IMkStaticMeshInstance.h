@@ -19,3 +19,8 @@ public:
 };
 
 MIKAN_RENDERER_FUNC(IMkStaticMeshInstancePtr) createMkStaticMeshInstance(const std::string& name, IMkMeshConstPtr mesh);
+// Draws the mesh with a copy of the given material instance in place of the mesh's own. The material
+// has to read the vertex layout the mesh was built with.
+MIKAN_RENDERER_FUNC(IMkStaticMeshInstancePtr)
+createMkStaticMeshInstance(const std::string& name, IMkMeshConstPtr mesh,
+						   MkMaterialInstanceConstPtr overrideMaterialInstance);

@@ -9,11 +9,11 @@ class GlStaticMeshInstance : public std::enable_shared_from_this<GlStaticMeshIns
 public:
 	GlStaticMeshInstance()= delete;
 
-	GlStaticMeshInstance(const std::string& name, IMkMeshConstPtr mesh)
+	GlStaticMeshInstance(const std::string& name, IMkMeshConstPtr mesh, MkMaterialInstanceConstPtr materialInstance)
 		: m_name(name)
 		, m_visible(true)
 		, m_mesh(mesh)
-		, m_materialInstance(createMkMaterialInstance(mesh->getMaterialInstance()))
+		, m_materialInstance(createMkMaterialInstance(materialInstance))
 		, m_modelMatrix(glm::mat4(1.f))
 		, m_normalMatrix(glm::mat4(1.f))
 	{
@@ -111,5 +111,11 @@ private:
 
 IMkStaticMeshInstancePtr createMkStaticMeshInstance(const std::string& name, IMkMeshConstPtr mesh)
 {
-	return std::make_shared<GlStaticMeshInstance>(name, mesh);
+	return std::make_shared<GlStaticMeshInstance>(name, mesh, mesh->getMaterialInstance());
+}
+
+IMkStaticMeshInstancePtr createMkStaticMeshInstance(const std::string& name, IMkMeshConstPtr mesh,
+													MkMaterialInstanceConstPtr overrideMaterialInstance)
+{
+	return std::make_shared<GlStaticMeshInstance>(name, mesh, overrideMaterialInstance);
 }
