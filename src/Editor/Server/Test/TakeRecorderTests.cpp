@@ -1212,11 +1212,14 @@ bool take_recorder_test_stem_follows_the_steady_run_after_a_stall()
 			   (long long)(clickFrame + heldFrames));
 		success&= UNIT_TEST_CHECK(std::abs(clickPlateUs - framePlateUs) < 3000.0);
 
-		// The stem runs on through the held frames to the plate's end
-		const double plateSamples= (double)frameCount * (double)k_testRate / frameRate;
-		printf("      shot %d: the stem holds %zu samples, the plate lasts %.1f\n", shotIndex + 1, samples.size(),
-			   plateSamples);
-		success&= UNIT_TEST_CHECK(std::abs((double)samples.size() - plateSamples) <= 2.0);
+		// The stem runs on through the held frames to the plate's end, within two samples. Its anchors place it on the
+		// plate, since a plate left at the nominal rate lasts a little longer or shorter than the sound does.
+		const double stemEndUs=
+			convertTestStemFrameToPlateUs(shot["audio"]["stems"][0]["anchors"], (int64_t)samples.size());
+		const double plateEndUs= (double)frameCount * 1.0e6 / frameRate;
+		printf("      shot %d: the stem ends %.3f ms from the plate's end\n", shotIndex + 1,
+			   (stemEndUs - plateEndUs) / 1000.0);
+		success&= UNIT_TEST_CHECK(std::abs(stemEndUs - plateEndUs) <= 2.0e6 / (double)k_testRate);
 	}
 
 	// A client's avatar posed on every frame it published joins every frame of the first shot, the held ones too,

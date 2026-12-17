@@ -892,10 +892,11 @@ void TakeEncoder::threadMain(std::shared_ptr<TakeEncoderJob> job)
 				heldRunIndex= 0;
 			}
 			++heldRunIndex;
-			fittedTimestampUs= std::max(heldRunStartUs
-											+ std::llround((double)(heldRunEndUs - heldRunStartUs)
-														   * (double)heldRunIndex / (double)(heldRunLength + 1)),
-										previousFittedUs + 1);
+			fittedTimestampUs=
+				std::max<int64_t>(heldRunStartUs
+									  + std::llround((double)(heldRunEndUs - heldRunStartUs) * (double)heldRunIndex
+													 / (double)(heldRunLength + 1)),
+								  previousFittedUs + 1);
 		}
 		else if (index > 0)
 		{
