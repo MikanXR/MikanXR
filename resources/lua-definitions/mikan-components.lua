@@ -547,6 +547,56 @@ ModelShapeSystem = nil
 SurfaceShapeSystem = nil
 
 ------------------------------------------------------------------------
+-- CEFTextureSourceComponent : MikanComponent
+------------------------------------------------------------------------
+
+---@class CEFTextureSourceComponent : MikanComponent
+---@field url string The page the browser source opens, saved with the project. Setting it navigates (read/write)
+---@field browserUrl string Where the page is now, which browsing can move away from url (read-only)
+---@field isLoading boolean Whether the page is still loading (read-only)
+local CEFTextureSourceComponent = {}
+
+--- Load the current page again.
+function CEFTextureSourceComponent:reload() end
+
+--- Press and release one key on the page: "Left", "Right", "Up", "Down", "Space", "Enter", "Escape", "Tab",
+--- "Backspace", "Delete", "Home", "End", "PageUp", "PageDown", a letter, a digit, or "F1" to "F12", in any case.
+--- A key press, not typed text: a page's key handlers see it and a text field gets no character.
+---@param keyName string
+---@return boolean pressed False for a name that maps to no key, or while no browser is open
+function CEFTextureSourceComponent:sendKey(keyName) end
+
+------------------------------------------------------------------------
+-- CEFTextureSourceSystem — singleton injected by ProjectScriptContext
+------------------------------------------------------------------------
+
+---@class CEFTextureSourceSystem
+local CEFTextureSourceSystem = {}
+
+--- Get a CEFTextureSourceComponent by its texture source ID.
+---@param id integer
+---@return CEFTextureSourceComponent
+function CEFTextureSourceSystem:getTextureSourceById(id) end
+
+--- Get a CEFTextureSourceComponent by its name.
+---@param name string
+---@return CEFTextureSourceComponent
+function CEFTextureSourceSystem:getTextureSourceByName(name) end
+
+--- Get the total number of browser texture sources in the system.
+---@return integer
+function CEFTextureSourceSystem:getTextureSourceCount() end
+
+--- Get a CEFTextureSourceComponent at a zero-based index.
+---@param index integer
+---@return CEFTextureSourceComponent
+function CEFTextureSourceSystem:getTextureSourceAtIndex(index) end
+
+--- The CEFTextureSourceSystem singleton.
+---@type CEFTextureSourceSystem
+CEFTextureSourceSystem = nil
+
+------------------------------------------------------------------------
 -- OutputComponent : MikanComponent
 ------------------------------------------------------------------------
 

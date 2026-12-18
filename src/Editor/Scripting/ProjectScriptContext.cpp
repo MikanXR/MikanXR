@@ -7,6 +7,8 @@
 #include "CameraObjectSystem.h"
 #include "CompositorObjectSystem.h"
 #include "CameraComponent.h"
+#include "CEFTextureSourceComponent.h"
+#include "CEFTextureSourceSystem.h"
 #include "CompositorComponent.h"
 #include "OutputComponent.h"
 #include "RTPOutputComponent.h"
@@ -119,6 +121,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	BoxShapeSystem::bindLuaFunctions(m_luaState);
 	QuadShapeSystem::bindLuaFunctions(m_luaState);
 	SurfaceShapeSystem::bindLuaFunctions(m_luaState);
+	CEFTextureSourceSystem::bindLuaFunctions(m_luaState);
 
 	// Bind in dependency order: parent classes before derived classes
 	MikanComponent::bindLuaFunctions(m_luaState);
@@ -148,6 +151,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	CameraComponent::bindLuaFunctions(m_luaState);
 	AnchorComponent::bindLuaFunctions(m_luaState);
 	MarkerComponent::bindLuaFunctions(m_luaState);
+	CEFTextureSourceComponent::bindLuaFunctions(m_luaState);
 
 	// The classes ScriptContext.registerComponent accepts
 	registerComponentPushThunk<MikanComponent>(this);
@@ -173,6 +177,7 @@ bool ProjectScriptContext::bindContextFunctions()
 	registerComponentPushThunk<CameraComponent>(this);
 	registerComponentPushThunk<AnchorComponent>(this);
 	registerComponentPushThunk<MarkerComponent>(this);
+	registerComponentPushThunk<CEFTextureSourceComponent>(this);
 
 	// Expose every scriptable object system as a global so scripts can look up
 	// objects by name or id
@@ -199,6 +204,8 @@ bool ProjectScriptContext::bindContextFunctions()
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<BoxShapeSystem>().get(), "BoxShapeSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<QuadShapeSystem>().get(), "QuadShapeSystem");
 	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<SurfaceShapeSystem>().get(), "SurfaceShapeSystem");
+	luabridge::setGlobal(m_luaState, projectManager->getSystemOfType<CEFTextureSourceSystem>().get(),
+						 "CEFTextureSourceSystem");
 
 	return true;
 }

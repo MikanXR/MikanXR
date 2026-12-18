@@ -210,6 +210,7 @@ bool run_script_context_tests()
 	UNIT_TEST_MODULE_CALL_TEST(script_behavior_test_http_trigger_names);
 	UNIT_TEST_MODULE_CALL_TEST(script_behavior_test_call_behavior_method);
 	UNIT_TEST_MODULE_CALL_TEST(script_behavior_test_component_ref_refresh);
+	UNIT_TEST_MODULE_CALL_TEST(script_bundled_test_slide_panel);
 	UNIT_TEST_MODULE_CALL_TEST(script_http_test_get_calls_back);
 	UNIT_TEST_MODULE_CALL_TEST(script_http_test_unreachable_server_calls_back);
 	UNIT_TEST_MODULE_CALL_TEST(script_http_test_dispose_abandons_request);
@@ -963,6 +964,77 @@ bool script_behavior_test_component_ref_refresh()
 			  && evalEquals(context, "return test_inst.grid == nil", "true");
 	success&= UNIT_TEST_CHECK(context->setVariableValue(1, "grid", MikanVariant(1008))
 							  && evalEquals(context, "return test_inst.grid.columns", "6"));
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool script_bundled_test_slide_panel()
+{
+	UNIT_TEST_BEGIN("the bundled slide panel script raises, lowers and pages its panel")
+
+	ScopedTestProject project;
+
+	auto context= std::make_shared<CommonScriptContext>();
+	ScriptErrorListener listener;
+	context->OnScriptError+= MakeDelegate(&listener, &ScriptErrorListener::onScriptError);
+	success&= UNIT_TEST_CHECK(context->createScriptState());
+
+	// The script names two component classes. Tables stand in for both below, so neither resolves here.
+	const auto pushNothing= [](lua_State* state, MikanComponentPtr component)
+	{
+		lua_pushnil(state);
+		return true;
+	};
+	context->registerComponentClass("QuadShapeComponent", pushNothing);
+	context->registerComponentClass("CEFTextureSourceComponent", pushNothing);
+
+	success&=
+		UNIT_TEST_CHECK(context->loadBehavior(PathUtils::getResourceDirectory() / "scripts" / "slide_panel.lua", 1));
+	success&= UNIT_TEST_CHECK(exposeInstance(context, 1));
+	if (!success)
+	{
+		UNIT_TEST_COMPLETE()
+	}
+
+	std::string result;
+	const auto isSettled= [&]()
+	{ return context->evalString("return test_inst._moving", result) && result == "false"; };
+	success&= UNIT_TEST_CHECK(context->evalString(
+		"test_keys = {}\n"
+		"test_inst.panel = { relativePosition = Vec3f(1, -9, 2), isDisabled = true }\n"
+		"test_inst.browser = { sendKey = function(self, key) test_keys[#test_keys + 1] = key return true end }\n"
+		"test_inst.raised_height = 1.5\n"
+		"test_inst.drop_distance = 2\n"
+		"test_inst.show_seconds = 0.05\n"
+		"test_inst.hide_seconds = 0.05\n"
+		"return true",
+		result));
+
+	// Show enables the panel at its lowered height before it moves, and ends at the raised height
+	success&= UNIT_TEST_CHECK(context->invokeScriptTrigger("Show", {}, 1));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.panel.isDisabled", "false"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.panel.relativePosition.y < 1.5", "true"));
+	success&= UNIT_TEST_CHECK(updateUntil(context, isSettled));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.panel.relativePosition.y", "1.5"));
+	// Only the height moved
+	success&= UNIT_TEST_CHECK(evalEquals(
+		context, "return test_inst.panel.relativePosition.x == 1 and test_inst.panel.relativePosition.z == 2", "true"));
+
+	// Next and Prev press the page's keys
+	success&=
+		UNIT_TEST_CHECK(context->invokeScriptTrigger("Next", {}, 1) && context->invokeScriptTrigger("Prev", {}, 1));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return table.concat(test_keys, ',')", "Right,Left"));
+
+	// Hide keeps the panel drawn until it is down, then disables it
+	success&= UNIT_TEST_CHECK(context->invokeScriptTrigger("Hide", {}, 1));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.panel.isDisabled", "false"));
+	// A press during the move changes nothing
+	success&= UNIT_TEST_CHECK(context->invokeScriptTrigger("Show", {}, 1));
+	success&= UNIT_TEST_CHECK(updateUntil(context, isSettled));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.panel.isDisabled", "true"));
+	success&= UNIT_TEST_CHECK(evalEquals(context, "return test_inst.panel.relativePosition.y", "-0.5"));
+
+	success&= UNIT_TEST_CHECK(listener.errors.empty());
 
 	UNIT_TEST_COMPLETE()
 }
