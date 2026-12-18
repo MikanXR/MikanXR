@@ -1,6 +1,9 @@
 #include "CEFTextureSourceSystem.h"
 #include "CEFTextureSourceComponent.h"
 
+#include "lua.hpp"
+#include "LuaBridge/LuaBridge.h"
+
 // -- CEFTextureSourceSystemDefinition -----
 CEFTextureSourceSystemDefinition::CEFTextureSourceSystemDefinition(const std::string& configName,
 																   IEntityIDAllocatorPtr idAllocator)
@@ -40,4 +43,28 @@ TextureSourceIdList CEFTextureSourceSystem::getTextureSourceIdList() const
 		}
 	}
 	return textureSourceIdList;
+}
+
+// -- Lua Binding ----
+void CEFTextureSourceSystem::bindLuaFunctions(struct lua_State* L)
+{
+	luabridge::getGlobalNamespace(L)
+		.beginClass<CEFTextureSourceSystem>("CEFTextureSourceSystem")
+		.addFunction("getTextureSourceById", [](CEFTextureSourceSystem* s, int id) -> CEFTextureSourceComponent*
+					 { return s->getTypedComponentById(static_cast<MikanTextureSourceID>(id)).get(); })
+		.addFunction("getTextureSourceByName",
+					 [](CEFTextureSourceSystem* s, const std::string& name) -> CEFTextureSourceComponent*
+					 { return s->getTypedComponentByName(name).get(); })
+		.addFunction("getTextureSourceCount",
+					 [](CEFTextureSourceSystem* s) -> int { return static_cast<int>(s->getComponentMap().size()); })
+		.addFunction("getTextureSourceAtIndex",
+					 [](CEFTextureSourceSystem* s, int i) -> CEFTextureSourceComponent*
+					 {
+						 int n= 0;
+						 for (auto& [id, wp] : s->getComponentMap())
+							 if (n++ == i)
+								 return wp.lock().get();
+						 return nullptr;
+					 })
+		.endClass();
 }

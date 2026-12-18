@@ -479,6 +479,7 @@ bool surface_shape_test_sets_notify()
 		SurfaceShapeDefinition::k_profilePropertyId,
 		std::string(R"([{"position":[0.0,1.9]},{"position":[0.1,0.5],"handle_in":[0.0,0.1],"handle_mode":"free"}])"));
 	addSet(ShapeComponentDefinition::k_castsShadowPropertyId, false);
+	addSet(ShapeComponentDefinition::k_shapeDisabledPropertyId, true);
 	addSet(SurfaceShapeDefinition::k_textureSourceIdPropertyId, 12);
 
 	for (const ValidSet& set : sets)

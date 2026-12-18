@@ -35,6 +35,9 @@ public:
 
 	TextureSourceComponentList getTextureSourceComponentList() const;
 	TextureSourceIdList getTextureSourceIdList() const;
+
+	// -- Lua Binding ----
+	static void bindLuaFunctions(struct lua_State* L);
 };
 
 using CEFTextureSourceSystemPtr= std::shared_ptr<CEFTextureSourceSystem>;

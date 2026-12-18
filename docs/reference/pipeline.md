@@ -42,7 +42,7 @@ A double-click on a box with a tool selects it and runs the tool, the same funct
 
 The compositor rows come from one walk of the active compositor graph per snapshot (`CompositorNodeGraph::gatherReferencedSceneObjects` on `CompositorComponent::getActiveCompositorNodeGraph`, the graph an open editor window holds ahead of the saved one). The walk is static, as [compositor.md](./compositor.md) describes, so a graph edit shows on the next frame.
 
-- Stencils and Shapes list what `CompositorComponent::ownsSceneObject` accepts: the scene's own, plus the stage-level ones every scene on that stage shares. A member the graph pulls reads as usual, and one it does not reads inactive, "unused", with the reason "not used by the compositor graph". With no graph, whether a member is used is unknown and none reads unused.
+- Stencils and Shapes list what `CompositorComponent::ownsSceneObject` accepts: the scene's own, plus the stage-level ones every scene on that stage shares. A member the graph pulls reads as usual, and one it does not reads inactive, "unused", with the reason "not used by the compositor graph". With no graph, whether a member is used is unknown and none reads unused. A stencil or a shape whose `is_disabled` is set reads inactive, "disabled".
 
 - Texture Sources lists every texture source the graph reads, of any kind, including those read only by the shape graph of a shape the graph pulls:
 	- a client source reads waiting until its client publishes, then its publish rate

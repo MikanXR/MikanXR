@@ -652,6 +652,7 @@ void addShapeMember(CompositorComponentPtr compositor, const CompositorGraphRefe
 		addNode(snapshot, makeChildId("compositor.shapes", shape->getComponentId()), ePipelineNodeKind::member,
 				ePipelineBox::shape, ePipelineStage::compositor, shapesIndex);
 	setPresentComponent(snapshot.nodes[memberIndex], shape);
+	snapshot.nodes[memberIndex].facts.bEnabled= !shape->getShapeComponentDefinition()->getIsDisabled();
 	setGraphUse(snapshot.nodes[memberIndex], references, references ? &references->shapeIds : nullptr);
 }
 

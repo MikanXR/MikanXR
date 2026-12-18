@@ -172,7 +172,7 @@ A load error (a chunk that fails to compile or run, a file with no class, an `in
 
 `resources/scripts/generate_lights.lua` is the worked example of a trigger with parameters: a `Trigger_GenerateLights` that lays out `RGBSpotLightComponent` objects on a stage in a zig-zag grid with sequential DMX addressing, every parameter a field of `init`.
 
-What is scriptable: `ProjectScriptContext::bindContextFunctions()` binds LuaBridge classes for the object systems (`CameraObjectSystem`, `SceneObjectSystem`, `StageObjectSystem`, `AnchorObjectSystem`, `CompositorObjectSystem`, `DMXObjectSystem`, `RGBSpotLightSystem`, the stencil and shape systems) and components (`MikanComponent` and subclasses: transform, scene, stage, camera, compositor, stencils, shapes, anchor, marker, DMX fixture, RGB lights). It sets these globals, one per scriptable object system:
+What is scriptable: `ProjectScriptContext::bindContextFunctions()` binds LuaBridge classes for the object systems (`CameraObjectSystem`, `SceneObjectSystem`, `StageObjectSystem`, `AnchorObjectSystem`, `CompositorObjectSystem`, `DMXObjectSystem`, `RGBSpotLightSystem`, the stencil and shape systems, `CEFTextureSourceSystem`) and components (`MikanComponent` and subclasses: transform, scene, stage, camera, compositor, stencils, shapes, anchor, marker, DMX fixture, RGB lights, the browser texture source). It sets these globals, one per scriptable object system:
 
 - `CameraSystem`
 - `SceneSystem`
@@ -194,10 +194,22 @@ What is scriptable: `ProjectScriptContext::bindContextFunctions()` binds LuaBrid
 - `BoxShapeSystem`
 - `QuadShapeSystem`
 - `SurfaceShapeSystem`
+- `CEFTextureSourceSystem`
 
 The system bindings are lookups by id, name, and index. `SceneSystem` adds `setCurrentScene(scene)` and `setCurrentSceneById(id)`, which activate a scene the same way the editor's own switch does, so the change lands in the system definition and is recorded as a transaction. Both resolve the scene before acting: `SceneObjectSystem::setCurrentScene` dereferences its argument, and `setCurrentSceneById` accepts an id naming no scene, which would deactivate the current scene and leave the project with none. A nil scene or an unknown id therefore changes nothing.
 
 `RGBSpotLightSystem` is the one system that also creates and destroys: `createLight(stageId, name)` parents a new light to the stage at its origin through `addNewObjectByTypedDefinition`, and `removeLight(lightId)` destroys one, both through the same paths the outliner uses so the transaction recorder sees them. A script removing lights collects the ids first and removes afterwards, since the component map cannot be walked while it changes. `DMXFixtureGroupSystem` follows the same shape (`createGroup(stageId, name)`, `removeGroup(groupId)`), and a group component exposes `stageId`, `getFixtureCount()`, `getFixtureAtIndex(i)`, `containsFixture(id)`, `addFixture(id)`, and `removeFixture(id)`. `DMXPresetSystem` likewise (`createPreset(groupId, name)`, `removePreset(presetId)`), and a preset exposes `groupId`, `apply()`, and `capture()`. `DMXSequenceSystem` likewise (`createSequence(groupId, name)`, `removeSequence(sequenceId)`), and a sequence exposes `groupId`, `sequenceName`, `timeSinceStart`, `isPlaying`, `getGroup()`, `play()`, `pause()`, `stop()`, and the frame buffer writers. `DMXSystem.universeChannelCount` exposes the 512-slot universe size for channel arithmetic. Every component exposes `componentId`, and a DMX fixture exposes `ownerStageId`.
+
+A shape exposes `isDisabled`, which takes it out of every draw (objects.md). The browser texture source is the one texture source a script reaches. A `CEFTextureSourceComponent` exposes:
+
+- `url`, the saved page, whose write navigates
+- `browserUrl` and `isLoading`, read-only
+- `reload()`
+- `sendKey(name)`
+
+`sendKey` presses and releases one key on the page and returns false for a name it does not know or while no browser is open. A name is a letter, a digit, `F1` to `F12`, or one of `Left`, `Right`, `Up`, `Down`, `Space`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, in any case. It gives the page keyboard focus first and leaves it there, since a windowless browser drops keys without focus. The press is a key down and a key up with no character event, so a page's key handlers see it and a text field gets no text.
+
+`resources/scripts/slide_panel.lua` is the worked example of both: it raises a quad that shows a browser source out of the ground, enabling it before the move and disabling it after the move back down, and steps the page with `sendKey` from HTTP triggers.
 
 There is no `ownerComponent` global: a script is not bound to a single component, so it reaches objects through the system globals above. A component handle still exposes `getCameraSystem()`, `getSceneSystem()`, `getDMXSystem()`, `getAnchorSystem()`, `getCompositorSystem()` methods for scripts that already hold a component reference. Math helpers `LuaVec3f`/`LuaQuatf` come from `Scripting/LuaMath.h`. Enum constants (e.g. `eStencilCullMode`) are registered as globals.
 

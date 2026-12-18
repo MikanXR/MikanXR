@@ -11,7 +11,11 @@
 
 #include "MikanProfiler.h"
 
+#include "lua.hpp"
+#include "LuaBridge/LuaBridge.h"
+
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 
 namespace
@@ -144,6 +148,53 @@ int mkKeySymToWindowsKeyCode(MkKeySym keySym)
 	default:
 		return 0;
 	}
+}
+
+// The key a script names, or MkKey::UNKNOWN. Letters and digits name themselves.
+MkKeySym findKeySymByName(const std::string& keyName)
+{
+	std::string name= keyName;
+	std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+
+	if (name.size() == 1 && ((name[0] >= 'a' && name[0] <= 'z') || (name[0] >= '0' && name[0] <= '9')))
+		return (MkKeySym)name[0];
+
+	// "f1" to "f12"
+	if (name.size() >= 2 && name.size() <= 3 && name[0] == 'f' && std::isdigit((unsigned char)name[1])
+		&& std::isdigit((unsigned char)name.back()))
+	{
+		const int functionKey= std::atoi(name.c_str() + 1);
+		if (functionKey >= 1 && functionKey <= 12)
+			return MkKey::F1 + (functionKey - 1);
+	}
+
+	static const struct
+	{
+		const char* name;
+		MkKeySym keySym;
+	} k_namedKeys[]= {
+		{"left", MkKey::LEFT},
+		{"right", MkKey::RIGHT},
+		{"up", MkKey::UP},
+		{"down", MkKey::DOWN},
+		{"space", MkKey::SPACE},
+		{"enter", MkKey::RETURN},
+		{"escape", MkKey::ESCAPE},
+		{"tab", MkKey::TAB},
+		{"backspace", MkKey::BACKSPACE},
+		{"delete", MkKey::DELETE_KEYCODE},
+		{"home", MkKey::HOME},
+		{"end", MkKey::END},
+		{"pageup", MkKey::PAGEUP},
+		{"pagedown", MkKey::PAGEDOWN},
+	};
+	for (const auto& namedKey : k_namedKeys)
+	{
+		if (name == namedKey.name)
+			return namedKey.keySym;
+	}
+
+	return MkKey::UNKNOWN;
 }
 
 // The key code of the platform's own key events, which Chromium reads on macOS to name the key
@@ -802,6 +853,21 @@ void CEFTextureSourceComponent::browserReload()
 	}
 }
 
+bool CEFTextureSourceComponent::sendKeyPress(const std::string& keyName)
+{
+	const MkKeySym keySym= findKeySymByName(keyName);
+	if (!m_browser || keySym == MkKey::UNKNOWN)
+		return false;
+
+	// Focus stays with the page afterwards: taking it back at once would land before the key does
+	m_browser->GetHost()->SetFocus(true);
+
+	const CEFBrowserInputState noModifiers;
+	sendKeyEvent(keySym, true, noModifiers);
+	sendKeyEvent(keySym, false, noModifiers);
+	return true;
+}
+
 void CEFTextureSourceComponent::browserShowDevTools()
 {
 	if (!m_browser)
@@ -1075,4 +1141,26 @@ void CEFTextureSourceComponent::showTextureSourceSettings()
 			browserWindow->bindTextureSourceComponent(getSelfPtr<CEFTextureSourceComponent>());
 		}
 	}
+}
+
+// -- Lua Binding ----
+void CEFTextureSourceComponent::bindLuaFunctions(lua_State* L)
+{
+	luabridge::getGlobalNamespace(L)
+		.deriveClass<CEFTextureSourceComponent, MikanComponent>(CEFTextureSourceComponent::k_componentClassName.c_str())
+		// The page the source opens, saved with the project. Setting it navigates.
+		.addProperty(
+			"url", [](CEFTextureSourceComponent* component) -> std::string
+			{ return component->getCEFTextureSourceDefinition()->getUrl(); },
+			[](CEFTextureSourceComponent* component, const std::string& url)
+			{ component->getCEFTextureSourceDefinition()->setUrl(url); })
+		// Where the page is now, which browsing can move away from url
+		.addProperty("browserUrl",
+					 [](CEFTextureSourceComponent* component) -> std::string { return component->getBrowserUrl(); })
+		.addProperty("isLoading",
+					 [](CEFTextureSourceComponent* component) -> bool { return component->getBrowserIsLoading(); })
+		.addFunction("reload", [](CEFTextureSourceComponent* component) { component->browserReload(); })
+		.addFunction("sendKey", [](CEFTextureSourceComponent* component, const std::string& keyName) -> bool
+					 { return component->sendKeyPress(keyName); })
+		.endClass();
 }

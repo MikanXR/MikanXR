@@ -31,6 +31,7 @@ bool script_behavior_test_message_handler_order();
 bool script_behavior_test_http_trigger_names();
 bool script_behavior_test_call_behavior_method();
 bool script_behavior_test_component_ref_refresh();
+bool script_bundled_test_slide_panel();
 bool script_http_test_get_calls_back();
 bool script_http_test_unreachable_server_calls_back();
 bool script_http_test_dispose_abandons_request();

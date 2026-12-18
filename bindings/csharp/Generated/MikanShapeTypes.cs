@@ -178,6 +178,7 @@ namespace MikanXR
 	{
 		public string shape_graph_path = "";
 		public bool casts_shadow;
+		public bool is_disabled;
 
 		public override string RuntimeClassName => "MikanShapeComponentValues";
 
@@ -186,6 +187,7 @@ namespace MikanXR
 			base.WriteFields(json);
 			json.Add("shape_graph_path", MikanJson.WriteString(this.shape_graph_path));
 			json.Add("casts_shadow", MikanJson.WriteBool(this.casts_shadow));
+			json.Add("is_disabled", MikanJson.WriteBool(this.is_disabled));
 		}
 
 		public override void ReadFields(JObject json)
@@ -193,6 +195,7 @@ namespace MikanXR
 			base.ReadFields(json);
 			this.shape_graph_path = MikanJson.ReadString(MikanJson.Field(json, "shape_graph_path"));
 			this.casts_shadow = MikanJson.ReadBool(MikanJson.Field(json, "casts_shadow"));
+			this.is_disabled = MikanJson.ReadBool(MikanJson.Field(json, "is_disabled"));
 		}
 
 		public override bool TryGetField(string fieldName, out object value)
@@ -201,6 +204,7 @@ namespace MikanXR
 			{
 				case "shape_graph_path": value = this.shape_graph_path; return true;
 				case "casts_shadow": value = this.casts_shadow; return true;
+				case "is_disabled": value = this.is_disabled; return true;
 			}
 			return base.TryGetField(fieldName, out value);
 		}
@@ -211,6 +215,7 @@ namespace MikanXR
 			{
 				case "shape_graph_path": return MikanJson.TryAssign(value, ref this.shape_graph_path);
 				case "casts_shadow": return MikanJson.TryAssign(value, ref this.casts_shadow);
+				case "is_disabled": return MikanJson.TryAssign(value, ref this.is_disabled);
 			}
 			return base.TrySetField(fieldName, value);
 		}

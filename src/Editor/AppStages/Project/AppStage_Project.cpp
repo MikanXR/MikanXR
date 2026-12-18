@@ -1022,6 +1022,18 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		quadStencilSystem->customRender(graphicsContext, viewportCamera, isComponentRendered);
 	}
 
+	// A disabled shape draws nothing here either, as a disabled stencil does not
+	auto isShapeRendered= [](auto shapePtr)
+	{
+		return !shapePtr->getShapeComponentDefinition()->getIsDisabled()
+			   && isSceneGeometryRendered(shapePtr->getOwnerObject());
+	};
+	auto isShapeObjectRendered= [](MikanObjectConstPtr objectPtr)
+	{
+		auto shape= objectPtr ? std::dynamic_pointer_cast<ShapeComponent>(objectPtr->getRootComponent()) : nullptr;
+		return (!shape || !shape->getShapeComponentDefinition()->getIsDisabled()) && isSceneGeometryRendered(objectPtr);
+	};
+
 	// Render the shapes if enabled
 	if (editorSettings.bDebugRenderQuadShapes)
 	{
@@ -1033,7 +1045,7 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		bool bAnyLegacyShapes= false;
 		for (auto& shape : quadShapes)
 		{
-			if (!isComponentRendered(shape))
+			if (!isShapeRendered(shape))
 				continue;
 
 			if (shape->hasValidShapeGraph())
@@ -1043,8 +1055,8 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		}
 		if (bAnyLegacyShapes)
 		{
-			addAllRenderablesToMkScene(quadShapeSystem, m_mkScene, isSceneGeometryRendered);
-			quadShapeSystem->customRender(graphicsContext, viewportCamera, isComponentRendered);
+			addAllRenderablesToMkScene(quadShapeSystem, m_mkScene, isShapeObjectRendered);
+			quadShapeSystem->customRender(graphicsContext, viewportCamera, isShapeRendered);
 		}
 	}
 	if (editorSettings.bDebugRenderBoxShapes)
@@ -1057,7 +1069,7 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		bool bAnyLegacyShapes= false;
 		for (auto& shape : boxShapes)
 		{
-			if (!isComponentRendered(shape))
+			if (!isShapeRendered(shape))
 				continue;
 
 			if (shape->hasValidShapeGraph())
@@ -1067,8 +1079,8 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		}
 		if (bAnyLegacyShapes)
 		{
-			addAllRenderablesToMkScene(boxShapeSystem, m_mkScene, isSceneGeometryRendered);
-			boxShapeSystem->customRender(graphicsContext, viewportCamera, isComponentRendered);
+			addAllRenderablesToMkScene(boxShapeSystem, m_mkScene, isShapeObjectRendered);
+			boxShapeSystem->customRender(graphicsContext, viewportCamera, isShapeRendered);
 		}
 	}
 	if (editorSettings.bDebugRenderModelShapes)
@@ -1081,7 +1093,7 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		bool bAnyLegacyShapes= false;
 		for (auto& shape : modelShapes)
 		{
-			if (!isComponentRendered(shape))
+			if (!isShapeRendered(shape))
 				continue;
 
 			if (shape->hasValidShapeGraph())
@@ -1091,8 +1103,8 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		}
 		if (bAnyLegacyShapes)
 		{
-			addAllRenderablesToMkScene(modelShapeSystem, m_mkScene, isSceneGeometryRendered);
-			modelShapeSystem->customRender(graphicsContext, viewportCamera, isComponentRendered);
+			addAllRenderablesToMkScene(modelShapeSystem, m_mkScene, isShapeObjectRendered);
+			modelShapeSystem->customRender(graphicsContext, viewportCamera, isShapeRendered);
 		}
 	}
 	if (editorSettings.bDebugRenderSurfaceShapes)
@@ -1105,7 +1117,7 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 		bool bAnyLegacyShapes= false;
 		for (auto& shape : surfaceShapes)
 		{
-			if (!isComponentRendered(shape))
+			if (!isShapeRendered(shape))
 				continue;
 
 			if (shape->hasValidShapeGraph())
@@ -1114,11 +1126,11 @@ void AppStage_Project::renderProjectScene(IMkGraphicsContext* graphicsContext, M
 				bAnyLegacyShapes= true;
 		}
 		if (bAnyLegacyShapes)
-			addAllRenderablesToMkScene(surfaceShapeSystem, m_mkScene, isSceneGeometryRendered);
+			addAllRenderablesToMkScene(surfaceShapeSystem, m_mkScene, isShapeObjectRendered);
 
 		// The profile centre line and the mesh outline draw for every surface,
 		// graph driven or not, so a surface with no picture still shows where it stands
-		surfaceShapeSystem->customRender(graphicsContext, viewportCamera, isComponentRendered);
+		surfaceShapeSystem->customRender(graphicsContext, viewportCamera, isShapeRendered);
 	}
 }
 

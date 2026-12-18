@@ -115,6 +115,11 @@ public:
 	void browserReload();
 	void browserShowDevTools();
 
+	// Presses and releases one key on the page, named as "Right", "Space", "Enter", "a", "5" or "F5" in any case.
+	// Gives the page keyboard focus first, since a windowless browser drops keys without it. False for a name
+	// that maps to no key, or while no browser is open.
+	bool sendKeyPress(const std::string& keyName);
+
 	inline const std::string& getBrowserUrl() const { return m_browserUrl; }
 	inline const std::string& getBrowserTitle() const { return m_browserTitle; }
 	inline bool getBrowserCanGoBack() const { return m_bBrowserCanGoBack; }
@@ -132,6 +137,9 @@ public:
 	void onCefAddressChange(const std::string& url);
 	void onCefTitleChange(const std::string& title);
 	void onCefLoadingStateChange(bool bIsLoading, bool bCanGoBack, bool bCanGoForward);
+
+	// -- Lua Binding ----
+	static void bindLuaFunctions(struct lua_State* L);
 
 protected:
 	virtual void onDefinitionMarkedDirty(CommonConfigPtr configPtr,
