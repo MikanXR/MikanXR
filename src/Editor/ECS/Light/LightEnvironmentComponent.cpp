@@ -13,6 +13,7 @@
 #include "PropertyInterface.h"
 #include "SceneComponent.h"
 #include "SceneObjectSystem.h"
+#include "SelectionComponent.h"
 #include "SerializableList.h"
 #include "StageComponent.h"
 
@@ -285,6 +286,11 @@ void LightEnvironmentComponent::rebuildEnvironmentSphereMesh()
 void LightEnvironmentComponent::customRender(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const
 {
 	if (!m_environmentSphereMesh)
+		return;
+
+	// The sphere encloses the scene, so drawn unasked it would replace the viewport's background
+	SelectionComponentPtr selectionComponent= getOwnerObject()->getComponentOfType<SelectionComponent>();
+	if (!selectionComponent || !selectionComponent->getIsSelected())
 		return;
 
 	// Pushed every frame rather than tracked against property changes: nine

@@ -1636,6 +1636,126 @@ IMkShaderCodeConstPtr getPConeVolumeShaderCode()
 	return x_shaderCode;
 }
 
+// The viewport's reference grid, on a quad in the grid plane. The plane coordinates are meters
+// from the world origin, so the lines stay put while the quad follows the view.
+IMkShaderCodeConstPtr getPWorldGridShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_P_WORLD_GRID,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec3 aPos;
+
+				uniform mat4 mvpMatrix;
+				// Quad center, half size, and 1 to draw behind the whole scene
+				uniform vec4 quadPlacement;
+
+				out vec2 PlanePosition;
+
+				void main()
+				{
+					PlanePosition= quadPlacement.xy + aPos.xy * quadPlacement.z;
+					gl_Position= mvpMatrix * vec4(PlanePosition, 0.0, 1.0);
+
+					// Behind anything lying in the plane, such as a marker on the floor
+					gl_Position.z+= 0.00002 * gl_Position.w;
+					if (quadPlacement.w > 0.5)
+						gl_Position.z= 0.99999 * gl_Position.w;
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+				out vec4 FragColor;
+
+				in vec2 PlanePosition;
+
+				uniform vec4 quadPlacement;
+				uniform vec4 eyePosition;
+				uniform float floatConstant0; // base cell size in meters
+				uniform vec4 diffuseColor;
+				uniform vec4 uAxisColor;
+				uniform vec4 vAxisColor;
+
+				// The closest spacing in pixels a level is drawn at
+				const float MIN_SPACING_PIXELS= 6.0;
+				const float MINOR_ALPHA= 0.3;
+				const float MAJOR_ALPHA= 0.6;
+
+				// How much of this pixel a line covers, from its distance in meters on each plane axis
+				vec2 lineCoverage(vec2 distanceToLine, vec2 metersPerPixel, float widthPixels)
+				{
+					vec2 pixels= distanceToLine / metersPerPixel;
+					return 1.0 - smoothstep(0.5 * widthPixels - 0.5, 0.5 * widthPixels + 0.5, pixels);
+				}
+
+				float gridLevel(float spacing, vec2 metersPerPixel)
+				{
+					vec2 cell= PlanePosition / spacing;
+					vec2 distanceToLine= (0.5 - abs(fract(cell) - 0.5)) * spacing;
+					vec2 coverage= lineCoverage(distanceToLine, metersPerPixel, 1.2);
+
+					// Foreshortened lines that crowd together fade out instead of shimmering
+					coverage*= 1.0 - smoothstep(0.1, 0.4, metersPerPixel / spacing);
+
+					return max(coverage.x, coverage.y);
+				}
+
+				void main()
+				{
+					vec2 dx= dFdx(PlanePosition);
+					vec2 dy= dFdy(PlanePosition);
+					vec2 metersPerPixel= max(sqrt(dx * dx + dy * dy), vec2(1e-7));
+					// The footprint across the view, which foreshortening leaves alone
+					float footprint= max(min(length(dx), length(dy)), 1e-7);
+
+					// Three levels a factor of ten apart. Every weight at fade 1 equals its finer
+					// neighbor's at fade 0, so a level changes role without a visible step.
+					float level= log(footprint * MIN_SPACING_PIXELS / floatConstant0) / log(10.0);
+					float fade= fract(level);
+					float spacing= floatConstant0 * pow(10.0, floor(level) + 1.0);
+					float alpha= gridLevel(spacing, metersPerPixel) * MINOR_ALPHA * (1.0 - fade);
+					alpha= max(alpha, gridLevel(spacing * 10.0, metersPerPixel) * mix(MAJOR_ALPHA, MINOR_ALPHA, fade));
+					alpha= max(alpha, gridLevel(spacing * 100.0, metersPerPixel) * MAJOR_ALPHA);
+
+					vec4 color= vec4(diffuseColor.rgb, alpha * diffuseColor.a);
+
+					// The u axis is the line v = 0, and the v axis the line u = 0
+					vec2 axisCoverage= lineCoverage(abs(PlanePosition), metersPerPixel, 1.8);
+					color= mix(color, vec4(uAxisColor.rgb, 1.0), axisCoverage.y * uAxisColor.a);
+					color= mix(color, vec4(vAxisColor.rgb, 1.0), axisCoverage.x * vAxisColor.a);
+
+					// Fade out ahead of the quad's edge, and toward the horizon
+					float edge= length(PlanePosition - quadPlacement.xy) / quadPlacement.z;
+					color.a*= 1.0 - smoothstep(0.4, 1.0, edge);
+					if (eyePosition.w > 0.5)
+					{
+						vec3 toEye= normalize(eyePosition.xyz - vec3(PlanePosition, 0.0));
+						color.a*= smoothstep(0.01, 0.2, abs(toEye.z));
+					}
+
+					if (color.a <= 0.0)
+						discard;
+					FragColor= color;
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec3, eVertexSemantic::position);
+		x_shaderCode->addUniform("mvpMatrix", eUniformSemantic::modelViewProjectionMatrix);
+		x_shaderCode->addUniform("quadPlacement", eUniformSemantic::float4Param);
+		x_shaderCode->addUniform("eyePosition", eUniformSemantic::float4Param);
+		x_shaderCode->addUniform("floatConstant0", eUniformSemantic::floatConstant0);
+		x_shaderCode->addUniform("diffuseColor", eUniformSemantic::diffuseColorRGBA);
+		x_shaderCode->addUniform("uAxisColor", eUniformSemantic::float4Param);
+		x_shaderCode->addUniform("vAxisColor", eUniformSemantic::float4Param);
+	}
+
+	return x_shaderCode;
+}
+
 IMkShaderCodeConstPtr getPSHEnvironmentShaderCode()
 {
 	static IMkShaderCodePtr x_shaderCode= nullptr;
@@ -2709,6 +2829,7 @@ bool registerInternalShaders(GlShaderCache* shaderCache)
 		getPTLinearToHardwareDepthShaderCode(),
 		getPM5544TestCardShaderCode(),
 		getPConeVolumeShaderCode(),
+		getPWorldGridShaderCode(),
 		getPSHEnvironmentShaderCode(),
 		getPTLinearizeRGBShaderCode(),
 		getPTLinearToSRGBShaderCode(),

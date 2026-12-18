@@ -15,8 +15,6 @@ void drawSegment(IMkGraphicsContext* graphicsContext, const glm::mat4& transform
 				 const glm::vec3& end, const glm::vec3& colorStart, const glm::vec3& colorEnd, const float size= 1.f);
 void drawArrow(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, const glm::vec3& start,
 			   const glm::vec3& end, const float headFraction, const glm::vec3& color, const float size= 1.f);
-void drawGrid(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float xSize, float ySize, int xSubDiv,
-			  int ySubDiv, const glm::vec3& color);
 void drawTransformedQuad(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float xSize, float ySize,
 						 const glm::vec3& color);
 void drawTransformedCircle(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float radius,
@@ -39,3 +37,9 @@ void drawTransformedBox(IMkGraphicsContext* graphicsContext, const glm::mat4& tr
 						const glm::vec3& box_max, const glm::vec3& color, const float size= 1.f);
 void drawTransformedFrustum(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, const float hfov_radians,
 							const float vfov_radians, const float zNear, const float zFar, const glm::vec3& color);
+// The four edges and the far rectangle of a view volume opening along -Z from its apex
+void drawTransformedPyramid(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float hfovRadians,
+							float vfovRadians, float length, const glm::vec3& color);
+// The rim and four spokes of a cone opening along -Z from its apex
+void drawTransformedCone(IMkGraphicsContext* graphicsContext, const glm::mat4& transform, float coneAngleRadians,
+						 float length, const glm::vec3& color);

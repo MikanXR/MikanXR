@@ -2,9 +2,9 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1513,
-		"translatedCount": 1513,
-		"reviewedCount": 1513
+		"stringCount": 1512,
+		"translatedCount": 1512,
+		"reviewedCount": 1512
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
@@ -1130,7 +1130,6 @@
 		"editBundledResourcesTooltip": "Developer switch. The bundled resources show behind every project as read-only assets.\nOn: the editors save bundled graphs, materials, and scripts in place and can delete them.\nOff (default): saving a bundled asset writes a project copy that shadows it.",
 		"gridAndMeasurement": "Grid & Measurement",
 		"gridCellSize": "Grid Cell Size (m)",
-		"gridExtent": "Grid Extent (m)",
 		"language": "Language",
 		"modelStencilDisplay": "Model Stencil Display",
 		"renderAnchors": "Render Anchors",

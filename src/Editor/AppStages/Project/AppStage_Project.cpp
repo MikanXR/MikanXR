@@ -75,6 +75,7 @@
 #include "SceneObjectSystem.h"
 #include "StageComponent.h"
 #include "StageObjectSystem.h"
+#include "WorldGridRenderer.h"
 #include "TextStyle.h"
 #include "TrackingVolumeComponent.h"
 #include "VRTrackingVolumeComponent.h"
@@ -150,6 +151,7 @@ void AppStage_Project::enter()
 	m_mkScene->setLightColor(glm::vec4(1.f, 1.f, 1.f, 1.f));
 	m_mkScene->setLightDirection(glm::vec3(glm::normalize(glm::vec3(0.5f, -1.f, 0.5f))));
 	m_selectionOutlineRenderer= std::make_unique<SelectionOutlineRenderer>(getGraphicsContext());
+	m_worldGridRenderer= std::make_unique<WorldGridRenderer>(getGraphicsContext());
 
 	// Cache a ref to the project
 	m_project= getProjectConfig();
@@ -186,6 +188,8 @@ void AppStage_Project::enter()
 	m_sceneObjectSystemFilter.insert(m_surfaceShapeSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_editorSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_cameraObjectSystem.lock().get());
+	m_sceneObjectSystemFilter.insert(m_stageObjectSystem.lock().get());
+	m_sceneObjectSystemFilter.insert(getObjectSystemOfType<LightEnvironmentSystem>().get());
 	m_sceneObjectSystemFilter.insert(m_pixelGridLightSystem.lock().get());
 	m_sceneObjectSystemFilter.insert(m_spotLightSystem.lock().get());
 
@@ -325,6 +329,7 @@ void AppStage_Project::exit()
 	// Clean up the 3d scene
 	m_mkScene= nullptr;
 	m_selectionOutlineRenderer= nullptr;
+	m_worldGridRenderer= nullptr;
 
 	// Clean up the GuiPanel Context (panels themselves are owned by AppStage::m_guiPanels)
 	delete m_projectGuiPanelContext;
@@ -877,14 +882,12 @@ void AppStage_Project::render(IMkViewportPtr targetViewport)
 		}
 	}
 
-	// Draw the floor grid using the configured extent / cell size
+	// The reference grid writes no depth, so whatever draws after it shows over it
 	const EditorSettings& editorSettings= getEditorSettings();
-	const float gridExtent= (editorSettings.gridExtent > 0.f) ? editorSettings.gridExtent : 10.f;
-	const float gridCellSize= (editorSettings.gridCellSize > 0.f) ? editorSettings.gridCellSize : 0.5f;
-	int gridSubDiv= (int)((gridExtent / gridCellSize) + 0.5f);
-	if (gridSubDiv < 1)
-		gridSubDiv= 1;
-	drawGrid(graphicsContext, glm::mat4(1.f), gridExtent, gridExtent, gridSubDiv, gridSubDiv, Colors::GhostWhite);
+	WorldGridStyle gridStyle;
+	gridStyle.cellSize= (editorSettings.gridCellSize > 0.f) ? editorSettings.gridCellSize : 0.5f;
+	gridStyle.bDrawAxes= editorSettings.bRenderOrigin;
+	m_worldGridRenderer->render(viewportCamera, gridStyle);
 
 	// Translucent spot light cones last: they write no depth, so any opaque
 	// geometry drawn after them (the environment probe sphere encloses the
@@ -909,11 +912,6 @@ void AppStage_Project::render(IMkViewportPtr targetViewport)
 
 		// Draw the orthographic ruler overlay (no-op unless measuring in an ortho view)
 		editorSystem->renderRuler(graphicsContext, m_viewport);
-	}
-
-	if (editorSettings.bRenderOrigin)
-	{
-		debugRenderOrigin();
 	}
 
 	if (editorSettings.bDebugCameraAlignment)
@@ -1130,13 +1128,11 @@ void AppStage_Project::renderProjectStages(IMkGraphicsContext* graphicsContext, 
 	if (!stageObjectSystem)
 		return;
 
-	// The camera and light meshes belong to the project rather than to any one
+	// The pixel grid meshes belong to the project rather than to any one
 	// stage, so they are submitted once no matter how many stages draw below
-	addAllRenderablesToMkScene(m_cameraObjectSystem.lock(), m_mkScene);
 	addAllRenderablesToMkScene(m_pixelGridLightSystem.lock(), m_mkScene);
-	addAllRenderablesToMkScene(m_spotLightSystem.lock(), m_mkScene);
 
-	// Light axes and labels; the additive cones come after the opaque pass
+	// Light wire cones and labels; the additive cones come after the opaque pass
 	if (auto spotLightSystem= m_spotLightSystem.lock())
 		spotLightSystem->customRender(graphicsContext, viewportCamera);
 
@@ -1158,8 +1154,8 @@ void AppStage_Project::renderProjectStages(IMkGraphicsContext* graphicsContext, 
 			// Draw the tracking volume for the stage
 			renderProjectTracking(graphicsContext, viewportCamera, stageComponent);
 
-			// Draw the state bounds
-			stageComponent->renderStageBounds(graphicsContext, stageComponent->getWorldTransform());
+			// Draw the bounds of a selected stage
+			stageComponent->customRender(graphicsContext, viewportCamera);
 		}
 	}
 }
@@ -1298,15 +1294,6 @@ void AppStage_Project::renderCameraComponents(IMkGraphicsContext* graphicsContex
 	getObjectSystemOfType<CameraObjectSystem>()->customRender(
 		graphicsContext, viewportCamera,
 		[stageComponent](CameraComponentPtr camera) { return camera->getOwnerStageComponent() == stageComponent; });
-}
-
-void AppStage_Project::debugRenderOrigin() const
-{
-	IMkGraphicsContext* graphicsContext= getGraphicsContext();
-	TextStyle style= getDefaultTextStyle();
-
-	drawTransformedAxes(graphicsContext, glm::mat4(1.f), 1.f, 1.f, 1.f);
-	drawTextAtWorldPosition(graphicsContext, style, glm::vec3(0.f, 0.f, 0.f), L"(0,0,0)");
 }
 
 void AppStage_Project::renderCameraAlignmentDebug(IMkGraphicsContext* graphicsContext,

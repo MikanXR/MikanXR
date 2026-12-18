@@ -16,6 +16,7 @@
 #include "SelectionComponent.h"
 #include "TransformComponent.h"
 #include "TransformGizmo.h"
+#include "ViewportIcons.h"
 
 #include "imgui.h"
 #include "ImGuizmo.h"
@@ -55,6 +56,8 @@ const ImU32 k_viewCubeBackground= IM_COL32(16, 16, 16, 16);
 const float k_viewCubeDefaultPivotDistance= 1.f;
 const float k_viewCubeMinPivotDistance= 0.05f;
 const float k_frameRateInset= 4.f;
+// The side of a light or camera icon, in multiples of the font size
+const float k_viewportIconFontScale= 1.6f;
 } // namespace
 
 bool GuiPanel_SceneView::init(MikanViewportPtr viewport)
@@ -145,6 +148,8 @@ void GuiPanel_SceneView::onGui()
 	drawList->AddImage((ImTextureID)(intptr_t)colorTexture->getGlTextureId(), imagePos, imageMax, ImVec2(0.f, 1.f),
 					   ImVec2(1.f, 0.f));
 
+	drawViewportIcons(imagePos, imageSize);
+
 	// The overlays are submitted before the capture item below, so they win the
 	// hover for their own behavior. IsItemHovered is rect based, so the capture
 	// item still reports hovered beneath them and their hover is subtracted below,
@@ -185,6 +190,36 @@ void GuiPanel_SceneView::onGui()
 							   | ImGuiButtonFlags_MouseButtonRight);
 	m_bHovered= ImGui::IsItemHovered() && !bOverlayHovered && !bGizmoHasMouse;
 	m_bActive= ImGui::IsItemActive() && !bGizmoHasMouse;
+}
+
+void GuiPanel_SceneView::drawViewportIcons(const ImVec2& imagePos, const ImVec2& imageSize)
+{
+	EditorObjectSystemPtr editorSystem= m_ownerAppStage->getObjectSystemOfType<EditorObjectSystem>();
+	MikanCameraPtr camera= m_viewport->getCurrentMikanCamera();
+	if (!editorSystem || !camera)
+		return;
+
+	const float iconSize= ImGui::GetFontSize() * k_viewportIconFontScale;
+	editorSystem->setViewportIconSize(iconSize);
+
+	std::vector<ViewportIconTarget> targets;
+	editorSystem->getViewportIcons(targets);
+
+	ImDrawList* drawList= ImGui::GetWindowDrawList();
+	drawList->PushClipRect(imagePos, ImVec2(imagePos.x + imageSize.x, imagePos.y + imageSize.y), true);
+
+	const glm::mat4 viewProjection= camera->getViewProjectionMatrix();
+	for (const ViewportIconTarget& target : targets)
+	{
+		glm::vec2 pixel;
+		if (ViewportIcons::projectToPixel(viewProjection, glm::vec2(imageSize.x, imageSize.y),
+										  target.icon.worldPosition, pixel))
+		{
+			ViewportIcons::draw(drawList, ImVec2(imagePos.x + pixel.x, imagePos.y + pixel.y), iconSize, target);
+		}
+	}
+
+	drawList->PopClipRect();
 }
 
 bool GuiPanel_SceneView::drawGizmoToolbar(const ImVec2& imagePos)

@@ -295,6 +295,10 @@ class DiskColliderComponent;
 using DiskColliderComponentPtr= std::shared_ptr<DiskColliderComponent>;
 using DiskColliderComponentWeakPtr= std::weak_ptr<DiskColliderComponent>;
 
+class IconColliderComponent;
+using IconColliderComponentPtr= std::shared_ptr<IconColliderComponent>;
+using IconColliderComponentWeakPtr= std::weak_ptr<IconColliderComponent>;
+
 class MeshColliderComponent;
 using MeshColliderComponentPtr= std::shared_ptr<MeshColliderComponent>;
 using MeshColliderComponentWeakPtr= std::weak_ptr<MeshColliderComponent>;

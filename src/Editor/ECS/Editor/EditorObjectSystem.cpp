@@ -31,6 +31,7 @@
 #include "ModelStencilSystem.h"
 #include "Transform.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "glm/geometric.hpp"
@@ -46,7 +47,6 @@ const std::string EditorObjectSystemDefinition::k_renderBoxShapesPropertyId= "re
 const std::string EditorObjectSystemDefinition::k_renderModelShapesPropertyId= "render_model_shapes";
 const std::string EditorObjectSystemDefinition::k_renderSurfaceShapesPropertyId= "render_surface_shapes";
 const std::string EditorObjectSystemDefinition::k_cameraSpeedPropertyId= "camera_speed";
-const std::string EditorObjectSystemDefinition::k_gridExtentPropertyId= "grid_extent";
 const std::string EditorObjectSystemDefinition::k_gridCellSizePropertyId= "grid_cell_size";
 const std::string EditorObjectSystemDefinition::k_snapIncrementPropertyId= "snap_increment";
 const std::string EditorObjectSystemDefinition::k_snapEnabledPropertyId= "snap_enabled";
@@ -168,7 +168,6 @@ configuru::Config EditorObjectSystemDefinition::writeToJSON()
 	pt[k_renderModelShapesPropertyId]= m_editorSettings.bDebugRenderModelShapes;
 	pt[k_renderSurfaceShapesPropertyId]= m_editorSettings.bDebugRenderSurfaceShapes;
 	pt[k_cameraSpeedPropertyId]= m_editorSettings.cameraSpeed;
-	pt[k_gridExtentPropertyId]= m_editorSettings.gridExtent;
 	pt[k_gridCellSizePropertyId]= m_editorSettings.gridCellSize;
 	pt[k_snapIncrementPropertyId]= m_editorSettings.snapIncrement;
 	pt[k_snapEnabledPropertyId]= m_editorSettings.bSnapEnabled;
@@ -217,7 +216,6 @@ void EditorObjectSystemDefinition::readFromJSON(const configuru::Config& pt)
 	m_editorSettings.bDebugRenderSurfaceShapes=
 		pt.get_or<bool>(k_renderSurfaceShapesPropertyId, m_editorSettings.bDebugRenderSurfaceShapes);
 	m_editorSettings.cameraSpeed= pt.get_or<float>(k_cameraSpeedPropertyId, m_editorSettings.cameraSpeed);
-	m_editorSettings.gridExtent= pt.get_or<float>(k_gridExtentPropertyId, m_editorSettings.gridExtent);
 	m_editorSettings.gridCellSize= pt.get_or<float>(k_gridCellSizePropertyId, m_editorSettings.gridCellSize);
 	m_editorSettings.snapIncrement= pt.get_or<float>(k_snapIncrementPropertyId, m_editorSettings.snapIncrement);
 	m_editorSettings.bSnapEnabled= pt.get_or<bool>(k_snapEnabledPropertyId, m_editorSettings.bSnapEnabled);
@@ -346,15 +344,6 @@ void EditorObjectSystemDefinition::setCameraSpeed(float speed)
 	{
 		m_editorSettings.cameraSpeed= speed;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_cameraSpeedPropertyId));
-	}
-}
-
-void EditorObjectSystemDefinition::setGridExtent(float extent)
-{
-	if (m_editorSettings.gridExtent != extent)
-	{
-		m_editorSettings.gridExtent= extent;
-		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_gridExtentPropertyId));
 	}
 }
 
@@ -1046,6 +1035,70 @@ void EditorObjectSystem::getSelectionOutlineTargets(const RenderableObjectFilter
 	if (hoveredComponent && hoveredComponent != selectedComponent)
 	{
 		addObjectTargets(hoveredComponent, eSelectionOutlineState::hovered);
+	}
+}
+
+float EditorObjectSystem::getViewportIconWorldSize(const glm::vec3& worldPosition) const
+{
+	MikanViewportPtr viewport= getPrimaryViewport();
+	MikanCameraPtr camera= viewport ? viewport->getCurrentMikanCamera() : nullptr;
+	if (!camera)
+		return 0.f;
+
+	return ViewportIcons::computeWorldLength(camera->getProjectionMatrix(), camera->getViewMatrix(),
+											 (float)viewport->getViewportSize().y, worldPosition, m_viewportIconSize);
+}
+
+float EditorObjectSystem::getViewportStubLength(const glm::vec3& worldPosition) const
+{
+	const float k_stubLengthPerIconSize= 2.f;
+	const float k_maxStubLength= 0.5f;
+
+	return std::min(getViewportIconWorldSize(worldPosition) * k_stubLengthPerIconSize, k_maxStubLength);
+}
+
+void EditorObjectSystem::getViewportIcons(std::vector<ViewportIconTarget>& outIcons) const
+{
+	SelectionComponentPtr selectedComponent= getSelectedSceneActor();
+	SelectionComponentPtr hoveredComponent= m_hoverComponentWeakPtr.lock();
+
+	for (const MikanObjectSystem* objectSystem : m_objectSystemSelectionFilter)
+	{
+		objectSystem->visitAllObjects(
+			[&](MikanObjectPtr object)
+			{
+				auto iconSource= std::dynamic_pointer_cast<IViewportIconSource>(object->getRootComponent());
+				ViewportIconTarget target;
+				if (!iconSource || !isSceneGeometryRendered(object) || !iconSource->getViewportIcon(target.icon))
+					return;
+
+				SelectionComponentPtr selectionComponent= object->getComponentOfType<SelectionComponent>();
+				if (selectionComponent && selectionComponent == selectedComponent)
+				{
+					target.bHighlighted= true;
+					target.state= selectedComponent->getIsTransformGizmoAttached()
+									  ? eSelectionOutlineState::transformGizmoBound
+									  : eSelectionOutlineState::selected;
+				}
+				else if (selectionComponent && selectionComponent == hoveredComponent)
+				{
+					target.bHighlighted= true;
+					target.state= eSelectionOutlineState::hovered;
+				}
+
+				outIcons.push_back(target);
+			});
+	}
+
+	std::stable_partition(outIcons.begin(), outIcons.end(),
+						  [](const ViewportIconTarget& target) { return !target.bHighlighted; });
+}
+
+void EditorObjectSystem::refreshTransformGizmoBinding(SelectionComponentPtr changedComponentPtr)
+{
+	if (m_transformGizmo && changedComponentPtr && changedComponentPtr == getSelectedSceneActor())
+	{
+		m_transformGizmo->setSelectionTarget(changedComponentPtr);
 	}
 }
 

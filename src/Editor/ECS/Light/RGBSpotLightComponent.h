@@ -1,10 +1,9 @@
 #pragma once
 
-#include "ColliderQuery.h"
 #include "CommonConfig.h"
 #include "ComponentFwd.h"
 #include "DMXFixtureComponent.h"
-#include "ISelectionOutlineSource.h"
+#include "IViewportIconSource.h"
 #include "LightSystemFwd.h"
 #include "MikanLightTypes.h"
 #include "MikanRendererFwd.h"
@@ -49,29 +48,22 @@ protected:
 // RGBSpotLightComponent
 // ============================================================
 
-class RGBSpotLightComponent : public DMXFixtureComponent, public ISelectionOutlineSource
+class RGBSpotLightComponent : public DMXFixtureComponent, public IViewportIconSource
 {
 public:
 	RGBSpotLightComponent(MikanObjectWeakPtr owner);
 
 	virtual void init() override;
-	virtual void dispose() override;
 	virtual void customRender(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const override;
-	// The additive cone volume, drawn after all opaque geometry: it writes no
+	// The selected light's additive cone volume, drawn after all opaque geometry: it writes no
 	// depth, so anything opaque drawn later would paint over it
 	void renderConeVolume(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const;
 
-	void disposeMeshComponents();
-	void rebuildMeshComponents();
 	void rebuildConeMesh();
 	void updateConeColor();
 
-	// Selection event handlers
-	void onTransformGizmoBound();
-	void onTransformGizmoUnbound();
-
-	// -- ISelectionOutlineSource --
-	virtual void getSelectionOutlineRenderables(std::vector<IMkSceneRenderableConstPtr>& outRenderables) const override;
+	// -- IViewportIconSource --
+	virtual bool getViewportIcon(ViewportIcon& outIcon) const override;
 
 	inline static const std::string k_componentClassName= "RGBSpotLightComponent";
 	virtual std::string getComponentClassName() const override { return k_componentClassName; }
@@ -120,18 +112,15 @@ public:
 	static void bindLuaFunctions(struct lua_State* L);
 
 protected:
-	void updateWireframeMeshColor();
+	bool getIsSelected() const;
+	// The light's color with a floor on each channel, so an unlit light still shows
+	glm::vec3 getVisibleColor() const;
 
 protected:
 	uint8_t m_red= 0;
 	uint8_t m_green= 0;
 	uint8_t m_blue= 0;
 	SelectionComponentWeakPtr m_selectionComponent;
-	std::vector<IMkStaticMeshInstancePtr> m_wireframeMeshes;
-	std::vector<TransformComponentPtr> m_meshComponents;
-	std::vector<StaticMeshComponentPtr> m_triMeshComponents;
-	std::vector<MeshColliderComponentPtr> m_colliderComponents;
 	IMkTriangulatedMeshPtr m_coneMesh;
 	static constexpr float k_coneAlpha= 0.15f;
-	bool m_bIsTransformGizmoBound= false;
 };

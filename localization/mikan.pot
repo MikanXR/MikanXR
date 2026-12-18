@@ -5451,11 +5451,6 @@ msgid "Grid Cell Size (m)"
 msgstr ""
 
 #. Section: projectSettings
-msgctxt "projectSettings.gridExtent"
-msgid "Grid Extent (m)"
-msgstr ""
-
-#. Section: projectSettings
 msgctxt "projectSettings.language"
 msgid "Language"
 msgstr ""

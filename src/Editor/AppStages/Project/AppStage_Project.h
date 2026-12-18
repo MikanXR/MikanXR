@@ -30,6 +30,8 @@ enum class eProjectViewMode : int
 	COUNT
 };
 
+class WorldGridRenderer;
+
 class AppStage_Project : public AppStage
 {
 public:
@@ -101,7 +103,6 @@ protected:
 	std::vector<std::string> m_pendingLoadNotices;
 
 	// Debug Rendering
-	void debugRenderOrigin() const;
 	void renderSelectionOutline(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera,
 								EditorObjectSystemPtr editorSystem) const;
 
@@ -182,6 +183,7 @@ protected:
 	MikanViewportPtr m_viewport;
 	IMkScenePtr m_mkScene;
 	std::unique_ptr<SelectionOutlineRenderer> m_selectionOutlineRenderer;
+	std::unique_ptr<WorldGridRenderer> m_worldGridRenderer;
 
 	bool m_bAddingNewConfig= false;
 };

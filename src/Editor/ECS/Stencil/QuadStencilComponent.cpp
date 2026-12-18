@@ -156,8 +156,6 @@ void QuadStencilComponent::customRender(IMkGraphicsContext* graphicsContext, Mik
 
 		drawTransformedQuad(graphicsContext, xform, quadDefinition->getQuadWidth(), quadDefinition->getQuadHeight(),
 							color);
-		if (!selectionComponent || !selectionComponent->getIsSelected())
-			drawTransformedAxes(graphicsContext, xform, 0.1f, 0.1f, 0.1f);
 		if (getObjectSystemOfType<EditorObjectSystem>()->getEditorSettings().bRenderComponentNames)
 		{
 			wchar_t wszName[256];

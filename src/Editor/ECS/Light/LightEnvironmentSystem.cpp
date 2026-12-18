@@ -1,5 +1,6 @@
 #include "LightEnvironmentSystem.h"
 #include "MikanObject.h"
+#include "SelectionComponent.h"
 
 // -- LightEnvironmentSystemDefinition -----
 LightEnvironmentSystemDefinition::LightEnvironmentSystemDefinition(const std::string& configName,
@@ -12,4 +13,12 @@ LightEnvironmentSystemDefinition::LightEnvironmentSystemDefinition(const std::st
 LightEnvironmentSystem::LightEnvironmentSystem(ProjectManagerPtr ownerProjectManager)
 	: Super::MikanTypedObjectSystem(ownerProjectManager)
 {
+}
+
+void LightEnvironmentSystem::additionalComponentFactory(MikanObjectPtr ownerComponentObject,
+														ComponentDefinitionPtr componentDefinition)
+{
+	// Selectable from the outliner only: a probe has no collider, since its sphere encloses the scene
+	SelectionComponentPtr selectionComponent= ownerComponentObject->addComponent<SelectionComponent>();
+	selectionComponent->setIsTransformGizmoAllowed(false);
 }

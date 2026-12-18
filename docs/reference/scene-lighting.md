@@ -344,7 +344,7 @@ All four views apply the same display transform (a 1/2.2 encode) so they stay co
 
 ### Seeing a probe in the editor scene
 
-`LightEnvironmentComponent::customRender` draws a sphere shaded with the probe's own environment, so a committed probe is visible in the viewport rather than only inside the capture tool. It is the editor twin of the Unreal skydome, and is **visualization only**: no collider, and it lights nothing.
+`LightEnvironmentComponent::customRender` draws a sphere shaded with the probe's own environment, so a committed probe is visible in the viewport rather than only inside the capture tool. It draws only while the probe is selected in the outliner, since the sphere encloses the scene and would otherwise replace the viewport's background. It is the editor twin of the Unreal skydome, and is **visualization only**: no collider, and it lights nothing.
 
 The material is a new internal shader, `INTERNAL_MATERIAL_P_SH_ENVIRONMENT`, which evaluates order-2 SH radiance in the fragment shader from nine `vec3` uniforms (`shCoefficient0..8`, new `eUniformSemantic` entries deliberately mirroring the Unreal material's `SH0..SH8`). It uses the same basis constants as `sh_eval_basis`, and clamps at zero for the same reason every other consumer does: order-2 SH rings negative around sharp lights.
 

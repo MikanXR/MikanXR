@@ -81,7 +81,8 @@ public:
 	// -- StageComponent ----
 	MikanStageID getStageId() const;
 	void setTrackingVolumeId(MikanTrackingVolumeID volumeId);
-	void renderStageBounds(class IMkGraphicsContext* graphicsContext, const glm::mat4& transform) const;
+	// The bounding box and the axes of the stage's origin, drawn only while the stage is selected
+	virtual void customRender(IMkGraphicsContext* graphicsContext, MikanCameraPtr viewportCamera) const override;
 
 	// -- Lua Binding ----
 	static void bindLuaFunctions(struct lua_State* L);

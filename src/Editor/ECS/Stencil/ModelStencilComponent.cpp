@@ -279,19 +279,13 @@ void ModelStencilComponent::customRender(IMkGraphicsContext* graphicsContext, Mi
 	{
 		TextStyle style= getDefaultTextStyle();
 
-		const glm::mat4 xform= getWorldTransform();
-		const glm::vec3 position= glm::vec3(xform[3]);
-
-		if (!m_bIsTransformGizmoBound)
+		// The transform gizmo would sit on top of the name
+		if (!m_bIsTransformGizmoBound
+			&& getObjectSystemOfType<EditorObjectSystem>()->getEditorSettings().bRenderComponentNames)
 		{
-			drawTransformedAxes(graphicsContext, xform, 0.1f, 0.1f, 0.1f);
-			if (getObjectSystemOfType<EditorObjectSystem>()->getEditorSettings().bRenderComponentNames)
-			{
-				wchar_t wszName[256];
-				StringUtils::convertMbsToWcs(modelStencilDefinition->getComponentName().c_str(), wszName,
-											 sizeof(wszName));
-				drawTextAtWorldPosition(graphicsContext, style, position, L"%s", wszName);
-			}
+			wchar_t wszName[256];
+			StringUtils::convertMbsToWcs(modelStencilDefinition->getComponentName().c_str(), wszName, sizeof(wszName));
+			drawTextAtWorldPosition(graphicsContext, style, getWorldLocation(), L"%s", wszName);
 		}
 	}
 }

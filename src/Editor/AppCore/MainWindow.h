@@ -70,7 +70,7 @@ public:
 	bool getIsMainWindowGuiHidden() const { return m_bIsMainWindowGuiHidden; }
 
 	// The colour the window's back buffer is cleared to each frame
-	inline static const glm::vec4 k_clearColor= glm::vec4(0.45f, 0.45f, 0.5f, 1.f);
+	inline static const glm::vec4 k_clearColor= glm::vec4(0.235f, 0.235f, 0.235f, 1.f);
 
 protected:
 	void renderStageViewport(AppStage* appStage, MikanViewportPtr targetViewport);

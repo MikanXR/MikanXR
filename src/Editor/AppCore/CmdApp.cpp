@@ -86,6 +86,7 @@
 #include "TakeRecorderTests.h"
 #include "TsdfVolumeTests.h"
 #include "VideoRecordingTests.h"
+#include "ViewportOverlayTests.h"
 #include "TrackingDelayTests.h"
 #include "VRDevicePoseHoldTests.h"
 #include "unit_test.h"
@@ -204,6 +205,7 @@ bool run_all_editor_unit_tests()
 	success&= run_take_recorder_tests();
 	success&= run_tsdf_volume_unit_tests();
 	success&= run_video_recording_tests();
+	success&= run_viewport_overlay_tests();
 	success&= run_vr_device_pose_hold_tests();
 	success&= run_tracking_delay_tests();
 	// Future: add more test modules here

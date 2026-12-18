@@ -6023,12 +6023,6 @@ msgstr "グリッドセルサイズ (m)"
 
 #. Section: projectSettings
 #, fuzzy
-msgctxt "projectSettings.gridExtent"
-msgid "Grid Extent (m)"
-msgstr "グリッド範囲 (m)"
-
-#. Section: projectSettings
-#, fuzzy
 msgctxt "projectSettings.language"
 msgid "Language"
 msgstr "言語"
@@ -8733,6 +8727,11 @@ msgstr "カメラを選択"
 #~ msgctxt "project.viewTop"
 #~ msgid "Top"
 #~ msgstr "上面"
+
+#, fuzzy
+#~ msgctxt "projectSettings.gridExtent"
+#~ msgid "Grid Extent (m)"
+#~ msgstr "グリッド範囲 (m)"
 
 #, fuzzy
 #~ msgctxt "properties.dmx_channel_count"

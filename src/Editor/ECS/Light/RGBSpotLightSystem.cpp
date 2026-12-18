@@ -1,4 +1,5 @@
 #include "RGBSpotLightSystem.h"
+#include "IconColliderComponent.h"
 #include "MikanCoreTypes.h"
 #include "MikanObject.h"
 #include "SelectionComponent.h"
@@ -23,13 +24,13 @@ RGBSpotLightSystem::RGBSpotLightSystem(ProjectManagerPtr ownerProjectManager)
 void RGBSpotLightSystem::additionalComponentFactory(MikanObjectPtr ownerComponentObject,
 													ComponentDefinitionPtr componentDefinition)
 {
-	// Add a selection component so the mesh can be clicked in the viewport
+	// The light is clicked through its viewport icon
 	ownerComponentObject->addComponent<SelectionComponent>();
+	IconColliderComponent::addToObject(ownerComponentObject);
 
-	// Build mesh + collider components for the spot light model
 	RGBSpotLightComponentPtr lightComponentPtr= ownerComponentObject->getComponentOfType<RGBSpotLightComponent>();
 	if (lightComponentPtr)
-		lightComponentPtr->rebuildMeshComponents();
+		lightComponentPtr->rebuildConeMesh();
 }
 
 RGBSpotLightComponentPtr RGBSpotLightSystem::createLight(MikanStageID stageId, const std::string& name)
