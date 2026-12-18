@@ -27,6 +27,7 @@
 // -- ShapeComponentDefinition ------
 const std::string ShapeComponentDefinition::k_shapeGraphPathPropertyId= "shape_graph_path";
 const std::string ShapeComponentDefinition::k_castsShadowPropertyId= "casts_shadow";
+const std::string ShapeComponentDefinition::k_shapeDisabledPropertyId= "is_disabled";
 
 ShapeComponentDefinition::ShapeComponentDefinition()
 	: TransformComponentDefinition()
@@ -49,6 +50,7 @@ configuru::Config ShapeComponentDefinition::writeToJSON()
 		pt[k_shapeGraphPathPropertyId]= m_nodeGraphAssetRef->writeToJSON();
 	}
 	pt[k_castsShadowPropertyId]= m_bCastsShadow;
+	pt[k_shapeDisabledPropertyId]= m_bIsDisabled;
 
 	return pt;
 }
@@ -65,6 +67,7 @@ void ShapeComponentDefinition::readFromJSON(const configuru::Config& pt)
 
 	// A project saved before the flag existed keeps the kind's default
 	m_bCastsShadow= pt.get_or<bool>(k_castsShadowPropertyId, m_bCastsShadow);
+	m_bIsDisabled= pt.get_or<bool>(k_shapeDisabledPropertyId, false);
 }
 
 bool ShapeComponentDefinition::hasShapeGraphPath() const
@@ -96,6 +99,15 @@ void ShapeComponentDefinition::setCastsShadow(bool bCastsShadow)
 	{
 		m_bCastsShadow= bCastsShadow;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_castsShadowPropertyId));
+	}
+}
+
+void ShapeComponentDefinition::setIsDisabled(bool bIsDisabled)
+{
+	if (m_bIsDisabled != bIsDisabled)
+	{
+		m_bIsDisabled= bIsDisabled;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_shapeDisabledPropertyId));
 	}
 }
 
@@ -308,6 +320,8 @@ void ShapeComponent::getPropertyDescriptors(std::vector<PropertyDescriptorConstP
 									 AssetReferenceFactory::createFactory<ShapeGraphAssetReferenceFactory>())));
 	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(ShapeComponentDefinition::k_castsShadowPropertyId,
 																  MikanVariantType::BOOL));
+	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(ShapeComponentDefinition::k_shapeDisabledPropertyId,
+																  MikanVariantType::BOOL));
 }
 
 bool ShapeComponent::getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const
@@ -320,6 +334,11 @@ bool ShapeComponent::getPropertyValue(const std::string& propertyName, MikanVari
 	else if (propertyName == ShapeComponentDefinition::k_castsShadowPropertyId)
 	{
 		outValue= getShapeComponentDefinition()->getCastsShadow();
+		return true;
+	}
+	else if (propertyName == ShapeComponentDefinition::k_shapeDisabledPropertyId)
+	{
+		outValue= getShapeComponentDefinition()->getIsDisabled();
 		return true;
 	}
 
@@ -341,6 +360,11 @@ bool ShapeComponent::setPropertyValue(const std::string& propertyName, const Mik
 	else if (propertyName == ShapeComponentDefinition::k_castsShadowPropertyId)
 	{
 		getShapeComponentDefinition()->setCastsShadow(inValue.getBoolValue());
+		return true;
+	}
+	else if (propertyName == ShapeComponentDefinition::k_shapeDisabledPropertyId)
+	{
+		getShapeComponentDefinition()->setIsDisabled(inValue.getBoolValue());
 		return true;
 	}
 
@@ -384,5 +408,12 @@ bool ShapeComponent::invokeFunction(const std::string& functionName)
 // -- Lua Binding ----
 void ShapeComponent::bindLuaFunctions(lua_State* L)
 {
-	luabridge::getGlobalNamespace(L).deriveClass<ShapeComponent, TransformComponent>("ShapeComponent").endClass();
+	luabridge::getGlobalNamespace(L)
+		.deriveClass<ShapeComponent, TransformComponent>("ShapeComponent")
+		.addProperty(
+			"isDisabled",
+			[](ShapeComponent* component) -> bool { return component->getShapeComponentDefinition()->getIsDisabled(); },
+			[](ShapeComponent* component, bool isDisabled)
+			{ component->getShapeComponentDefinition()->setIsDisabled(isDisabled); })
+		.endClass();
 }

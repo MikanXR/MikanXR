@@ -155,6 +155,7 @@ function ModelStencilComponent:alignStencil() end
 ------------------------------------------------------------------------
 
 ---@class ShapeComponent : TransformComponent
+---@field isDisabled boolean Whether the shape is left out of every draw (read/write)
 local ShapeComponent = {}
 
 ------------------------------------------------------------------------

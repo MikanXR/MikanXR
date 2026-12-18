@@ -283,7 +283,8 @@ void ShapeShadowNode::gatherCasters(std::vector<CasterMesh>& outCasters) const
 	{
 		auto shapeProperty= std::dynamic_pointer_cast<GraphShapeProperty>(property);
 		ShapeComponentPtr shape= shapeProperty ? shapeProperty->getShapeComponent() : ShapeComponentPtr();
-		if (!shape || !shape->getShapeComponentDefinition()->getCastsShadow())
+		ShapeComponentDefinitionPtr definition= shape ? shape->getShapeComponentDefinition() : nullptr;
+		if (!definition || definition->getIsDisabled() || !definition->getCastsShadow())
 			continue;
 
 		ShapeUtils::gatherShapeRenderables(shape, renderables);

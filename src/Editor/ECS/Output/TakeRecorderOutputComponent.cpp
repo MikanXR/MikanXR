@@ -247,7 +247,8 @@ void gatherSceneShapes(const SceneComponent& scene, const std::set<int>& pulledS
 	std::vector<int> shapeSourceIndices;
 	auto isPulled= [&scene, &pulledShapeIds](const ShapeComponent& shape)
 	{
-		return pulledShapeIds.count(shape.getComponentId()) > 0
+		// A shape disabled when its shot opens is left out, as a disabled stencil is
+		return pulledShapeIds.count(shape.getComponentId()) > 0 && !shape.getShapeComponentDefinition()->getIsDisabled()
 			   && findOwnerSceneId(shape.getOwnerObject()) == scene.getSceneId();
 	};
 	auto warnWithoutTexture= [](const std::string& shapeName, const std::string& reason)

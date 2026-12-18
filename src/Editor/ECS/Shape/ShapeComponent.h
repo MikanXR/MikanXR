@@ -36,9 +36,15 @@ public:
 	bool getCastsShadow() const { return m_bCastsShadow; }
 	void setCastsShadow(bool bCastsShadow);
 
+	// A disabled shape draws nowhere: not in the compositor, the shadow pass, the project viewport or a shot
+	static const std::string k_shapeDisabledPropertyId;
+	bool getIsDisabled() const { return m_bIsDisabled; }
+	void setIsDisabled(bool bIsDisabled);
+
 protected:
 	AssetReferenceConfigPtr m_nodeGraphAssetRef;
 	bool m_bCastsShadow= false;
+	bool m_bIsDisabled= false;
 };
 
 class ShapeComponent : public TransformComponent

@@ -63,6 +63,8 @@ struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanShapeTypes")) MikanSh
 	/// Whether the shape casts a shadow in the compositor's shadow pass. On by default for a surface, off for the
 	/// other kinds.
 	FIELD() bool casts_shadow= false;
+	/// Whether the shape is left out of every draw: the compositor, the shadow pass and a recorded shot.
+	FIELD() bool is_disabled= false;
 
 #ifdef MIKANAPI_REFLECTION_ENABLED
 	MikanShapeComponentValues_GENERATED

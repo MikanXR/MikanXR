@@ -8,10 +8,12 @@ import type { SerializationField } from './SerializationTypes.js';
 export class MikanShapeComponentValues extends MikanTransformComponentValues {
   shape_graph_path: string = '';
   casts_shadow: boolean = false;
+  is_disabled: boolean = false;
 
   static __serializationMetadata: SerializationField[] = [
     { name: 'shape_graph_path', type: 'string' },
-    { name: 'casts_shadow', type: 'boolean' }
+    { name: 'casts_shadow', type: 'boolean' },
+    { name: 'is_disabled', type: 'boolean' }
   ];
 }
 

@@ -282,6 +282,8 @@ A shot lists the enabled spot lights (`RGBSpotLightComponent`) of its scene's st
 
 - **A light disabled during a shot stays in it** with its component's bytes, since the disabled flag is read when the shot begins.
 
+- **A shape disabled when its shot begins is left out of it**, as a disabled stencil is. The flag is read once, so a shape enabled later in the shot is still absent, and one disabled later is still present for the whole shot.
+
 The pixel grids read as follows:
 
 - **A grid is a panel of pixel boxes facing its local +Z.** Columns run along local +X and rows along local -Y, the whole grid centred on the origin, so the pixel at `(column, row)` is centred at `((column - (columns - 1) / 2) * separation_x, -(row - (rows - 1) / 2) * separation_y, 0)`, as `RGBPixelGridDefinition::getPixelLocalCenter` places it. Row 0 is the top row and column 0 the left column as the panel is seen from its front. Each pixel is a box of `pixel_size_mm` centred on that point on all three axes, its Z the panel's depth, and `pixel_separation_mm` is the centre to centre spacing of neighbouring pixels, both in millimeters. `transform` is the grid's world transform when the shot began, and `track` names its track in `tracks.bin` when it moved during the shot.

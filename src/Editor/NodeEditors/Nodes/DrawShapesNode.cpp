@@ -287,7 +287,7 @@ bool DrawShapesNode::evaluateNode(NodeEvaluator& evaluator)
 		{
 			auto shapeProp= std::dynamic_pointer_cast<GraphShapeProperty>(propPtr);
 			ShapeComponentPtr shape= shapeProp ? shapeProp->getShapeComponent() : ShapeComponentPtr();
-			if (shape)
+			if (shape && !shape->getShapeComponentDefinition()->getIsDisabled())
 				shapes.push_back(shape);
 		}
 	}
