@@ -232,7 +232,10 @@ void TransformGizmo::drawGui(const ImVec2& rectPos, const ImVec2& rectSize, Mika
 		ImGuizmo::Manipulate(glm::value_ptr(camera->getViewMatrix()), glm::value_ptr(camera->getProjectionMatrix()),
 							 toOperation(mode), toMode(getSpace()), glm::value_ptr(worldTransform), nullptr, snap);
 
-	m_bHovered= ImGuizmo::IsOver();
+	// Tested against this frame's handles. ImGuizmo's plain IsOver reads a flag from the previous
+	// frame that every ImGui context's BeginFrame rolls over, so it is lost while a second editor
+	// window is open.
+	m_bHovered= ImGuizmo::IsOver(toOperation(mode));
 	// The gesture opens before the first write of the drag lands
 	setDragging(ImGuizmo::IsUsing());
 
