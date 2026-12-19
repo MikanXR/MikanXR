@@ -7,6 +7,11 @@ namespace MikanXR
 {
 	// The avatar data buffer inside MikanClientCore.dll, reached through the native transport's
 	// context. The native library owns the buffer's file and the worker that uploads it.
+	// Unity 6.5 and later ask a type with statics to say whether they reset when play mode
+	// starts. The callback delegate is kept. Outside Unity the symbol is never defined.
+#if UNITY_6000_5_OR_NEWER
+	[global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class MikanNativeAvatarDataWriter : IMikanAvatarDataWriter
 	{
 		// One delegate serves every upload and lives as long as the process, since the native
