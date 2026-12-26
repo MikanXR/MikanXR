@@ -619,7 +619,7 @@ public:
 		if (m_entityAccessor->getPropertyValue(accessor.getName(), sourcePropertyValue)
 			&& sourcePropertyValue.value_type == MikanVariantType::LONG)
 		{
-			int64_t value= (int64_t)sourcePropertyValue.getLongValue();
+			int64_t value= sourcePropertyValue.getLongValue();
 
 			accessor.setValueByType(value);
 		}

@@ -445,6 +445,11 @@ bool jsonrpc_server_test_openrpc_document()
 		jsonRpcServerCheck(schemas.contains("PolymorphicObjectPtr") && schemas["PolymorphicObjectPtr"].contains("oneOf")
 							   && schemas["PolymorphicObjectPtr"]["oneOf"].size() > 1,
 						   "the polymorphic pointer is one of its subclasses");
+	// A field the serializer cannot visit would leave its struct's schema without it
+	success&= jsonRpcServerCheck(schemas.contains("MikanLongValue")
+									 && schemas["MikanLongValue"]["properties"].contains("value")
+									 && valueAt(schemas["MikanLongValue"]["properties"]["value"], "type") == "integer",
+								 "a variant's long value is an integer");
 	success&= jsonRpcServerCheck(schemas.contains("MikanResponse") && schemas["MikanResponse"]["properties"].empty(),
 								 "the plain response has no properties");
 

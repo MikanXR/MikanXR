@@ -282,9 +282,9 @@ bool textToVariant(MikanVariantType dataType, const std::vector<std::string>& va
 	case MikanVariantType::LONG:
 	{
 		long long parsed= 0;
-		if (!parseIntegerInRange(valueTokens, LONG_MIN, LONG_MAX, parsed, outError))
+		if (!parseIntegerInRange(valueTokens, INT64_MIN, INT64_MAX, parsed, outError))
 			return false;
-		outValue.setValue((long)parsed);
+		outValue.setValue((int64_t)parsed);
 		return true;
 	}
 	case MikanVariantType::FLOAT:
