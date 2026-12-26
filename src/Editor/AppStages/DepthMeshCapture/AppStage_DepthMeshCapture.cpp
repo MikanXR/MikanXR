@@ -9,6 +9,7 @@
 #include "VideoFramePatternFinder.h"
 #include "CalibrationRenderHelpers.h"
 #include "CameraComponent.h"
+#include "CameraMath.h"
 #include "IEditorWindow.h"
 #include "MarkerComponent.h"
 #include "MarkerObjectSystem.h"
@@ -268,7 +269,20 @@ void AppStage_DepthMeshCapture::onCaptureEvent()
 	// Cloned because the video pipeline reuses the buffer as soon as the next
 	// frame arrives, and the worker reads it for seconds afterwards.
 	request.bgrFrame= bgrBuffer->clone();
-	request.fovXDegrees= (float)cameraIntrinsics.getMonoIntrinsics().hfov;
+	// The full calibrated intrinsics, normalized to the calibrated picture size:
+	// the proxy is rendered through this same calibration, so its points are
+	// unprojected through the principal point as well as the focal.
+	const MikanMonoIntrinsics& monoIntrinsics= cameraIntrinsics.getMonoIntrinsics();
+	float fx= 0.f, fy= 0.f, cx= 0.f, cy= 0.f, skew= 0.f;
+	extractCameraIntrinsicMatrixParameters(monoIntrinsics.undistorted_camera_matrix, fx, fy, cx, cy, skew);
+	const float pictureWidth= (float)monoIntrinsics.pixel_width;
+	const float pictureHeight= (float)monoIntrinsics.pixel_height;
+	request.intrinsics.fx= fx / pictureWidth;
+	request.intrinsics.fy= fy / pictureHeight;
+	// OpenCV puts pixel centres on integers, the normalized intrinsics on half
+	// integers.
+	request.intrinsics.cx= (cx + 0.5f) / pictureWidth;
+	request.intrinsics.cy= (cy + 0.5f) / pictureHeight;
 	request.bHasMarker= tryDetectMarkerCorners(request.markerCornerPixels, request.markerCornerDepths);
 	request.storedScaleCorrection= m_currentSceneCameraComponent->getCameraDefinition()->getDepthMeshScaleCorrection();
 
@@ -416,7 +430,7 @@ void AppStage_DepthMeshCapture::runCaptureRequest(const CaptureRequest& request,
 
 	// -- step 2: inference --
 	m_capturePhase= (int)eDepthMeshCapturePhase::runningInference;
-	if (!inference->run(request.bgrFrame, request.fovXDegrees, outOutput.geometry))
+	if (!inference->run(request.bgrFrame, request.intrinsics, outOutput.geometry))
 	{
 		// A cancelled run fails the same way a broken one does, so the cancel
 		// flag is what tells the two apart.

@@ -5,6 +5,7 @@
 
 #include <opencv2/opencv.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -20,11 +21,8 @@ static MoGeInference::Result make_synthetic_geometry(const cv::Mat& depth, float
 {
 	const int height= depth.rows;
 	const int width= depth.cols;
-	const float aspectRatio= (float)width / (float)height;
-	const float focal=
-		aspectRatio / std::sqrt(1.f + aspectRatio * aspectRatio) / std::tan(fovXDegrees * 3.14159265f / 360.f);
-	const float fx= focal / 2.f * std::sqrt(1.f + aspectRatio * aspectRatio) / aspectRatio;
-	const float fy= focal / 2.f * std::sqrt(1.f + aspectRatio * aspectRatio);
+	const MoGeInference::PinholeIntrinsics intrinsics=
+		MoGeInference::makeCenteredIntrinsics(fovXDegrees, width, height);
 
 	MoGeInference::Result geometry;
 	geometry.depth= depth.clone();
@@ -37,9 +35,7 @@ static MoGeInference::Result make_synthetic_geometry(const cv::Mat& depth, float
 		for (int x= 0; x < width; ++x)
 		{
 			const float d= depth.at<float>(y, x);
-			const float u= ((float)x + 0.5f) / (float)width;
-			const float v= ((float)y + 0.5f) / (float)height;
-			geometry.points.at<cv::Vec3f>(y, x)= cv::Vec3f((u - 0.5f) / fx * d, -(v - 0.5f) / fy * d, -d);
+			geometry.points.at<cv::Vec3f>(y, x)= MoGeInference::unprojectPixel(x, y, width, height, d, intrinsics);
 			geometry.normals.at<cv::Vec3f>(y, x)= cv::Vec3f(0.f, 0.f, 1.f);
 		}
 	}
@@ -89,6 +85,62 @@ bool depth_mesh_test_shift_solver_recovers_known_shift()
 			fprintf(stdout, "    expected shift %.4f, recovered %.4f\n", trueShift, recovered);
 			success= false;
 		}
+	}
+
+	UNIT_TEST_COMPLETE()
+}
+
+// A camera whose principal point is off the image centre: every unprojected
+// point must reproject onto its own pixel centre through the same pixel
+// intrinsics, as the renderer projects it. A centred unprojection misses by
+// the principal point's offset.
+bool depth_mesh_test_unprojection_honours_principal_point()
+{
+	UNIT_TEST_BEGIN("unprojection reprojects through an off-centre principal point")
+
+	const int width= 1920, height= 1440;
+	const float fxPixels= 1458.2783f, fyPixels= 1450.f, cxPixels= 965.5f, cyPixels= 684.f;
+
+	MoGeInference::PinholeIntrinsics intrinsics;
+	intrinsics.fx= fxPixels / (float)width;
+	intrinsics.fy= fyPixels / (float)height;
+	intrinsics.cx= (cxPixels + 0.5f) / (float)width;
+	intrinsics.cy= (cyPixels + 0.5f) / (float)height;
+
+	float worstError= 0.f;
+	const int samplePixels[][2]= {{0, 0}, {960, 720}, {1919, 0}, {0, 1439}, {1919, 1439}, {400, 1100}};
+	for (const auto& pixel : samplePixels)
+	{
+		const cv::Vec3f point= MoGeInference::unprojectPixel(pixel[0], pixel[1], width, height, 2.5f, intrinsics);
+
+		// Mikan camera space back to OpenCV (+Y down, +Z forward), then project
+		// with pixel centres on integers.
+		const float zForward= -point[2];
+		const float projectedX= fxPixels * point[0] / zForward + cxPixels;
+		const float projectedY= fyPixels * -point[1] / zForward + cyPixels;
+		worstError= std::max(
+			worstError, std::max(std::fabs(projectedX - (float)pixel[0]), std::fabs(projectedY - (float)pixel[1])));
+		if (std::fabs(zForward - 2.5f) > 1e-5f)
+		{
+			fprintf(stdout, "    depth %f did not survive unprojection\n", zForward);
+			success= false;
+		}
+	}
+	if (worstError > 0.01f)
+	{
+		fprintf(stdout, "    worst reprojection error %f px\n", worstError);
+		success= false;
+	}
+
+	// The FOV-only path keeps the centred, square-pixel camera it always had.
+	const MoGeInference::PinholeIntrinsics centered= MoGeInference::makeCenteredIntrinsics(60.f, width, height);
+	const float expectedFx= 0.5f / std::tan(30.f * 3.14159265f / 180.f);
+	if (std::fabs(centered.fx - expectedFx) > 1e-5f || std::fabs(centered.fy * height - centered.fx * width) > 1e-2f
+		|| centered.cx != 0.5f || centered.cy != 0.5f)
+	{
+		fprintf(stdout, "    centred intrinsics fx=%f fy=%f cx=%f cy=%f\n", centered.fx, centered.fy, centered.cx,
+				centered.cy);
+		success= false;
 	}
 
 	UNIT_TEST_COMPLETE()
@@ -343,6 +395,7 @@ bool run_depth_mesh_generator_unit_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("depth_mesh_generator")
 	UNIT_TEST_MODULE_CALL_TEST(depth_mesh_test_shift_solver_recovers_known_shift);
+	UNIT_TEST_MODULE_CALL_TEST(depth_mesh_test_unprojection_honours_principal_point);
 	UNIT_TEST_MODULE_CALL_TEST(depth_mesh_test_discontinuity_is_cut);
 	UNIT_TEST_MODULE_CALL_TEST(depth_mesh_test_winding_matches_normals);
 	UNIT_TEST_MODULE_CALL_TEST(depth_mesh_test_masking_and_depth_cut);

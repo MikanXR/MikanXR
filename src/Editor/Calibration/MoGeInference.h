@@ -55,6 +55,27 @@ public:
 		cv::Mat mask;    ///< CV_8UC1, 1 = valid geometry
 	};
 
+	/// Pinhole intrinsics normalized to the image: fx and cx in units of the
+	/// image width, fy and cy of its height, with the principal point measured
+	/// from the image's top-left corner (0.5, 0.5 is the centre). Normalized so
+	/// a calibration at one resolution applies to a frame at another.
+	struct PinholeIntrinsics
+	{
+		float fx= 0.f;
+		float fy= 0.f;
+		float cx= 0.5f;
+		float cy= 0.5f;
+	};
+
+	/// Square pixels and a centred principal point, for callers that only know
+	/// the horizontal FOV.
+	static PinholeIntrinsics makeCenteredIntrinsics(float fovXDegrees, int width, int height);
+
+	/// The metric camera-space point (Mikan convention) of pixel (x, y) at the
+	/// given depth along -Z, through the given intrinsics.
+	static cv::Vec3f unprojectPixel(int x, int y, int width, int height, float depthMeters,
+									const PinholeIntrinsics& intrinsics);
+
 	MoGeInference();
 	~MoGeInference();
 
@@ -72,8 +93,13 @@ public:
 	const char* getActiveExecutionProvider() const;
 
 	/// bgrImage is CV_8UC3 as it comes out of the video frame pipeline, and
-	/// should already be undistorted. fovXDegrees is the calibrated horizontal
-	/// FOV of that (undistorted) frame - metric scale rides directly on it.
+	/// should already be undistorted. intrinsics are the calibrated intrinsics
+	/// of that (undistorted) frame: metric scale rides directly on the focal,
+	/// and the output points are unprojected through all four values, so they
+	/// reproject onto their own pixels through the same calibration.
+	bool run(const cv::Mat& bgrImage, const PinholeIntrinsics& intrinsics, Result& outResult);
+
+	/// As above, through makeCenteredIntrinsics(fovXDegrees).
 	bool run(const cv::Mat& bgrImage, float fovXDegrees, Result& outResult);
 
 	/// Asks an in-flight run() to give up; it then returns false. Safe to call
