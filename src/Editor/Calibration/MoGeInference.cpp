@@ -7,6 +7,7 @@
 
 #include <opencv2/opencv.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 
@@ -255,7 +256,42 @@ void MoGeInference::requestCancel()
 		m_impl->session.requestTerminate();
 }
 
+MoGeInference::PinholeIntrinsics MoGeInference::makeCenteredIntrinsics(float fovXDegrees, int width, int height)
+{
+	const float aspectRatio= (float)width / (float)height;
+	const float tanHalfFovX= std::tan(fovXDegrees * 3.14159265f / 360.f);
+
+	PinholeIntrinsics intrinsics;
+	intrinsics.fx= 0.5f / tanHalfFovX;
+	intrinsics.fy= intrinsics.fx * aspectRatio;
+	intrinsics.cx= 0.5f;
+	intrinsics.cy= 0.5f;
+	return intrinsics;
+}
+
+cv::Vec3f MoGeInference::unprojectPixel(int x, int y, int width, int height, float depthMeters,
+										const PinholeIntrinsics& intrinsics)
+{
+	// Pixel centres, then OpenCV camera space (+Y down, +Z forward) converted to
+	// Mikan camera space (+Y up, -Z forward).
+	const float u= ((float)x + 0.5f) / (float)width;
+	const float v= ((float)y + 0.5f) / (float)height;
+	return cv::Vec3f((u - intrinsics.cx) / intrinsics.fx * depthMeters,
+					 -(v - intrinsics.cy) / intrinsics.fy * depthMeters, -depthMeters);
+}
+
 bool MoGeInference::run(const cv::Mat& bgrImage, float fovXDegrees, Result& outResult)
+{
+	if (!(fovXDegrees > 0.f) || fovXDegrees >= 180.f)
+	{
+		MIKAN_LOG_ERROR("MoGeInference::run") << "Invalid horizontal FOV: " << fovXDegrees;
+		return false;
+	}
+
+	return run(bgrImage, makeCenteredIntrinsics(fovXDegrees, bgrImage.cols, std::max(bgrImage.rows, 1)), outResult);
+}
+
+bool MoGeInference::run(const cv::Mat& bgrImage, const PinholeIntrinsics& intrinsics, Result& outResult)
 {
 	if (!m_bIsInitialized)
 		return false;
@@ -265,14 +301,15 @@ bool MoGeInference::run(const cv::Mat& bgrImage, float fovXDegrees, Result& outR
 		MIKAN_LOG_ERROR("MoGeInference::run") << "Expected a non-empty CV_8UC3 image";
 		return false;
 	}
-	if (fovXDegrees <= 0.f || fovXDegrees >= 180.f)
+	if (!(intrinsics.fx > 0.f) || !(intrinsics.fy > 0.f))
 	{
-		MIKAN_LOG_ERROR("MoGeInference::run") << "Invalid horizontal FOV: " << fovXDegrees;
+		MIKAN_LOG_ERROR("MoGeInference::run") << "Invalid focal length: " << intrinsics.fx << ", " << intrinsics.fy;
 		return false;
 	}
 
 	const int height= bgrImage.rows;
 	const int width= bgrImage.cols;
+	const float fovXDegrees= 2.f * std::atan(0.5f / intrinsics.fx) * 180.f / 3.14159265f;
 
 	// -- preprocess: plain RGB in [0,1] at native resolution, NCHW. ImageNet
 	// normalization is baked into the exported graph.
@@ -333,11 +370,9 @@ bool MoGeInference::run(const cv::Mat& bgrImage, float fovXDegrees, Result& outR
 	// what was used - a wrong FOV here is the first suspect when a proxy mesh
 	// comes out the wrong size.
 	MIKAN_LOG_INFO("MoGeInference::run") << "fov_x=" << fovXDegrees << " deg (" << width << "x" << height
-										 << "), shift=" << shift << ", metric_scale=" << metricScale;
-
-	// Normalized intrinsics: fx in units of width, fy of height, center 0.5.
-	const float fx= focal / 2.f * std::sqrt(1.f + aspectRatio * aspectRatio) / aspectRatio;
-	const float fy= focal / 2.f * std::sqrt(1.f + aspectRatio * aspectRatio);
+										 << "), principal point (" << intrinsics.cx * width << ", "
+										 << intrinsics.cy * height << "), shift=" << shift
+										 << ", metric_scale=" << metricScale;
 
 	outResult.depth.create(height, width, CV_32FC1);
 	outResult.points.create(height, width, CV_32FC3);
@@ -376,11 +411,9 @@ bool MoGeInference::run(const cv::Mat& bgrImage, float fovXDegrees, Result& outR
 			depthRow[x]= depthMeters;
 
 			// force_projection: rebuild the point from depth through the
-			// calibrated intrinsics so points reproject exactly, then convert
-			// OpenCV camera space to Mikan camera space (+Y up, -Z forward).
-			const float u= ((float)x + 0.5f) / (float)width;
-			const float v= ((float)y + 0.5f) / (float)height;
-			pointRow[x]= cv::Vec3f((u - 0.5f) / fx * depthMeters, -(v - 0.5f) / fy * depthMeters, -depthMeters);
+			// calibrated intrinsics, principal point included, so each point
+			// reprojects onto its own pixel through the camera that renders it.
+			pointRow[x]= unprojectPixel(x, y, width, height, depthMeters, intrinsics);
 
 			// Same Y/Z negation for the normals.
 			normalRow[x]= cv::Vec3f(rawNormalRow[x][0], -rawNormalRow[x][1], -rawNormalRow[x][2]);

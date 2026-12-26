@@ -57,7 +57,7 @@ protected:
 	struct CaptureRequest
 	{
 		cv::Mat bgrFrame;
-		float fovXDegrees= 0.f;
+		MoGeInference::PinholeIntrinsics intrinsics;
 		bool bHasMarker= false;
 		std::vector<cv::Point2f> markerCornerPixels;
 		std::vector<float> markerCornerDepths; ///< camera-space truth, metres
