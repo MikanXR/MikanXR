@@ -49,7 +49,7 @@ int MikanVariant::getIntValue() const
 	return value_ptr.getTypedPointer<MikanIntValue>()->value;
 }
 
-long MikanVariant::getLongValue() const
+int64_t MikanVariant::getLongValue() const
 {
 	assert(value_type == MikanVariantType::LONG);
 	return value_ptr.getTypedPointer<MikanLongValue>()->value;
@@ -353,7 +353,7 @@ void MikanVariant::setValue(int value)
 	value_ptr.allocatedByType<MikanIntValue>()->value= value;
 }
 
-void MikanVariant::setValue(long value)
+void MikanVariant::setValue(int64_t value)
 {
 	value_type= MikanVariantType::LONG;
 	value_ptr.allocatedByType<MikanLongValue>()->value= value;

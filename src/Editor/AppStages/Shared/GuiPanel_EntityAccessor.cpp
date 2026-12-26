@@ -239,7 +239,7 @@ void GuiPanel_EntityAccessor::drawPropertiesGui(const std::set<std::string>& pro
 			int v= static_cast<int>(value.getLongValue());
 			if (MkGui::drawIntProperty(m_defaultGuiStyle, uiFieldId, label, v))
 			{
-				newValue= static_cast<long>(v);
+				newValue= static_cast<int64_t>(v);
 				bValueChanged= true;
 			}
 		}

@@ -99,7 +99,7 @@ struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanVariantTypes")) Mikan
 	uint8_t getUByteValue() const;
 	uint16_t getUShortValue() const;
 	int getIntValue() const;
-	long getLongValue() const;
+	int64_t getLongValue() const;
 	float getFloatValue() const;
 	double getDoubleValue() const;
 	const Serialization::String& getSerializationStringValue() const;
@@ -134,7 +134,7 @@ struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanVariantTypes")) Mikan
 	void setValue(uint8_t value);
 	void setValue(uint16_t value);
 	void setValue(int value);
-	void setValue(long value);
+	void setValue(int64_t value);
 	void setValue(float value);
 	void setValue(double value);
 	void setValue(const char* value);
@@ -216,7 +216,7 @@ struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanVariantTypes")) Mikan
 
 struct MIKAN_API STRUCT(Serialization::CodeGenModule("MikanVariantTypes")) MikanLongValue : public MikanVariantBase
 {
-	FIELD() long value= 0;
+	FIELD() int64_t value= 0;
 
 #ifdef MIKANAPI_REFLECTION_ENABLED
 	MikanLongValue_GENERATED
