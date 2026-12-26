@@ -224,10 +224,10 @@ bool report(bool bOk, const std::string& graphName, const std::string& what)
 	return bOk;
 }
 
-// The shapes pass at the chain position draws into its layer, which a depth of field blurs and the next flow node
-// draws over the working buffer
+// The shapes pass at the chain position draws into its layer, which the next flow node draws over the working
+// buffer, blurred by a depth of field or, where the blur is not required, unblurred
 bool checkLayerShapesPass(const GraphFileIndex& index, const std::vector<int>& chain, size_t chainIndex,
-						  const std::string& graphName)
+						  bool bRequireBlur, const std::string& graphName)
 {
 	bool bOk= true;
 	const int shapesId= chain[chainIndex];
@@ -244,6 +244,11 @@ bool checkLayerShapesPass(const GraphFileIndex& index, const std::vector<int>& c
 				 "does not blend a shapes layer normally");
 	bOk&= report(layer->get_or<std::string>("stencil_mode", "") == "noStencil", graphName, "stencils a shapes layer");
 
+	const int colorPinId= index.findPin(shapesId, "output", "texture");
+	const int depthPinId= index.findPin(shapesId, "output", "depthTexture");
+	if (!bRequireBlur && colorPinId != -1 && index.sourcePinOfInput(layerId, "rgbaTexture") == colorPinId)
+		return bOk;
+
 	const int blurId= index.sourceNodeOfInput(layerId, "rgbaTexture");
 	const configuru::Config* blur= index.findNode(blurId);
 	if (!report(blur && index.nodeClass(blurId) == "DepthOfFieldNode", graphName,
@@ -251,8 +256,6 @@ bool checkLayerShapesPass(const GraphFileIndex& index, const std::vector<int>& c
 		return false;
 	bOk&= report(blur->get_or<std::string>("alpha_mode", "") == "straight", graphName,
 				 "blurs a shapes layer with an alpha that is not straight");
-	const int colorPinId= index.findPin(shapesId, "output", "texture");
-	const int depthPinId= index.findPin(shapesId, "output", "depthTexture");
 	bOk&= report(colorPinId != -1 && index.sourcePinOfInput(blurId, "colorTexture") == colorPinId, graphName,
 				 "blurs a color that is not the shapes layer's");
 	bOk&= report(depthPinId != -1 && index.sourcePinOfInput(blurId, "depthTexture") == depthPinId, graphName,
@@ -400,7 +403,7 @@ bool compositor_surface_pass_test_bundled_graphs()
 {
 	UNIT_TEST_BEGIN(
 		"each bundled client graph shadows the shapes onto the client's depth, then draws surfaces after the "
-		"client color layer, with every shapes pass drawn through its blurred layer")
+		"client color layer, with every shapes pass drawn through its layer and the surface pass's layer blurred")
 
 	const std::vector<std::string> graphNames= {"ue_client_shadow_graph", "unity_client_shadow_graph",
 												"ue_client_matte_graph"};
@@ -501,7 +504,8 @@ bool compositor_surface_pass_test_bundled_graphs()
 				continue;
 
 			++shapesPassCount;
-			success&= checkLayerShapesPass(index, chain, chainIndex, graphName);
+			// The surface pass's layer is blurred, while a shapes pass under the client may lay its layer sharp
+			success&= checkLayerShapesPass(index, chain, chainIndex, nodeId == surfaceDrawId, graphName);
 
 			// Every other shapes pass leaves surfaces to the surface pass
 			if (nodeId != surfaceDrawId)
