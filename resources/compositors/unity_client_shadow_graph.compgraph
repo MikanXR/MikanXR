@@ -1,6 +1,6 @@
 {
 	"class_name":      "CompositorNodeGraph",
-	"next_id":         221,
+	"next_id":         243,
 	"properties":      [
 		{
 			"class_name":      "GraphMaterialProperty",
@@ -56,7 +56,7 @@
 			"id":         0,
 			"pins_in":    [ ],
 			"pins_out":   [ 1 ],
-			"pos":        [ -265.0, -2.0 ],
+			"pos":        [ -966.0, 18.0 ],
 			"event_name": "OnCompositeFrame"
 		},
 		{
@@ -64,7 +64,7 @@
 			"id":                        2,
 			"pins_in":                   [ 3, 4, 5, 15 ],
 			"pins_out":                  [ 6 ],
-			"pos":                       [ 88.0, -2.0 ],
+			"pos":                       [ -613.0, 18.0 ],
 			"blend_mode":                "blendOff",
 			"stencil_mode":              "insideStencil",
 			"vertical_flip":             true,
@@ -79,7 +79,7 @@
 			"id":                         9,
 			"pins_in":                    [ ],
 			"pins_out":                   [ 10 ],
-			"pos":                        [ -105.0, 158.0 ],
+			"pos":                        [ -806.0, 178.0 ],
 			"video_texture_source":       "Video Texture",
 			"transfer_function_override": -1
 		},
@@ -88,7 +88,7 @@
 			"id":                   12,
 			"pins_in":              [ ],
 			"pins_out":             [ 13 ],
-			"pos":                  [ -91.0, 62.0 ],
+			"pos":                  [ -792.0, 82.0 ],
 			"material_property_id": 11
 		},
 		{
@@ -96,7 +96,7 @@
 			"id":                        18,
 			"pins_in":                   [ 19, 20, 21, 140 ],
 			"pins_out":                  [ 22 ],
-			"pos":                       [ 1064.0, -2.0 ],
+			"pos":                       [ 763.0, 18.0 ],
 			"blend_mode":                "blendMultiply",
 			"stencil_mode":              "insideStencil",
 			"vertical_flip":             false,
@@ -111,7 +111,7 @@
 			"id":                              29,
 			"pins_in":                         [ ],
 			"pins_out":                        [ 30 ],
-			"pos":                             [ 805.0, 142.0 ],
+			"pos":                             [ 541.0, 94.0 ],
 			"texture_source_color_type":       "shadowRGBA",
 			"fallback_mode":                   "auto",
 			"resolve_alpha_mode":              "none",
@@ -124,15 +124,15 @@
 			"id":                   32,
 			"pins_in":              [ ],
 			"pins_out":             [ 33 ],
-			"pos":                  [ 874.0, 56.0 ],
+			"pos":                  [ 756.0, -73.0 ],
 			"material_property_id": 11
 		},
 		{
 			"class_name":                "DrawLayerNode",
 			"id":                        39,
-			"pins_in":                   [ 40, 41, 42, 54 ],
+			"pins_in":                   [ 40, 41, 42, 233 ],
 			"pins_out":                  [ 43 ],
-			"pos":                       [ 1656.0, 2.0 ],
+			"pos":                       [ 1800.0, 18.0 ],
 			"blend_mode":                "blendNormal",
 			"stencil_mode":              "insideStencil",
 			"vertical_flip":             false,
@@ -147,7 +147,7 @@
 			"id":                              47,
 			"pins_in":                         [ ],
 			"pins_out":                        [ 48 ],
-			"pos":                             [ 810.0, 334.0 ],
+			"pos":                             [ 939.0, 226.0 ],
 			"texture_source_color_type":       "colorRGBA",
 			"fallback_mode":                   "transparentBlack",
 			"resolve_alpha_mode":              "none",
@@ -160,7 +160,7 @@
 			"id":                   51,
 			"pins_in":              [ ],
 			"pins_out":             [ 52 ],
-			"pos":                  [ 1421.0, 62.0 ],
+			"pos":                  [ 347.0, -66.0 ],
 			"material_property_id": 50
 		},
 		{
@@ -168,7 +168,7 @@
 			"id":                   57,
 			"pins_in":              [ ],
 			"pins_out":             [ 58 ],
-			"pos":                  [ 1133.0, 158.0 ],
+			"pos":                  [ 1246.0, 98.0 ],
 			"material_property_id": 56
 		},
 		{
@@ -176,7 +176,7 @@
 			"id":              59,
 			"pins_in":         [ 60, 63, 64, 65 ],
 			"pins_out":        [ 61 ],
-			"pos":             [ 1352.0, 158.0 ],
+			"pos":             [ 1465.0, 98.0 ],
 			"float_defaults":  {
 				"grainIntensity": 0.0,
 				"time":           232.57101
@@ -190,14 +190,14 @@
 			"id":         67,
 			"pins_in":    [ ],
 			"pins_out":   [ 68 ],
-			"pos":        [ 1208.0, 542.0 ]
+			"pos":        [ 1321.0, 434.0 ]
 		},
 		{
 			"class_name":            "ShapeSelectNode",
 			"id":                    90,
 			"pins_in":               [ ],
 			"pins_out":              [ 91 ],
-			"pos":                   [ 556.0, 100.0 ],
+			"pos":                   [ -59.0, 120.0 ],
 			"enable_quad_shapes":    true,
 			"enable_box_shapes":     true,
 			"enable_model_shapes":   true,
@@ -208,7 +208,7 @@
 			"id":          92,
 			"pins_in":     [ 93, 94 ],
 			"pins_out":    [ 95, 186, 187 ],
-			"pos":         [ 715.0, -2.0 ],
+			"pos":         [ 100.0, 18.0 ],
 			"target":      "layer",
 			"blend_mode":  "blendNormal",
 			"depth_test":  true,
@@ -219,7 +219,7 @@
 			"id":                      117,
 			"pins_in":                 [ 118 ],
 			"pins_out":                [ 119 ],
-			"pos":                     [ 298.0, 174.0 ],
+			"pos":                     [ -280.0, 142.0 ],
 			"disable_quad_stencils":   false,
 			"disable_box_stencils":    false,
 			"disable_model_stencils":  false,
@@ -234,7 +234,7 @@
 			"id":                    120,
 			"pins_in":               [ ],
 			"pins_out":              [ 121 ],
-			"pos":                   [ 137.0, 202.0 ],
+			"pos":                   [ -441.0, 170.0 ],
 			"enable_quad_stencils":  true,
 			"enable_box_stencils":   true,
 			"enable_model_stencils": true
@@ -244,14 +244,14 @@
 			"id":         127,
 			"pins_in":    [ 128, 129 ],
 			"pins_out":   [ 130 ],
-			"pos":        [ 378.0, -2.0 ]
+			"pos":        [ -237.0, 18.0 ]
 		},
 		{
 			"class_name":                      "DepthTextureSourceNode",
 			"id":                              142,
 			"pins_in":                         [ ],
 			"pins_out":                        [ 143 ],
-			"pos":                             [ 810.0, 494.0 ],
+			"pos":                             [ 939.0, 402.0 ],
 			"texture_source_depth_type":       "depthPackRGBA",
 			"texture_source_id":               -1,
 			"vertical_flip":                   false,
@@ -267,7 +267,7 @@
 			"id":         144,
 			"pins_in":    [ 145, 146 ],
 			"pins_out":   [ 147 ],
-			"pos":        [ 1064.0, 280.0 ],
+			"pos":        [ 1177.0, 220.0 ],
 			"max_radius": 16,
 			"alpha_mode": "straight"
 		},
@@ -276,14 +276,14 @@
 			"id":         151,
 			"pins_in":    [ 152, 153 ],
 			"pins_out":   [ 154 ],
-			"pos":        [ 1956.0, 2.0 ]
+			"pos":        [ 2100.0, 18.0 ]
 		},
 		{
 			"class_name":            "ShapeSelectNode",
 			"id":                    155,
 			"pins_in":               [ ],
 			"pins_out":              [ 156 ],
-			"pos":                   [ 2976.0, 112.0 ],
+			"pos":                   [ 2883.0, -32.0 ],
 			"enable_quad_shapes":    false,
 			"enable_box_shapes":     false,
 			"enable_model_shapes":   false,
@@ -294,7 +294,7 @@
 			"id":          157,
 			"pins_in":     [ 158, 159 ],
 			"pins_out":    [ 160, 188, 189 ],
-			"pos":         [ 3156.0, 2.0 ],
+			"pos":         [ 2888.0, 62.0 ],
 			"target":      "layer",
 			"blend_mode":  "blendOff",
 			"depth_test":  true,
@@ -305,7 +305,7 @@
 			"id":                    165,
 			"pins_in":               [ ],
 			"pins_out":              [ 166 ],
-			"pos":                   [ 2076.0, 112.0 ],
+			"pos":                   [ 2399.0, -60.0 ],
 			"enable_quad_shapes":    true,
 			"enable_box_shapes":     true,
 			"enable_model_shapes":   true,
@@ -316,7 +316,7 @@
 			"id":              167,
 			"pins_in":         [ 168, 169 ],
 			"pins_out":        [ 170, 171 ],
-			"pos":             [ 2256.0, 2.0 ],
+			"pos":             [ 2400.0, 18.0 ],
 			"shadow_strength": 0.65
 		},
 		{
@@ -324,7 +324,7 @@
 			"id":                   172,
 			"pins_in":              [ ],
 			"pins_out":             [ 173 ],
-			"pos":                  [ 2376.0, 62.0 ],
+			"pos":                  [ 2654.0, -23.0 ],
 			"material_property_id": 11
 		},
 		{
@@ -332,7 +332,7 @@
 			"id":                        174,
 			"pins_in":                   [ 175, 176, 177, 178 ],
 			"pins_out":                  [ 179 ],
-			"pos":                       [ 2556.0, 2.0 ],
+			"pos":                       [ 2651.0, 62.0 ],
 			"blend_mode":                "blendMultiply",
 			"stencil_mode":              "noStencil",
 			"vertical_flip":             false,
@@ -343,20 +343,11 @@
 			"float4_defaults":           { }
 		},
 		{
-			"class_name": "DepthOfFieldNode",
-			"id":         190,
-			"pins_in":    [ 191, 192 ],
-			"pins_out":   [ 193 ],
-			"pos":        [ 760.0, 720.0 ],
-			"max_radius": 16,
-			"alpha_mode": "straight"
-		},
-		{
 			"class_name":                "DrawLayerNode",
 			"id":                        194,
 			"pins_in":                   [ 195, 196, 197, 199 ],
 			"pins_out":                  [ 198 ],
-			"pos":                       [ 1000.0, 720.0 ],
+			"pos":                       [ 344.0, 18.0 ],
 			"blend_mode":                "blendNormal",
 			"stencil_mode":              "noStencil",
 			"vertical_flip":             false,
@@ -365,22 +356,13 @@
 			"float2_defaults":           { },
 			"float3_defaults":           { },
 			"float4_defaults":           { }
-		},
-		{
-			"class_name": "DepthOfFieldNode",
-			"id":         206,
-			"pins_in":    [ 207, 208 ],
-			"pins_out":   [ 209 ],
-			"pos":        [ 3256.0, 180.0 ],
-			"max_radius": 16,
-			"alpha_mode": "straight"
 		},
 		{
 			"class_name":                "DrawLayerNode",
 			"id":                        210,
-			"pins_in":                   [ 211, 212, 213, 215 ],
+			"pins_in":                   [ 211, 212, 213, 225 ],
 			"pins_out":                  [ 214 ],
-			"pos":                       [ 3500.0, 2.0 ],
+			"pos":                       [ 3335.0, 62.0 ],
 			"blend_mode":                "blendNormal",
 			"stencil_mode":              "noStencil",
 			"vertical_flip":             false,
@@ -389,6 +371,47 @@
 			"float2_defaults":           { },
 			"float3_defaults":           { },
 			"float4_defaults":           { }
+		},
+		{
+			"class_name":           "MaterialNode",
+			"id":                   222,
+			"pins_in":              [ ],
+			"pins_out":             [ 223 ],
+			"pos":                  [ 3334.0, -23.0 ],
+			"material_property_id": 50
+		},
+		{
+			"class_name":                      "DepthTextureSourceNode",
+			"id":                              227,
+			"pins_in":                         [ ],
+			"pins_out":                        [ 228 ],
+			"pos":                             [ 2056.0, 126.0 ],
+			"texture_source_depth_type":       "depthPackRGBA",
+			"texture_source_id":               -1,
+			"vertical_flip":                   false,
+			"use_first_client_texture_source": true,
+			"depth_preview_palette":           "grayscale",
+			"depth_preview_curve":             "linear",
+			"depth_preview_gamma":             1.0,
+			"depth_preview_range_min":         0.0,
+			"depth_preview_range_max":         1.0
+		},
+		{
+			"class_name":           "MaterialNode",
+			"id":                   230,
+			"pins_in":              [ ],
+			"pins_out":             [ 231 ],
+			"pos":                  [ 1794.0, -67.0 ],
+			"material_property_id": 50
+		},
+		{
+			"class_name": "DepthOfFieldNode",
+			"id":         235,
+			"pins_in":    [ 236, 237 ],
+			"pins_out":   [ 238 ],
+			"pos":        [ 3148.0, 132.0 ],
+			"max_radius": 16,
+			"alpha_mode": "straight"
 		}
 	],
 	"pins":            [
@@ -554,7 +577,7 @@
 			"id":                  41,
 			"direction":           "input",
 			"owner_node_id":       39,
-			"connected_links":     [ 53 ],
+			"connected_links":     [ 232 ],
 			"has_default_value":   false,
 			"is_dynamic":          false,
 			"property_class_name": "GraphMaterialProperty"
@@ -596,20 +619,10 @@
 			"id":                  52,
 			"direction":           "output",
 			"owner_node_id":       51,
-			"connected_links":     [ 53, 204, 219 ],
+			"connected_links":     [ 204 ],
 			"has_default_value":   false,
 			"is_dynamic":          false,
 			"property_class_name": "GraphMaterialProperty"
-		},
-		{
-			"class_name":        "TexturePin",
-			"pin_name":          "rgbaTexture",
-			"id":                54,
-			"direction":         "input",
-			"owner_node_id":     39,
-			"connected_links":   [ 70 ],
-			"has_default_value": false,
-			"is_dynamic":        true
 		},
 		{
 			"class_name":          "PropertyPin",
@@ -639,7 +652,7 @@
 			"id":                61,
 			"direction":         "output",
 			"owner_node_id":     59,
-			"connected_links":   [ 70 ],
+			"connected_links":   [ 234 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -803,7 +816,7 @@
 			"id":                143,
 			"direction":         "output",
 			"owner_node_id":     142,
-			"connected_links":   [ 149, 162 ],
+			"connected_links":   [ 149 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -853,7 +866,7 @@
 			"id":                153,
 			"direction":         "input",
 			"owner_node_id":     151,
-			"connected_links":   [ 162 ],
+			"connected_links":   [ 229 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -1030,7 +1043,7 @@
 			"id":                186,
 			"direction":         "output",
 			"owner_node_id":     92,
-			"connected_links":   [ 200 ],
+			"connected_links":   [ 242 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -1040,7 +1053,7 @@
 			"id":                187,
 			"direction":         "output",
 			"owner_node_id":     92,
-			"connected_links":   [ 201 ],
+			"connected_links":   [ ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -1050,7 +1063,7 @@
 			"id":                188,
 			"direction":         "output",
 			"owner_node_id":     157,
-			"connected_links":   [ 216 ],
+			"connected_links":   [ 239 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -1060,37 +1073,7 @@
 			"id":                189,
 			"direction":         "output",
 			"owner_node_id":     157,
-			"connected_links":   [ 217 ],
-			"has_default_value": false,
-			"is_dynamic":        false
-		},
-		{
-			"class_name":        "TexturePin",
-			"pin_name":          "colorTexture",
-			"id":                191,
-			"direction":         "input",
-			"owner_node_id":     190,
-			"connected_links":   [ 200 ],
-			"has_default_value": false,
-			"is_dynamic":        false
-		},
-		{
-			"class_name":        "TexturePin",
-			"pin_name":          "depthTexture",
-			"id":                192,
-			"direction":         "input",
-			"owner_node_id":     190,
-			"connected_links":   [ 201 ],
-			"has_default_value": false,
-			"is_dynamic":        false
-		},
-		{
-			"class_name":        "TexturePin",
-			"pin_name":          "texture",
-			"id":                193,
-			"direction":         "output",
-			"owner_node_id":     190,
-			"connected_links":   [ 205 ],
+			"connected_links":   [ 240 ],
 			"has_default_value": false,
 			"is_dynamic":        false
 		},
@@ -1142,39 +1125,9 @@
 			"id":                199,
 			"direction":         "input",
 			"owner_node_id":     194,
-			"connected_links":   [ 205 ],
+			"connected_links":   [ 242 ],
 			"has_default_value": false,
 			"is_dynamic":        true
-		},
-		{
-			"class_name":        "TexturePin",
-			"pin_name":          "colorTexture",
-			"id":                207,
-			"direction":         "input",
-			"owner_node_id":     206,
-			"connected_links":   [ 216 ],
-			"has_default_value": false,
-			"is_dynamic":        false
-		},
-		{
-			"class_name":        "TexturePin",
-			"pin_name":          "depthTexture",
-			"id":                208,
-			"direction":         "input",
-			"owner_node_id":     206,
-			"connected_links":   [ 217 ],
-			"has_default_value": false,
-			"is_dynamic":        false
-		},
-		{
-			"class_name":        "TexturePin",
-			"pin_name":          "texture",
-			"id":                209,
-			"direction":         "output",
-			"owner_node_id":     206,
-			"connected_links":   [ 220 ],
-			"has_default_value": false,
-			"is_dynamic":        false
 		},
 		{
 			"class_name":        "FlowPin",
@@ -1192,7 +1145,7 @@
 			"id":                  212,
 			"direction":           "input",
 			"owner_node_id":       210,
-			"connected_links":     [ 219 ],
+			"connected_links":     [ 224 ],
 			"has_default_value":   false,
 			"is_dynamic":          false,
 			"property_class_name": "GraphMaterialProperty"
@@ -1219,14 +1172,86 @@
 			"is_dynamic":        false
 		},
 		{
+			"class_name":          "PropertyPin",
+			"pin_name":            "material",
+			"id":                  223,
+			"direction":           "output",
+			"owner_node_id":       222,
+			"connected_links":     [ 224 ],
+			"has_default_value":   false,
+			"is_dynamic":          false,
+			"property_class_name": "GraphMaterialProperty"
+		},
+		{
 			"class_name":        "TexturePin",
 			"pin_name":          "rgbaTexture",
-			"id":                215,
+			"id":                225,
 			"direction":         "input",
 			"owner_node_id":     210,
-			"connected_links":   [ 220 ],
+			"connected_links":   [ 241 ],
 			"has_default_value": false,
 			"is_dynamic":        true
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "texture",
+			"id":                228,
+			"direction":         "output",
+			"owner_node_id":     227,
+			"connected_links":   [ 229 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":          "PropertyPin",
+			"pin_name":            "material",
+			"id":                  231,
+			"direction":           "output",
+			"owner_node_id":       230,
+			"connected_links":     [ 232 ],
+			"has_default_value":   false,
+			"is_dynamic":          false,
+			"property_class_name": "GraphMaterialProperty"
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "rgbaTexture",
+			"id":                233,
+			"direction":         "input",
+			"owner_node_id":     39,
+			"connected_links":   [ 234 ],
+			"has_default_value": false,
+			"is_dynamic":        true
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "colorTexture",
+			"id":                236,
+			"direction":         "input",
+			"owner_node_id":     235,
+			"connected_links":   [ 239 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "depthTexture",
+			"id":                237,
+			"direction":         "input",
+			"owner_node_id":     235,
+			"connected_links":   [ 240 ],
+			"has_default_value": false,
+			"is_dynamic":        false
+		},
+		{
+			"class_name":        "TexturePin",
+			"pin_name":          "texture",
+			"id":                238,
+			"direction":         "output",
+			"owner_node_id":     235,
+			"connected_links":   [ 241 ],
+			"has_default_value": false,
+			"is_dynamic":        false
 		}
 	],
 	"links":           [
@@ -1251,11 +1276,6 @@
 			"end_pin_id":   40
 		},
 		{
-			"id":           53,
-			"start_pin_id": 52,
-			"end_pin_id":   41
-		},
-		{
 			"id":           62,
 			"start_pin_id": 58,
 			"end_pin_id":   60
@@ -1264,11 +1284,6 @@
 			"id":           69,
 			"start_pin_id": 68,
 			"end_pin_id":   65
-		},
-		{
-			"id":           70,
-			"start_pin_id": 61,
-			"end_pin_id":   54
 		},
 		{
 			"id":           96,
@@ -1326,11 +1341,6 @@
 			"end_pin_id":   152
 		},
 		{
-			"id":           162,
-			"start_pin_id": 143,
-			"end_pin_id":   153
-		},
-		{
 			"id":           164,
 			"start_pin_id": 156,
 			"end_pin_id":   159
@@ -1366,16 +1376,6 @@
 			"end_pin_id":   158
 		},
 		{
-			"id":           200,
-			"start_pin_id": 186,
-			"end_pin_id":   191
-		},
-		{
-			"id":           201,
-			"start_pin_id": 187,
-			"end_pin_id":   192
-		},
-		{
 			"id":           202,
 			"start_pin_id": 95,
 			"end_pin_id":   195
@@ -1391,34 +1391,49 @@
 			"end_pin_id":   196
 		},
 		{
-			"id":           205,
-			"start_pin_id": 193,
-			"end_pin_id":   199
-		},
-		{
-			"id":           216,
-			"start_pin_id": 188,
-			"end_pin_id":   207
-		},
-		{
-			"id":           217,
-			"start_pin_id": 189,
-			"end_pin_id":   208
-		},
-		{
 			"id":           218,
 			"start_pin_id": 160,
 			"end_pin_id":   211
 		},
 		{
-			"id":           219,
-			"start_pin_id": 52,
+			"id":           224,
+			"start_pin_id": 223,
 			"end_pin_id":   212
 		},
 		{
-			"id":           220,
-			"start_pin_id": 209,
-			"end_pin_id":   215
+			"id":           229,
+			"start_pin_id": 228,
+			"end_pin_id":   153
+		},
+		{
+			"id":           232,
+			"start_pin_id": 231,
+			"end_pin_id":   41
+		},
+		{
+			"id":           234,
+			"start_pin_id": 61,
+			"end_pin_id":   233
+		},
+		{
+			"id":           239,
+			"start_pin_id": 188,
+			"end_pin_id":   236
+		},
+		{
+			"id":           240,
+			"start_pin_id": 189,
+			"end_pin_id":   237
+		},
+		{
+			"id":           241,
+			"start_pin_id": 238,
+			"end_pin_id":   225
+		},
+		{
+			"id":           242,
+			"start_pin_id": 186,
+			"end_pin_id":   199
 		}
 	]
 }
