@@ -322,6 +322,9 @@ if [[ ! -d syphon ]]; then
 	# The Metal server loads its shader from the framework bundle's compiled library, which a
 	# static build has none of
 	patch -d syphon-src -p1 < "${ROOT_DIR}/tools/patches/syphon-metal-shader-from-source.patch"
+	# The OpenGL client could drop the news of a new surface that came while it looked up the
+	# old one, and then gave an empty frame for as long as it was linked
+	patch -d syphon-src -p1 < "${ROOT_DIR}/tools/patches/syphon-opengl-client-frame-order.patch"
 
 	IN_PROGRESS_DIR="${DEPS_DIR}/syphon"
 	mkdir -p syphon/lib syphon/include/Syphon

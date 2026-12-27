@@ -556,7 +556,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps
-          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/patches/syphon-metal-shader-from-source.patch', 'tools/macos_extract_gstreamer.py') }}
+          key: deps-${{ runner.os }}-${{ hashFiles('InitialSetup_macOS.sh', 'tools/patches/breakpad-mac-stack-overflow.patch', 'tools/patches/syphon-metal-shader-from-source.patch', 'tools/patches/syphon-opengl-client-frame-order.patch', 'tools/macos_extract_gstreamer.py') }}
 
       - name: Fetch dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'
@@ -646,19 +646,20 @@ jobs:
 
       # A sender and a receiver in two processes, through the Syphon writers
       # and the receiver the editor reads clients with. The receiver checks
-      # the pixels, the row order, and that frames advance. Then the depth a
-      # Metal sender's device depth packs to, and the half float color that
-      # travels 8-bit with the sRGB transfer applied.
+      # the pixels, the row order, and the frame index. The two take turns,
+      # since a surface read while the next frame is drawn into it can be
+      # torn. Then the depth a Metal sender's device depth packs to, and the
+      # half float color that travels 8-bit with the sRGB transfer applied.
       - name: Run the shared texture loopback
         timeout-minutes: 5
         run: |
           loopback_test="${GITHUB_WORKSPACE}/build/bin/MikanSharedTextureTest"
           cd "${RUNNER_TEMP}"
           loopback() {
-            "${loopback_test}" -recv -w 640 -h 360 -n 60 -wait 30 $1 > loopback_recv.out 2>&1 &
+            "${loopback_test}" -recv -lockstep -w 640 -h 360 -n 60 -wait 30 $1 > loopback_recv.out 2>&1 &
             recv_pid=$!
             sleep 2
-            "${loopback_test}" -w 640 -h 360 -n 100000 $2 > loopback_send.out 2>&1 &
+            "${loopback_test}" -lockstep -w 640 -h 360 -n 100000 $2 > loopback_send.out 2>&1 &
             send_pid=$!
             recv_exit=0
             wait "${recv_pid}" || recv_exit=$?

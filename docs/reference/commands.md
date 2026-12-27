@@ -270,7 +270,11 @@ build/bin/MikanSharedTextureTest -recv -buffer depth -packed -n 120 &
 build/bin/MikanSharedTextureTest -metal -streams 2 -n 600
 build/bin/MikanSharedTextureTest -recv -encoded -n 120 &
 build/bin/MikanSharedTextureTest -metal -f rgba16f -n 600
+build/bin/MikanSharedTextureTest -recv -lockstep -n 120 &
+build/bin/MikanSharedTextureTest -lockstep -n 120
 ```
+
+`-lockstep` goes to both ends, under one `-name`, and makes them take turns through a pair of named semaphores: the sender holds each frame until the receiver has read it. Every frame is then read whole, and the receiver checks that a plain pattern carries the index of its turn. CI runs the loopback this way. The semaphores are named from `-name`, which macOS holds to 24 characters here. Without it the receiver can read while the sender draws the next frame, which it reports as a torn frame. On Apple's software renderer, which the CI runner has, every second read gives the surface's previous contents, so there the receiver also takes the frame before.
 
 `-buffer` picks the color, depth, or shadow server. `-packed` checks the depth a Metal sender's device depth packs to in place of the pattern, and `-encoded` checks a half float sender's color, which arrives 8-bit with the sRGB transfer applied.
 
