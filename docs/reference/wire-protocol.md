@@ -346,7 +346,7 @@ The editor's own output goes out through the same OpenGL writer, with two differ
 
 On macOS the transport is Syphon, behind the same accessor and the same C API. Each buffer type is one Syphon server named as its Spout sender is. Syphon is built from source into `MikanSharedTexture` with its Objective-C classes renamed (`MikanSyphon...`), so a host application that loads its own Syphon framework has no class in common with it ([build.md](./build.md)).
 
-- **A server holds the latest frame.** A Syphon server is one IOSurface that the next write draws over, as a Spout sender is one texture. No frame index travels with the pixels, and a write succeeds whether or not anything reads the server.
+- **A server holds the latest frame.** A Syphon server is one IOSurface that the next write draws over, as a Spout sender is one texture. No frame index travels with the pixels, and a write succeeds whether or not anything reads the server. A read that overlaps the next write can get a torn frame, part new and part old, so the editor reads when a publish request arrives. Nothing holds a client back from writing its next frame before that read. Torn frames have been seen on Apple's software renderer only.
 
 - **The main run loop has to turn.** A server announces itself, and a client hears of servers and of new frames, through distributed notifications delivered on the main run loop. A process that never turns it is never found and never finds. An SDL or AppKit application turns it when it gathers events, which the editor and every windowed client do.
 

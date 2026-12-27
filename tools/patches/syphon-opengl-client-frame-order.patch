@@ -1,0 +1,22 @@
+diff --git a/SyphonOpenGLClient.m b/SyphonOpenGLClient.m
+index 453d45b..7fa5962 100644
+--- a/SyphonOpenGLClient.m
++++ b/SyphonOpenGLClient.m
+@@ -133,6 +133,8 @@ - (SyphonOpenGLImage *)newFrameImage
+ 	os_unfair_lock_lock(&_lock);
+ 	if (atomic_load(&_frameValid) == false)
+     {
++        // Before the surface is looked up, so an invalidation that comes meanwhile is kept
++        atomic_store(&_frameValid, true);
+ 		_frame = nil;
+ 		
+ 		if (_context)
+@@ -151,8 +153,6 @@ - (SyphonOpenGLImage *)newFrameImage
+ 				CFRelease(surface);
+ 			}
+ 		}
+-        
+-        atomic_store(&_frameValid, true);
+     }
+ 	os_unfair_lock_unlock(&_lock);
+ 	return _frame;

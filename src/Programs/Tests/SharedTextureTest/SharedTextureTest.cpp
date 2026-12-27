@@ -18,6 +18,7 @@
 //     -r <fps>         frame rate (default 60)
 //     -load <n>        full size blits drawn ahead of each write, as GPU work to wait behind
 //     -wait <seconds>  how long to wait for a receiver to link (default 30)
+//     -lockstep        pass to both ends: the sender holds each frame until the receiver has read it (macOS)
 //
 // Each frame is a pattern that carries the frame index in its pixels: four quadrants whose
 // red and green are the low and high bytes of the index and whose blue names the quadrant,
@@ -27,7 +28,9 @@
 //
 // On macOS the transport holds a sender's latest frame only and has no word of a receiver,
 // so the sender sends its frames whether or not anything reads them, and the receiver
-// verifies whatever frame is current each time it looks. Start the receiver first.
+// verifies whatever frame is current each time it looks. Start the receiver first. Such a
+// receiver can read while the sender draws the next frame into the same surface, and get a
+// torn one. With -lockstep the two take turns, so every frame is read whole and by index.
 
 #include "MkGL.h"
 #include "SharedTextureReceiver.h"
@@ -37,6 +40,9 @@
 
 #if defined(__APPLE__)
 #include "MetalPatternSource.h"
+
+#include <fcntl.h>
+#include <semaphore.h>
 #else
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -46,6 +52,7 @@
 #include <unistd.h>
 #endif
 
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -78,6 +85,7 @@ struct Options
 	int framesPerSecond= 60;
 	int loadBlitCount= 0;
 	int linkWaitSeconds= 30;
+	bool bLockstep= false;
 };
 
 double getMilliseconds()
@@ -184,6 +192,108 @@ void pumpPlatformEvents()
 #endif
 }
 
+#if defined(__APPLE__)
+// The turns a sender and a receiver take with -lockstep: the sender announces a frame it
+// has published, and draws the next one once the receiver has answered that it read it. The
+// receiver then reads when a frame is published, as the editor does on a publish request.
+class LockstepTurns
+{
+public:
+	explicit LockstepTurns(const Options& options)
+		: m_publishedName("/" + options.senderPrefix + "_pub")
+		, m_readName("/" + options.senderPrefix + "_read")
+		, m_waitMilliseconds(options.linkWaitSeconds * 1000.0)
+		, m_bIsReceiver(options.bReceive)
+	{
+	}
+
+	~LockstepTurns()
+	{
+		if (m_published != SEM_FAILED)
+			sem_close(m_published);
+		if (m_read != SEM_FAILED)
+			sem_close(m_read);
+		if (m_bIsReceiver)
+			unlinkNames();
+	}
+
+	// The receiver starts first and makes the semaphores new, so a run that was killed
+	// leaves no turns behind. The sender waits for them to be there.
+	bool open()
+	{
+		if (m_bIsReceiver)
+		{
+			unlinkNames();
+			m_read= sem_open(m_readName.c_str(), O_CREAT | O_EXCL, 0600, 0);
+			m_published= sem_open(m_publishedName.c_str(), O_CREAT | O_EXCL, 0600, 0);
+		}
+		else
+		{
+			waitUntil(
+				[this]()
+				{
+					if (m_published == SEM_FAILED)
+						m_published= sem_open(m_publishedName.c_str(), 0);
+					if (m_read == SEM_FAILED)
+						m_read= sem_open(m_readName.c_str(), 0);
+					return m_published != SEM_FAILED && m_read != SEM_FAILED;
+				});
+		}
+
+		if (m_published == SEM_FAILED || m_read == SEM_FAILED)
+		{
+			fprintf(stderr, "no lockstep semaphores %s and %s: %s\n", m_publishedName.c_str(), m_readName.c_str(),
+					strerror(errno));
+			return false;
+		}
+		return true;
+	}
+
+	void announcePublished() { sem_post(m_published); }
+	void announceRead() { sem_post(m_read); }
+
+	// False when the other end did not take its turn in the time a link may take
+	bool waitForPublished()
+	{
+		return waitUntil([this]() { return sem_trywait(m_published) == 0; });
+	}
+	bool waitForRead()
+	{
+		return waitUntil([this]() { return sem_trywait(m_read) == 0; });
+	}
+
+private:
+	// Looks again and again, since the main run loop has to turn while this waits
+	template <typename t_condition>
+	bool waitUntil(t_condition condition)
+	{
+		const double deadline= getMilliseconds() + m_waitMilliseconds;
+		while (!condition())
+		{
+			if (getMilliseconds() > deadline)
+				return false;
+
+			pumpPlatformEvents();
+			std::this_thread::sleep_for(std::chrono::microseconds(200));
+		}
+		return true;
+	}
+
+	void unlinkNames()
+	{
+		sem_unlink(m_publishedName.c_str());
+		sem_unlink(m_readName.c_str());
+	}
+
+	const std::string m_publishedName;
+	const std::string m_readName;
+	const double m_waitMilliseconds;
+	const bool m_bIsReceiver;
+	sem_t* m_published= SEM_FAILED;
+	sem_t* m_read= SEM_FAILED;
+};
+#endif
+
 GLuint createTexture(const Options& options, GLuint& outFramebuffer)
 {
 	GLuint texture= 0;
@@ -265,9 +375,14 @@ int64_t verifyPattern(const Options& options, const char*& outReason)
 		const uint32_t pixelIndex= pixel[0] | (pixel[1] << 8);
 		if (quadrant == 0)
 			frameIndex= pixelIndex;
-		if (pixelIndex != frameIndex || pixel[2] != 40 + quadrant * 50 || pixel[3] != 255)
+		if (pixel[2] != 40 + quadrant * 50 || pixel[3] != 255)
 		{
 			outReason= "quadrant color";
+			return -1;
+		}
+		if (pixelIndex != frameIndex)
+		{
+			outReason= "torn frame, its quadrants carry different indices";
 			return -1;
 		}
 	}
@@ -331,9 +446,23 @@ int64_t verifyPackedDepth(const Options& options, const char*& outReason)
 }
 
 // Receives from a transport that holds the sender's latest frame only: verifies the frame
-// that is current at each look, and counts how many different frame indices went by
+// that is current at each look, and counts how many different frame indices went by. In
+// lockstep it looks once at each frame, and a frame has to carry the index of its turn.
 int runLatestFrameReceiver(const Options& options)
 {
+	std::unique_ptr<LockstepTurns> lockstepTurns;
+	if (options.bLockstep)
+	{
+		lockstepTurns= std::make_unique<LockstepTurns>(options);
+		if (!lockstepTurns->open())
+			return 1;
+	}
+
+	// Only a plain pattern carries an index that can be read back
+	const bool bHasIndex= !options.bVerifyPackedDepth && !options.bSrgbEncoded;
+	// Apple's software renderer gives the surface's previous contents on every second read
+	const bool bMayReadPreviousFrame= strstr((const char*)glGetString(GL_RENDERER), "Software") != nullptr;
+
 	ISharedTextureReceiverPtr receiver= createReceiver(options);
 	if (receiver == nullptr)
 		return 1;
@@ -349,10 +478,21 @@ int runLatestFrameReceiver(const Options& options)
 	double copyMilliseconds= 0.0;
 	double lastCopyTime= getMilliseconds();
 	const char* lastReason= "";
+	bool bFrameIsAnnounced= false;
 
 	while (framesReceived < options.frameCount)
 	{
 		pumpPlatformEvents();
+
+		if (lockstepTurns != nullptr && !bFrameIsAnnounced)
+		{
+			if (!lockstepTurns->waitForPublished())
+			{
+				printf("[recv] the sender went away\n");
+				break;
+			}
+			bFrameIsAnnounced= true;
+		}
 
 		uint32_t frameWidth= 0;
 		uint32_t frameHeight= 0;
@@ -373,8 +513,18 @@ int runLatestFrameReceiver(const Options& options)
 			if (bCopied)
 			{
 				glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-				const int64_t patternIndex= options.bVerifyPackedDepth ? verifyPackedDepth(options, lastReason)
-																	   : verifyPattern(options, lastReason);
+				int64_t patternIndex= options.bVerifyPackedDepth ? verifyPackedDepth(options, lastReason)
+																 : verifyPattern(options, lastReason);
+				if (lockstepTurns != nullptr && bHasIndex && patternIndex >= 0)
+				{
+					const int64_t framesBehind= (framesReceived - patternIndex) & 0xffff;
+					if (framesBehind != 0 && !(bMayReadPreviousFrame && framesBehind == 1))
+					{
+						printf("[recv] frame %d carries the index %d\n", framesReceived, (int)patternIndex);
+						lastReason= "not the frame of this turn";
+						patternIndex= -1;
+					}
+				}
 				if (patternIndex >= 0)
 					++framesVerified;
 				if (patternIndex >= 0 && patternIndex != lastPatternIndex)
@@ -395,6 +545,12 @@ int runLatestFrameReceiver(const Options& options)
 				}
 				++framesReceived;
 				lastCopyTime= getMilliseconds();
+
+				if (lockstepTurns != nullptr)
+				{
+					bFrameIsAnnounced= false;
+					lockstepTurns->announceRead();
+				}
 			}
 		}
 		else if (framesReceived == 0 && getMilliseconds() > linkDeadline)
@@ -413,7 +569,7 @@ int runLatestFrameReceiver(const Options& options)
 	}
 
 	// Only a frame that carries its index can be seen to advance
-	const bool bAdvanced= options.bVerifyPackedDepth || options.bSrgbEncoded || framesDistinct > 1;
+	const bool bAdvanced= !bHasIndex || framesDistinct > 1;
 	printf("[recv] RESULT received=%d verified=%d distinct=%d copy=%.3fms/frame%s%s\n", framesReceived, framesVerified,
 		   framesDistinct, framesReceived > 0 ? copyMilliseconds / framesReceived : 0.0, lastReason[0] ? " note=" : "",
 		   lastReason);
@@ -530,6 +686,8 @@ bool parseOptions(int argc, char** argv, Options& options)
 			options.bVerifyPackedDepth= true;
 		else if (argument == "-encoded")
 			options.bSrgbEncoded= true;
+		else if (argument == "-lockstep")
+			options.bLockstep= true;
 #else
 		if (argument == "-glx")
 			options.bUseGlx= true;
@@ -644,6 +802,16 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
+#if defined(__APPLE__)
+	std::unique_ptr<LockstepTurns> lockstepTurns;
+	if (options.bLockstep)
+	{
+		lockstepTurns= std::make_unique<LockstepTurns>(options);
+		if (!lockstepTurns->open())
+			return 1;
+	}
+#endif
+
 	GLuint patternFramebuffer= 0;
 	GLuint patternTexture= createTexture(options, patternFramebuffer);
 	// The packed depth stream is 8-bit whatever the color format is
@@ -719,6 +887,18 @@ int main(int argc, char** argv)
 			++framesSent;
 			++frameIndex;
 			framesRefused= 0;
+
+#if defined(__APPLE__)
+			if (lockstepTurns != nullptr)
+			{
+				lockstepTurns->announcePublished();
+				if (!lockstepTurns->waitForRead())
+				{
+					printf("[send] the receiver went away\n");
+					break;
+				}
+			}
+#endif
 		}
 		else if (framesSent == 0 && getMilliseconds() > waitDeadline)
 		{
