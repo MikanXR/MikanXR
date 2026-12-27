@@ -10,7 +10,7 @@ Project site: [mikanxr.org](https://mikanxr.org)
 (cost is the API-equivalent at list prices, see [TOKEN_STATS.md](TOKEN_STATS.md))
 <!-- AI_USAGE_BADGES:END -->
 
-[![Watch the video(https://user-images.githubusercontent.com/3753542/186327800-949914af-447a-473b-88ae-83e3d18be67d.png)]](https://user-images.githubusercontent.com/3753542/186327162-e775ed7c-5caa-484b-afee-804d27fa2b6a.mp4)
+[![Watch the MikanXR introduction video](https://img.youtube.com/vi/pV1JAdLGwp8/maxresdefault.jpg)](https://www.youtube.com/watch?v=pV1JAdLGwp8)
 
 # IMPORTANT NOTE
 This project is still heavily under development and is not really in a usuable state yet. Look at this issue for last status of things
