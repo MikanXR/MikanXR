@@ -422,9 +422,9 @@ macOS takes the same branch and writes `dist/symbols/MacArm64`. A binary there k
 
 ## CI configuration
 
-`.github/workflows/build-and-test.yml` has six jobs:
+`.github/workflows/build-and-test.yml` has seven jobs:
 
-- `changes` (Linux): classifies the diff against `main`. When it touches only files under `docs/`, translations, or both, the `build`, `build-linux`, `format-check` and `ai-usage-check` jobs are skipped. A skipped job satisfies a required check, so branch protection is unchanged. `docs/ai-usage.json` keeps the full run because `ai-usage-check` reads it, and so does any change that reaches outside `docs/`, including the root `README.md`. Pushes to `main` and manual runs always run everything. The translation side is in [localization.md](./localization.md).
+- `changes` (Linux): classifies the diff against `main`. When it touches only files under `docs/`, Markdown files anywhere, translations, or a mix of them, the `build`, `build-linux`, `build-macos` and `format-check` jobs are skipped. A skipped job satisfies a required check, so branch protection is unchanged. `localization-check` and `ai-usage-check` take seconds and run on every change. Pushes to `main` and manual runs always run everything. The translation side is in [localization.md](./localization.md).
 
 - `ai-usage-check` (Linux, no build tree): `python tools/token_stats.py --check`. Fails when the README badges or `TOKEN_STATS.md` have drifted from `docs/ai-usage.json`.
 
