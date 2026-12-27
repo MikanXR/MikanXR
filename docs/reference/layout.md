@@ -16,6 +16,7 @@ MikanXR/
 ├── GenerateProjectFiles_X64_VS2026.bat # configures build/ with the "Visual Studio 18 2026" generator (via tools/GenerateProjectFiles_X64.bat)
 ├── CLAUDE.md / README.md / CONTRIBUTING.md / LICENSE
 ├── .github/workflows/build-and-test.yml # CI: Linux format-check and localization-check jobs + Windows Ninja build/test job
+├── .github/workflows/retry-macos.yml   # reruns the CI macOS job when GitHub had no runner for it
 ├── .github/workflows/release.yml       # tag-triggered release: Release build with GStreamer, tests, app zip + symbols zip + client SDK zip as a draft release
 ├── .gitmodules                         # submodule list (all under thirdparty/)
 ├── .claude/agents/                     # the delegated agents, one file per role, each binding its model, its tools, and its standing rules
