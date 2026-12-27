@@ -42,21 +42,19 @@ jobs:
   # Decides whether the change needs the build. Three kinds of file do
   # not, alone or together: translations (gettext catalogs and the
   # language tables generated from them), anything under docs/, and
-  # Markdown files anywhere. Such a change cannot affect the build,
-  # the source formatting or the AI usage ledger, and
-  # localization-check below covers everything the Windows job would
-  # test about a translation, including glyph coverage. The other five
-  # jobs are then skipped, and a skipped job satisfies a required
-  # check, so main's branch protection needs no change.
+  # Markdown files anywhere. Such a change cannot affect the build or
+  # the source formatting, and localization-check below covers
+  # everything the Windows job would test about a translation,
+  # including glyph coverage. The builds and format-check are then
+  # skipped, and a skipped job satisfies a required check, so main's
+  # branch protection needs no change. localization-check and
+  # ai-usage-check take seconds and run on every change.
   #
   # en.json and manifest.json are left out on purpose. A new English
   # string or a new language arrives with code, and the Windows job is
   # what checks the code against them. So is the glyph range file: it
   # is what localization-check trusts, and only the Windows job can
-  # verify it against the baked ranges. docs/ai-usage.json is left out
-  # too: it is the ledger ai-usage-check reads. So are README.md and
-  # TOKEN_STATS.md, whose generated blocks ai-usage-check compares
-  # against that ledger.
+  # verify it against the baked ranges.
   #
   # Pushes to main and manual runs always do everything.
   # -----------------------------------------------------------------
@@ -79,7 +77,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
             changed=$(git diff --name-only origin/main...HEAD)
             other=$(echo "$changed" | grep -v -E '^localization/[^/]+[.]po$' | grep -v -E '^resources/localization/[^/]+[.]json$' | grep -v -E '^docs/' | grep -v -E '[.]md$' || true)
-            core=$(echo "$changed" | grep -E '^resources/localization/(en|manifest)[.]json$|^docs/ai-usage[.]json$|^README[.]md$|^TOKEN_STATS[.]md$' || true)
+            core=$(echo "$changed" | grep -E '^resources/localization/(en|manifest)[.]json$' || true)
             if [ -n "$changed" ] && [ -z "$other" ] && [ -z "$core" ]; then
               code=false
             fi
@@ -155,11 +153,10 @@ jobs:
   # but re-rendering from the ledger is a pure function of files in the
   # repo. This job re-renders and fails if the published badges or
   # TOKEN_STATS.md have drifted from the ledger. No toolchain, no
-  # secrets, seconds long.
+  # secrets, seconds long, so it runs on every change, including the
+  # ones that skip the builds.
   # -----------------------------------------------------------------
   ai-usage-check:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
