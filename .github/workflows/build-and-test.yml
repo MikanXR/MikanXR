@@ -506,9 +506,14 @@ jobs:
 
   # The macOS build: MikanCmd, the editor, and the unit tests for arm64.
   # The editor is built and not started, since it has no window yet.
+  #
+  # A push to a branch other than main is skipped: its pull request builds
+  # the same change, and macOS runners are too scarce to build it twice. A
+  # branch with no pull request gets this job from a manual run.
+  # retry-macos.yml finds this job by its name.
   build-macos:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     runs-on: macos-15
 
     steps:
