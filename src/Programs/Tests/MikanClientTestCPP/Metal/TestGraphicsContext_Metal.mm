@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TestApp.h"
 #include "TestGraphicsContext_Metal.h"
 #include "TestCameraRenderTarget_Metal.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Shared/GuiPanel_RemoteClientTextureSourceComponent.h"
 #include "IconsForkAwesome.h"
 #include "LocText.h"

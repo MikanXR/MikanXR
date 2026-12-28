@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AnchorTriangulation/GuiPanel_AnchorTriangulation.h"
 
 #include "imgui.h"

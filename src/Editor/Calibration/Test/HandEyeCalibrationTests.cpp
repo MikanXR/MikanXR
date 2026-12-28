@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "HandEyeCalibrationTests.h"
 #include "CameraMath.h"
 #include "HandEyeMath.h"

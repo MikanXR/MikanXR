@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 #
 # Configures the Ninja build tree in build/, the Linux counterpart of
 # GenerateProjectFiles_X64.bat. Run InitialSetup.sh first. Extra arguments are passed to

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CameraComponent.h"
 #include "MathGLM.h"
 #include "MathTypeConversion.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LegacyContentMigration.h"
 #include "CompositorMaterialAssetReference.h"
 #include "Logger.h"

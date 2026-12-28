@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 # Step into the subdirectories
 if(MIKAN_GSTREAMER_ENABLED)
   MESSAGE(STATUS "Stepping into MikanGStreamerVideo")

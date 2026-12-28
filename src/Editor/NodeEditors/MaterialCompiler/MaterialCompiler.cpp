@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MaterialCompiler.h"
 #include "Logger.h"
 #include "MkVertexConstants.h"

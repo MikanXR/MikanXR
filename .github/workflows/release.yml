@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 name: Release
 
 # Pushing a vYYYY.MM.DD tag builds the shipping configuration and drafts a GitHub release

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "PipeWireContext.h"
 
 #include <pipewire/pipewire.h>

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Starts an installed editor, waits for its automation server, captures the main window, and
 # quits. A startup that dies or never answers fails, with the editor's log in the output.
 # The three video plugins have to come up: the two that use GStreamer on the copy in the

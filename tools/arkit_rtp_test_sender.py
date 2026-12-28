@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Stand-in for the MikanARStreamer app's video stream.
 
 Sends what the phone sends on an ARKit video source's base port: H.264 over

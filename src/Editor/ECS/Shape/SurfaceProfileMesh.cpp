@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SurfaceProfileMesh.h"
 
 #include "glm/common.hpp"

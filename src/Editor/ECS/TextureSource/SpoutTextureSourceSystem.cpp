@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "SpoutTextureSourceSystem.h"
 #include "SpoutTextureSourceComponent.h"
 #include "App.h"

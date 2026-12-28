@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #pragma once
 
 // Syphon is linked static with its Objective-C classes renamed, so a host that loads a

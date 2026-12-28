@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "UdpMulticastSocket.h"
 
 #if defined(_WIN32)

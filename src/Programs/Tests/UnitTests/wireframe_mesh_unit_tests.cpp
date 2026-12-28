@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include "IMkWireframeMesh.h"
 #include "unit_test.h"

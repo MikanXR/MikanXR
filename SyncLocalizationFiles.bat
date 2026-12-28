@@ -1,3 +1,6 @@
+@REM SPDX-AI-Disclosure: ai-generated
+@REM SPDX-AI-Provider: Anthropic
+
 @echo off
 setlocal
 

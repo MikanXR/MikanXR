@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 #
 # Builds the client SDK against libc++ and installs it to dist/ClientSDK/Linux64_libcxx, for
 # a client application whose own C++ runtime is libc++ (Unreal Engine on Linux). The build

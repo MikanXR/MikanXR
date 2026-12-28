@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 /**
  * Unit tests for MikanClient HTTP base URL composition
  */

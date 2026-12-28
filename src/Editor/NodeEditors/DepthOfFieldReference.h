@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #pragma once
 
 #include "glm/ext/vector_float4.hpp"

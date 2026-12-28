@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SceneLightingCapture/GuiPanel_SceneLightingCapture.h"
 
 #include "imgui.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShapeNode.h"
 #include "IconsForkAwesome.h"
 #include "Logger.h"

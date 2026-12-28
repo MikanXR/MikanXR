@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "PropertyPin.h"
 #include "Nodes/Node.h"
 #include "Properties/GraphProperty.h"

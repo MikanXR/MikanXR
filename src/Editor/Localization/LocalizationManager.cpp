@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "AppSettingsConfig.h"
 #include "LocalizationManager.h"
 #include "LocalizationRemoteFetcher.h"

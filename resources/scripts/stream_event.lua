@@ -1,3 +1,6 @@
+-- SPDX-AI-Disclosure: ai-generated
+-- SPDX-AI-Provider: Anthropic
+
 -- A stream event that takes the scene over for a few seconds and gives it back.
 --
 -- An external tool (Streamer.bot, a Stream Deck, anything that can fetch a URL)

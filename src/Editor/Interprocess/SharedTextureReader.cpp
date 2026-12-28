@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "SharedTextureReader.h"
 #include "SharedTextureReceiver.h"
 #include "SharedTextureUtility.h"

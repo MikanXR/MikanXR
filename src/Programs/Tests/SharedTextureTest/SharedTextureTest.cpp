@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // A headless sender and receiver on the shared texture library.
 //
 //   MikanSharedTextureTest [options]

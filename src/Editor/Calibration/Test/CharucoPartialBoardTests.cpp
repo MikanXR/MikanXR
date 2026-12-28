@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CharucoPartialBoardTests.h"
 #include "CalibrationPatternFinder_Charuco.h"
 #include "CameraMath.h"

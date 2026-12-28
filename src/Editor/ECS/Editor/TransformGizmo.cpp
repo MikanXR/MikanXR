@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "TransformGizmo.h"
 #include "Colors.h"
 #include "EditorObjectSystem.h"

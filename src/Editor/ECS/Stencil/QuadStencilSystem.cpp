@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "QuadStencilSystem.h"
 #include "QuadStencilComponent.h"
 #include "BoxColliderComponent.h"

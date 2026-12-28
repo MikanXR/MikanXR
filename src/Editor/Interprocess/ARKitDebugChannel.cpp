@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ARKitDebugChannel.h"
 #include "ARKitDebugProtocol.h"
 #include "AutomationProtocol.h"

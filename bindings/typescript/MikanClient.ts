@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 import { MikanRequestManager } from './MikanRequestManager.js';
 import { MikanEventManager } from './MikanEventManager.js';
 import { MikanResponseFuture } from './MikanResponseFuture.js';

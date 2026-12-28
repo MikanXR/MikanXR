@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LocDebugUI.h"
 #include "LocText.h"
 #include "LocalizationManager.h"

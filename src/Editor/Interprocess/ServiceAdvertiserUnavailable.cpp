@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ServiceAdvertiser.h"
 
 // The advertiser of a platform with no DNS-SD registration behind it yet. It never

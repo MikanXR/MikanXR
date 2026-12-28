@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "DMXFixtureGroupSystem.h"
 #include "DMXFixtureComponent.h"
 #include "DMXPresetSystem.h"

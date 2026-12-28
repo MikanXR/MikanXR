@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "RemoteClientAcceptPrompt.h"
 #include "AppStage.h"
 #include "IEditorWindow.h"

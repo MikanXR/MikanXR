@@ -1,3 +1,6 @@
+@REM SPDX-AI-Disclosure: ai-generated
+@REM SPDX-AI-Provider: Anthropic
+
 @echo off
 :: Installs the GStreamer runtime and devel MSIs system-wide. The MSIs register
 :: GSTREAMER_1_0_ROOT_MINGW_X86_64 machine-wide, which cmake/FindGStreamer.cmake reads.

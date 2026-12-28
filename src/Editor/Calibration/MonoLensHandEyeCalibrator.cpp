@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MonoLensHandEyeCalibrator.h"
 #include "VideoFramePatternFinder.h"
 #include "CalibrationRenderHelpers.h"

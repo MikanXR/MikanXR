@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LinkedPinValueTests.h"
 #include "RecordingShader.h"
 #include "unit_test.h"

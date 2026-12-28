@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "VideoDisplayConstants.h"
 
 const std::string g_videoDisplayModeStrings[(int)eVideoDisplayMode::COUNT]= {"BGR", "Undistorted", "Grayscale"};

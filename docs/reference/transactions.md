@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Transactions
 
 The editor transaction system: recording every persistent edit as an undoable transaction, the undo/redo stack behind Ctrl+Z / Ctrl+Shift+Z, the JSONL session log, and the automation server's `history` namespace ([automation.md](./automation.md)). The system lives in `src/Editor/Transactions` (`TransactionHistory`, `TransactionLogWriter`, `TransactionTypes`), owned by `MainWindow` and ticked once per frame. See [objects.md](./objects.md) for the definition-as-source-of-truth model this records against.

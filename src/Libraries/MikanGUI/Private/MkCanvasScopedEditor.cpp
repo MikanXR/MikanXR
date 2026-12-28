@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MkCanvasScopedEditor.h"
 #include "MkCanvasWidgets.h"
 #include "MkGuiDockspace.h"

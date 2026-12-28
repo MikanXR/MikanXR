@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ProjectFileDialogs.h"
 #include "LocText.h"
 #include "PathUtils.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "NodeEvaluator.h"
 #include "Nodes/Node.h"
 #include "Pins/FlowPin.h"

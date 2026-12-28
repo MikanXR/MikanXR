@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Finishes the installed application bundle, as the last step of the install.
 #
 # Usage: tools/macos_assemble_bundle.sh <install folder> <repo root> [library ...]

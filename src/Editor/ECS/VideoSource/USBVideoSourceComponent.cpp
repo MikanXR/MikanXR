@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CameraMath.h"
 #include "Logger.h"
 #include "MathUtility.h"

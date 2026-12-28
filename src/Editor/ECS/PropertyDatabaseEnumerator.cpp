@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "PropertyDatabaseEnumerator.h"
 #include "MikanPropertyDatabase.h"
 #include "StringUtils.h"

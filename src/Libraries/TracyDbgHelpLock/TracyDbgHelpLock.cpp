@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // The one lock around the process's DbgHelp calls, which are not thread safe. This file
 // compiles into the Tracy client library, whose TRACY_DBGHELP_LOCK hook takes the lock
 // around the client's own symbol work. The crash reporter finds the exported lock by name

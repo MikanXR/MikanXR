@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GuiPanel_Pipeline.h"
 #include "AppStage.h"
 #include "LocText.h"

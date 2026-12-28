@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TypeRegistry.h"
 
 #ifdef SERIALIZATION_REFLECTION_ENABLED

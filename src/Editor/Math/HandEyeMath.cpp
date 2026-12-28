@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "HandEyeMath.h"
 #include "MathGLM.h"
 #include "MathOpenCV.h"

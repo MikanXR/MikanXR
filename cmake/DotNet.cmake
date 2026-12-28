@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # The C# projects are SDK-style project files built by the dotnet CLI, so they build under
 # every generator and on every platform that has a .NET SDK. Each gets a custom target of
 # the project's name that runs `dotnet build`.

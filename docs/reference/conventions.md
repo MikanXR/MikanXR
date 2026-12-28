@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Conventions
 
 The math and coordinate conventions every subsystem assumes, in one place: math vocabulary, matrix conventions, world space, camera spaces, tracking spaces, rotations, intrinsics, and image/texture orientation. Mikan bridges OpenCV calibration, OpenGL rendering, and OpenVR tracking, and each disagrees with the others somewhere. This doc names each disagreement and its conversion point in code. See [calibration.md](./calibration.md) for the calibration algorithms themselves, [videosources.md](./videosources.md) for frame delivery, [objects.md](./objects.md) for how transforms attach to scene objects, and [wire-protocol.md](./wire-protocol.md) for the wire math types.

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 #
 # Linux counterpart of InitialSetup_x64.bat: fetches the dependencies the build reads
 # out of deps/, and builds the ones no distro package or upstream binary covers.

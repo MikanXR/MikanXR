@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Scene Lighting Estimation
 
 How Mikan recovers the real scene's lighting from a captured video frame so Unreal can light a composited CG character with it. Covers the math, the ML models, the measured behavior of the estimator, and the limits that are structural rather than fixable.

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CommentNode.h"
 #include "MkCanvasWidgets.h"
 #include "MkGuiDrawUtils.h"

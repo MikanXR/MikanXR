@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "NodeLink.h"
 #include "NodePin.h"
 #include "NodeEditorState.h"

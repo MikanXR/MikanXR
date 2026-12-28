@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanTextureCache.h"
 #include "IMkGraphicsContext.h"
 #include "IMkTexture.h"

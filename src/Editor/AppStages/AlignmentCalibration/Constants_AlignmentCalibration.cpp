@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "Constants_AlignmentCalibration.h"
 
 const std::string g_alignmentCalibrationMenuStateStrings[(int)eAlignmentCalibrationMenuState::COUNT]= {

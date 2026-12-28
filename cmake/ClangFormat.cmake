@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # ClangFormat.cmake
 #
 # Adds two convenience targets that delegate to cmake/RunClangFormat.cmake

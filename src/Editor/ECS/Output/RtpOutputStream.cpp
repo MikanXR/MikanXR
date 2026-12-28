@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "RtpOutputStream.h"
 #include "IMkTexture.h"
 #include "NetworkVideoSourceSystem.h"

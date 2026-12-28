@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # MikanXR Event Bus
 
 The EventBus provides a centralized, type-safe event routing system for decoupling components.

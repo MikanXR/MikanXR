@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 ## MikanDMX Static Library
 ## =======================
 ## Standalone E1.31 (sACN) DMX sender. No Editor/ECS dependencies.

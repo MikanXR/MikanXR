@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "VRTrackingVolumeComponent.h"
 #include "EnumPropertyMetaData.h"
 #include "CameraObjectSystem.h"

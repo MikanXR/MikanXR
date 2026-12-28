@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # The additions the build needs over the steamrt4 SDK image, run once as root inside it
 # while tools/steamrt/run.sh builds the image. Every package here is a build-time need.
 # What the built tree needs at run time and the Platform runtime lacks is bundled by the

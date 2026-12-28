@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Signs an application bundle from the inside out: the libraries, GStreamer's plugins where
 # the bundle has them, the Chromium framework, the helper applications, then the bundle
 # itself.

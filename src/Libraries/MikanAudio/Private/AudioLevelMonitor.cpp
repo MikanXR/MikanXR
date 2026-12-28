@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AudioLevelMonitor.h"
 #include "AudioPeak.h"
 #include "Logger.h"

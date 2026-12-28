@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "StencilAligner.h"
 #include "CalibrationRenderHelpers.h"
 #include "CameraComponent.h"

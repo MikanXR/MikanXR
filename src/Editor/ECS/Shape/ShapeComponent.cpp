@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "App.h"
 #include "AssetReferencePropertyMetaData.h"
 #include "FunctionInterface.h"

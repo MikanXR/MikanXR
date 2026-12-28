@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TestCameraObject_GL.h"
 #include "TestObjectSystem.h"
 #include "TestOpenGLMath.h"

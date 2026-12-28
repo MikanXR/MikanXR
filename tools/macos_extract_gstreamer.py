@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Trims an expanded GStreamer macOS package down to what Mikan links and loads.
 
 The official package is every plugin and codec GStreamer builds, some 2.5 GB

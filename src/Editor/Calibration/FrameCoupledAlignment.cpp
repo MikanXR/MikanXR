@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "FrameCoupledAlignment.h"
 
 #include "glm/ext/quaternion_double.hpp"

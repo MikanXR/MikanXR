@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ARKitVideoSourceSystem.h"
 #include "ARKitMarkerAutoAligner.h"
 #include "ARKitVideoSourceComponent.h"

@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: Capture archives and guided capture flows
 
 Design decided and implemented on both sides: Parts 1 to 6 in MikanXR, Parts 7 and 8 in MikanARStreamer. This document is the record of the design: it carries the decisions, what exists on both sides today, the pieces in order, and the open questions. A reader starting from it should not need the conversation that produced it.

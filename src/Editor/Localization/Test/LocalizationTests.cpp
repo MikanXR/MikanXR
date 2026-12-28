@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LocalizationTests.h"
 #include "EditorEntitySchemaTable.h"
 #include "EnumPropertyMetaData.h"

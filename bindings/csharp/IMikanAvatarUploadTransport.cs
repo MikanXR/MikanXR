@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 namespace MikanXR
 {
 	// How a POST the transport accepted ended

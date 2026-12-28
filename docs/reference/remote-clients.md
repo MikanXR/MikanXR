@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Remote clients
 
 A remote client is a sender on another machine whose pictures reach the editor over a peer connection. MikanTap is the sender, in one of two modes:

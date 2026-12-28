@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "AnchorComponent.h"
 #include "SceneActorParenting.h"
 #include "EditorObjectSystem.h"

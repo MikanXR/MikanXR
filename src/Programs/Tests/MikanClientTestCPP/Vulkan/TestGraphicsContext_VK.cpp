@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TestGraphicsContext_VK.h"
 #include "TestApp.h"
 #include "TestCameraRenderTarget_VK.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "Constants_VRTrackingRecenter.h"
 
 const std::string g_VRTrackingRecenterMenuStateStrings[(int)eVRTrackingRecenterMenuState::COUNT]= {

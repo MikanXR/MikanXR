@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ServiceAdvertiserTests.h"
 #include "ServiceAdvertiser.h"
 #include "unit_test.h"

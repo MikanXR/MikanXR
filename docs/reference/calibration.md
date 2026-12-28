@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Calibration
 
 The calibration subsystem in `src/Editor/Calibration`, built on OpenCV, plus the `src/Editor/AppStages` UI flows that drive it. Covers lens intrinsics, camera-to-tracker alignment, marker-based camera and stage alignment, and the triangulation/alignment tools for anchors and stencils. See [videosources.md](./videosources.md) for the video frame pipeline these flows consume, [conventions.md](./conventions.md) for coordinate conventions, and [objects.md](./objects.md) for the components that store the results.

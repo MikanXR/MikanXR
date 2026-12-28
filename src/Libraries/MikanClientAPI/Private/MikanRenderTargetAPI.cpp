@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
 
 #include "MikanRenderTargetAPI.h"
 #include "MikanRequestManager.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanCameraEvents.h"
 #include "MikanCameraRequests.h"
 #include "TestCameraRenderTarget_DX.h"

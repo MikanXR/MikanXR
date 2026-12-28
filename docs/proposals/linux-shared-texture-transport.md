@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: PipeWire as the shared texture transport on Linux
 
 The transport is decided, and a standalone spike has measured it on one machine. It is built into `MikanSharedTexture` with OpenGL and Vulkan writers and a receiver the editor reads through. This document records what was found about replacing Spout2 on Linux, the options that follow, the decision taken, and what the spike measured. The Findings section is research from project READMEs, wikis, forum threads, and this repo's code. The section on the spike is what was run. The port this serves is planned in [linux-port.md](./linux-port.md).

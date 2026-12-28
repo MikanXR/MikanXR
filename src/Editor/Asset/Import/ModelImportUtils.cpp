@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ModelImportUtils.h"
 #include "Colors.h"
 #include "IMkTriangulatedMesh.h"

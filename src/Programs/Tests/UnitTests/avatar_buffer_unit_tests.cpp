@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 // The sockets of the local test server, ahead of anything that could bring in windows.h
 #if defined(_WIN32)

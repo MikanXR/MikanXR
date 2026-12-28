@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Export the Marigold models to ONNX for in-process inference in Mikan.
 
 Developer tool, run ONCE. Mikan never invokes this and never needs Python at

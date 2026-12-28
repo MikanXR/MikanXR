@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "OcclusionMatteBuilder.h"
 #include "DepthRasterizer.h"
 #include "Logger.h"

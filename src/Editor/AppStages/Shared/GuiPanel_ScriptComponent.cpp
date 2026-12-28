@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Shared/GuiPanel_ScriptComponent.h"
 #include "AppStage.h"
 #include "AssetPropertyGui.h"

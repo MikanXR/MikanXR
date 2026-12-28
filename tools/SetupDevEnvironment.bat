@@ -1,3 +1,6 @@
+@REM SPDX-AI-Disclosure: ai-generated
+@REM SPDX-AI-Provider: Anthropic
+
 @echo off
 :: Installs the machine-level tools MikanXR's build and developer tooling need, skipping
 :: anything already present. It builds nothing, and it leaves the prebuilt dependencies

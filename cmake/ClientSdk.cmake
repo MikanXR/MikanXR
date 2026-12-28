@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # ClientSdk.cmake
 #
 # Installs the client SDK: what a client application compiles, links, and loads to talk to

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CaptureArchiveWriter.h"
 #include "CaptureArchiveReader.h"
 #include "CaptureUstarHeader.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #version 450
 
 // Packs a float depth image into RGBA8 as linear eye depth normalized between the near and

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TsdfVolumeTests.h"
 #include "CameraPathClip.h"
 #include "MarchingCubes.h"

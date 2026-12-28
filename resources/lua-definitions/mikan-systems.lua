@@ -1,4 +1,7 @@
 ---@meta
+-- SPDX-AI-Disclosure: ai-generated
+-- SPDX-AI-Provider: Anthropic
+
 -- Mikan scripting API — object system classes and globals.
 -- This file is a LuaLS definition file; it contains no executable code.
 -- Keep in sync with: src/Editor/ECS/ object system bindLuaFunctions implementations.

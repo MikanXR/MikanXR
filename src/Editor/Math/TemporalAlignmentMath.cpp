@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TemporalAlignmentMath.h"
 
 #include "glm/gtc/quaternion.hpp"

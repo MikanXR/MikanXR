@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Localization.cmake
 #
 # Adds two convenience targets that delegate to tools/localization.py

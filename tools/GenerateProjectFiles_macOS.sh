@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 #
 # Configures the Ninja build tree in build/, the macOS counterpart of
 # GenerateProjectFiles_X64.bat and GenerateProjectFiles_Linux.sh. Run InitialSetup_macOS.sh

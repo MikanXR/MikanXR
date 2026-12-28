@@ -1,4 +1,7 @@
-﻿using System;
+﻿// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
+using System;
 
 namespace MikanXR
 {

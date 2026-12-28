@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Command Cheat Sheet
 
 Handy commands for working in the MikanXR repo, all run from the repo root unless noted. Background on the build system is in [build.md](./build.md); directory context is in [layout.md](./layout.md).
@@ -471,6 +476,20 @@ python tools/token_stats.py --check    # verify the rendered files match the led
 The scan needs the transcripts under `~/.claude/projects/`, so it only works on the machine the sessions ran on. `--check` reads committed files only and writes nothing.
 
 To drop a session the attribution rule wrongly claimed, add its id to the ledger's `excluded` map with `"reason": "manual"` and an optional `note`, then run `--render`. That list is authoritative and permanent: the run deletes the session's counters, and later scans never re-add it. Use `--render` rather than a full scan when the only change is by hand, since a scan of a live session also folds in tokens spent since the last run.
+
+---
+
+## AI disclosure headers
+
+Every hand-maintained file opens with an `SPDX-AI-Disclosure` header (see [standards.md](./standards.md#files-and-headers) and `AI_DISCLOSURE.md`):
+
+```
+python tools/ai_disclosure.py            # add a header to every file in scope that lacks one
+python tools/ai_disclosure.py --list     # print the label each such file would get, writing nothing
+python tools/ai_disclosure.py --check    # verify every file in scope carries a valid header (what CI runs)
+```
+
+The script never rewrites a header that is already there. It labels a file without one from git: `ai-generated` when the file did not exist at the last commit of the hand-written era, `ai-assisted` when it existed and has changed, `none` when its text is the same apart from whitespace. A file written by hand today is therefore labeled `ai-generated` by the script, so its `none` header is written by hand. `--check` reads the working tree only.
 
 ---
 

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "OcclusionMeshBuild/GuiPanel_OcclusionMeshBuild.h"
 
 #include "OcclusionMeshBuild/OcclusionMeshPreview.h"

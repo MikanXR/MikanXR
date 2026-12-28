@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ClientFrameTimingLogTests.h"
 #include "ClientFrameTimingLog.h"
 #include "unit_test.h"

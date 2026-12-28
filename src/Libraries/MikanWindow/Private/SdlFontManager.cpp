@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SdlFontManager.h"
 #include "IMkTexture.h"
 #include "IMkFontManager.h"

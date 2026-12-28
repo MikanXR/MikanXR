@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 ## Mikan Remote Client Plugin DLL
 ## ==============================
 

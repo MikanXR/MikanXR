@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "VideoSourceQueries.h"
 #include "ARKitVideoSourceSystem.h"
 #include "ARKitVideoSourceComponent.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanFunctionDatabase.h"
 
 MikanFunctionDatabase::MikanFunctionDatabase() {}

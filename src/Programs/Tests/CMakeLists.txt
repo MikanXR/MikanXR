@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 # Step into the subdirectories
 # The C++ client test needs a shared texture transport to write through
 if(WIN32 OR MIKAN_PIPEWIRE_FOUND OR MIKAN_SYPHON_FOUND)

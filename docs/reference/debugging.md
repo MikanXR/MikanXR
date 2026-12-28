@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Debugging
 
 Logging, test suites, and diagnostic surfaces for the editor. Build invocations and CI details are in [build.md](./build.md), the executable inventory in [commands.md](./commands.md), and Lua-specific debugging in [scripting.md](./scripting.md).

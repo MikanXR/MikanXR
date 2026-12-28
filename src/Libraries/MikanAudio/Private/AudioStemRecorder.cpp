@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AudioStemRecorder.h"
 #include "AudioPeak.h"
 #include "AudioStemAligner.h"

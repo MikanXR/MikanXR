@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ARKitVideoDeviceManagerLoader.h"
 #include "GStreamerUtils.h"
 #include "IARKitVideoDeviceManager.h"

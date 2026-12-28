@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "TextureAssetReference.h"
 #include "IMkTexture.h"
 #include "NodeEditorState.h"

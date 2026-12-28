@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "DMXFixtureAddressing.h"
 #include "DMXFixtureComponent.h"
 #include "Logger.h"

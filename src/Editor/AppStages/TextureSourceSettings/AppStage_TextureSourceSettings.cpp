@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 //-- inludes -----
 #include "App.h"
 #include "ClientTextureSourceComponent.h"

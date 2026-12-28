@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShotExport.h"
 #include "GlbMeshWriter.h"
 #include "HashUtils.h"

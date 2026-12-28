@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ColliderComponent.h"
 
 ColliderComponent::ColliderComponent(MikanObjectWeakPtr owner)

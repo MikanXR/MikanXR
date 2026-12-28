@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: Hosted Weblate for community translations
 
 Accepted and in place. The Weblate project is connected and every step under Verifying it works has passed. What remains is Weblate's approval of the Libre hosting request. The existing workflow (clone, edit `localization/<code>.po` in POEdit, open a pull request) is described in [TRANSLATING.md](../TRANSLATING.md) and stays available either way.

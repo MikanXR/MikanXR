@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SelectionOutlineRenderer.h"
 #include "Colors.h"
 #include "IMkCamera.h"

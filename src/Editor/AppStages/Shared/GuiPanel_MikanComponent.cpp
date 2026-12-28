@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AppStage.h"
 #include "GuiPanel_MikanComponent.h"
 #include "MikanComponent.h"

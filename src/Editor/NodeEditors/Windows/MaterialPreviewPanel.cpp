@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include "MaterialPreviewPanel.h"
 #include "IMkFrameBuffer.h"

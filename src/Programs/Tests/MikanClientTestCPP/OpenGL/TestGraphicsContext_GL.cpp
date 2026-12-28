@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "IMkFrameBuffer.h"
 #include "IMkTexture.h"
 #include "IMkShader.h"

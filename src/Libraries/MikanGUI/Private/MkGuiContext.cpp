@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MkGuiContext.h"
 #include "MkGuiScopedContext.h"
 #include "MkGuiDockspace.h"

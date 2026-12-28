@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "OcclusionPrompts.h"
 
 #include <opencv2/imgproc.hpp>

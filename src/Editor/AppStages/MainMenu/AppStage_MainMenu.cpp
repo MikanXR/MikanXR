@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 //-- inludes -----
 #include "IMkGraphicsContext.h"
 #include "IMkShaderCache.h"

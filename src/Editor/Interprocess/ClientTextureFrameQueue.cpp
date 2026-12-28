@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ClientTextureFrameQueue.h"
 #include "IMkTexture.h"
 #include "Logger.h"

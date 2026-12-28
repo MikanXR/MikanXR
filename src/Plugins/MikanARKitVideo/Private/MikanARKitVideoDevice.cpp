@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanARKitVideoDevice.h"
 #include "ARKitRTPHeaderExtension.h"
 #if defined(MIKAN_ARKIT_CUDA_TIER)

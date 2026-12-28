@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #if defined(__linux__)
 
 #include "TestEglWindowContext.h"

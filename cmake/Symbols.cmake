@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Symbols.cmake
 #
 # Puts the debug symbols of a Release build in the install tree, apart from the application,

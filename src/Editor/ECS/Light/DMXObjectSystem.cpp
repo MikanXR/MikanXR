@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "DMXObjectSystem.h"
 #include "MikanPropertyDatabase.h"
 #include "MikanFunctionDatabase.h"

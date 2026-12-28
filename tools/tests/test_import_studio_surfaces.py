@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Tests for tools/import_studio_surfaces.py: a studio surface's mesh corners, placed the studio's
 way and read back into the editor's world, against the same corners the editor's surface frame
 places under the imported transform.

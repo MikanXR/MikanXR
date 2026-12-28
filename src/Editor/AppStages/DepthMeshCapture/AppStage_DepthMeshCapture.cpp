@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "DepthMeshCapture/AppStage_DepthMeshCapture.h"
 #include "DepthMeshCapture/GuiPanel_DepthMeshCapture.h"
 

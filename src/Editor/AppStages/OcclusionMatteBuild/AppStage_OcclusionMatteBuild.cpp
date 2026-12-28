@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "OcclusionMatteBuild/AppStage_OcclusionMatteBuild.h"
 #include "OcclusionMatteBuild/GuiPanel_OcclusionMatteBuild.h"
 

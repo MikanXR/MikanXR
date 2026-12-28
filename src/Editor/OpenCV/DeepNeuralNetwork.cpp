@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include <opencv2/dnn.hpp>
 #include <opencv2/dnn/all_layers.hpp>
 

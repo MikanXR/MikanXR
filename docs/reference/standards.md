@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Standards
 
 The coding conventions observed in `src/` of this repo. There is no written style guide; everything here is derived empirically from the existing code and from `.clang-format`. Module boundaries are described in [modules.md](./modules.md), build targets in [build.md](./build.md), and API/wire rules in [wire-protocol.md](./wire-protocol.md).
@@ -31,6 +36,8 @@ Key settings (from `.clang-format`, `BasedOnStyle: Microsoft`):
 ## Files and headers
 
 - Header/source pairing: `Foo.h` + `Foo.cpp`, one primary class per pair. Libraries and plugins split `Public/` (installed, exported API) from `Private/` (implementation); the Editor uses flat per-domain folders instead.
+
+- Every hand-maintained file opens with its AI disclosure header, ahead of `#pragma once` and the includes: an `SPDX-AI-Disclosure:` line holding `none`, `ai-assisted`, or `ai-generated`, and for the two AI labels an `SPDX-AI-Provider: Anthropic` line, then a blank line. The lines use the language's line comment, which is `@REM` in batch files and one `<!-- -->` block in markdown. The header follows a shebang, a Lua `---@meta` line, or a markdown front matter block where the file has one. `tools/ai_disclosure.py` holds the scope and the form per file kind, and its `--check` mode runs in CI. Files under `.claude/`, generated bindings, the shaders the material compiler writes under `resources/`, `thirdparty/`, and vendored files carry no header.
 
 - `#pragma once` in headers (609 of 612 headers in `src/`; no `#ifndef` guards except generated/vendored files such as `AppCore/Version.h`).
 

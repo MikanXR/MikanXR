@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Depth Proxy Mesh Capture
 
 How Mikan turns one captured video frame into a metric, camera-space proxy mesh and registers it as a model stencil (shadow catcher) - replacing hand-placed proxy geometry with a single capture from the camera's point of view.

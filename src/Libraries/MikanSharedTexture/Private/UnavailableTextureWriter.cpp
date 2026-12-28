@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SharedTextureWriterBackend.h"
 
 // The writer backends a platform has no shared texture transport for. Each factory hands back

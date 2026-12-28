@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "VRDeviceTypeConversion.h"
 #include "Transform.h"
 #include "VRDeviceMath.h"

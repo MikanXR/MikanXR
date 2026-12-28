@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #pragma once
 
 /** \def MIKAN_CALL

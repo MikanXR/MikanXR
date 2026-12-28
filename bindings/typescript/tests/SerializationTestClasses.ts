@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 /**
  * Test classes for serialization unit tests
  * Mirrors the C# test classes in SerializationUnitTests.cs

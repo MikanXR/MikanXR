@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: A real-time occlusion matte
 
 Measured and tabled. Nothing of it is built. The occlusion matte ([occlusion-matte.md](../reference/occlusion-matte.md)) is built once per recorded take by SAM2 small prompted from the occlusion mesh, and the question was whether the same matte can be produced live, frame by frame, for a live video source. Three measurement passes in the ReconstructionExperiments repo answered it: no lighter segmenter holds SAM2 small's edge, a SAM2 small keyframe carried through the mesh holds one or two frames, and re-anchoring the carried silhouette to the video's edges recovers little of the keyframe's quality. This document is the record of those passes, the reading, and the routes that would reopen the work. A reader starting from it should not need the conversation that produced it.

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShapeNodeGraph.h"
 #include "Logger.h"
 #include "MkMaterial.h"

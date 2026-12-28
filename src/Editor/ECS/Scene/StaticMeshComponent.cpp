@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "IMkStaticMeshInstance.h"
 #include "StaticMeshComponent.h"
 #include "MikanObject.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "JsonDeserializer.h"
 #include "SerializationUtility.h"
 #include "SerializableList.h"

@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # MikanXR TypeScript Serialization Tests
 
 This directory contains unit tests for the TypeScript serialization code, mirroring the C# tests in `bindings/csharp/Tests/SerializationUnitTests.cs`.

@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #include "MikanResponseFuture.h"
 #include "MikanRequestManager.h"
 

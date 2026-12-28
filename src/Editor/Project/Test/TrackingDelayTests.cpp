@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TrackingDelayTests.h"
 #include "CameraComponent.h"
 #include "TimedSampleHistory.h"

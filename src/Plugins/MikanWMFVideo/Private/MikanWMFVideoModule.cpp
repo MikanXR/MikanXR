@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanWMFVideoModule.h"
 #include "MikanWMFVideoDeviceManager.h"
 #include "IUsbVideoDeviceModule.h"

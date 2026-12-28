@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 using System;
 using Silk.NET.GLFW;
 using Silk.NET.OpenGL;

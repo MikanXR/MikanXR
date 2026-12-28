@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "VRDevicePoseHoldTests.h"
 #include "VRObject/VRDevicePoseHold.h"
 #include "unit_test.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CommonScriptContext.h"
 #include "CompositorConstants.h"
 #include "LuaDebugServer.h"

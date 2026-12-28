@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TakeAudioStems.h"
 #include "Logger.h"
 #include "MikanProfiler.h"

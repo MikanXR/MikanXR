@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "DepthOfFieldTests.h"
 #include "DepthOfFieldReference.h"
 #include "unit_test.h"

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Maintain the AI usage ledger and the badges rendered from it.
 
 Claude Code writes one JSONL transcript per session under ~/.claude/projects/,

@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 ## Shared texture send test
 ## ========================
 ## A headless sender and receiver on the shared texture library, for checking the PipeWire

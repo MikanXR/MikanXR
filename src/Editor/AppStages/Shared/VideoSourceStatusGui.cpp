@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Shared/VideoSourceStatusGui.h"
 #include "LocText.h"
 #include "MikanVideoSourceTypes.h"

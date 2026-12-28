@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "TransformComponent.h"
 #include "Logger.h"
 #include "MikanObject.h"

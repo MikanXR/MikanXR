@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TestApp.h"
 #if defined(_WIN32)
 #include "TestGraphicsContext_DX.h"

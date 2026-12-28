@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #pragma once
 
 #include "Delegate.h"

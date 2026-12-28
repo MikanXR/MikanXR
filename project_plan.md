@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 > **STATUS UPDATE:** After hands-on tuning, the JBU depth-upsampling pipeline
 > (Track D) and the person-segmentation "matte"/human-stencil pipeline it fed
 > proved too noisy to be useful for compositing and have been removed, along

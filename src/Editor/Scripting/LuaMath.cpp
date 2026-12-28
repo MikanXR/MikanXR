@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MathUtility.h"
 #include "MathTypeConversion.h"
 #include "LuaMath.h"

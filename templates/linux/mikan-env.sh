@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Sourced by mikan.sh and mikancmd.sh before they start a program of this folder.
 #
 # The programs find resources/ from the working directory, so they run from this folder.

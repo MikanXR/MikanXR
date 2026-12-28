@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TestFrameDump.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION

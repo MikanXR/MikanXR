@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AudioCapture.h"
 
 // The capture backend of a platform with no audio API wired up: no devices, and no stream opens

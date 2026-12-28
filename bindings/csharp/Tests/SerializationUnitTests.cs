@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;

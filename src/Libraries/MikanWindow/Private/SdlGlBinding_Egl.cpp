@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SdlGlBinding.h"
 
 #include <SDL2/SDL.h>

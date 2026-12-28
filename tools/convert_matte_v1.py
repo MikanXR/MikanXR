@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Convert occlusion matte sidecars from version 1 to version 2 in place.
 
 Version 1 stored every record at two bits per pixel, about 20 MB per second of

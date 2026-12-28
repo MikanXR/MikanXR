@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 #
 # Prints the stack of every thread in a crash minidump written on Linux or macOS, with
 # function names and source lines.

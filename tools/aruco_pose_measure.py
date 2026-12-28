@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Measure ArUco detection and pose stability from a live ARKit video stream.
 
 Two jobs. It is the OpenCV arm of the ARKit-image-tracking comparison, and it is

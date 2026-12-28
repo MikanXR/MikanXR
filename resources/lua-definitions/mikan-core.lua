@@ -1,4 +1,7 @@
 ---@meta
+-- SPDX-AI-Disclosure: ai-generated
+-- SPDX-AI-Provider: Anthropic
+
 -- Mikan scripting API — core types, globals, and coroutine scheduler.
 -- This file is a LuaLS definition file; it contains no executable code.
 -- Keep in sync with: src/Editor/Scripting/CommonScriptContext.cpp (bindCommonScriptFunctions,

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MeshCoverageTests.h"
 #include "MeshCoverage.h"
 #include "NpyWriter.h"

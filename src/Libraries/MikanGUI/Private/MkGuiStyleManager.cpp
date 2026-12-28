@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MkGuiStyleManager.h"
 #include "MkGuiStyle.h"
 #include "MkGuiContext.h"

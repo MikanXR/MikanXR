@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """A/B the SH lighting fit using Marigold normals vs depth-derived normals.
 
 The decision this informs: Marigold's normals UNet is 3.4GB and one of two

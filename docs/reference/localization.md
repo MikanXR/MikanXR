@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Localization
 
 How UI text gets from a developer's keyboard to a translated string on screen: the two directories, the generator between them, the gettext conventions volunteers work in, and the gates that keep a bad string out of an installed build.

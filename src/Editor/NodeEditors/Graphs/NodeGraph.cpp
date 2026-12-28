@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "AssetReference.h"
 #include "IEditorWindow.h"
 #include "NodeGraph.h"

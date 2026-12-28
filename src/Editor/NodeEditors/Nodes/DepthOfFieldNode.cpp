@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "DepthOfFieldNode.h"
 #include "CameraComponent.h"
 #include "CameraMath.h"

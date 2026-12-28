@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Mikan Client Test App
 file(GLOB MIKAN_CLIENT_TEST_APP_SRC
     "${CMAKE_CURRENT_LIST_DIR}/*.h"

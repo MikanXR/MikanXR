@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // Main exports for MikanXR TypeScript bindings
 export { MikanClient, MikanLogCallback, MikanClientOptions } from './MikanClient.js';
 export { MikanRequestManager } from './MikanRequestManager.js';

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CompositorGraphAssetReference.h"
 #include "App.h"
 #include "CompositorComponent.h"

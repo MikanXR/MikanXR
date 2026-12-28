@@ -1,3 +1,6 @@
+-- SPDX-AI-Disclosure: ai-generated
+-- SPDX-AI-Provider: Anthropic
+
 -- A chase: one lit fixture runs along the members of a DMXFixtureGroup.
 -- Assign this file to a script component, then pick that component as the
 -- script of a DMXSequenceComponent and press Play. SequenceUpdate writes into

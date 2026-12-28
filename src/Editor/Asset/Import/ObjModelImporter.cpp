@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ObjModelImporter.h"
 #include "Colors.h"
 #include "IMkGraphicsContext.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ARKitMarkerAutoAligner.h"
 #include "ArucoMarkerPoseSampler.h"
 #include "CameraComponent.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ModelPointCloudAligner.h"
 #include "Colors.h"
 #include "MathGLM.h"

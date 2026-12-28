@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 ## MikanAudio Static Library
 ## ==========================
 ## Audio stem recording: the WAV/RF64 stem writer, the rule that aligns timestamped

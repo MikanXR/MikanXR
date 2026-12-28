@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Reference implementation of the scene lighting estimator's SH fit.
 
 This is the Python twin of the C++ SceneLightingEstimator. It exists to (a) let

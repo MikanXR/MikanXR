@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # RunClangFormat.cmake
 #
 # Standalone clang-format driver, runnable WITHOUT a configured build tree:

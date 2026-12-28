@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "RemoteVideoTextureReceiver.h"
 #include "ClientFrameTimingLog.h"
 #include "MikanServer.h"

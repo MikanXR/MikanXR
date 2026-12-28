@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "RemoteClientService.h"
 #include "App.h"
 #include "AppSettingsConfig.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MatteTrack.h"
 #include "Logger.h"
 #include "OSUtils.h"

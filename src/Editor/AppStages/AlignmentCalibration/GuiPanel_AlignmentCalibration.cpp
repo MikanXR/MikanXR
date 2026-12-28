@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AlignmentCalibration/GuiPanel_AlignmentCalibration.h"
 
 #include "imgui.h"

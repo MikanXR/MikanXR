@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LocalizationRemoteFetcher.h"
 #include "HttpDownloader.h"
 #include "Logger.h"

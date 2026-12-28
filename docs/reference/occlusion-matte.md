@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Occlusion matte
 
 The occlusion matte corrects the silhouettes the occlusion mesh gives a composited character. The mesh ([occlusion-mesh.md](./occlusion-mesh.md)) is a coarse prior: its edges sit off the picture's by a per-frame pose shift, by LiDAR smear, and by surfaces the LiDAR never returned. The matte is a per-frame label map, built once per recorded take by an image segmenter prompted from the mesh, that says where the true silhouette differs from the mesh inside a band around each occluding contour. The compositor refines the mesh's depth mask with it and decides occlusion per pixel against the client's depth, which is why a client gives up its holdout for the stencil. This doc covers the matte's definition, the prompt design and the measurements behind it, the builder, the sidecar, the headless command, the matte of a take recorder shot, the playback path, the compositor node, and the client flag. The measurements live in the experiments repo's `NOTES.md` ("SAM2 prompted from the mesh silhouette").

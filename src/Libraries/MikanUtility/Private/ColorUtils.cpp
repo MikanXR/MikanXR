@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #include "ColorUtils.h"
 #include "math.h"
 

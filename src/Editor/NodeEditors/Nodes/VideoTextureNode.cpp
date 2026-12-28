@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CompositorComponent.h"
 #include "IconsForkAwesome.h"
 #include "IEditorWindow.h"

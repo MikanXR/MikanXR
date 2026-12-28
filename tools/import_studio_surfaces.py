@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Imports a MikanStudio scene file's surfaces into the project open in a running Mikan.exe.
 
 Each surface record of the studio scene file becomes a surface shape in the editor's project,

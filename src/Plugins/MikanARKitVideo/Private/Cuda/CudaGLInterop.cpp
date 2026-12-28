@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CudaGLInterop.h"
 #include "CudaErrorHandling.h"
 #include "Logger.h"

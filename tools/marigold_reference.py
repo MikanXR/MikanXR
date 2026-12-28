@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Run the Marigold reference pipeline on one image or video frame.
 
 Developer tool. Produces the normals/shading/albedo .npy files that

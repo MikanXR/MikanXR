@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "EventNode.h"
 #include "IconsForkAwesome.h"
 #include "NodeEditorState.h"

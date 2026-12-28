@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GuiPanel_CompositorOutput.h"
 #include "App.h"
 #include "AppStage.h"

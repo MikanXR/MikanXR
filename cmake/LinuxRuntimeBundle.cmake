@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # LinuxRuntimeBundle.cmake
 #
 # Copies into the Linux install tree the libraries the editor needs and the Steam Linux

@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: Client API protocol split, GLB over HTTP, JSON-RPC 2.0 with OpenRPC discovery, and an OSCQuery facade
 
 Design agreed. Part 1 (model geometry as GLB over HTTP) and Part 2 (the JSON-RPC 2.0 envelope with OpenRPC discovery) have landed and are documented in [wire-protocol.md](../reference/wire-protocol.md), which is the authority where this text and the code differ. Part 3 is not started.

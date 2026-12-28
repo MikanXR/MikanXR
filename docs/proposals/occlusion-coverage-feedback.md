@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: Occlusion capture coverage feedback
 
 Editor parts (1 to 4) are in `main`, and a tabletop recording has run through the headless build. Phone parts (5 and 6) were built in MikanARStreamer, measured wrong on a real take, and replaced by the live fusion of [phone-live-fusion.md](./phone-live-fusion.md); what remains of them here is the measurement that retired them. The parity check and the tuning (7) remain, tracked in [plan.md](../plan.md). This document is the record of the editor's coverage view: the evidence that motivates it, the metric, the pieces as built, and the questions still open. A reader starting from it should not need the conversation that produced it.

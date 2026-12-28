@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "GlCommon.h"
 #include "GlDebug.h"
 #include "IMkCamera.h"

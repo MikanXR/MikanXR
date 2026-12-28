@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanARKitVideoModule.h"
 #include "MikanARKitVideoDeviceManager.h"
 #include "IARKitVideoDeviceModule.h"

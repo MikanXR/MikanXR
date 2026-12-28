@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AssetPathRepair.h"
 #include "Logger.h"
 #include "PathUtils.h"

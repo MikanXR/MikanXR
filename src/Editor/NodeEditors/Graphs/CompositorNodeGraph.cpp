@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CompositorNodeGraph.h"
 #include "CompositorComponent.h"
 #include "CameraComponent.h"

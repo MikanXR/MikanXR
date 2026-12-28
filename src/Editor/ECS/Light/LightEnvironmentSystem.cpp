@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LightEnvironmentSystem.h"
 #include "MikanObject.h"
 #include "SelectionComponent.h"

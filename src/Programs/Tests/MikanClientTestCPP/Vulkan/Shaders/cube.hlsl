@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // The cube shader of the Vulkan test harness, compiled to SPIR-V by dxc at build time.
 // The matrix arrives as a GLM column-major mat4 through a push constant, so the transform is
 // written column-vector style (mul(M, v)) rather than the DirectX path's row-vector style.

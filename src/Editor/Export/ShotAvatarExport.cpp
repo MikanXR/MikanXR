@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShotAvatarExport.h"
 #include "FrameMap.h"
 #include "Logger.h"

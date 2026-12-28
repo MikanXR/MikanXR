@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Sends a signed application bundle to Apple's notary service, staples the ticket it comes
 # back with to the bundle, and checks that Gatekeeper accepts the result. With a second
 # argument, the libraries of that folder are sent as a submission of their own.

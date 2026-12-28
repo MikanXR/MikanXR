@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 import { MikanAPIResult } from './types/MikanAPITypes.js';
 
 /**

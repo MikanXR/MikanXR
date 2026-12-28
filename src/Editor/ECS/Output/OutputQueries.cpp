@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "OutputQueries.h"
 #include "OutputComponent.h"
 #include "ProjectManager.h"
