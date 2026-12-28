@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Checks that an installed Mikan.app is self-contained.
 
 Every library a binary in the bundle names is either a system one or resolves, through that

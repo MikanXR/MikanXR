@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanAnchorTypes.h"
 #include "MikanCameraTypes.h"
 #include "MikanComponentTypes.h"

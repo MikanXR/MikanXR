@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include "VRTrackingRecenter/AppStage_VRTrackingRecenter.h"
 #include "VRTrackingRecenter/GuiPanel_VRTrackingRecenter.h"

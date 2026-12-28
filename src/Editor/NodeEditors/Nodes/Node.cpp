@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "Node.h"
 #include "NodeEditorState.h"
 #include "Graphs/NodeGraph.h"

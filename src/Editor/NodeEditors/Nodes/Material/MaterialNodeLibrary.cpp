@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MaterialNodeLibrary.h"
 #include "Graphs/NodeGraph.h"
 #include "MaterialCompiler/ShaderMathOpTable.h"

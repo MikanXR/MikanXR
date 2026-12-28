@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TrackerDelayTests.h"
 #include "MathUtility.h"
 #include "TestNoise.h"

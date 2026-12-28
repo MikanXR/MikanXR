@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Constants_PointCloudAlignment.h"
 
 const std::string g_PointCloudAlignmentMenuStateStrings[(int)ePointCloudAlignmentMenuState::COUNT]= {

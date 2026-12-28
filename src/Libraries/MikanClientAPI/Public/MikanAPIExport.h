@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #pragma once
 
 // Serialization::List<T> and Serialization::Map<K,V> are custom flat-array containers

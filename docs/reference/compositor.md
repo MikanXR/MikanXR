@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Compositor
 
 How MikanXR produces the mixed-reality composite: undistorted camera video layered with client-rendered frames and masked by stencils, evaluated by a node graph every video frame. Video capture itself is covered in [videosources.md](./videosources.md), the client protocol in [wire-protocol.md](./wire-protocol.md), the ECS object model in [objects.md](./objects.md), and the node graph machinery in [scripting.md](./scripting.md).

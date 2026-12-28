@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # ApiDocs.cmake
 #
 # Generates the client API reference as Markdown pages for the project site:

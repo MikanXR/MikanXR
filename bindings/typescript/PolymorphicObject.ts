@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 /**
  * Base class for polymorphic struct types
  * Used as a marker for types that can be stored in PolymorphicObject

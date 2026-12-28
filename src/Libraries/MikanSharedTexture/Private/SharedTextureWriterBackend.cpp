@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SharedTextureWriterBackend.h"
 #include "SpoutUtils.h"
 

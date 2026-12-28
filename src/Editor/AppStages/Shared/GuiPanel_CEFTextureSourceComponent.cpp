@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AppStage.h"
 #include "Shared/GuiPanel_CEFTextureSourceComponent.h"
 #include "CEFTextureSourceComponent.h"

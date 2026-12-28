@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MkMaterial.h"
 #include "MikanShaderCache.h"
 #include "PathUtils.h"

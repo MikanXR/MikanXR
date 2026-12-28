@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Repository Layout
 
 Annotated map of the MikanXR directory hierarchy: where source, generated code, dependencies, and build output live. See [build.md](./build.md) for how these pieces are compiled and [commands.md](./commands.md) for the commands that drive them. The architectural view of the same code is in [modules.md](./modules.md).

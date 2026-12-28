@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Third-party and borrowed code
 
 This file records code copied in from sibling projects and binary dependencies

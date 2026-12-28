@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # AI Token Usage
 
 <!-- AI_USAGE_BADGES:BEGIN -->

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // The client API names exist twice: as the C++ statics in MikanAPI.cpp, for consumers built
 // without reflection, and as the ClientComponentNames and ClientSystemName properties the
 // codegen emits as constants for C# and TypeScript. These tests hold the two in step: every

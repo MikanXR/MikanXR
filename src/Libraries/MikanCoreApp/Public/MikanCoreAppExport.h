@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #pragma once
 
 #ifndef MIKAN_COREAPP_CLASS

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SurfaceShapeComponent.h"
 
 #include "MikanShapeTypes.h"

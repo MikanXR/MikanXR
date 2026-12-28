@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CmdApp.h"
 #include "CrashHandler.h"
 #include "DepthMeshGenerator.h"

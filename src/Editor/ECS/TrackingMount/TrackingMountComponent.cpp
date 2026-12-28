@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "TrackingMountComponent.h"
 #include "App.h"
 #include "MathTypeConversion.h"

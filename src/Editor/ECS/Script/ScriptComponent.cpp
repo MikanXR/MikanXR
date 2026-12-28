@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ScriptComponent.h"
 #include "AssetReferencePropertyMetaData.h"
 #include "Logger.h"

@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #include "MathMikan.h"
 #include "MathUtility.h"
 #include "MikanMathTypes.h"

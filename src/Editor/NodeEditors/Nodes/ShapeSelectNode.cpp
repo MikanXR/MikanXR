@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShapeSelectNode.h"
 #include "IconsForkAwesome.h"
 #include "LocText.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CalibrationRenderHelpers.h"
 #include "IMkGraphicsContext.h"
 #include "IMkTextRenderer.h"

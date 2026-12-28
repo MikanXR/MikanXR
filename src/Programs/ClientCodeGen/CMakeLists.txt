@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 # Mikan Client Code Generator
 file(GLOB CLIENT_CODEGEN_SRC
     "${CMAKE_CURRENT_LIST_DIR}/*.h"

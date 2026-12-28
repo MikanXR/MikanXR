@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TestVulkanMath.h"
 
 #include <glm/ext/matrix_clip_space.hpp>

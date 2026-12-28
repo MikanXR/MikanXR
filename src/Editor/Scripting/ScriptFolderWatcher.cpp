@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ScriptFolderWatcher.h"
 #include "MainWindow.h"
 #include "PathUtils.h"

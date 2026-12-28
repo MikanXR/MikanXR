@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CommonConfig.h"
 #include "Logger.h"
 #include "MikanVideoSourceTypes.h"

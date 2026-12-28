@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // Calls into each DLL the client SDK ships an import library for, so linking this proves the
 // SDK's lib/ is complete.
 #include "MikanAPI.h"

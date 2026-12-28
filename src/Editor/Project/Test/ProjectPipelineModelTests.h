@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #pragma once
 
 // Covers the pipeline panel's status rules on hand-built snapshots:

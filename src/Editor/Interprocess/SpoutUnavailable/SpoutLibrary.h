@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #pragma once
 
 // Stands in for the Spout SDK's SpoutLibrary.h on a platform Spout does not exist on, and is

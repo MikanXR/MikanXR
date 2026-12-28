@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Validate the ONNX/numpy pipeline against the PyTorch reference.
 
 Feeds BOTH implementations the same fixed initial latents so the comparison is

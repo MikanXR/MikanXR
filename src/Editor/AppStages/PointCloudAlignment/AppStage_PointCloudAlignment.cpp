@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include "PointCloudAlignment/AppStage_PointCloudAlignment.h"
 #include "PointCloudAlignment/GuiPanel_PointCloudAlignment.h"

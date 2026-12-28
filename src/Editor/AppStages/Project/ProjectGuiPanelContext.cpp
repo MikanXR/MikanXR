@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AppStage_Project.h"
 #include "DMXObjectSystem.h"
 #include "MarkerObjectSystem.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "DMXFixtureComponent.h"
 #include "DMXObjectSystem.h"
 #include "MikanLightTypes.h"

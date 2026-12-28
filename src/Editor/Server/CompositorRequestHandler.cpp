@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CompositorRequestHandler.h"
 #include "CompositorObjectSystem.h"
 #include "IRtpVideoSender.h"

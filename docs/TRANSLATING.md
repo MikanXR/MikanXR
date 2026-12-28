@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Translating MikanXR
 
 Every translation in MikanXR started out machine generated. If you speak one of the supported languages, correcting those strings is one of the easiest ways to help, and you do not need to build anything or write any code.

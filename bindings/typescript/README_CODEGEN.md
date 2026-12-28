@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # TypeScript Bindings Code Generation
 
 The TypeScript type definitions in the `types/` folder are auto-generated from C++ reflection data using the ClientCodeGen tool.

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "OpenRpcDocument.h"
 #include "InterprocessMessageServerInterface.h"
 #include "Logger.h"

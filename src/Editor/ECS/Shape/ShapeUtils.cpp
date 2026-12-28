@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShapeUtils.h"
 #include "BoxShapeSystem.h"
 #include "BoxShapeComponent.h"

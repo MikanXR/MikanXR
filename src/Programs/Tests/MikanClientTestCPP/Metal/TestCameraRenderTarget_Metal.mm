@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanCameraEvents.h"
 #include "TestCameraRenderTarget_Metal.h"
 #include "TestGraphicsContext_Metal.h"

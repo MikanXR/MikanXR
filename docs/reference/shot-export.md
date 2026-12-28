@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Recordings and their shots
 
 How a take leaves the editor for an offline renderer: a take recorder output writes each recording as a folder that holds one shot folder per scene it passed through, and each shot folder holds the plate, its camera track in world space, the scene's model stencil meshes and its quad and box stencils, the scene's quad, box, model and surface shapes with a movie of each picture they show, the scene's lighting, the spot lights of the scene's stage with a track of their color, the stage's pixel grids with an image of their pixels per frame, a track of each of those meshes, stencils, shapes, lights and grids that moved, the avatars clients recorded in the shot, and the shot's audio stems. The MikanXR_Blender add-on (its own repo) builds a Cycles scene from a shot folder, and Blender renders and composites. The recorder itself is in [compositor.md](./compositor.md), the client side of avatar recording in [wire-protocol.md](./wire-protocol.md#avatar-recording), the mesh in [occlusion-mesh.md](./occlusion-mesh.md), and the lighting in [scene-lighting.md](./scene-lighting.md).

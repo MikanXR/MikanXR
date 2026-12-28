@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: macOS port
 
 The decisions below are accepted. [plan.md](../plan.md) says which phases are in. This document records the goal of the macOS port, the decisions it rests on, the assumptions made while drafting, what each phase delivers, and what is deferred. It follows the shape of [linux-port.md](./linux-port.md), whose landing rules and module seams it reuses. The build as it stands is described in [build.md](../reference/build.md).

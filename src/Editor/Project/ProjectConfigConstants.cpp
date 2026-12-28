@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ProjectConfigConstants.h"
 
 const std::string g_patternTypeStrings[(int)eCalibrationPatternType::COUNT]= {"chessboard", "charuco", "aruco"};

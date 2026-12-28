@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # The installed macOS application bundle: its last install step, and the archive of it
 
 if(NOT APPLE)

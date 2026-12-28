@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanSteamVRManager.h"
 #include "MikanSteamVRDevice.h"
 #include "MikanSteamVRMath.h"

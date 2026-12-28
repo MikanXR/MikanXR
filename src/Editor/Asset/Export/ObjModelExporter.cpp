@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ObjModelExporter.h"
 #include "Colors.h"
 #include "MikanRenderModelResource.h"

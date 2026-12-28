@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # Client SDK consumer
 #
 # A standalone project, never added to the main build: it builds against an installed client

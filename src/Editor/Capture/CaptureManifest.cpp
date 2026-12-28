@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CaptureManifest.h"
 #include "OSUtils.h"
 #include "Version.h"

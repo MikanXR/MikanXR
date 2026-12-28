@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: ImGuizmo for the transform gizmo and the view cube
 
 Design decided. All three parts are built. This document is the record of the design: the decisions, what exists today, the pieces in order, and what verifies them. A reader starting from it should not need the conversation that produced it.

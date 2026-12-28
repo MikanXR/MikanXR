@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "VRTrackingRecenter/GuiPanel_VRTrackingRecenter.h"
 
 #include "imgui.h"

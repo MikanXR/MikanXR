@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "PathUtils.h"
 #include "StringUtils.h"
 #include "SteamVRDeviceProperties.h"

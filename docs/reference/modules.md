@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Modules
 
 Architectural map of the MikanXR source tree: every CMake target under `src/`, what it wraps, and which direction the dependencies point. Directory layout is covered in [layout.md](./layout.md), build invocations in [build.md](./build.md), the request/response protocol in [wire-protocol.md](./wire-protocol.md), and code style in [standards.md](./standards.md).

@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #include "ComponentProperty.h"
 
 // Component Property

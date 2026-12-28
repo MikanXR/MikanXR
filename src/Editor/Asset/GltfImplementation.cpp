@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // The one translation unit that compiles the cgltf reader and writer, kept
 // out of the unity build so the implementation macros never leak into
 // another source file. cgltf.h compiles its implementation every time it is

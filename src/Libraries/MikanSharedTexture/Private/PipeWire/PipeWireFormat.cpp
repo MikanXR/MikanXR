@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "PipeWireFormat.h"
 
 #include <drm_fourcc.h>

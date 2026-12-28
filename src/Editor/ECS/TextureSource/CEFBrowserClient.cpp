@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CEFBrowserClient.h"
 #include "CEFTextureSourceComponent.h"
 #include "include/cef_browser.h"

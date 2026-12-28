@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ModelStencilSystem.h"
 #include "ModelStencilComponent.h"
 #include "MathTypeConversion.h"

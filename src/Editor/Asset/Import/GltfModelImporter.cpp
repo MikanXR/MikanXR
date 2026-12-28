@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GltfModelImporter.h"
 #include "IMkGraphicsContext.h"
 #include "IMkShader.h"

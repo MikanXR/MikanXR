@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "IMkStaticMeshInstance.h"
 #include "IMkTriangulatedMesh.h"
 #include "MikanSteamVRDeviceMesh.h"

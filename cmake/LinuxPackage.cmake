@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # LinuxPackage.cmake
 #
 # The Linux install tree's launcher scripts and its packaging targets. The tree is one

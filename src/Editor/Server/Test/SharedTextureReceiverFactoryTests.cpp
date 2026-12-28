@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SharedTextureReceiverFactoryTests.h"
 #include "unit_test.h"
 

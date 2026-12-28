@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MkGuiDockspace.h"
 
 // IMGUI_DEFINE_MATH_OPERATORS comes from the MikanGUI target definitions

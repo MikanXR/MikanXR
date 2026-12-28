@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "DrawShapeMeshNode.h"
 #include "IconsForkAwesome.h"
 #include "IMkGraphicsContext.h"

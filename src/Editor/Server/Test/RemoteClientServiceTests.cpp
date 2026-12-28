@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ClientFrameLagTracker.h"
 #include "RemoteClientServiceTests.h"
 #include "unit_test.h"

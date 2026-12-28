@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "Constants_AnchorTriangulation.h"
 
 const std::string g_AnchorTriangulationMenuStateStrings[(int)eAnchorTriangulationMenuState::COUNT]= {

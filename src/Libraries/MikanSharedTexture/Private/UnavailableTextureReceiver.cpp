@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SharedTextureReceiver.h"
 
 // The receiver of a platform whose senders are opened by name through the transport's own

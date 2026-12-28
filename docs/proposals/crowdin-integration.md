@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: Crowdin for community translations
 
 Parked, not decided, and the second choice behind [weblate-integration.md](./weblate-integration.md). This is the runbook if Crowdin is picked instead, either because a translator already knows it or because its editor is judged worth the tradeoffs below.

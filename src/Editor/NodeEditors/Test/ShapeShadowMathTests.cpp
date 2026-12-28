@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShapeShadowMathTests.h"
 #include "MikanCoreTypes.h"
 #include "RGBSpotLightComponent.h"

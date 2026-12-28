@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MonoLensCalibration/GuiPanel_MonoLensCalibration.h"
 
 #include "imgui.h"

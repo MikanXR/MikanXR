@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MeshColliderComponent.h"
 #include "MikanObject.h"
 #include "StaticMeshComponent.h"

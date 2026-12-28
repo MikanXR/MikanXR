@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include "App.h"
 #include "AppSettingsConfig.h"

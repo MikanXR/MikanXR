@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 # - try to find the OpenVR SDK - currently designed for the version on GitHub.
 #
 # Cache Variables: (probably not for direct use in your scripts)

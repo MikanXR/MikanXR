@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include <stdio.h>
 #include <stdlib.h>

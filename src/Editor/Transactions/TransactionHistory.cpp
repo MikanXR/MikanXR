@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TransactionHistory.h"
 #include "AutomationProtocol.h"
 #include "AutomationServer.h"

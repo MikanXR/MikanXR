@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CameraMath.h"
 #include "INetworkVideoDeviceManager.h"
 #include "NetworkVideoSourceComponent.h"

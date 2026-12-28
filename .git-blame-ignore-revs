@@ -13,3 +13,5 @@
 # Running FormatFix (clang-format repo-wide reformat)
 22765175523723b5619c3912e0b28c3e48e88527
 43948e2331c462f1a4fe7343a92c1cb8082bd227
+# Adding the SPDX-AI-Disclosure headers repo-wide
+e2d7b446b8efe0ecadaf5a07f834017ca67e8689

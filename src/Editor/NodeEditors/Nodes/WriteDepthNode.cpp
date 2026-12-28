@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "WriteDepthNode.h"
 #include "IconsForkAwesome.h"
 #include "CameraComponent.h"

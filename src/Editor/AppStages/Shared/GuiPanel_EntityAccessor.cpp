@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GuiPanel_EntityAccessor.h"
 #include "AppStage.h"
 #include "AssetPropertyGui.h"

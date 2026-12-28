@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LightEnvironmentComponent.h"
 #include "IEditorWindow.h"
 #include "IMkGraphicsContext.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include "WebsocketInterprocessMessageClient.h"
 #include "MikanClientLogger.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ServerEntitySerializer.h"
 #include "SerializableList.h"
 #include "SerializableObjectPtr.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 //-- inludes -----
 #include "VideoSourceSettings/AppStage_VideoSourceSettings.h"
 #include "ARKitVideoSourceComponent.h"

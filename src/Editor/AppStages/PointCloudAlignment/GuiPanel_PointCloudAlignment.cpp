@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "PointCloudAlignment/GuiPanel_PointCloudAlignment.h"
 #include "LocText.h"
 

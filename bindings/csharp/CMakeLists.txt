@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 # Run the code generator. It sits beside the libraries it loads in the build tree, so it
 # needs no wrapper to find them.
 add_custom_target(MikanCSharpCodeGen

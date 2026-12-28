@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ComponentNamingTests.h"
 #include "AppSettingsConfig.h"
 #include "ComponentNaming.h"

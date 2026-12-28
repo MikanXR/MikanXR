@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #pragma once
 
 #ifndef SERIALIZATION_API

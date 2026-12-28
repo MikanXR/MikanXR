@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 ## Spout test sender
 ## =================
 ## A Spout sender of a fixed premultiplied test card, for checking a Spout texture source and the

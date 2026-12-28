@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TakeWriter.h"
 #include "FrameMap.h"
 #include "Logger.h"

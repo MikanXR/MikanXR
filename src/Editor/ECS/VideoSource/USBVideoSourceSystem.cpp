@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "USBVideoSourceSystem.h"
 #include "USBVideoSourceComponent.h"
 #include "IUsbVideoDeviceModule.h"

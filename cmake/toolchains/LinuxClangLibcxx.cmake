@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # LinuxClangLibcxx.cmake
 #
 # Builds with clang and libc++ in place of the distro's default C++ runtime, for a client

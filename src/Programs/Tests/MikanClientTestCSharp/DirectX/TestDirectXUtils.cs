@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 using System;
 using SharpDX;
 using SharpDX.D3DCompiler;

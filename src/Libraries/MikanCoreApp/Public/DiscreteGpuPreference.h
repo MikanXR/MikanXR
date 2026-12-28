@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #pragma once
 
 // Asks a hybrid-GPU laptop's graphics driver to run this process on the discrete GPU.

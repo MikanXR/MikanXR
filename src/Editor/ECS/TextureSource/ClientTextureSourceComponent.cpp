@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ClientSourceManager.h"
 #include "ClientTextureSourceComponent.h"
 #include "IEditorWindow.h"

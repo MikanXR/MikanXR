@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #version 450
 
 // A triangle that covers the target, from the vertex index alone

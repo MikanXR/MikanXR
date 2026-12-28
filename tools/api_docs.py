@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Render the client API reference as Markdown pages for the project site.
 
 Three inputs go in:

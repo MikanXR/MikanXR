@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 # Step into the subdirectories
 MESSAGE(STATUS "Stepping into MikanClientAPI")
 add_subdirectory(MikanClientAPI)

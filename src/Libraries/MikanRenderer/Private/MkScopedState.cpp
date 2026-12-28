@@ -1,3 +1,5 @@
+// SPDX-AI-Disclosure: none
+
 #include "MkScopedState.h"
 #include "MkStateStack.h"
 #include "IMkState.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AlignCameraByOriginMarker/GuiPanel_AlignCameraByOriginMarker.h"
 #include "LocText.h"
 

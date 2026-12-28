@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "SpoutOutputSystem.h"
 #include "MikanObject.h"
 #include "MikanPropertyDatabase.h"

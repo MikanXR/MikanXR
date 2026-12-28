@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CameraComponent.h"
 #include "IconsForkAwesome.h"
 #include "DrawLayerNode.h"

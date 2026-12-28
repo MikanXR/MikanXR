@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanViewport.h"
 #include "ColorUtils.h"
 #include "CalibrationRenderHelpers.h"

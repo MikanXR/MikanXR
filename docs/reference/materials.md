@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Materials
 
 How a compositor layer or shape material is described, authored, compiled, and consumed. The compositing pipeline that draws with these materials is in [compositor.md](./compositor.md), the shape graph in [scripting.md](./scripting.md), the node graph machinery both editors share in the same document, and the renderer interfaces in [modules.md](./modules.md).

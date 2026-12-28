@@ -1,4 +1,7 @@
-﻿using Newtonsoft.Json.Linq;
+﻿// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
+using Newtonsoft.Json.Linq;
 using System;
 
 namespace MikanXR

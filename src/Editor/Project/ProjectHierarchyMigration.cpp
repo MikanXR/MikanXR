@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ProjectHierarchyMigration.h"
 #include "CompositorComponent.h"
 #include "ComponentNaming.h"

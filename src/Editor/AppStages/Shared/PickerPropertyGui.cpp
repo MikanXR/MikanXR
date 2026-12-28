@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Shared/PickerPropertyGui.h"
 #include "LocText.h"
 #include "MkGuiDrawUtils.h"

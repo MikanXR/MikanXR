@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "StaticMeshKdTree.h"
 #include "ColliderQuery.h"
 #include "Colors.h"

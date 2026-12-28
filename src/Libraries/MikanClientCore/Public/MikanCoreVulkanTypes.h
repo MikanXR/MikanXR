@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #pragma once
 
 // The Vulkan client contract. Only a Vulkan client includes this header, so it is the one place

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "RGBSpotLightSystem.h"
 #include "IconColliderComponent.h"
 #include "MikanCoreTypes.h"

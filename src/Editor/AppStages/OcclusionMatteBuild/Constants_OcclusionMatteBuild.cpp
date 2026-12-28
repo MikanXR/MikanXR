@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Constants_OcclusionMatteBuild.h"
 
 // Named per stage: the unity build concatenates the Constants_*.cpp files,

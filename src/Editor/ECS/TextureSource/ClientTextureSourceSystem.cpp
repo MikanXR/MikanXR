@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ClientTextureSourceSystem.h"
 #include "ClientTextureSourceComponent.h"
 #include "App.h"

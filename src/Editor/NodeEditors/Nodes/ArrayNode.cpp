@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "Graphs/NodeGraph.h"
 #include "Nodes/ArrayNode.h"
 #include "Pins/ArrayPin.h"

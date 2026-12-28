@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Stand-in for the MikanARStreamer app's debug-channel client.
 
 Exercises the editor's ARKit debug channel without a phone: it completes the

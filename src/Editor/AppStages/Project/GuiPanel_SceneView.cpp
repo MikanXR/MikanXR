@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GuiPanel_SceneView.h"
 #include "App.h"
 #include "EditorObjectSystem.h"

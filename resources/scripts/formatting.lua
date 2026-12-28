@@ -1,3 +1,6 @@
+-- SPDX-AI-Disclosure: ai-assisted
+-- SPDX-AI-Provider: Anthropic
+
 local function tableToString(tbl, indent)
   if not indent then indent = 0 end
   local toprint = string.rep(" ", indent) .. "{\r\n"

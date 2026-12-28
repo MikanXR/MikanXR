@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 file(GLOB MIKAN_CSHARP_TEST_SRC
 	"${CMAKE_CURRENT_LIST_DIR}/*.cs"
 	"${CMAKE_CURRENT_LIST_DIR}/Shared/*.cs"

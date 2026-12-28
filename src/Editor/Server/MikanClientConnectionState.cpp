@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CameraRequestHandler.h"
 #include "InterprocessMessageServerInterface.h"
 #include "MikanClientConnectionState.h"

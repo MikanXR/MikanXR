@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShapeShadowMath.h"
 
 #include <glm/gtc/matrix_transform.hpp>

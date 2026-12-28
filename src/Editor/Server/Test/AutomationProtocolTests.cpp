@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AutomationProtocolTests.h"
 #include "AutomationProtocol.h"
 #include "MikanComponent.h"

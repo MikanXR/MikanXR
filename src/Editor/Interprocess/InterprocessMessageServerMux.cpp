@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "InterprocessMessageServerMux.h"
 #include "JsonRpc.h"
 #include "Logger.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Shared/GuiDataSource_IntList.h"
 
 #include <algorithm>

@@ -1,9 +1,43 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Contributing to MikanXR
 
 ## Translations
 
 Correcting the machine-generated UI text is the easiest way to contribute and needs no build
 and no C++. See [docs/TRANSLATING.md](docs/TRANSLATING.md).
+
+## AI disclosure headers
+
+Every source file opens with a header that says how much of it an AI wrote, following the
+[ai-disclosure](https://github.com/ggfevans/ai-disclosure) convention. CI fails when a new
+file has none. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) says which files need one and what the
+labels mean.
+
+A file you wrote yourself starts with:
+
+```cpp
+// SPDX-AI-Disclosure: none
+```
+
+A file an AI wrote for you, or one you wrote and an AI then edited, starts with the matching
+label and the provider of the model:
+
+```cpp
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+```
+
+Use the file's own comment syntax (`#` in CMake, Python and shell scripts, `--` in Lua).
+When an AI edits a file labeled `none`, change the label to `ai-assisted` in the same
+change. To check your tree before pushing:
+
+```sh
+python tools/ai_disclosure.py --check
+```
 
 ## Code formatting
 

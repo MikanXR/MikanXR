@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "RGBPixelGridComponent.h"
 #include "EditorObjectSystem.h"
 #include "BoxColliderComponent.h"

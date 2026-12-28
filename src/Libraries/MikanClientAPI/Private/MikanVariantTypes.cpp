@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanVariantTypes.h"
 #include "SerializationProperty.h"
 #include <Refureku/TypeInfo/Archetypes/EnumValue.h>

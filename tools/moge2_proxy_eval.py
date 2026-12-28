@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Evaluate MoGe-2 as the geometry source for the depth-derived proxy mesh.
 
 The decisions this informs, in order of weight:

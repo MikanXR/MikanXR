@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShaderNodeUtils.h"
 #include "MkGuiDrawUtils.h"
 #include "StringUtils.h"

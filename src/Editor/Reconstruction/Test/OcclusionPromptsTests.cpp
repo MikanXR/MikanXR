@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "OcclusionPromptsTests.h"
 #include "OcclusionPrompts.h"
 #include "unit_test.h"

@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 name: Build and Test
 
 # Branch pushes only: a release tag push runs release.yml, which builds and tests
@@ -145,6 +148,24 @@ jobs:
 
       - name: Check localization tables
         run: python tools/localization.py check
+
+  # -----------------------------------------------------------------
+  # Every hand-maintained file opens with an SPDX-AI-Disclosure header
+  # that says how much of it an AI wrote. This job fails when a file in
+  # scope has none or carries a value the project does not use, which
+  # is how a new file gets caught. It reads the working tree only, so
+  # it needs no history, no toolchain, and runs on every change.
+  # -----------------------------------------------------------------
+  ai-disclosure-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Check AI disclosure headers
+        run: python tools/ai_disclosure.py --check
 
   # -----------------------------------------------------------------
   # The AI usage badges are rendered from docs/ai-usage.json, which is

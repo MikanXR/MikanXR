@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GraphTextureSourceProperty.h"
 #include "MkMaterial.h"
 #include "IMkVertexDefinition.h"

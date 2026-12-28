@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 PROJECT(MikanClientTypeScript VERSION 1.0.0.0 LANGUAGES NONE)
 
 # Collect all TypeScript source files for display in Visual Studio

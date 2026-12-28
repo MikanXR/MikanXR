@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 //-- includes -----
 #include "StencilAlignment/AppStage_StencilAlignment.h"
 #include "StencilAlignment/GuiPanel_StencilAlignment.h"

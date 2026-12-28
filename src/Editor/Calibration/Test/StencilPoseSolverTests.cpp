@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "StencilPoseSolverTests.h"
 #include "CameraMath.h"
 #include "MathTypeConversion.h"

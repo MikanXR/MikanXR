@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "StencilAlignment/GuiPanel_StencilAlignment.h"
 #include "LocText.h"
 #include "StencilAligner.h"

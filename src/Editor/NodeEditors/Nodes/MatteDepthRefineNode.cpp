@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MatteDepthRefineNode.h"
 #include "CompositorComponent.h"
 #include "IconsForkAwesome.h"

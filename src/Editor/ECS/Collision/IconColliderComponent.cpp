@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "IconColliderComponent.h"
 #include "EditorObjectSystem.h"
 #include "MikanObject.h"

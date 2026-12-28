@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "DMXFixtureGroupComponent.h"
 #include "CommonScriptContext.h"
 #include "DMXFixtureComponent.h"

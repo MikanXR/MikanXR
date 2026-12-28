@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 /**
  * Registry for runtime type lookup by name.
  * Used by deserializers to instantiate the correct concrete class for

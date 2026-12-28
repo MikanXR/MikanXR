@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TrackerPoseCalibratorTests.h"
 #include "CameraMath.h"
 #include "MathGLM.h"

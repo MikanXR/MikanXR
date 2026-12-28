@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SceneLightingCapture/AppStage_SceneLightingCapture.h"
 #include "SceneLightingCapture/GuiPanel_SceneLightingCapture.h"
 

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AnchorObjectSystem.h"
 #include "AnchorComponent.h"
 #include "BoxShapeComponent.h"

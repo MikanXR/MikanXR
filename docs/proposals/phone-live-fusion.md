@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: Live fusion on the phone
 
 Accepted. Parts 1 and 2 are built in MikanARStreamer and committed on its `main`. Part 1 passes its parity gate. Part 2 runs live on the phone and fuses every frame it is meant to (below). Part 2's measurement does not call for Part 3, since integration fits well inside the 100 ms a frame allows on the iPhone 12 Pro. Part 4 is not started. This document proposes replacing the phone's coverage points with the editor's own depth fusion, run live on the phone while a Track Camera take records and drawn over the camera as a mesh, so the operator sees the surface the editor's build will produce and judges its detail directly. It carries the evidence that motivates it, the design, the pieces in order, how it is verified, and the questions still open.

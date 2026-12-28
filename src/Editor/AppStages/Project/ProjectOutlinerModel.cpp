@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ProjectOutlinerModel.h"
 #include "AnchorComponent.h"
 #include "AnchorObjectSystem.h"

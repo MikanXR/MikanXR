@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System;

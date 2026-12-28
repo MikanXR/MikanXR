@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 cmake_minimum_required(VERSION 3.15)
 
 set(ROOT_DIR ${CMAKE_CURRENT_LIST_DIR})

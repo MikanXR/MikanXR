@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ARKitVideoSourceComponent.h"
 #include "ARKitVideoSourceSystem.h"
 #include "CameraMath.h"

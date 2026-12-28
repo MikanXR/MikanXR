@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 /**
  * Registry for TypeScript enum types, enabling string-name ↔ integer-value conversion
  * during serialization/deserialization.

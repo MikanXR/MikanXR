@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "NaturalFeatureCloudBuilder.h"
 #include "CalibrationRenderHelpers.h"
 #include "CameraComponent.h"

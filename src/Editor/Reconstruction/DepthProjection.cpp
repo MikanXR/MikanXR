@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "DepthProjection.h"
 
 #include "glm/ext/matrix_double4x4.hpp"

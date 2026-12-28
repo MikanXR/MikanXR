@@ -1,4 +1,7 @@
-﻿using System;
+﻿// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;

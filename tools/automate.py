@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Client for the Mikan automation command server.
 
 Connects to the loopback automation port of a running Mikan.exe, sends each

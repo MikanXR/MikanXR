@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 namespace MikanXR
 {
 	// The bases of every request, response and event. The JSON-RPC envelope carries their

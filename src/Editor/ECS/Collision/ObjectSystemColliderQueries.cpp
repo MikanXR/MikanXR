@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "ColliderQuery.h"
 #include "ColliderComponent.h"
 #include "MathUtility.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GlCommon.h"
 #include "GlDebug.h"
 #include "GlGraphicsContext.h"

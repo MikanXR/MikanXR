@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "OpenCVManager.h"
 #include "DeepNeuralNetwork.h"
 #include "Logger.h"

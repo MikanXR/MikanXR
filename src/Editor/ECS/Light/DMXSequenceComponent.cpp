@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "DMXSequenceComponent.h"
 #include "SceneObjectSystem.h"
 #include "PlaybackTime.h"

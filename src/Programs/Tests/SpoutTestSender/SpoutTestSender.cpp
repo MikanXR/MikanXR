@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // A Spout sender of a fixed test card, for checking a Spout texture source and the surfaces drawn
 // from it without VTube Studio or another sender application.
 //

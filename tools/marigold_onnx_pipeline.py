@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Pure ONNX Runtime + numpy implementation of the Marigold pipeline.
 
 This is the executable specification for the C++ SceneLightingEstimator: every

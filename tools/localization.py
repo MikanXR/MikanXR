@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Localization pipeline for MikanXR.
 
 Translators own the gettext catalogs under localization/. This tool turns them

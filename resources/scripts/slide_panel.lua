@@ -1,3 +1,6 @@
+-- SPDX-AI-Disclosure: ai-generated
+-- SPDX-AI-Provider: Anthropic
+
 -- Raises a panel showing a web page out of the ground, and pages through it.
 --
 -- The panel is a quad shape whose graph draws a browser texture source. Parent

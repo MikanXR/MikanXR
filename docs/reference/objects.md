@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Objects
 
 The editor's scene object system: everything under `src/Editor/ECS`. Objects are component containers, components pair with Configuru-backed definition configs, and per-type "object systems" own pools of them under a single `ProjectManager`. This doc covers the core types, lifecycle, transforms, persistence, IDs, the property/function surface that makes objects remotely controllable, and selection/gizmos. See [modules.md](./modules.md) for where `MikanEditor` sits in the build, [wire-protocol.md](./wire-protocol.md) for the client-facing property contract, and [scripting.md](./scripting.md) for the project's Lua scripting.

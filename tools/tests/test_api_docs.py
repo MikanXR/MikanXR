@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Tests for tools/api_docs.py, against a small model and hand-written Doxygen XML.
 
     python -m unittest discover -s tools/tests

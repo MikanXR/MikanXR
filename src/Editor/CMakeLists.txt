@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 ## Mikan Editor
 ## =======================
 MESSAGE(STATUS "Generating Mikan Editor Project")

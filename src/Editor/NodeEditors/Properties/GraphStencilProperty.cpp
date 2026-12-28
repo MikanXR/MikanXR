@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "GraphStencilProperty.h"
 #include "MkMaterial.h"
 #include "IMkVertexDefinition.h"

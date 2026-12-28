@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "LuaDebugServer.h"
 #include "CommonScriptContext.h"
 #include "Logger.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "GraphProperty.h"
 #include "Graphs/NodeGraph.h"
 #include "MkGuiDrawUtils.h"

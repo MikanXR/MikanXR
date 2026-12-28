@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // The CUDA Driver API as this plugin calls it on Linux.
 //
 // On Windows the Toolkit's cuda.lib defines these functions and opens the driver when one is

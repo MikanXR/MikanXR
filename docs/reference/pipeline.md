@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Pipeline
 
 The Pipeline panel: the chain that feeds the outputs from the current scene, drawn as a strip of boxes with a state dot and one value each, so a scene that renders wrong can be traced to the faulty link without walking the outliner. The object model it reads is in [objects.md](./objects.md), the compositor and outputs in [compositor.md](./compositor.md), and its automation commands in [automation.md](./automation.md).

@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: A separate client SDK tree, and a client SDK release asset
 
 Design agreed. Parts 1 and 2 are implemented, and part 3 is implemented pending its dry run. Three parts, each building on the last:

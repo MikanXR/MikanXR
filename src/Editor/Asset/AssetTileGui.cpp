@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "AssetTileGui.h"
 #include "AssetReference.h"
 #include "IMkTexture.h"

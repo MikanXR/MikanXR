@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Download the pre-exported MoGe-2 ONNX model into models/moge2.
 
 The checkpoint is Ruicheng/moge-2-vitl-normal-onnx (MIT, ~1.3GB) - the ViT-L

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "Constants_DepthMeshCapture.h"
 
 // Not named k_MenuStateStrings: the unity build concatenates this file with

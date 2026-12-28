@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "VideoFramePatternFinder.h"
 #include "CalibrationPatternFinder_Aruco.h"
 #include "CalibrationPatternFinder_Charuco.h"

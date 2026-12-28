@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-assisted
+# SPDX-AI-Provider: Anthropic
+
 file(GLOB MIKANCLIENT_CSHARP_TESTS_SRC
 	"${CMAKE_CURRENT_LIST_DIR}/*.cs"
 )

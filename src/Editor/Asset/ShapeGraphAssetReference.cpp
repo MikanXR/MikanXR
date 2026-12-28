@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShapeGraphAssetReference.h"
 #include "App.h"
 #include "Logger.h"

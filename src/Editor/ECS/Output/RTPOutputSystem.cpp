@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "RTPOutputSystem.h"
 #include "IEditorWindow.h"
 #include "MikanObject.h"

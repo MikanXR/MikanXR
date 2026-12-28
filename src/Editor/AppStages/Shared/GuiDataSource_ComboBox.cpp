@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "GuiDataSource_ComboBox.h"
 #include "MikanObjectSystem.h"
 #include "MikanComponent.h"

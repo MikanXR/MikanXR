@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 /**
  * Mikan API unit tests for TypeScript bindings
  * Mirrors the C++ tests in mikan_api_unit_tests.cpp

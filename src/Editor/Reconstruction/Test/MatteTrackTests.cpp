@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MatteTrackTests.h"
 #include "MatteTrack.h"
 #include "unit_test.h"

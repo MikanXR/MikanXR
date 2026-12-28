@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "TestAvatarExercise.h"
 #include "HashUtils.h"
 #include "Logger.h"

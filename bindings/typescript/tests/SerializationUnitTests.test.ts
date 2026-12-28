@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 /**
  * Serialization unit tests for TypeScript bindings
  * Mirrors the C# tests in SerializationUnitTests.cs

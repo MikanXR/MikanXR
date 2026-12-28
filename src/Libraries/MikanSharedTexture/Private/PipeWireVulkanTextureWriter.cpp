@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "PipeWire/PipeWireContext.h"
 #include "PipeWire/PipeWireFormat.h"
 #include "PipeWire/PipeWireSenderStream.h"

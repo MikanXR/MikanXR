@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "CompositorConstants.h"
 #include "Logger.h"
 #include "StringUtils.h"

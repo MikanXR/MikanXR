@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "SharedTextureLogger.h"
 #include "SharedTextureWriterBackend.h"
 #include "Syphon/SyphonHeaders.h"

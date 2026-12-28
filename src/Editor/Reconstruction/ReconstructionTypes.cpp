@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ReconstructionTypes.h"
 
 PinholeIntrinsics scaleIntrinsics(const PinholeIntrinsics& intrinsics, int fromWidth, int fromHeight, int toWidth,

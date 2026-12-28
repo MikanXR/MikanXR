@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "DiskColliderComponent.h"
 #include "MikanObject.h"
 #include "MathGLM.h"

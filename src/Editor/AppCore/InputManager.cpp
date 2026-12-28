@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "IEditorWindow.h"
 #include "InputManager.h"
 #include "MkWindowEvent.h"

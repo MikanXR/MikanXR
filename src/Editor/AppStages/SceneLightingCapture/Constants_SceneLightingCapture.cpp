@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "Constants_SceneLightingCapture.h"
 
 static const std::string k_MenuStateStrings[(int)eSceneLightingCaptureMenuState::COUNT]= {

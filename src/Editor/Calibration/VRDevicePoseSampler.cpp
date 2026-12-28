@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "VRDevicePoseSampler.h"
 #include "CameraComponent.h"
 #include "MathOpenCV.h"

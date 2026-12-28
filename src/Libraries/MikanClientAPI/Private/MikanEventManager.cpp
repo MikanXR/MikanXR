@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanEventManager.h"
 #include "MikanAPITypes.h"
 #include "MikanCoreCAPI.h"

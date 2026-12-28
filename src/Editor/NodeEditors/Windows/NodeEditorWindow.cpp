@@ -1,4 +1,7 @@
-﻿//-- includes -----
+﻿// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
+//-- includes -----
 #include "NodeEditorWindow.h"
 #include "Logger.h"
 #include "MkGuiContext.h"

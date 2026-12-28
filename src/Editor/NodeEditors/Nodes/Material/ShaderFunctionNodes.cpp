@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "ShaderFunctionNodes.h"
 #include "ShaderNodeUtils.h"
 #include "IconsForkAwesome.h"

@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "NodeGraphHistory.h"
 
 void NodeGraphHistory::reset(const std::string& baselineSnapshot)

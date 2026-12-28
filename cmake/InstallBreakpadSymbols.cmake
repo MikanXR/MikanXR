@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 # InstallBreakpadSymbols.cmake
 #
 # Run by the install step once per binary:

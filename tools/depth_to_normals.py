@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """Derive surface normals from a small monocular depth model, for comparison
 against Marigold's directly-predicted normals.
 

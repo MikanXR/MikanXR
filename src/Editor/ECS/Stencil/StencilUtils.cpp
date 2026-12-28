@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "StencilUtils.h"
 #include "BoxStencilSystem.h"
 #include "BoxStencilComponent.h"

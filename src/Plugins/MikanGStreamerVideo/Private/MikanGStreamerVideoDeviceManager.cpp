@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanGStreamerVideoDeviceManager.h"
 #include "MikanGStreamerVideoDevice.h"
 #include "Logger.h"

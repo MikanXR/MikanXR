@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 name: Weblate Sync
 
 # Weblate commits translator edits to the gettext catalogs under localization/

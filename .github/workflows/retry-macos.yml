@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 name: Retry macOS Build
 
 # GitHub cancels a job that no hosted runner picks up, which happens to

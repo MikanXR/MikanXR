@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Build System
 
 How MikanXR is configured and built: toolchain, dependency setup, CMake targets, the CI configuration, and build gotchas. Directory context is in [layout.md](./layout.md); a copy-paste command cheat sheet is in [commands.md](./commands.md).
@@ -422,9 +427,11 @@ macOS takes the same branch and writes `dist/symbols/MacArm64`. A binary there k
 
 ## CI configuration
 
-`.github/workflows/build-and-test.yml` has seven jobs:
+`.github/workflows/build-and-test.yml` has eight jobs:
 
 - `changes` (Linux): classifies the diff against `main`. When it touches only files under `docs/`, Markdown files anywhere, translations, or a mix of them, the `build`, `build-linux`, `build-macos` and `format-check` jobs are skipped. A skipped job satisfies a required check, so branch protection is unchanged. `localization-check` and `ai-usage-check` take seconds and run on every change. Pushes to `main` and manual runs always run everything. The translation side is in [localization.md](./localization.md).
+
+- `ai-disclosure-check` (Linux, no build tree): `python tools/ai_disclosure.py --check`. Fails when a file in the script's scope has no `SPDX-AI-Disclosure` header, or carries one with a value the project does not use.
 
 - `ai-usage-check` (Linux, no build tree): `python tools/token_stats.py --check`. Fails when the README badges or `TOKEN_STATS.md` have drifted from `docs/ai-usage.json`.
 

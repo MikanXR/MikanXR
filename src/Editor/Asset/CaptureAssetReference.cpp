@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CaptureAssetReference.h"
 #include "Capture.h"
 #include "IMkTexture.h"

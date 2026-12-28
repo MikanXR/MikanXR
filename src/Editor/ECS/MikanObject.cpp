@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MikanObject.h"
 #include "MikanObjectSystem.h"
 #include "MikanComponent.h"

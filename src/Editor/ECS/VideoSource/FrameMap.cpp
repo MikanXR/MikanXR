@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "FrameMap.h"
 #include "Logger.h"
 #include "PathUtils.h"

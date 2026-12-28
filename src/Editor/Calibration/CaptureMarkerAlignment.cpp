@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CaptureMarkerAlignment.h"
 #include "CalibrationPatternFinder_Aruco.h"
 #include "CameraMath.h"

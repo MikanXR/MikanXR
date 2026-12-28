@@ -1,3 +1,5 @@
+# SPDX-AI-Disclosure: none
+
 ###########################################################
 #                  Find OpenCV Library
 # See http://sourceforge.net/projects/opencvlibrary/

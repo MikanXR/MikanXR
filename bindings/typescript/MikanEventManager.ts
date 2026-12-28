@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 import { EventEmitter } from 'events';
 import { MikanEvent } from './MikanAPITypes.js';
 import {

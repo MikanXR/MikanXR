@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
 #include "MkMaterialInstance.h"
 #include "MkMaterial.h"
 #include "IMkShader.h"

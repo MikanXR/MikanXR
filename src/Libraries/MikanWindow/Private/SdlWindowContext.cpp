@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "IMkGraphicsContext.h"
 #include "IMkWindowEventListener.h"
 #include "IMkWindowContextManager.h"

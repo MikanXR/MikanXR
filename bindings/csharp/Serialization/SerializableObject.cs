@@ -1,4 +1,7 @@
-﻿namespace MikanXR
+﻿// SPDX-AI-Disclosure: ai-assisted
+// SPDX-AI-Provider: Anthropic
+
+namespace MikanXR
 {
 	// A struct a PolymorphicObject can hold. Each generated subclass names itself, so the wire's
 	// class_name never comes from reflecting on the instance's type.

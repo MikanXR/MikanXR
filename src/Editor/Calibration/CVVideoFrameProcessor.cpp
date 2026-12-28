@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "CVVideoFrameProcessor.h"
 
 #include "opencv2/opencv.hpp"

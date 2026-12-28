@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 ## MikanOnnx Static Library
 ## ========================
 ## Thin ONNX Runtime wrapper that tries the platform's GPU execution provider first.

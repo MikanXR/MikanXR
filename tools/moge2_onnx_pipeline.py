@@ -1,3 +1,6 @@
+# SPDX-AI-Disclosure: ai-generated
+# SPDX-AI-Provider: Anthropic
+
 """MoGe-2 inference in ONNX Runtime + numpy only, no torch.
 
 This is the executable specification for the C++ port, in the same sense

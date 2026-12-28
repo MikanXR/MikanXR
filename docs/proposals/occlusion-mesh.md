@@ -1,3 +1,8 @@
+<!--
+SPDX-AI-Disclosure: ai-generated
+SPDX-AI-Provider: Anthropic
+-->
+
 # Proposal: Occlusion mesh from MikanARStreamer LiDAR recordings
 
 Design decided and built: Parts 1 to 4 are in, and Part 5's band refinement was built and then removed in favour of the occlusion matte ([occlusion-matte.md](../reference/occlusion-matte.md)). This document is the record of the decision: it carries the evidence behind it, what existed on both sides when it was made, the pieces in order, and the questions still open. A reader starting from it should not need the conversation that produced it.

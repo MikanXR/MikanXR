@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "FileVideoSourceComponent.h"
 #include "AssetReference.h"
 #include "AssetReferencePropertyMetaData.h"

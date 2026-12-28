@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 // The shadow shader of the Vulkan test harness, compiled to SPIR-V by dxc at build time.
 // A full-screen triangle made from the vertex index, and a pixel shader that writes the share of
 // the light each pixel of the picture keeps. The constants arrive as the GLM memory of

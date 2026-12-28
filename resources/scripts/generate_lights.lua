@@ -1,3 +1,6 @@
+-- SPDX-AI-Disclosure: ai-generated
+-- SPDX-AI-Provider: Anthropic
+
 -- Lays out RGB spot lights on a stage in a zig-zag grid with sequential DMX
 -- addressing. Every parameter is a field init assigns: edit it in the script
 -- panel, then press the GenerateLights trigger. Each run replaces the lights

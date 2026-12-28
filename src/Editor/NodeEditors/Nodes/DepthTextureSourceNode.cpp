@@ -1,3 +1,6 @@
+// SPDX-AI-Disclosure: ai-generated
+// SPDX-AI-Provider: Anthropic
+
 #include "DepthTextureSourceNode.h"
 #include "CameraComponent.h"
 #include "ClientSourceManager.h"
