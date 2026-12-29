@@ -1,1 +1,7 @@
-MochiyPopOne- https://github.com/fontdasu/Mochiypop (SIL OFL 1.1, license text in OFL.txt)
+MochiyPopOne- https://github.com/fontdasu/Mochiypop
+LatoLatin - http://www.latofonts.com/
+NotoEmoji - https://github.com/googlefonts/noto-emoji
+SourceSansPro - https://github.com/adobe-fonts/source-sans
+ForkAwesome-webfont - https://github.com/ForkAwesome/Fork-Awesome
+
+All fonts licensed under the SIL Open Font License 1.1 (see OFL.txt)

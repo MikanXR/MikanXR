@@ -1,0 +1,11 @@
+blackRGB.png - mikanxr.org
+blackRGBA.png - mikanxr.org
+blackRGBA_trans.png - mikanxr.org
+container.jpg - https://cc0-textures.com/t/cc0t-wood-070
+metal.png - https://cc0-textures.com/t/cc0t-metal-005
+missing_texture.png - mikanxr.org
+space.png - https://upload.wikimedia.org/wikipedia/commons/0/09/Picture_by_Hubble_Space_Telescope_crop.jpg
+whiteRGB.png - mikanxr.org
+whiteRGBA.png - mikanxr.org
+
+All textures licensed under CC0 - https://creativecommons.org/publicdomain/zero/1.0/
