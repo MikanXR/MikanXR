@@ -1,0 +1,14 @@
+Textures licensed under CC0 - https://creativecommons.org/publicdomain/zero/1.0/
+
+blackRGB.png - mikanxr.org
+blackRGBA.png - mikanxr.org
+blackRGBA_transparent.png - mikanxr.org
+container.jpg - https://cc0-textures.com/t/cc0t-wood-070
+metal.png - https://cc0-textures.com/t/cc0t-metal-005
+missing_texture.png - mikanxr.org
+whiteRGB.png - mikanxr.org
+whiteRGBA.png - mikanxr.org
+
+Public domain
+space.png - https://commons.wikimedia.org/wiki/File:Picture_by_Hubble_Space_Telescope_crop.jpg
+	Credit: NASA, ESA, and M. Livio and the Hubble 20th Anniversary Team (STScI)

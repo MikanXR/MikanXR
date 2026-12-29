@@ -42,13 +42,16 @@ on:
 
 jobs:
   # -----------------------------------------------------------------
-  # Decides whether the change needs the build. Three kinds of file do
-  # not, alone or together: translations (gettext catalogs and the
-  # language tables generated from them), anything under docs/, and
-  # Markdown files anywhere. Such a change cannot affect the build or
-  # the source formatting, and localization-check below covers
-  # everything the Windows job would test about a translation,
-  # including glyph coverage. The builds and format-check are then
+  # Decides whether the change needs the build. Five kinds of change
+  # do not, alone or together: translations (gettext catalogs and the
+  # language tables generated from them), anything under docs/,
+  # Markdown files anywhere, the attribution text files under
+  # resources/, and edits to the pictures and PDFs in
+  # resources/textures and resources/callibration. Such a change
+  # cannot affect the build or the source formatting, and
+  # localization-check below covers everything the Windows job would
+  # test about a translation, including glyph coverage. The builds and
+  # format-check are then
   # skipped, and a skipped job satisfies a required check, so main's
   # branch protection needs no change. localization-check and
   # ai-usage-check take seconds and run on every change.
@@ -58,6 +61,12 @@ jobs:
   # what checks the code against them. So is the glyph range file: it
   # is what localization-check trusts, and only the Windows job can
   # verify it against the baked ranges.
+  #
+  # The rest of resources/ counts as code because the tests read it:
+  # graphs, materials, scripts and models. Adding, deleting or renaming
+  # a picture counts too, since materials and tests name textures by
+  # path. Renames are listed as a delete and an add so that both paths
+  # are classified.
   #
   # Pushes to main and manual runs always do everything.
   # -----------------------------------------------------------------
@@ -78,8 +87,9 @@ jobs:
         run: |
           code=true
           if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            changed=$(git diff --name-only origin/main...HEAD)
-            other=$(echo "$changed" | grep -v -E '^localization/[^/]+[.]po$' | grep -v -E '^resources/localization/[^/]+[.]json$' | grep -v -E '^docs/' | grep -v -E '[.]md$' || true)
+            changed=$(git diff --name-only --no-renames origin/main...HEAD)
+            pictures=$(git diff --name-only --no-renames --diff-filter=M origin/main...HEAD | grep -E '^resources/(textures|callibration)/[^/]+[.](png|jpg|svg|pdf)$' || true)
+            other=$(echo "$changed" | grep -v -E '^localization/[^/]+[.]po$' | grep -v -E '^resources/localization/[^/]+[.]json$' | grep -v -E '^docs/' | grep -v -E '[.]md$' | grep -v -E '^resources/(.*/)?(credits|LICENSE|OFL)[.]txt$' | grep -v -x -F -f <(echo "$pictures") || true)
             core=$(echo "$changed" | grep -E '^resources/localization/(en|manifest)[.]json$' || true)
             if [ -n "$changed" ] && [ -z "$other" ] && [ -z "$core" ]; then
               code=false

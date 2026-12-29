@@ -429,7 +429,12 @@ macOS takes the same branch and writes `dist/symbols/MacArm64`. A binary there k
 
 `.github/workflows/build-and-test.yml` has eight jobs:
 
-- `changes` (Linux): classifies the diff against `main`. When it touches only files under `docs/`, Markdown files anywhere, translations, or a mix of them, the `build`, `build-linux`, `build-macos` and `format-check` jobs are skipped. A skipped job satisfies a required check, so branch protection is unchanged. `localization-check` and `ai-usage-check` take seconds and run on every change. Pushes to `main` and manual runs always run everything. The translation side is in [localization.md](./localization.md).
+- `changes` (Linux): classifies the diff against `main`. When every change in it is one of the kinds below, the `build`, `build-linux`, `build-macos` and `format-check` jobs are skipped. The rest of `resources/` counts as code because the tests read it, and a picture that is added, deleted or renamed counts because materials and tests name textures by path. A skipped job satisfies a required check, so branch protection is unchanged. `localization-check` and `ai-usage-check` take seconds and run on every change. Pushes to `main` and manual runs always run everything. The translation side is in [localization.md](./localization.md).
+	- files under `docs/`
+	- Markdown files anywhere
+	- translations
+	- `credits.txt`, `LICENSE.txt` and `OFL.txt` under `resources/`
+	- in-place edits to pictures and PDFs in `resources/textures` and `resources/callibration`
 
 - `ai-disclosure-check` (Linux, no build tree): `python tools/ai_disclosure.py --check`. Fails when a file in the script's scope has no `SPDX-AI-Disclosure` header, or carries one with a value the project does not use.
 
