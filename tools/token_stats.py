@@ -72,7 +72,7 @@ def _price(base_input, output, read_ratio=0.1):
 
 
 # Anthropic first-party list prices in USD per million tokens, as published on
-# 2026-11-17. Fast mode and batch pricing are ignored: the cost is a way to read
+# 2026-12-28. Fast mode and batch pricing are ignored: the cost is a way to read
 # the token counts in human terms, not an invoice. Haiku 5.5 is priced at its
 # up-to-100k-prompt rate, since the ledger holds no per-request prompt size.
 # A model missing from this table stops the render, so add it here first.
@@ -85,8 +85,10 @@ PRICES_USD_PER_MTOK = {
     "claude-opus-4-8": _price(5, 25),
     "claude-opus-5": _price(5, 25),
     "claude-opus-5-5": _price(4, 20, read_ratio=0.05),
+    "claude-opus-5-6": _price(4, 20, read_ratio=0.05),
     "claude-sonnet-5": _price(2, 10),
     "claude-sonnet-5-5": _price(2, 10, read_ratio=0.05),
+    "claude-sonnet-5-6": _price(2, 10, read_ratio=0.05),
 }
 
 # Energy per 1000 weighted (output-equivalent) tokens, Wh: low / central / high.
@@ -152,8 +154,13 @@ def session_files(project_dir):
     return sessions
 
 
-def scan_session(paths):
-    """Sum one session's usage across its own transcript and its subagents."""
+def scan_session(sid, paths):
+    """Sum one session's usage across its own transcript and its subagents.
+
+    A forked session or a side chat opens with a copy of its parent's records.
+    The copies keep the parent's session id, so only records carrying this
+    session's own id count, and each request lands in the session that made it.
+    """
     requests = {}
     cwds = collections.Counter()
     branches = collections.Counter()
@@ -167,6 +174,8 @@ def scan_session(paths):
                 try:
                     rec = json.loads(line)
                 except ValueError:
+                    continue
+                if rec.get("sessionId", sid) != sid:
                     continue
                 if rec.get("cwd"):
                     cwds[rec["cwd"]] += 1
@@ -529,7 +538,7 @@ def main():
         scanned = {}
         for project_dir in candidate_project_dirs():
             for sid, paths in session_files(project_dir).items():
-                scanned[sid] = scan_session(paths)
+                scanned[sid] = scan_session(sid, paths)
         if not scanned:
             raise SystemExit(f"error: no transcripts found for this checkout under {projects_root()}")
         added, updated, skipped = merge_scan(ledger, scanned)

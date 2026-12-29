@@ -11,7 +11,7 @@ Project site: [mikanxr.org](https://mikanxr.org)
 [![Translation status](https://hosted.weblate.org/widget/mikanxr/svg-badge.svg)](https://hosted.weblate.org/engage/mikanxr/)
 
 <!-- AI_USAGE_BADGES:BEGIN -->
-![AI tokens](https://img.shields.io/badge/AI_tokens-31M_out_%2F_10B_read-blueviolet) ![API-equiv. cost](https://img.shields.io/badge/API--equiv._cost-~$6.8k-green)
+![AI tokens](https://img.shields.io/badge/AI_tokens-51M_out_%2F_16B_read-blueviolet) ![API-equiv. cost](https://img.shields.io/badge/API--equiv._cost-~$9.4k-green)
 (cost is the API-equivalent at list prices, see [TOKEN_STATS.md](TOKEN_STATS.md))
 <!-- AI_USAGE_BADGES:END -->
 
