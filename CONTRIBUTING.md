@@ -39,6 +39,23 @@ change. To check your tree before pushing:
 python tools/ai_disclosure.py --check
 ```
 
+### Commit footer
+
+A commit that an AI wrote or edited ends its message with a footer naming the tool, so the
+history shows which changes used AI. For work an AI wrote:
+
+```
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+```
+
+For your own work that an AI edited:
+
+```
+🤖 Assisted by [Claude Code](https://claude.com/claude-code)
+```
+
+A commit with no AI involvement carries no footer.
+
 ## Code formatting
 
 C++ source under `src/` is formatted with [clang-format](https://clang.llvm.org/docs/ClangFormat.html).

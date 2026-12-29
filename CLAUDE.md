@@ -89,7 +89,7 @@ Read these for context, and keep them current as part of doing work:
 ### Git
 
 - Git is handled by the user: query state read-only (status/log/diff) between tasks, and perform write operations (stash, add, commit) only when asked.
-- When granted explicit permission for git operations by the user, commit messages are single line messages in the style of the other commits, with no tags or attribution.
+- When granted explicit permission for git operations by the user, commit messages are a single line in the style of the other commits, then a blank line and the AI footer CONTRIBUTING.md defines, `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. No other tag or attribution trailer is added.
 - A session spanning several concerns commits them one concern at a time for IDE review, reconstructed from a stash, with shared files hand-split so each commit carries only its own changes.
 - While a background agent shares the working tree, stage explicit paths, never `git add -A`.
 
