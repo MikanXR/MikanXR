@@ -1,7 +1,18 @@
-MochiyPopOne- https://github.com/fontdasu/Mochiypop
-LatoLatin - http://www.latofonts.com/
-NotoEmoji - https://github.com/googlefonts/noto-emoji
-SourceSansPro - https://github.com/adobe-fonts/source-sans
-ForkAwesome-webfont - https://github.com/ForkAwesome/Fork-Awesome
+Fonts in this folder, with their sources and copyright notices.
 
-All fonts licensed under the SIL Open Font License 1.1 (see OFL.txt)
+MochiyPopOne-Regular.ttf - https://github.com/fontdasu/Mochiypop
+	Copyright 2020 The MochiyPop Project Authors (https://github.com/fontdasu/Mochiypop)
+
+LatoLatin-Regular.ttf, LatoLatin-Bold.ttf, LatoLatin-Italic.ttf, LatoLatin-BoldItalic.ttf - http://www.latofonts.com/
+	Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/) with Reserved Font Name "Lato".
+
+NotoEmoji-Regular.ttf - https://github.com/googlefonts/noto-emoji
+	Copyright 2013 Google Inc. All Rights Reserved.
+
+SourceSansPro-Regular.ttf - https://github.com/adobe-fonts/source-sans
+	Copyright 2010, 2012 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved.
+
+forkawesome-webfont.ttf - https://github.com/ForkAwesome/Fork-Awesome
+	Fork Awesome is a fork of Font Awesome 4.7.0 by Dave Gandy.
+
+All fonts are licensed under the SIL Open Font License, Version 1.1. The license text is in OFL.txt.
