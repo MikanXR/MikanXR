@@ -10,7 +10,7 @@ SPDX-AI-Provider: Anthropic
 (cost is the API-equivalent at list prices, see [TOKEN_STATS.md](TOKEN_STATS.md))
 <!-- AI_USAGE_BADGES:END -->
 
-MikanXR is developed almost entirely in Claude Code sessions, across whichever Claude models were current at the time. This document records the API token usage of that work and what those tokens would cost at list prices. It also derives an order-of-magnitude estimate of the electricity and water the inference consumed.
+MikanXR has made heavy use of Claude Code since July 2026, across whichever Claude models were current at the time. This document records the API token usage of that work and what those tokens would cost at list prices. It also derives an order-of-magnitude estimate of the electricity and water the inference consumed.
 
 ## How the numbers are collected
 
