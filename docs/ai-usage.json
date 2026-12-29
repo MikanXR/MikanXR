@@ -1820,16 +1820,1104 @@
     "63649dab-77d4-4b26-b0c3-209405c1a532": {
       "label": "MikanTrack token usage metrics",
       "firstActivity": "2026-11-17T23:42:02.987Z",
-      "lastActivity": "2026-11-18T07:12:10.694Z",
+      "lastActivity": "2026-11-18T07:21:33.692Z",
       "branch": "main",
       "models": {
         "claude-fable-5-2": {
-          "calls": 38,
-          "input": 88,
+          "calls": 64,
+          "input": 146,
           "cacheWrite5m": 0,
-          "cacheWrite1h": 277715,
-          "cacheRead": 5970993,
-          "output": 39229
+          "cacheWrite1h": 337879,
+          "cacheRead": 11952715,
+          "output": 69467
+        }
+      }
+    },
+    "28e82e4a-ccf3-4dfe-8bf5-ca8b37157f73": {
+      "label": "MikanXR script load error",
+      "firstActivity": "2026-11-21T22:07:33.886Z",
+      "lastActivity": "2026-11-22T01:07:12.993Z",
+      "branch": "main",
+      "models": {
+        "claude-opus-5-5": {
+          "calls": 166,
+          "input": 352,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 371727,
+          "cacheRead": 26738171,
+          "output": 78496
+        }
+      }
+    },
+    "9ce1deb6-8029-4978-a041-95c3ed4123da": {
+      "label": "MikanXR: first release run",
+      "firstActivity": "2026-11-22T01:35:00.483Z",
+      "lastActivity": "2026-11-22T03:41:43.900Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 78,
+          "input": 186,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 113083,
+          "cacheRead": 8628325,
+          "output": 32692
+        }
+      }
+    },
+    "b15bda9d-e154-4ed6-a488-17122f068530": {
+      "label": "Weblate localization integration",
+      "firstActivity": "2026-11-23T07:20:18.738Z",
+      "lastActivity": "2026-11-24T21:19:56.574Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 194,
+          "input": 474,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 405156,
+          "cacheRead": 31068539,
+          "output": 150411
+        }
+      }
+    },
+    "ae7c309a-a4d1-4dd0-b4af-f2e47cc9531b": {
+      "label": "btw: how did I apply for the libre plan?",
+      "firstActivity": "2026-11-23T08:51:20.187Z",
+      "lastActivity": "2026-11-23T08:51:23.825Z",
+      "branch": "localization-only-checks",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 1962,
+          "cacheRead": 212940,
+          "output": 415
+        }
+      }
+    },
+    "f4aa4c13-e744-4634-9dd5-4b5be5c8d568": {
+      "label": "Weblate Libre plan request for MikanXR",
+      "firstActivity": "2026-11-23T09:29:40.925Z",
+      "lastActivity": "2026-12-07T06:26:53.655Z",
+      "branch": "HEAD",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 211,
+          "input": 504,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 743125,
+          "cacheRead": 42421873,
+          "output": 138334
+        }
+      }
+    },
+    "fa517a30-9fa5-4c94-84cb-4c855e52e324": {
+      "label": "Skip docs folder in build checks",
+      "firstActivity": "2026-11-23T18:32:54.485Z",
+      "lastActivity": "2026-11-23T18:37:03.263Z",
+      "branch": "weblate-force-push-docs",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 25,
+          "input": 58,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 66554,
+          "cacheRead": 2050722,
+          "output": 10614
+        }
+      }
+    },
+    "cace1ffa-fcf2-4224-8e6e-0616d97b9189": {
+      "label": "MikanXR component hierarchy refactor",
+      "firstActivity": "2026-11-26T04:40:16.360Z",
+      "lastActivity": "2026-11-27T03:05:20.319Z",
+      "branch": "scene-hierarchy-rework",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 421,
+          "input": 920,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 1138161,
+          "cacheRead": 206370247,
+          "output": 434993
+        },
+        "claude-opus-5-5": {
+          "calls": 201,
+          "input": 402,
+          "cacheWrite5m": 799976,
+          "cacheWrite1h": 0,
+          "cacheRead": 36952255,
+          "output": 84892
+        }
+      }
+    },
+    "eae13216-e6ea-4e1f-ab23-d115bb70b935": {
+      "label": "Pipeline UI for MikanXR",
+      "firstActivity": "2026-11-27T03:24:30.403Z",
+      "lastActivity": "2026-11-27T05:24:48.159Z",
+      "branch": "scene-pipeline-ui",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 157,
+          "input": 344,
+          "cacheWrite5m": 187934,
+          "cacheWrite1h": 359924,
+          "cacheRead": 39108032,
+          "output": 148478
+        },
+        "claude-opus-5-5": {
+          "calls": 394,
+          "input": 790,
+          "cacheWrite5m": 1236164,
+          "cacheWrite1h": 0,
+          "cacheRead": 70530457,
+          "output": 262357
+        }
+      }
+    },
+    "88b96ace-a8bd-4854-a7f5-a943506bb67d": {
+      "label": "Mikan code quality review",
+      "firstActivity": "2026-11-28T06:18:32.628Z",
+      "lastActivity": "2026-11-30T05:24:33.373Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 638,
+          "input": 1462,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 1747305,
+          "cacheRead": 209399909,
+          "output": 479967
+        },
+        "claude-opus-5-5": {
+          "calls": 322,
+          "input": 644,
+          "cacheWrite5m": 1165006,
+          "cacheWrite1h": 0,
+          "cacheRead": 36785597,
+          "output": 225695
+        }
+      }
+    },
+    "81dc70db-e3bd-4ea1-a7fe-2c9c7d3843b2": {
+      "label": "Linux MikanXR Spout2 replacement",
+      "firstActivity": "2026-11-29T05:07:07.353Z",
+      "lastActivity": "2026-11-29T06:00:36.203Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 60,
+          "input": 144,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 133625,
+          "cacheRead": 7280431,
+          "output": 44375
+        }
+      }
+    },
+    "a2b00060-d516-44d2-a3ac-46ede6177ef4": {
+      "label": "macOS texture sharing alternatives",
+      "firstActivity": "2026-11-29T08:08:51.257Z",
+      "lastActivity": "2026-11-29T08:08:59.470Z",
+      "branch": "virtual-calls-in-destructors",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 22467,
+          "cacheRead": 38649,
+          "output": 2336
+        }
+      }
+    },
+    "55fa1f62-dff1-4f55-bfc4-70b9a1669562": {
+      "label": "MikanTrack/MikanXR shared code extraction",
+      "firstActivity": "2026-11-29T08:23:30.746Z",
+      "lastActivity": "2026-12-04T08:10:00.467Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 866,
+          "input": 1982,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 2703457,
+          "cacheRead": 248140001,
+          "output": 767048
+        },
+        "claude-opus-5-5": {
+          "calls": 95,
+          "input": 190,
+          "cacheWrite5m": 704669,
+          "cacheWrite1h": 0,
+          "cacheRead": 9036938,
+          "output": 85371
+        }
+      }
+    },
+    "f88e8780-bc05-4c28-83f6-1222f1c82773": {
+      "label": "Tracy profiler integration in MikanXR",
+      "firstActivity": "2026-12-02T09:35:55.917Z",
+      "lastActivity": "2026-12-02T19:43:37.116Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 108,
+          "input": 240,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 336594,
+          "cacheRead": 20530126,
+          "output": 92039
+        },
+        "claude-opus-5-5": {
+          "calls": 27,
+          "input": 54,
+          "cacheWrite5m": 164993,
+          "cacheWrite1h": 0,
+          "cacheRead": 1526005,
+          "output": 25964
+        }
+      }
+    },
+    "b2a322e9-4996-429c-b48c-0693e2c6baf9": {
+      "label": "MikanXR remote testing on Linux",
+      "firstActivity": "2026-12-02T19:05:44.492Z",
+      "lastActivity": "2026-12-02T23:12:44.935Z",
+      "branch": "tracy-manual-lifetime",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 30,
+          "input": 72,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 377735,
+          "cacheRead": 10745847,
+          "output": 22717
+        },
+        "claude-opus-5-5": {
+          "calls": 227,
+          "input": 506,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 347379,
+          "cacheRead": 54228282,
+          "output": 139354
+        }
+      }
+    },
+    "03fe791e-4a01-43ee-829c-cfc7b86639cf": {
+      "label": "MikanXR code documentation tools",
+      "firstActivity": "2026-12-04T08:43:20.106Z",
+      "lastActivity": "2026-12-04T11:00:56.199Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 176,
+          "input": 400,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 336992,
+          "cacheRead": 46339800,
+          "output": 161337
+        },
+        "claude-opus-5-5": {
+          "calls": 29,
+          "input": 58,
+          "cacheWrite5m": 113247,
+          "cacheWrite1h": 0,
+          "cacheRead": 2337011,
+          "output": 19963
+        }
+      }
+    },
+    "fa240632-d6eb-4373-bf14-776505100c53": {
+      "label": "btw: how should doxygen be expected to be installed? Should this...",
+      "firstActivity": "2026-12-04T09:11:50.780Z",
+      "lastActivity": "2026-12-04T09:28:47.169Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 6,
+          "input": 16,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 14616,
+          "cacheRead": 970871,
+          "output": 3727
+        }
+      }
+    },
+    "d6838c88-7d5e-41f6-9fbf-0c56e170a292": {
+      "label": "MikanXR Spout2 collaboration via VDO",
+      "firstActivity": "2026-12-05T23:07:30.653Z",
+      "lastActivity": "2026-12-09T07:52:23.423Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1997,
+          "input": 4486,
+          "cacheWrite5m": 1114723,
+          "cacheWrite1h": 5229764,
+          "cacheRead": 695105678,
+          "output": 2160834
+        },
+        "claude-opus-5-5": {
+          "calls": 1149,
+          "input": 2308,
+          "cacheWrite5m": 4588442,
+          "cacheWrite1h": 0,
+          "cacheRead": 161200664,
+          "output": 822340
+        },
+        "claude-sonnet-5-5": {
+          "calls": 96,
+          "input": 192,
+          "cacheWrite5m": 356737,
+          "cacheWrite1h": 0,
+          "cacheRead": 1674366,
+          "output": 38506
+        }
+      }
+    },
+    "8242028d-9b3a-45ab-8796-d231251908b9": {
+      "label": "btw: Setting the TURN key environment variables",
+      "firstActivity": "2026-12-06T01:19:54.513Z",
+      "lastActivity": "2026-12-06T01:19:54.513Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 8123,
+          "cacheRead": 284155,
+          "output": 319
+        }
+      }
+    },
+    "e50b470a-2cf3-40a0-9989-a44000baafaa": {
+      "label": "btw: Can you elaborate on this. This means in theory anyone that...",
+      "firstActivity": "2026-12-06T07:15:18.875Z",
+      "lastActivity": "2026-12-06T07:15:29.463Z",
+      "branch": "nvidia-runtime-fetch",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 7725,
+          "cacheRead": 700965,
+          "output": 1952
+        }
+      }
+    },
+    "1ed768cb-733d-422a-b38a-f59c362db0cd": {
+      "label": "btw: I was noticing my MikanXR org settings on GitHub was using...",
+      "firstActivity": "2026-12-06T07:55:19.001Z",
+      "lastActivity": "2026-12-06T07:56:12.206Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 4,
+          "input": 8,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 15223,
+          "cacheRead": 3240265,
+          "output": 2328
+        }
+      }
+    },
+    "10013b3f-cf88-4f51-b775-9d5d6af38cce": {
+      "label": "btw: Can you remind me again, with this new work, how would the...",
+      "firstActivity": "2026-12-06T16:51:16.144Z",
+      "lastActivity": "2026-12-07T03:46:18.476Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 4,
+          "input": 10,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 199766,
+          "cacheRead": 270248,
+          "output": 4023
+        }
+      }
+    },
+    "1e94d393-6e3c-4962-8712-a1a6c9892120": {
+      "label": "btw: Can you explain a bit more here about the trade offs betwee...",
+      "firstActivity": "2026-12-07T06:57:49.031Z",
+      "lastActivity": "2026-12-08T00:53:49.913Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 41,
+          "input": 94,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 427074,
+          "cacheRead": 6897604,
+          "output": 18054
+        }
+      }
+    },
+    "a9ea3131-7cec-4fc1-a3d6-6fcb053acc9a": {
+      "label": "btw: can you explain how the depth GPU atlasing works? It sounds...",
+      "firstActivity": "2026-12-08T22:20:19.566Z",
+      "lastActivity": "2026-12-08T22:57:14.241Z",
+      "branch": "arstreamer-bundle-id",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 13,
+          "input": 28,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 41696,
+          "cacheRead": 7013310,
+          "output": 26534
+        }
+      }
+    },
+    "58b1f2c0-f2ff-4d89-906e-04d3f8d7e30e": {
+      "label": "btw: I don't have a PC that has an AMD GPU, but I do have a Stea...",
+      "firstActivity": "2026-12-08T23:17:57.936Z",
+      "lastActivity": "2026-12-08T23:43:16.788Z",
+      "branch": "arstreamer-bundle-id",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 8,
+          "input": 20,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 8860,
+          "cacheRead": 4561553,
+          "output": 5305
+        }
+      }
+    },
+    "5f821b56-983b-45b8-be47-6a8beab232e9": {
+      "label": "Plan the tracked camera for remote clients",
+      "firstActivity": "2026-12-09T00:02:20.654Z",
+      "lastActivity": "2026-12-09T04:48:32.323Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 263,
+          "input": 564,
+          "cacheWrite5m": 119992,
+          "cacheWrite1h": 820753,
+          "cacheRead": 59042992,
+          "output": 293066
+        },
+        "claude-opus-5-5": {
+          "calls": 165,
+          "input": 332,
+          "cacheWrite5m": 705588,
+          "cacheWrite1h": 0,
+          "cacheRead": 20426329,
+          "output": 100862
+        }
+      }
+    },
+    "75cae611-89d9-45bc-954f-0cceda806886": {
+      "label": "btw: I was trying to remember why the desktop VDO ninja desktop...",
+      "firstActivity": "2026-12-09T00:51:28.402Z",
+      "lastActivity": "2026-12-09T00:51:35.002Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 2,
+          "input": 4,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 14798,
+          "cacheRead": 1170464,
+          "output": 652
+        }
+      }
+    },
+    "79f7cfad-e6d0-4b41-85dc-3d8282f2db56": {
+      "label": "Plan preview stages for remote texture sources",
+      "firstActivity": "2026-12-09T01:31:26.867Z",
+      "lastActivity": "2026-12-09T06:07:10.800Z",
+      "branch": "claude/remote-source-preview-8c728f",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 139,
+          "input": 306,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 504899,
+          "cacheRead": 35015061,
+          "output": 108632
+        },
+        "claude-opus-5-5": {
+          "calls": 71,
+          "input": 142,
+          "cacheWrite5m": 305360,
+          "cacheWrite1h": 0,
+          "cacheRead": 7326748,
+          "output": 44650
+        }
+      }
+    },
+    "387bc050-e95b-407f-8c41-f008496e6e28": {
+      "label": "MacOS port planning proposal",
+      "firstActivity": "2026-12-09T08:36:20.047Z",
+      "lastActivity": "2026-12-11T03:37:55.922Z",
+      "branch": "HEAD",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1678,
+          "input": 3556,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 4807844,
+          "cacheRead": 376286146,
+          "output": 1449357
+        },
+        "claude-opus-5-5": {
+          "calls": 1186,
+          "input": 2372,
+          "cacheWrite5m": 5285179,
+          "cacheWrite1h": 0,
+          "cacheRead": 183434589,
+          "output": 844854
+        }
+      }
+    },
+    "8388df38-7f8d-4dfd-8da6-58b5ab97943b": {
+      "label": "btw: As part of the step 2 bundle work, should we make a new app...",
+      "firstActivity": "2026-12-09T19:44:37.396Z",
+      "lastActivity": "2026-12-09T20:35:24.535Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 19,
+          "input": 50,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 29462,
+          "cacheRead": 4786752,
+          "output": 10051
+        }
+      }
+    },
+    "a825b440-0325-4abc-a52b-d050374293bf": {
+      "label": "MikanTap macOS port plan",
+      "firstActivity": "2026-12-11T18:24:53.801Z",
+      "lastActivity": "2026-12-12T08:49:06.384Z",
+      "branch": "HEAD",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 645,
+          "input": 1442,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 1792220,
+          "cacheRead": 143218784,
+          "output": 588114
+        },
+        "claude-opus-5-5": {
+          "calls": 130,
+          "input": 268,
+          "cacheWrite5m": 653882,
+          "cacheWrite1h": 0,
+          "cacheRead": 16289448,
+          "output": 121243
+        }
+      }
+    },
+    "bdfbaab0-0c57-4b40-ae99-ae8640e3c2fa": {
+      "label": "Rename Remote Spout source to Remote Shared",
+      "firstActivity": "2026-12-11T19:05:36.336Z",
+      "lastActivity": "2026-12-11T19:37:49.082Z",
+      "branch": "HEAD",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 93,
+          "input": 212,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 225966,
+          "cacheRead": 16660233,
+          "output": 47692
+        }
+      }
+    },
+    "fb1c3421-d5dc-46b7-85a9-8fd963a23bbe": {
+      "label": "btw: Sudo command clarification",
+      "firstActivity": "2026-12-12T05:23:08.386Z",
+      "lastActivity": "2026-12-12T05:23:12.492Z",
+      "branch": "remote-client-macos",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 121523,
+          "cacheRead": 41705,
+          "output": 1181
+        }
+      }
+    },
+    "2d120ff4-4a65-4d28-bb91-86830fea1c8a": {
+      "label": "Mikan Blender plugin for character rendering",
+      "firstActivity": "2026-12-12T08:15:34.955Z",
+      "lastActivity": "2026-12-17T08:23:36.062Z",
+      "branch": "remove-inno-setup-installer",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 291,
+          "input": 668,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 1389337,
+          "cacheRead": 65402446,
+          "output": 320772
+        },
+        "claude-opus-5-5": {
+          "calls": 134,
+          "input": 284,
+          "cacheWrite5m": 813507,
+          "cacheWrite1h": 0,
+          "cacheRead": 25153500,
+          "output": 97798
+        },
+        "claude-sonnet-5-5": {
+          "calls": 5,
+          "input": 10,
+          "cacheWrite5m": 28387,
+          "cacheWrite1h": 0,
+          "cacheRead": 96533,
+          "output": 1906
+        }
+      }
+    },
+    "763e05d9-66cc-4369-8f6f-dc63f0505ca9": {
+      "label": "Build Installer step necessity",
+      "firstActivity": "2026-12-12T08:46:10.812Z",
+      "lastActivity": "2026-12-12T08:56:48.963Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 29,
+          "input": 68,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 82937,
+          "cacheRead": 3528916,
+          "output": 15867
+        }
+      }
+    },
+    "c1661761-afbf-4410-8c9f-4d75caee0e4b": {
+      "label": "Mikan Blender plugin for character rendering (fork)",
+      "firstActivity": "2026-12-13T02:49:52.024Z",
+      "lastActivity": "2026-12-14T04:44:05.389Z",
+      "branch": "blender-shot-export",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 475,
+          "input": 1142,
+          "cacheWrite5m": 300167,
+          "cacheWrite1h": 1720396,
+          "cacheRead": 107263580,
+          "output": 470874
+        },
+        "claude-opus-5-5": {
+          "calls": 2802,
+          "input": 5630,
+          "cacheWrite5m": 10661928,
+          "cacheWrite1h": 0,
+          "cacheRead": 517955831,
+          "output": 2332172
+        },
+        "claude-sonnet-5-5": {
+          "calls": 65,
+          "input": 130,
+          "cacheWrite5m": 278152,
+          "cacheWrite1h": 0,
+          "cacheRead": 1515764,
+          "output": 30639
+        }
+      }
+    },
+    "ec69ce3c-8cf8-4d5a-abf2-6a74b80f646b": {
+      "label": "btw: SIFT tracking cleanup vs Blender camera tracking",
+      "firstActivity": "2026-12-13T03:47:35.365Z",
+      "lastActivity": "2026-12-13T03:50:13.016Z",
+      "branch": "blender-shot-export",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 4,
+          "input": 10,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 6646,
+          "cacheRead": 887263,
+          "output": 1862
+        }
+      }
+    },
+    "b1709c0f-3204-4799-a139-57e07afc97b5": {
+      "label": "Mikan Blender plugin for character rendering (fork 2)",
+      "firstActivity": "2026-12-13T04:15:04.324Z",
+      "lastActivity": "2026-12-13T04:19:22.013Z",
+      "branch": "blender-shot-export",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 6,
+          "input": 14,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 7242,
+          "cacheRead": 1245213,
+          "output": 6263
+        }
+      }
+    },
+    "67502fbd-d90d-44a0-808b-8d594f9e553d": {
+      "label": "Mikan Blender plugin for character rendering (fork 2)",
+      "firstActivity": "2026-12-14T00:53:56.322Z",
+      "lastActivity": "2026-12-17T04:16:32.348Z",
+      "branch": "recording-shots",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 2054,
+          "input": 4676,
+          "cacheWrite5m": 5698747,
+          "cacheWrite1h": 6554875,
+          "cacheRead": 453134387,
+          "output": 2291027
+        },
+        "claude-opus-5-5": {
+          "calls": 5113,
+          "input": 10268,
+          "cacheWrite5m": 18149021,
+          "cacheWrite1h": 0,
+          "cacheRead": 1024676162,
+          "output": 3660473
+        },
+        "claude-sonnet-5-5": {
+          "calls": 173,
+          "input": 350,
+          "cacheWrite5m": 638582,
+          "cacheWrite1h": 0,
+          "cacheRead": 4818946,
+          "output": 73596
+        }
+      }
+    },
+    "e324afce-7e98-4628-9fc5-f654089ca17c": {
+      "label": "btw: Shadow buffer rendering cost",
+      "firstActivity": "2026-12-14T09:01:16.313Z",
+      "lastActivity": "2026-12-14T09:01:24.530Z",
+      "branch": "recording-shots",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 1141,
+          "cacheRead": 259601,
+          "output": 1282
+        }
+      }
+    },
+    "c04f927d-ed9e-4e9e-80f7-47266118576e": {
+      "label": "btw: Mikan Shot importer for Blender",
+      "firstActivity": "2026-12-14T23:01:03.307Z",
+      "lastActivity": "2026-12-14T23:06:42.241Z",
+      "branch": "recording-shots",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 9,
+          "input": 24,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 6577,
+          "cacheRead": 2992907,
+          "output": 3072
+        }
+      }
+    },
+    "f64eee26-f894-4d25-9349-70f0c9a7bef3": {
+      "label": "btw: Occlusion matte in Blender",
+      "firstActivity": "2026-12-15T23:04:49.211Z",
+      "lastActivity": "2026-12-15T23:12:19.470Z",
+      "branch": "shot-motion-tracks",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 5,
+          "input": 14,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 9184,
+          "cacheRead": 1124190,
+          "output": 3084
+        }
+      }
+    },
+    "8f887361-90bd-4f9a-a2b2-0315ec7e9821": {
+      "label": "btw: Store it, show it later recommendation",
+      "firstActivity": "2026-12-16T01:04:09.182Z",
+      "lastActivity": "2026-12-16T01:04:09.182Z",
+      "branch": "shot-matte-fixes",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 2651,
+          "cacheRead": 222789,
+          "output": 551
+        }
+      }
+    },
+    "a6d279d9-c88e-441c-87b8-9f81750552b3": {
+      "label": "MikanXR plan bible audit",
+      "firstActivity": "2026-12-16T01:33:48.763Z",
+      "lastActivity": "2026-12-16T03:56:43.595Z",
+      "branch": "test-and-fixture-tooling",
+      "models": {
+        "claude-opus-5-5": {
+          "calls": 51,
+          "input": 120,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 610148,
+          "cacheRead": 8572937,
+          "output": 77517
+        }
+      }
+    },
+    "8890aaa8-9316-442b-a30a-1947647e1807": {
+      "label": "Fix crash when switching projects during load",
+      "firstActivity": "2026-12-16T04:27:01.986Z",
+      "lastActivity": "2026-12-16T19:53:25.572Z",
+      "branch": "claude/bold-hofstadter-5b5e1f",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 121,
+          "input": 274,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 753455,
+          "cacheRead": 27759567,
+          "output": 112377
+        }
+      }
+    },
+    "90bdafe5-82da-4dea-ad99-8cdbb3d22776": {
+      "label": "btw: Playback feature status",
+      "firstActivity": "2026-12-16T04:57:02.423Z",
+      "lastActivity": "2026-12-16T05:26:25.007Z",
+      "branch": "take-audio-meters",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 12,
+          "input": 30,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 48110,
+          "cacheRead": 2457500,
+          "output": 5849
+        }
+      }
+    },
+    "5e0a1dcd-474f-4d12-83f0-1eb1493654d8": {
+      "label": "Shinjitai support in Mochiy Pop One",
+      "firstActivity": "2026-12-16T09:23:36.663Z",
+      "lastActivity": "2026-12-16T09:24:36.052Z",
+      "branch": "take-recorder-cleanup",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 5,
+          "input": 10,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 58379,
+          "cacheRead": 427140,
+          "output": 5104
+        }
+      }
+    },
+    "e597e7bf-9908-4c4d-b8ea-c532fc9a5efd": {
+      "label": "Chair rotation workflow",
+      "firstActivity": "2026-12-17T04:09:11.890Z",
+      "lastActivity": "2026-12-17T23:00:21.767Z",
+      "branch": "stall-test-pacing",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 381,
+          "input": 886,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 1957530,
+          "cacheRead": 92233433,
+          "output": 350396
+        }
+      }
+    },
+    "c3924194-8d04-4c32-a3ac-abd9423a27da": {
+      "label": "btw: Stencil to image alignment",
+      "firstActivity": "2026-12-17T06:10:20.688Z",
+      "lastActivity": "2026-12-17T11:29:36.365Z",
+      "branch": "stencil-alignment-solver",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 68,
+          "input": 146,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 582114,
+          "cacheRead": 16524391,
+          "output": 149514
+        }
+      }
+    },
+    "62cb3dff-4361-4a33-8d54-51c59cb4f85d": {
+      "label": "btw: Camera intrinsics setup for test project",
+      "firstActivity": "2026-12-17T21:35:44.384Z",
+      "lastActivity": "2026-12-17T21:37:47.933Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 9,
+          "input": 18,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 178741,
+          "cacheRead": 1683310,
+          "output": 7062
+        }
+      }
+    },
+    "78372062-8cab-48d8-b206-24b4391de642": {
+      "label": "MikanXR wireframe rendering cleanup",
+      "firstActivity": "2026-12-17T22:52:50.054Z",
+      "lastActivity": "2026-12-18T00:48:07.987Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 120,
+          "input": 264,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 953865,
+          "cacheRead": 30689750,
+          "output": 138331
+        }
+      }
+    },
+    "feabf98b-2dae-4c11-b1e4-4871dff9e4c4": {
+      "label": "CAM_PRGS depth stencil geometry mismatch",
+      "firstActivity": "2026-12-20T07:45:29.869Z",
+      "lastActivity": "2026-12-26T05:28:48.398Z",
+      "branch": "main",
+      "models": {
+        "claude-opus-5-5": {
+          "calls": 117,
+          "input": 258,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 402126,
+          "cacheRead": 21440697,
+          "output": 55442
+        }
+      }
+    },
+    "d1a52c6b-2445-4824-8215-2cd8f9f5525d": {
+      "label": "Debug OpenRPC schema assert on unsupported accessor type",
+      "firstActivity": "2026-12-26T05:27:02.577Z",
+      "lastActivity": "2026-12-26T06:43:16.455Z",
+      "branch": "depth-proxy-principal-point",
+      "models": {
+        "claude-opus-5-5": {
+          "calls": 94,
+          "input": 216,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 136782,
+          "cacheRead": 13442881,
+          "output": 33596
+        }
+      }
+    },
+    "709d4800-d30a-4a22-9210-2908372a9a76": {
+      "label": "SHP_SlidePanel electric blue glow effect",
+      "firstActivity": "2026-12-26T22:25:20.946Z",
+      "lastActivity": "2026-12-26T22:29:42.740Z",
+      "branch": "main",
+      "models": {
+        "claude-opus-5-6": {
+          "calls": 18,
+          "input": 36,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 233631,
+          "cacheRead": 3854734,
+          "output": 23461
+        }
+      }
+    },
+    "f485d509-9e72-449a-89fd-961ebdee3742": {
+      "label": "macOS build failures on GitHub Actions",
+      "firstActivity": "2026-12-27T09:56:23.863Z",
+      "lastActivity": "2026-12-29T06:11:06.064Z",
+      "branch": "main",
+      "models": {
+        "claude-haiku-5-5": {
+          "calls": 3,
+          "input": 8,
+          "cacheWrite5m": 36132,
+          "cacheWrite1h": 0,
+          "cacheRead": 38484,
+          "output": 4412
+        },
+        "claude-opus-5-6": {
+          "calls": 77,
+          "input": 210,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 347447,
+          "cacheRead": 12185238,
+          "output": 40816
+        }
+      }
+    },
+    "f381d20f-b53e-4310-b913-91f442ad06fb": {
+      "label": "Finish the macOS shared texture loopback fix",
+      "firstActivity": "2026-12-27T20:35:51.735Z",
+      "lastActivity": "2026-12-27T21:30:49.163Z",
+      "branch": "shared-texture-loopback-lockstep",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 32,
+          "input": 70,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 122533,
+          "cacheRead": 4641266,
+          "output": 19066
+        },
+        "claude-opus-5-6": {
+          "calls": 1,
+          "input": 2,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 49021,
+          "cacheRead": 42823,
+          "output": 5
+        }
+      }
+    },
+    "180f94d4-9efa-48e3-9814-2e5baf3ad31b": {
+      "label": "AI disclosure markup for MikanXR",
+      "firstActivity": "2026-12-28T20:18:30.292Z",
+      "lastActivity": "2026-12-29T06:10:32.783Z",
+      "branch": "main",
+      "models": {
+        "claude-fable-5-2": {
+          "calls": 107,
+          "input": 262,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 418070,
+          "cacheRead": 17188030,
+          "output": 82590
+        },
+        "claude-haiku-5-5": {
+          "calls": 7,
+          "input": 16,
+          "cacheWrite5m": 49413,
+          "cacheWrite1h": 0,
+          "cacheRead": 83166,
+          "output": 9474
+        }
+      }
+    },
+    "73b89c06-2948-4a17-8ee4-6212b4516a83": {
+      "label": "MikanXR repository migration",
+      "firstActivity": "2026-12-29T06:32:23.969Z",
+      "lastActivity": "2026-12-29T07:11:08.813Z",
+      "branch": "main",
+      "models": {
+        "claude-opus-5-6": {
+          "calls": 27,
+          "input": 66,
+          "cacheWrite5m": 0,
+          "cacheWrite1h": 257507,
+          "cacheRead": 5969627,
+          "output": 42792
         }
       }
     }
@@ -1844,10 +2932,26 @@
     "00ea6f9e-01ac-4295-9524-0ee9ea425be2": {
       "reason": "manual"
     },
+    "017e5f8b-7535-4567-b1d5-ed177c376c7b": {
+      "reason": "manual"
+    },
+    "083a1b18-3f68-479f-9a34-90d12c6c3126": {
+      "reason": "manual"
+    },
+    "08d88bdb-cecc-4fb7-a505-90cd27776135": {
+      "reason": "outside-repo"
+    },
     "0b9cfef3-414e-4f4a-aa97-467952d58d3f": {
       "reason": "outside-repo"
     },
     "0e386e6a-a1a2-4e71-80c4-bd2794b656bf": {
+      "reason": "manual"
+    },
+    "1036390e-8d46-4237-99f8-aaad2d252ce7": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "10fd3130-c79e-490d-a8a1-3dabedac25ff": {
       "reason": "manual"
     },
     "118b1f2c-ffdf-4336-9e2e-ffff61dea487": {
@@ -1859,13 +2963,22 @@
     "18aa57d5-39ce-42f5-be9b-478e8f190f2d": {
       "reason": "manual"
     },
+    "199370ef-2b8f-4f43-8c2f-cb230ebb87e5": {
+      "reason": "manual"
+    },
     "1ca1a79c-cc0f-40c8-bb95-5b5db469bac6": {
       "reason": "outside-repo"
+    },
+    "1f5234e1-ad00-46c1-9b31-56b114120e23": {
+      "reason": "manual"
     },
     "21c00bc2-e910-4fe0-b136-3cfd02ad904b": {
       "reason": "outside-repo"
     },
     "21e4ad93-8563-4b6b-bcfa-1503591ecced": {
+      "reason": "manual"
+    },
+    "248d6744-096b-48f2-aa06-129536647622": {
       "reason": "manual"
     },
     "2535deb7-05ae-44fc-a2c8-9904c14291d1": {
@@ -1875,19 +2988,47 @@
       "reason": "manual",
       "note": "MikanTrack work, counted in that repo"
     },
+    "28eef103-0da8-4f3b-9e84-989d6b63505d": {
+      "reason": "manual"
+    },
+    "2ceb3d86-8802-4098-b02b-c9dedaed85ba": {
+      "reason": "manual"
+    },
     "2dc53dce-c715-4265-82d3-88c5ad5ae604": {
       "reason": "outside-repo"
     },
     "31713404-6cde-4c7b-8f27-42bbba12ab7e": {
       "reason": "outside-repo"
     },
+    "319880cd-c1a9-49a5-ad98-a0b025fb9183": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "32ef9e2d-99c7-4a4b-a603-6547d89730c7": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
     "356d659d-3cde-4c0b-bbc1-bef43a4d2f3a": {
       "reason": "outside-repo"
+    },
+    "37369649-79f4-441f-802b-10eb99828b09": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "386ea2f1-89bc-4066-8d4d-86e429f31bb2": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
     },
     "3b01234b-3dfa-43cd-a5bf-f2c43e241f02": {
       "reason": "manual"
     },
     "3b28be91-f392-4cad-9f02-f7e096a7dc46": {
+      "reason": "manual"
+    },
+    "3b6720a1-3c00-4392-8e29-fee79ecd5758": {
+      "reason": "outside-repo"
+    },
+    "3daa5b9f-0248-45e8-8777-f54742c79040": {
       "reason": "manual"
     },
     "41304559-8643-438f-b3eb-01eff7a8c37a": {
@@ -1896,13 +3037,37 @@
     "44ec34e0-9e36-48a2-98f0-cbcc3327d148": {
       "reason": "manual"
     },
+    "463d6a67-c6cc-4597-b0ac-7514d0a2a023": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
     "46de251d-0835-47e2-ac7a-eab22dfebe04": {
+      "reason": "manual"
+    },
+    "46f33c34-f680-42cf-b3d9-fa4c5e2feca5": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "476d942f-023e-4200-be24-0473174e1a74": {
       "reason": "manual"
     },
     "47c0a5db-65e3-42ed-b2c9-8f4d257eb842": {
       "reason": "outside-repo"
     },
+    "4899d1eb-ac21-4072-b7d2-cd3267a0359c": {
+      "reason": "manual"
+    },
+    "48f2293b-d8eb-4377-805d-acbb23029693": {
+      "reason": "manual"
+    },
+    "4a3f6af6-1a13-4808-a115-a14ab5daa009": {
+      "reason": "manual"
+    },
     "4ac3774b-763d-45c3-a0ef-f1ca5753b894": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "4ba66672-ffd7-4756-a603-45159c8db665": {
       "reason": "manual",
       "note": "MikanTrack work, counted in that repo"
     },
@@ -1912,10 +3077,22 @@
     "4e04013b-a13c-4598-ae3e-c32c607f6211": {
       "reason": "manual"
     },
+    "4ed2a0ff-1a73-49f9-9ff1-7c8735e280e2": {
+      "reason": "manual"
+    },
+    "505d1449-10a7-4bfc-87ea-48a4a5b91f85": {
+      "reason": "manual"
+    },
     "52b809fb-ad48-435d-821b-fa801e0d6bfb": {
       "reason": "manual"
     },
     "5400d132-c3f4-41b6-8630-a2aa2698fc56": {
+      "reason": "manual"
+    },
+    "540b8afb-9731-4f8e-8219-db9193648ba4": {
+      "reason": "manual"
+    },
+    "54b7e765-605d-43b8-80a7-ceeb724ea29c": {
       "reason": "manual"
     },
     "5529ae5e-b5ee-41f1-93c8-b5a5a1788671": {
@@ -1930,13 +3107,34 @@
     "584549cb-6d24-4673-bfff-f123f7cd9e2a": {
       "reason": "outside-repo"
     },
+    "597f1e72-d775-4017-922c-077d99f5b3ad": {
+      "reason": "manual"
+    },
     "59fbe4f2-02a5-45bd-b91c-f84f69298325": {
+      "reason": "manual"
+    },
+    "5a66fdc6-a785-4e37-93fb-0fea6386d4f4": {
+      "reason": "manual"
+    },
+    "5bb64acf-13f2-4dcb-ab72-43d0d0af5ca2": {
+      "reason": "manual"
+    },
+    "5c1c2c75-2111-4da4-9d46-ec7351483f3b": {
       "reason": "manual"
     },
     "5d6fcfcd-81bd-4cf5-944c-9167919c76f7": {
       "reason": "manual"
     },
+    "5daff79a-633b-48a0-85f9-1c80862e3d22": {
+      "reason": "manual"
+    },
     "5f25b0f0-c7f7-43a7-abdc-6f6ba32b84d3": {
+      "reason": "manual"
+    },
+    "5f6049ac-1e58-4241-b07d-f9cb2066ce20": {
+      "reason": "manual"
+    },
+    "6107d66f-65c7-4a48-91d0-575e1b95d9e9": {
       "reason": "manual"
     },
     "632efd84-40aa-436e-b06b-adaeade89846": {
@@ -1947,11 +3145,18 @@
       "reason": "manual",
       "note": "MikanTrack work, counted in that repo"
     },
+    "6647c6fb-5dc2-4851-8e90-76708eddddd8": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
     "66eac461-122e-448c-aade-bb2a2f0fb724": {
       "reason": "outside-repo"
     },
     "67f5c0d1-134b-49d2-a807-be87df9259ec": {
       "reason": "outside-repo"
+    },
+    "6ac8d8d2-8fb3-46c9-8df8-e69b19ab417f": {
+      "reason": "manual"
     },
     "6d75f97c-a50c-424f-b49a-5496419956a8": {
       "reason": "outside-repo"
@@ -1961,6 +3166,12 @@
     },
     "6f113e65-3d35-483b-ad9c-1e5ecbb32974": {
       "reason": "outside-repo"
+    },
+    "71bb4b3f-be95-4cde-9860-ae6b601fb6b8": {
+      "reason": "manual"
+    },
+    "74178496-06d8-4c7b-8509-bd5403e8cc10": {
+      "reason": "manual"
     },
     "751957a7-65fb-456e-a6ab-b145031fcb90": {
       "reason": "outside-repo"
@@ -1974,18 +3185,31 @@
     "77ff4636-3b8c-4a3c-8f82-8ec6bb32b24a": {
       "reason": "manual"
     },
+    "7836e2e4-3b65-4bcc-8009-b752897fb2bb": {
+      "reason": "manual"
+    },
     "78c6231e-c773-425f-9035-3902d9a912e2": {
       "reason": "outside-repo"
     },
     "79ef0b01-ac11-4ae0-8943-970192fb1a65": {
       "reason": "manual"
     },
+    "7a1a42ee-f48f-45e0-beab-a97002932812": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
     "7ba18944-6f7d-4887-8d7d-b10afca77d23": {
+      "reason": "manual"
+    },
+    "7bfee8d5-92f4-40e5-8210-6c798611161b": {
       "reason": "manual"
     },
     "7d1bd754-bd18-405a-92cd-2316852369e8": {
       "reason": "manual",
       "note": "MikanTrack work, counted in that repo"
+    },
+    "86be2125-fd3b-4a60-904e-f618b1f355fe": {
+      "reason": "manual"
     },
     "8758074f-b7db-4a8a-885f-5d49d49e1da1": {
       "reason": "manual"
@@ -1993,15 +3217,31 @@
     "8859e189-cf8e-4d87-b0f0-34188008f1d0": {
       "reason": "manual"
     },
+    "8ac1e4e7-d9d1-4305-b0bc-9bec1f3669d3": {
+      "reason": "manual"
+    },
     "8bad1dff-7860-4db9-8784-811ddd6ae2b3": {
+      "reason": "manual"
+    },
+    "8c4d3c90-b13b-4da9-871e-388911c32fa6": {
       "reason": "manual"
     },
     "8f667e50-cf5d-4d36-8cd6-92b98572a026": {
       "reason": "manual",
       "note": "MikanTrack work, counted in that repo"
     },
+    "90962ee5-b960-422b-bb61-8ea6b9197d00": {
+      "reason": "manual"
+    },
     "922d9caa-e568-4d6f-b421-917640263828": {
       "reason": "outside-repo"
+    },
+    "93649db4-b21c-41c5-bd35-7ea61a3ddf68": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "93803f80-4d95-4086-8dc7-c1df374a509c": {
+      "reason": "manual"
     },
     "976bf0e0-d48a-49ce-b2df-bae9588e4231": {
       "reason": "manual"
@@ -2012,7 +3252,31 @@
     "9a05bee0-ed1a-4de6-825e-fc5d116b4344": {
       "reason": "manual"
     },
+    "9c51b1cb-c412-4aa5-b075-405aa7d3497f": {
+      "reason": "manual"
+    },
+    "9ded6b49-9c94-49b1-b4a0-e9d68189a735": {
+      "reason": "manual"
+    },
     "9f52829b-46f0-4ca3-860d-baced4853c21": {
+      "reason": "manual"
+    },
+    "a01d65bc-f9cc-45d1-91ab-08ad9c3ef378": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "a2d5b810-9515-4639-a023-5af885d0e9aa": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "a4c27d59-03e7-4fa4-a4f3-437e19b96b46": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "a93fadd8-cd9e-493a-b550-7198a085c444": {
+      "reason": "outside-repo"
+    },
+    "a99b658c-9582-43d9-9d92-7b564599289b": {
       "reason": "manual"
     },
     "aa397588-4c29-4505-a29f-664c57d9e6f0": {
@@ -2024,10 +3288,22 @@
     "aa9e4459-7676-4bd1-8cd6-a4a2e789ac7b": {
       "reason": "manual"
     },
+    "ab3fa4bf-2e00-4edd-9179-48d8c6cca1ff": {
+      "reason": "manual"
+    },
+    "acaffd59-6b4a-475b-8fa3-fa0989747b20": {
+      "reason": "manual"
+    },
     "af7ea373-96e6-4a6b-ac6d-5b23d382bfa1": {
       "reason": "outside-repo"
     },
     "b208247e-da04-4aeb-b0b0-78e2b1c194f6": {
+      "reason": "manual"
+    },
+    "b808ed54-3faf-46c9-b6fb-dc8bbabb601d": {
+      "reason": "manual"
+    },
+    "bab2a77d-6a9e-449f-b3e5-f2a080269aa0": {
       "reason": "manual"
     },
     "bb8a78e6-e81c-430d-ba7c-c34bb369de5e": {
@@ -2040,10 +3316,19 @@
       "reason": "manual",
       "note": "MikanTrack work, counted in that repo"
     },
+    "c060401c-34b5-4f38-8762-e0ae432221f5": {
+      "reason": "manual"
+    },
     "c79c3ed4-7eb9-420f-b10a-11a62d957b48": {
       "reason": "manual"
     },
+    "cad8c758-93b8-4c95-964a-743bb56c22a3": {
+      "reason": "manual"
+    },
     "ce64b657-5f65-4fc1-b223-d017ae1aa10e": {
+      "reason": "outside-repo"
+    },
+    "d15fe09e-ca4f-41e1-b20c-76c6b0b95791": {
       "reason": "outside-repo"
     },
     "d18154ee-9d4e-4179-944c-9b445bd03726": {
@@ -2059,8 +3344,14 @@
     "d99d2a0a-1479-45ba-ae73-4d9732bd54dc": {
       "reason": "manual"
     },
+    "da0a1f89-fa19-4bb7-80df-e54da1258e8f": {
+      "reason": "manual"
+    },
     "da8b743c-63b3-4e1a-b099-4d73d5456c12": {
       "reason": "manual"
+    },
+    "dafbd84f-37f1-4592-8078-486f767c0393": {
+      "reason": "outside-repo"
     },
     "dbd310bc-1026-422c-852c-9016f3b4b980": {
       "reason": "outside-repo"
@@ -2074,7 +3365,16 @@
     "dd7ee882-0c80-4c28-b631-317963728493": {
       "reason": "manual"
     },
+    "de4e68b5-d90e-4b50-8823-53a772efb2fc": {
+      "reason": "manual"
+    },
+    "df2736c1-faba-4ef6-8613-a08500a81281": {
+      "reason": "manual"
+    },
     "e069a3dd-d0a3-4d0b-b59a-e785a126adc6": {
+      "reason": "manual"
+    },
+    "e2534c5f-5b27-4eb8-8b6a-5d065e980ce5": {
       "reason": "manual"
     },
     "e25777a8-ae0d-43cc-9cfd-dae72bf33b61": {
@@ -2086,19 +3386,53 @@
     "e54cb883-409e-4494-acec-6dbfa3aa717d": {
       "reason": "manual"
     },
+    "e68d2442-5848-4f45-a2cf-224144f8787e": {
+      "reason": "manual"
+    },
     "e72f0682-9b15-4fc2-acd9-882c70a9964d": {
+      "reason": "manual"
+    },
+    "e7f5e455-be7e-4bc6-a2f5-0fa87d5d158f": {
       "reason": "manual"
     },
     "ea86ee1e-bccf-46b3-b617-6133963f2fce": {
       "reason": "manual"
     },
+    "ec7c7e04-c2ff-4872-b335-d2bfa1e386d7": {
+      "reason": "manual"
+    },
+    "eeb65a38-a0dd-4b8d-8ad3-848f554afaab": {
+      "reason": "manual"
+    },
     "eeda76ac-a3bd-4ab5-8317-5e075fef93db": {
       "reason": "outside-repo"
+    },
+    "f0224055-d537-4f1c-b98a-6e7921772155": {
+      "reason": "manual"
     },
     "f0d55761-fa83-4bbb-83e3-dc2ec51049f9": {
       "reason": "manual"
     },
+    "f1e6282f-dd84-4809-94f1-35c9cfeb67f5": {
+      "reason": "manual"
+    },
+    "f1ee92b6-2a60-4623-bf85-d171bb088686": {
+      "reason": "manual"
+    },
+    "f1f593df-a151-4681-9509-86c7624fdbc0": {
+      "reason": "manual",
+      "note": "MikanTrack work, counted in that repo"
+    },
+    "f3244785-5a72-486c-9ece-552bc991f06d": {
+      "reason": "manual"
+    },
+    "f344a069-c14a-4f80-a129-4cb95615e8e3": {
+      "reason": "outside-repo"
+    },
     "f902f5dd-b6f3-4ea1-b2fc-f45be7138cb1": {
+      "reason": "manual"
+    },
+    "fb59b7ef-0493-4246-8007-6684cf5000cb": {
       "reason": "manual"
     },
     "fde5afec-cb75-45e2-a019-be4a70e2c40e": {
