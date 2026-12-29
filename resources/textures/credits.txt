@@ -10,4 +10,5 @@ whiteRGB.png - mikanxr.org
 whiteRGBA.png - mikanxr.org
 
 Public domain
-space.png - https://commons.wikimedia.org/wiki/Hubble_Space_Telescope
+space.png - https://commons.wikimedia.org/wiki/File:Picture_by_Hubble_Space_Telescope_crop.jpg
+	Credit: NASA, ESA, and M. Livio and the Hubble 20th Anniversary Team (STScI)
