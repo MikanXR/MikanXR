@@ -71,6 +71,8 @@ void RemoteSharedTextureSourceComponent::update(float deltaSeconds)
 		m_colorTexture->setSize((uint16_t)m_stagingPicture.width, (uint16_t)m_stagingPicture.height);
 		m_colorTexture->setTextureFormat(MK_RGBA);
 		m_colorTexture->setBufferFormat(MK_RGBA);
+		// Pictures arrive at video rate, and mipmaps would be rebuilt for each one
+		m_colorTexture->setGenerateMipMap(false);
 		// A picture is shown the tick it arrives. A pixel buffer object would show the one before it.
 		m_colorTexture->setPixelBufferObjectMode(IMkTexture::PixelBufferObjectMode::NoPBO);
 		m_colorTexture->createTexture();
