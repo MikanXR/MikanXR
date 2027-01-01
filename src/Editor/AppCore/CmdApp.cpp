@@ -34,6 +34,7 @@
 #include "CompositorSurfacePassTests.h"
 #include "CompositorStreamRouteTests.h"
 #include "DepthOfFieldTests.h"
+#include "VideoTextureNodeTests.h"
 #include "DepthMeshGeneratorTests.h"
 #include "DepthRasterizerTests.h"
 #include "DirectoryWatcherTests.h"
@@ -67,6 +68,8 @@
 #include "NodeLinkDirectionTests.h"
 #include "OcclusionMeshTests.h"
 #include "OcclusionPromptsTests.h"
+#include "OutputDefinitionTests.h"
+#include "OutputFrameSizeTests.h"
 #include "PixelGridLayoutTests.h"
 #include "ProjectAssetCatalogTests.h"
 #include "ProjectPipelineModelTests.h"
@@ -153,6 +156,7 @@ bool run_all_editor_unit_tests()
 	success&= run_compositor_surface_pass_tests();
 	success&= run_compositor_stream_route_tests();
 	success&= run_depth_of_field_tests();
+	success&= run_video_texture_node_tests();
 	success&= run_depth_mesh_generator_unit_tests();
 	success&= run_depth_rasterizer_unit_tests();
 	success&= run_directory_watcher_tests();
@@ -186,6 +190,8 @@ bool run_all_editor_unit_tests()
 	success&= run_node_link_direction_tests();
 	success&= run_occlusion_mesh_unit_tests();
 	success&= run_occlusion_prompts_unit_tests();
+	success&= run_output_definition_tests();
+	success&= run_output_frame_size_tests();
 	success&= run_pixel_grid_layout_tests();
 	success&= run_project_asset_catalog_tests();
 	success&= run_project_pipeline_model_tests();

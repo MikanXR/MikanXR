@@ -15,6 +15,9 @@ namespace OutputQueries
 {
 void visitOutputs(ProjectManagerPtr projectManager, const std::function<void(OutputComponentPtr)>& visitFunc);
 
+// The tallest picture an enabled output asks for, 0 when none asks
+int getLargestRequestedFrameHeight(ProjectManagerPtr projectManager);
+
 // Hands one composited frame to every enabled output, and to the client return feed
 void writeFrameToOutputs(ProjectManagerPtr projectManager, const OutputFrame& frame);
 

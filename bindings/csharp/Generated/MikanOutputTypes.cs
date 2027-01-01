@@ -103,6 +103,7 @@ namespace MikanXR
 		public const string k_ownerSystemName = "SpoutOutputSystem";
 
 		public string spout_output_name = "";
+		public int spout_output_height;
 
 		public override string RuntimeClassName => "MikanSpoutOutputComponentValues";
 
@@ -110,12 +111,14 @@ namespace MikanXR
 		{
 			base.WriteFields(json);
 			json.Add("spout_output_name", MikanJson.WriteString(this.spout_output_name));
+			json.Add("spout_output_height", MikanJson.WriteInt(this.spout_output_height));
 		}
 
 		public override void ReadFields(JObject json)
 		{
 			base.ReadFields(json);
 			this.spout_output_name = MikanJson.ReadString(MikanJson.Field(json, "spout_output_name"));
+			this.spout_output_height = MikanJson.ReadInt(MikanJson.Field(json, "spout_output_height"));
 		}
 
 		public override bool TryGetField(string fieldName, out object value)
@@ -123,6 +126,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "spout_output_name": value = this.spout_output_name; return true;
+				case "spout_output_height": value = this.spout_output_height; return true;
 			}
 			return base.TryGetField(fieldName, out value);
 		}
@@ -132,6 +136,7 @@ namespace MikanXR
 			switch (fieldName)
 			{
 				case "spout_output_name": return MikanJson.TryAssign(value, ref this.spout_output_name);
+				case "spout_output_height": return MikanJson.TryAssign(value, ref this.spout_output_height);
 			}
 			return base.TrySetField(fieldName, value);
 		}

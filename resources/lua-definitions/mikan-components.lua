@@ -613,6 +613,7 @@ local OutputComponent = {}
 
 ---@class SpoutOutputComponent : OutputComponent
 ---@field spoutOutputName string The name receivers find the sender by (read/write)
+---@field spoutOutputHeight integer Published picture height, the width follows the video's aspect ratio, 0 to keep the video size (read/write)
 ---@field isSenderOpen boolean Whether the Spout sender is open right now (read-only)
 local SpoutOutputComponent = {}
 

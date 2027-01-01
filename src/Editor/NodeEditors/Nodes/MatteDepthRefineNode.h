@@ -26,7 +26,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	int bandRadius= 64; // pixels at the mask's resolution, clamped to the shaders' bound
+	int bandRadius= 64; // video pixels, scaled to the mask's resolution at evaluation
 	DepthPreviewSettings depthPreviewSettings;
 };
 
@@ -43,7 +43,7 @@ class MatteDepthRefineNode : public Node
 {
 public:
 	inline static const std::string k_nodeClassName= "MatteDepthRefineNode";
-	// The GLSL loop bound; the config clamps to the same value
+	// The range of the stored band, in video pixels
 	inline static const int k_minBandRadius= 1;
 	inline static const int k_maxBandRadius= 64;
 
@@ -68,9 +68,11 @@ protected:
 	void setDepthTexturePin(TexturePinPtr pin) { m_depthTexturePin= pin; }
 	void setOutputTexturePin(TexturePinPtr pin) { m_outTexturePin= pin; }
 
+	// The band in the pixels of a mask this wide
+	int computeMaskBandRadius(int maskWidth) const;
 	bool ensureResources(NodeEvaluator& evaluator, int width, int height);
 	bool renderMinMaxPass(NodeEvaluator& evaluator, IMkFrameBufferPtr target, MkMaterialInstancePtr materialInstance,
-						  eUniformSemantic inputSemantic, IMkTexturePtr input, const glm::vec2& size);
+						  eUniformSemantic inputSemantic, IMkTexturePtr input, const glm::vec2& size, int bandRadius);
 	bool renderRefinePass(NodeEvaluator& evaluator, IMkTexturePtr depth, IMkTexturePtr matte,
 						  IMkTexturePtr windowMinMax, const glm::vec2& size);
 

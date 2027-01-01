@@ -31,9 +31,11 @@ export class MikanSpoutOutputComponentValues extends MikanOutputComponentValues 
   static readonly k_componentClassName = 'SpoutOutputComponent';
   static readonly k_ownerSystemName = 'SpoutOutputSystem';
   spout_output_name: string = '';
+  spout_output_height: number = 0;
 
   static __serializationMetadata: SerializationField[] = [
-    { name: 'spout_output_name', type: 'string' }
+    { name: 'spout_output_name', type: 'string' },
+    { name: 'spout_output_height', type: 'int32' }
   ];
 }
 

@@ -57,7 +57,7 @@ float cocRadius(float eyeDepth, const glm::vec4& lensParams, float maxRadius);
 Image circleOfConfusion(const Image& depth, int width, int height, const glm::vec4& lensParams, float maxRadius);
 
 // The separable min/max pair the depth min/max shaders run, with clamped
-// borders and the radius clamped to [1, 32] as the shaders clamp it. The
+// borders and the radius clamped to [1, 256] as the shaders clamp it. The
 // horizontal pass takes one channel and gives min then max over
 // [x - radius, x + radius]; the vertical pass takes that and gives the min of
 // the mins and the max of the maxes over [y - radius, y + radius].

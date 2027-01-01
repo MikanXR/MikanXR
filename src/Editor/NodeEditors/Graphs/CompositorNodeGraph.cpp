@@ -362,6 +362,13 @@ VideoSourceComponentPtr CompositorNodeGraph::getBoundVideoSourceComponent() cons
 	return VideoSourceComponentPtr();
 }
 
+bool CompositorNodeGraph::getCompositePixelDimensions(int& outWidth, int& outHeight) const
+{
+	CompositorComponentPtr compositorComponent= getBoundCompositorComponent();
+
+	return compositorComponent && compositorComponent->getCompositePixelDimensions(outWidth, outHeight);
+}
+
 namespace
 {
 void addTextureSourceReference(bool bUsesFirstClientSource, TextureSourceComponentPtr textureSource,
@@ -785,9 +792,8 @@ bool CompositorNodeGraph::createBoxMeshes()
 
 void CompositorNodeGraph::updateCompositingFrameBufferSize(NodeEvaluator& evaluator)
 {
-	// Use the current video source's frame size
-	VideoSourceComponentPtr videoSource= getBoundVideoSourceComponent();
-	if (int frameWidth, frameHeight; videoSource && videoSource->getVideoPixelDimensions(frameWidth, frameHeight))
+	// The video frame's size, or larger when an output asks for a taller picture
+	if (int frameWidth, frameHeight; getCompositePixelDimensions(frameWidth, frameHeight))
 	{
 		// Does nothing if the frame buffer is already the correct size
 		m_compositingFrameBuffer->setSize(frameWidth, frameHeight);

@@ -2,7 +2,7 @@
 	"_meta": {
 		"code": "ja",
 		"nativeName": "日本語",
-		"stringCount": 1512,
+		"stringCount": 1520,
 		"translatedCount": 856,
 		"reviewedCount": 1
 	},
@@ -10,6 +10,7 @@
 		"show_texture_source_settings": "ブラウザーウィンドウを表示"
 	},
 	"SpoutOutputComponent": {
+		"spout_output_height": "{transport} Output Height",
 		"spout_output_name": "{transport} 出力名"
 	},
 	"alignCameraByOriginMarker": {
@@ -257,6 +258,9 @@
 		"outputFolderDefault": "The project's recordings folder",
 		"outputFolderDialogTitle": "Choose the folder recordings are written into",
 		"outputFolderReset": "Use Default",
+		"outputHeightCustomFmt": "Custom (%d)",
+		"outputHeightPresetFmt": "%dp",
+		"outputHeightSource": "Source",
 		"parent": "親",
 		"presetGroup": "グループ",
 		"protocol": "プロトコル",
@@ -675,7 +679,7 @@
 		"matteDepthRefineHeader": "Matte Depth Refine Node",
 		"matteDepthRefineNoMatte": "No occlusion matte for the frame being composited, so the mask passes through",
 		"matteDepthRefineTitle": "Matte Depth Refine",
-		"maxBlurRadius": "Max Blur Radius (px)",
+		"maxBlurRadius": "Max Blur Radius (video px)",
 		"mousePositionTitle": "マウス位置",
 		"name": "名前",
 		"nearPlaneTitle": "ニアプレーン",
@@ -738,6 +742,9 @@
 		"transferLinear": "リニア",
 		"transferSrgb": "sRGB",
 		"type": "タイプ",
+		"upscaleBicubic": "Bicubic",
+		"upscaleBilinear": "Bilinear",
+		"upscaleFilter": "Upscale Filter",
 		"useFirstClientTextureSource": "最初のクライアントソース",
 		"value": "値",
 		"variableHeader": "変数ノード",
@@ -1291,6 +1298,7 @@
 		"shape_graph_path": "シェイプグラフのパス",
 		"socket_name": "ソケット名",
 		"socket_names": "ソケット名の一覧",
+		"spout_output_height": "Spout Output Height",
 		"spout_output_name": "Spout 出力名",
 		"spout_source": "Spout ソース",
 		"sprite_fps": "スプライトフレームレート",

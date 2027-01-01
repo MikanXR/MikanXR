@@ -8,6 +8,8 @@
 #include "SpoutOutputSystem.h"
 #include "TakeRecorderOutputSystem.h"
 
+#include <algorithm>
+
 namespace OutputQueries
 {
 void visitOutputs(ProjectManagerPtr projectManager, const std::function<void(OutputComponentPtr)>& visitFunc)
@@ -30,6 +32,22 @@ void visitOutputs(ProjectManagerPtr projectManager, const std::function<void(Out
 		takeRecorderOutputSystem->visitComponents([&visitFunc](TakeRecorderOutputComponentPtr output)
 												  { visitFunc(output); });
 	}
+}
+
+int getLargestRequestedFrameHeight(ProjectManagerPtr projectManager)
+{
+	int largestHeight= 0;
+
+	visitOutputs(projectManager,
+				 [&largestHeight](OutputComponentPtr output)
+				 {
+					 if (output->getOutputDefinition()->getIsEnabled())
+					 {
+						 largestHeight= std::max(largestHeight, output->getRequestedFrameHeight());
+					 }
+				 });
+
+	return largestHeight;
 }
 
 void writeFrameToOutputs(ProjectManagerPtr projectManager, const OutputFrame& frame)

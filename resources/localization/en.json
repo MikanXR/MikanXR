@@ -2,14 +2,15 @@
 	"_meta": {
 		"code": "en",
 		"nativeName": "English",
-		"stringCount": 1512,
-		"translatedCount": 1512,
-		"reviewedCount": 1512
+		"stringCount": 1520,
+		"translatedCount": 1520,
+		"reviewedCount": 1520
 	},
 	"CEFTextureSourceComponent": {
 		"show_texture_source_settings": "Show Browser Window"
 	},
 	"SpoutOutputComponent": {
+		"spout_output_height": "{transport} Output Height",
 		"spout_output_name": "{transport} Output Name"
 	},
 	"alignCameraByOriginMarker": {
@@ -257,6 +258,9 @@
 		"outputFolderDefault": "The project's recordings folder",
 		"outputFolderDialogTitle": "Choose the folder recordings are written into",
 		"outputFolderReset": "Use Default",
+		"outputHeightCustomFmt": "Custom (%d)",
+		"outputHeightPresetFmt": "%dp",
+		"outputHeightSource": "Source",
 		"parent": "Parent",
 		"presetGroup": "Group",
 		"protocol": "Protocol",
@@ -675,7 +679,7 @@
 		"matteDepthRefineHeader": "Matte Depth Refine Node",
 		"matteDepthRefineNoMatte": "No occlusion matte for the frame being composited, so the mask passes through",
 		"matteDepthRefineTitle": "Matte Depth Refine",
-		"maxBlurRadius": "Max Blur Radius (px)",
+		"maxBlurRadius": "Max Blur Radius (video px)",
 		"mousePositionTitle": "MousePosition",
 		"name": "Name",
 		"nearPlaneTitle": "Near Plane",
@@ -738,6 +742,9 @@
 		"transferLinear": "Linear",
 		"transferSrgb": "sRGB",
 		"type": "Type",
+		"upscaleBicubic": "Bicubic",
+		"upscaleBilinear": "Bilinear",
+		"upscaleFilter": "Upscale Filter",
 		"useFirstClientTextureSource": "Use First Client Source",
 		"value": "Value",
 		"variableHeader": "Variable Node",
@@ -1291,6 +1298,7 @@
 		"shape_graph_path": "Shape Graph Path",
 		"socket_name": "Socket Name",
 		"socket_names": "Socket Names",
+		"spout_output_height": "Spout Output Height",
 		"spout_output_name": "Spout Output Name",
 		"spout_source": "Spout Source",
 		"sprite_fps": "Sprite Frame Rate",

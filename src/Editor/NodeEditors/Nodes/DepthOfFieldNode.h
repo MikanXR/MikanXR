@@ -27,7 +27,7 @@ public:
 	virtual configuru::Config writeToJSON();
 	virtual void readFromJSON(const configuru::Config& pt);
 
-	int maxRadius= 16; // pixels at the color's resolution, clamped to the shaders' bound
+	int maxRadius= 16; // video pixels, scaled to the color's resolution at evaluation
 	eColorTextureResolveAlphaMode alphaMode= eColorTextureResolveAlphaMode::straight;
 };
 
@@ -43,7 +43,7 @@ class DepthOfFieldNode : public Node
 {
 public:
 	inline static const std::string k_nodeClassName= "DepthOfFieldNode";
-	// The GLSL dilation loop bound; the config clamps to the same value
+	// The range of the stored radius, in video pixels
 	inline static const int k_minRadius= 1;
 	inline static const int k_maxRadius= 32;
 
@@ -71,15 +71,16 @@ protected:
 	void setOutputTexturePin(TexturePinPtr pin) { m_outTexturePin= pin; }
 
 	// The lens uniform the passes share: zNear, zFar, the circle of confusion scale for a
-	// texture this wide, and 1 / focus distance. False when the bound camera has no aperture
-	// or no intrinsics, which is the pass-through case.
-	bool computeLensParams(float textureWidth, glm::vec4& outLensParams) const;
+	// texture this wide, and 1 / focus distance, with the largest blur radius in that texture's
+	// pixels. False when the bound camera has no aperture or no intrinsics, which is the
+	// pass-through case.
+	bool computeLensParams(int textureWidth, glm::vec4& outLensParams, int& outMaxRadius) const;
 	bool ensureResources(NodeEvaluator& evaluator, int width, int height);
-	bool renderCoCPass(NodeEvaluator& evaluator, IMkTexturePtr depth, const glm::vec4& lensParams);
+	bool renderCoCPass(NodeEvaluator& evaluator, IMkTexturePtr depth, const glm::vec4& lensParams, int maxRadius);
 	bool renderDilatePass(NodeEvaluator& evaluator, IMkFrameBufferPtr target, MkMaterialInstancePtr materialInstance,
-						  eUniformSemantic inputSemantic, IMkTexturePtr input, const glm::vec2& size);
+						  eUniformSemantic inputSemantic, IMkTexturePtr input, const glm::vec2& size, int maxRadius);
 	bool renderGatherPass(NodeEvaluator& evaluator, IMkTexturePtr color, IMkTexturePtr depth, IMkTexturePtr reach,
-						  const glm::vec4& lensParams, const glm::vec2& size);
+						  const glm::vec4& lensParams, const glm::vec2& size, int maxRadius);
 
 protected:
 	TexturePinPtr m_colorTexturePin;

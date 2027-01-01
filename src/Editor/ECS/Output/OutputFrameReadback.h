@@ -4,17 +4,17 @@
 #pragma once
 
 #include "MkRendererFwd.h"
+#include "OutputFrameBlit.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
 // Reads a texture back to the CPU without stalling the GPU. Each frame is drawn
-// into this object's own 8-bit RGBA framebuffer through a fullscreen quad,
-// scaling it to the framebuffer's size, and the framebuffer's color texture
-// streams back through its double pixel buffer object, so the pixels handed back
-// are always the previous blit's. Every call runs on the main thread with the GL
-// context current.
+// into this object's own 8-bit RGBA framebuffer, scaled to the framebuffer's
+// size, and the framebuffer's color texture streams back through its double
+// pixel buffer object, so the pixels handed back are always the previous
+// blit's. Every call runs on the main thread with the GL context current.
 class OutputFrameReadback
 {
 public:
@@ -27,10 +27,10 @@ public:
 	// until the next blit after the resize
 	bool ensureFrameBuffer(int width, int height);
 	void release();
-	bool isValid() const { return m_frameBuffer && m_quadMesh; }
+	bool isValid() const { return m_blit.isValid(); }
 
-	int getWidth() const { return m_width; }
-	int getHeight() const { return m_height; }
+	int getWidth() const { return m_blit.getWidth(); }
+	int getHeight() const { return m_blit.getHeight(); }
 
 	// Draws the texture into the framebuffer. False when the framebuffer could not be bound.
 	bool blitTexture(IMkTexturePtr texture);
@@ -43,15 +43,6 @@ public:
 	size_t getPixelByteCount() const { return m_pixels.size(); }
 
 private:
-	class IMkGraphicsContext* m_graphicsContext= nullptr;
-	std::string m_frameBufferName;
-	std::string m_scopeName;
-	bool m_bVFlipped= false;
-	bool m_bKeepAlpha= false;
-	int m_width= 0;
-	int m_height= 0;
-
-	IMkFrameBufferPtr m_frameBuffer;
-	IMkTriangulatedMeshPtr m_quadMesh;
+	OutputFrameBlit m_blit;
 	std::vector<uint8_t> m_pixels;
 };

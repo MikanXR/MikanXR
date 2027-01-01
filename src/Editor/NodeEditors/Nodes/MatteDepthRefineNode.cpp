@@ -20,6 +20,8 @@
 #include "MkStateModifiers.h"
 #include "MkStateStack.h"
 #include "NodeEditorState.h"
+#include "VideoPixelRadius.h"
+#include "VideoSourceComponent.h"
 
 #include "Graphs/CompositorNodeGraph.h"
 #include "Graphs/NodeEvaluator.h"
@@ -46,7 +48,7 @@ void MatteDepthRefineNodeConfig::readFromJSON(const configuru::Config& pt)
 {
 	NodeConfig::readFromJSON(pt);
 
-	// Clamped here so a hand-edited file cannot ask for more taps than the shader loops over
+	// Clamped here so a hand-edited file cannot ask for a band the property sheet would not allow
 	bandRadius= std::clamp(pt.get_or<int>("band_radius", 64), MatteDepthRefineNode::k_minBandRadius,
 						   MatteDepthRefineNode::k_maxBandRadius);
 	depthPreviewSettings.readFromJSON(pt);
@@ -138,6 +140,20 @@ void MatteDepthRefineNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 	}
 }
 
+int MatteDepthRefineNode::computeMaskBandRadius(int maskWidth) const
+{
+	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
+	VideoSourceComponentPtr videoSource= compositorGraph->getBoundVideoSourceComponent();
+	int videoWidth= 0;
+	int videoHeight= 0;
+	if (!videoSource || !videoSource->getVideoPixelDimensions(videoWidth, videoHeight))
+	{
+		videoWidth= 0;
+	}
+
+	return VideoPixelRadius::scaleToBuffer(m_bandRadius, maskWidth, videoWidth);
+}
+
 bool MatteDepthRefineNode::ensureResources(NodeEvaluator& evaluator, int width, int height)
 {
 	IMkGraphicsContext* graphicsContext= evaluator.getCurrentGraphicsContext();
@@ -178,7 +194,7 @@ bool MatteDepthRefineNode::ensureResources(NodeEvaluator& evaluator, int width, 
 
 bool MatteDepthRefineNode::renderMinMaxPass(NodeEvaluator& evaluator, IMkFrameBufferPtr target,
 											MkMaterialInstancePtr materialInstance, eUniformSemantic inputSemantic,
-											IMkTexturePtr input, const glm::vec2& size)
+											IMkTexturePtr input, const glm::vec2& size, int bandRadius)
 {
 	IMkGraphicsContext* graphicsContext= evaluator.getCurrentGraphicsContext();
 	MkScopedObjectBinding frameBufferBinding(graphicsContext->getMkStateStack().getCurrentState(),
@@ -192,7 +208,7 @@ bool MatteDepthRefineNode::renderMinMaxPass(NodeEvaluator& evaluator, IMkFrameBu
 	{
 		materialInstance->setTextureBySemantic(inputSemantic, input);
 		materialInstance->setVec2BySemantic(eUniformSemantic::screenSize, size);
-		materialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)m_bandRadius);
+		materialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)bandRadius);
 
 		if (auto materialInstanceBinding= materialInstance->bindMaterialInstance(materialBinding))
 		{
@@ -287,11 +303,13 @@ bool MatteDepthRefineNode::evaluateNode(NodeEvaluator& evaluator)
 	}
 
 	const glm::vec2 size((float)width, (float)height);
+	const int bandRadius= computeMaskBandRadius(width);
 	bool bSuccess= renderMinMaxPass(evaluator, m_minMaxHFrameBuffer, m_minMaxHMaterialInstance,
-									eUniformSemantic::depthTexture, depth, size);
-	bSuccess= bSuccess
-			  && renderMinMaxPass(evaluator, m_minMaxVFrameBuffer, m_minMaxVMaterialInstance,
-								  eUniformSemantic::textureParam, m_minMaxHFrameBuffer->getColorTexture(), size);
+									eUniformSemantic::depthTexture, depth, size, bandRadius);
+	bSuccess=
+		bSuccess
+		&& renderMinMaxPass(evaluator, m_minMaxVFrameBuffer, m_minMaxVMaterialInstance, eUniformSemantic::textureParam,
+							m_minMaxHFrameBuffer->getColorTexture(), size, bandRadius);
 	bSuccess= bSuccess && renderRefinePass(evaluator, depth, matte, m_minMaxVFrameBuffer->getColorTexture(), size);
 	if (!bSuccess)
 	{
@@ -340,7 +358,7 @@ void MatteDepthRefineNode::editorRenderPropertySheet(const NodeEditorState& edit
 	{
 		MkGuiStyleConstPtr propertyStyle= editorState.styleManager->getStyle("node_editor_property_value");
 
-		// The int widget has no range, so the shader's bound is applied after it
+		// The int widget has no range, so the stored range is applied after it
 		MkGui::drawIntProperty(propertyStyle, "MatteDepthRefineBandRadius", locText("nodes.bandRadius"), m_bandRadius);
 		m_bandRadius= std::clamp(m_bandRadius, k_minBandRadius, k_maxBandRadius);
 

@@ -5,8 +5,8 @@
 
 #include "Shared/GuiPanel_MikanComponent.h"
 
-// The property panel of a Spout output. Every row is drawn from the component's
-// property descriptors.
+// The property panel of a Spout output. Every row but the height's is drawn from the
+// component's property descriptors.
 class GuiPanel_SpoutOutputComponent : public GuiPanel_MikanComponent
 {
 public:
@@ -16,4 +16,5 @@ public:
 	}
 
 	virtual bool init() override;
+	virtual void onConstruct() override;
 };

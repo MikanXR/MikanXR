@@ -13,6 +13,11 @@ msgid "Show Browser Window"
 msgstr ""
 
 #. Section: SpoutOutputComponent
+msgctxt "SpoutOutputComponent.spout_output_height"
+msgid "{transport} Output Height"
+msgstr ""
+
+#. Section: SpoutOutputComponent
 msgctxt "SpoutOutputComponent.spout_output_name"
 msgid "{transport} Output Name"
 msgstr ""
@@ -1185,6 +1190,23 @@ msgstr ""
 #. Section: componentPanel
 msgctxt "componentPanel.outputFolderReset"
 msgid "Use Default"
+msgstr ""
+
+#. Section: componentPanel
+#, c-format
+msgctxt "componentPanel.outputHeightCustomFmt"
+msgid "Custom (%d)"
+msgstr ""
+
+#. Section: componentPanel
+#, c-format
+msgctxt "componentPanel.outputHeightPresetFmt"
+msgid "%dp"
+msgstr ""
+
+#. Section: componentPanel
+msgctxt "componentPanel.outputHeightSource"
+msgid "Source"
 msgstr ""
 
 #. Section: componentPanel
@@ -3167,7 +3189,7 @@ msgstr ""
 
 #. Section: nodes
 msgctxt "nodes.maxBlurRadius"
-msgid "Max Blur Radius (px)"
+msgid "Max Blur Radius (video px)"
 msgstr ""
 
 #. Section: nodes
@@ -3480,6 +3502,21 @@ msgstr ""
 #. Section: nodes
 msgctxt "nodes.type"
 msgid "Type"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.upscaleBicubic"
+msgid "Bicubic"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.upscaleBilinear"
+msgid "Bilinear"
+msgstr ""
+
+#. Section: nodes
+msgctxt "nodes.upscaleFilter"
+msgid "Upscale Filter"
 msgstr ""
 
 #. Section: nodes
@@ -6252,6 +6289,11 @@ msgstr ""
 #. Section: properties
 msgctxt "properties.socket_names"
 msgid "Socket Names"
+msgstr ""
+
+#. Section: properties
+msgctxt "properties.spout_output_height"
+msgid "Spout Output Height"
 msgstr ""
 
 #. Section: properties

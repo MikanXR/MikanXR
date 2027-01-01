@@ -179,6 +179,12 @@ void RTPOutputComponent::closeOutput()
 	}
 }
 
+int RTPOutputComponent::getRequestedFrameHeight() const
+{
+	// An output with nowhere to send encodes nothing, so it asks for nothing
+	return getHasDestination() ? getRTPOutputDefinition()->getRtpOutputHeight() : 0;
+}
+
 bool RTPOutputComponent::getHasDestination() const
 {
 	RTPOutputDefinitionConstPtr definition= getRTPOutputDefinition();

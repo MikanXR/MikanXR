@@ -96,6 +96,10 @@ public:
 	// scene, or it is a stage-level object on that scene's stage, which every scene there shares
 	bool ownsSceneObject(MikanObjectConstPtr objectPtr) const;
 	VideoSourceComponentPtr getVideoSourceComponent() const;
+	// The size the composite and every pass of its graph are built at: the video frame's,
+	// or larger at the same aspect ratio when an enabled output asks for a taller picture.
+	// False when the video source has no frame size.
+	bool getCompositePixelDimensions(int& outWidth, int& outHeight) const;
 
 	// The owner scene's camera: a compositor has none of its own
 	MikanCameraID getCameraId() const;
