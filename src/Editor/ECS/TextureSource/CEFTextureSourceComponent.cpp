@@ -570,6 +570,10 @@ void CEFTextureSourceComponent::update(float deltaSeconds)
 		m_colorTexture->setSize((uint16_t)w, (uint16_t)h);
 		m_colorTexture->setTextureFormat(MK_RGBA);
 		m_colorTexture->setBufferFormat(MK_BGRA);
+		// A page is thin lines and small text, drawn far larger than the surface that shows it in
+		// the scene. Mipmaps keep those from breaking up, and a browser paints seldom enough that
+		// rebuilding them per upload costs little.
+		m_colorTexture->setGenerateMipMap(true);
 		// Upload straight from the staging buffer rather than through a PBO. PBO streaming uploads
 		// the previous call's buffer and stages the current one, which costs nothing for a video
 		// source that pushes a frame every tick. A browser only paints on damage, so the last paint

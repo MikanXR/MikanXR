@@ -16,6 +16,42 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
+namespace
+{
+// The most anisotropy a mipmapped texture asks for. The driver's own limit caps it further.
+constexpr float k_maxTextureAnisotropy= 16.f;
+
+// The anisotropy the current context filters with, or 0 when it has no anisotropic filtering.
+// Asked once: every context the renderer makes is on the same device.
+float getSupportedTextureAnisotropy()
+{
+	static float supportedAnisotropy= -1.f;
+
+	if (supportedAnisotropy < 0.f)
+	{
+		supportedAnisotropy= 0.f;
+
+		GLint extensionCount= 0;
+		glGetIntegerv(GL_NUM_EXTENSIONS, &extensionCount);
+		for (GLint extensionIndex= 0; extensionIndex < extensionCount; ++extensionIndex)
+		{
+			const char* extensionName= (const char*)glGetStringi(GL_EXTENSIONS, (GLuint)extensionIndex);
+			if (extensionName != nullptr
+				&& (std::strcmp(extensionName, "GL_EXT_texture_filter_anisotropic") == 0
+					|| std::strcmp(extensionName, "GL_ARB_texture_filter_anisotropic") == 0))
+			{
+				GLfloat deviceAnisotropy= 0.f;
+				glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &deviceAnisotropy);
+				supportedAnisotropy= std::min(deviceAnisotropy, k_maxTextureAnisotropy);
+				break;
+			}
+		}
+	}
+
+	return supportedAnisotropy;
+}
+} // namespace
+
 class GlTexture : public IMkTexture
 {
 public:
@@ -192,6 +228,7 @@ public:
 			glTexImage2D(GL_TEXTURE_2D, 0, m_textureFormat, m_width, m_height, 0, m_bufferFormat, m_pixelType,
 						 m_textureMapData);
 
+			// A texture created empty gets its mipmaps with the first upload instead
 			bool bMipmapGenerated= false;
 			if (m_bGenerateMipMap && m_textureMapData != nullptr && m_textureFormat != GL_R8
 				&& m_bufferFormat != GL_DEPTH_COMPONENT)
@@ -199,6 +236,7 @@ public:
 				glGenerateMipmap(GL_TEXTURE_2D);
 				bMipmapGenerated= true;
 			}
+			m_bMipmapFiltered= false;
 
 			GLenum glWrapMode= GL_CLAMP_TO_EDGE;
 			switch (m_wrapMode)
@@ -216,9 +254,7 @@ public:
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, glWrapMode);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, glWrapMode);
 
-			if (m_textureFormat == GL_R16UI || m_textureFormat == GL_R32F || m_textureFormat == GL_RG32F
-				|| m_textureFormat == GL_RGB32F || m_textureFormat == GL_RGBA32F
-				|| m_textureFormat == GL_DEPTH_COMPONENT32F || m_textureFormat == GL_DEPTH24_STENCIL8)
+			if (isNearestFiltered())
 			{
 				// Integer textures only support NEAREST filtering, and a depth read wants the stored value
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -227,10 +263,9 @@ public:
 			else
 			{
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-				// Use trilinear filtering if mipmaps were generated
 				if (bMipmapGenerated)
 				{
-					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+					applyMipmapFiltering();
 				}
 				else
 				{
@@ -399,6 +434,18 @@ public:
 				glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height, m_bufferFormat, m_pixelType, buffer);
 			}
 
+			// The upload replaced the top level only, so the levels under it are rebuilt from it.
+			// Until the first upload the texture has that one level and no mipmap filter.
+			if (m_bGenerateMipMap && !isNearestFiltered() && m_textureFormat != GL_R8
+				&& m_bufferFormat != GL_DEPTH_COMPONENT)
+			{
+				glGenerateMipmap(GL_TEXTURE_2D);
+				if (!m_bMipmapFiltered)
+				{
+					applyMipmapFiltering();
+				}
+			}
+
 			glBindTexture(GL_TEXTURE_2D, 0);
 
 			// Restore the previous pixel store settings
@@ -555,6 +602,29 @@ public:
 	virtual uint32_t getBufferFormat() const override { return m_bufferFormat; }
 
 protected:
+	// Formats whose texels are read as stored rather than blended with their neighbors
+	bool isNearestFiltered() const
+	{
+		return m_textureFormat == GL_R16UI || m_textureFormat == GL_R32F || m_textureFormat == GL_RG32F
+			   || m_textureFormat == GL_RGB32F || m_textureFormat == GL_RGBA32F
+			   || m_textureFormat == GL_DEPTH_COMPONENT32F || m_textureFormat == GL_DEPTH24_STENCIL8;
+	}
+
+	// Trilinear minification, plus anisotropic filtering so a surface seen at a grazing angle
+	// keeps its detail along the axis it is not foreshortened on. Expects the texture bound.
+	void applyMipmapFiltering()
+	{
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+
+		const float anisotropy= getSupportedTextureAnisotropy();
+		if (anisotropy > 1.f)
+		{
+			glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY, anisotropy);
+		}
+
+		m_bMipmapFiltered= true;
+	}
+
 	void determinePixelType()
 	{
 		switch (m_textureFormat)
@@ -682,6 +752,7 @@ protected:
 	PixelBufferObjectMode m_pboMode= PixelBufferObjectMode::NoPBO;
 	size_t m_PBOByteSize= 0;
 	bool m_bGenerateMipMap= true;
+	bool m_bMipmapFiltered= false;
 	TextureWrapMode m_wrapMode= TextureWrapMode::ClampToEdge;
 	const uint8_t* m_textureMapData;
 	std::filesystem::path m_imagePath;

@@ -378,6 +378,8 @@ void CompositorComponent::enqueueOcclusionMatte(int64_t frameIndex)
 		slot.texture->setSize((uint16_t)labels.cols, (uint16_t)labels.rows);
 		slot.texture->setTextureFormat(MK_RED);
 		slot.texture->setBufferFormat(MK_RED);
+		// A texel is a label, and a smaller level would hold averages that name no label
+		slot.texture->setGenerateMipMap(false);
 		slot.texture->setPixelBufferObjectMode(IMkTexture::PixelBufferObjectMode::NoPBO);
 		slot.texture->createTexture();
 	}
