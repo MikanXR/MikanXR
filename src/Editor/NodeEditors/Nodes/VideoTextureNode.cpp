@@ -35,6 +35,9 @@
 #include "imgui.h"
 #include "MkCanvasScopedNode.h"
 
+const std::string g_videoUpscaleFilterStrings[(int)eVideoUpscaleFilter::COUNT]= {"bilinear", "bicubic"};
+const std::string* k_videoUpscaleFilterStrings= g_videoUpscaleFilterStrings;
+
 // -- VideoTextureNodeConfig -----
 configuru::Config VideoTextureNodeConfig::writeToJSON()
 {
@@ -42,6 +45,7 @@ configuru::Config VideoTextureNodeConfig::writeToJSON()
 
 	pt["video_texture_source"]= k_videoTextureStrings[(int)videoTextureSource];
 	pt["transfer_function_override"]= (int)transferFunctionOverride;
+	pt["upscale_filter"]= k_videoUpscaleFilterStrings[(int)upscaleFilter];
 
 	return pt;
 }
@@ -56,6 +60,14 @@ void VideoTextureNodeConfig::readFromJSON(const configuru::Config& pt)
 
 	transferFunctionOverride=
 		(eVideoTransferFunction)pt.get_or<int>("transfer_function_override", (int)eVideoTransferFunction::INVALID);
+
+	const std::string upscaleFilterString=
+		pt.get_or<std::string>("upscale_filter", k_videoUpscaleFilterStrings[(int)eVideoUpscaleFilter::bicubic]);
+	upscaleFilter= StringUtils::FindEnumValue<eVideoUpscaleFilter>(upscaleFilterString, k_videoUpscaleFilterStrings);
+	if (upscaleFilter == eVideoUpscaleFilter::INVALID)
+	{
+		upscaleFilter= eVideoUpscaleFilter::bicubic;
+	}
 }
 
 // -- VideoTextureNode -----
@@ -67,6 +79,7 @@ bool VideoTextureNode::loadFromConfig(NodeConfigConstPtr nodeConfig)
 
 		m_videoTextureSource= videoTextureNodeConfig->videoTextureSource;
 		m_transferFunctionOverride= videoTextureNodeConfig->transferFunctionOverride;
+		m_upscaleFilter= videoTextureNodeConfig->upscaleFilter;
 		return true;
 	}
 
@@ -78,6 +91,7 @@ void VideoTextureNode::saveToConfig(NodeConfigPtr nodeConfig) const
 	auto videoTextureNodeConfig= std::static_pointer_cast<VideoTextureNodeConfig>(nodeConfig);
 	videoTextureNodeConfig->videoTextureSource= m_videoTextureSource;
 	videoTextureNodeConfig->transferFunctionOverride= m_transferFunctionOverride;
+	videoTextureNodeConfig->upscaleFilter= m_upscaleFilter;
 
 	Node::saveToConfig(nodeConfig);
 }
@@ -119,13 +133,33 @@ bool VideoTextureNode::evaluateNode(NodeEvaluator& evaluator)
 	// The raw video texture is in a non-linear (gamma/sRGB) color space. Convert it to linear
 	// color space so downstream compositing math (multiply/blend) is performed correctly.
 	IMkTexturePtr outputTexture= textureResource;
+	bool bUpscale= false;
 	if (m_videoTextureSource == eVideoTextureSource::video_texture && textureResource && textureResource->getIsValid())
 	{
 		IMkTexturePtr linearTexture= linearizeVideoTexture(evaluator, textureResource);
 		if (linearTexture)
 		{
 			outputTexture= linearTexture;
+
+			// The filter runs on linear light, so it follows the linearize pass
+			int upscaleWidth= 0;
+			int upscaleHeight= 0;
+			bUpscale= getUpscaleTargetSize(linearTexture, upscaleWidth, upscaleHeight);
+			if (bUpscale)
+			{
+				IMkTexturePtr upscaledTexture=
+					upscaleVideoTexture(evaluator, linearTexture, upscaleWidth, upscaleHeight);
+				if (upscaledTexture)
+				{
+					outputTexture= upscaledTexture;
+				}
+			}
 		}
+	}
+
+	if (!bUpscale)
+	{
+		m_upscaleFrameBuffer= nullptr;
 	}
 
 	outputPin->setValue(outputTexture);
@@ -233,6 +267,68 @@ IMkTexturePtr VideoTextureNode::linearizeVideoTexture(NodeEvaluator& evaluator, 
 	return m_linearFrameBuffer->getColorTexture();
 }
 
+bool VideoTextureNode::getUpscaleTargetSize(IMkTexturePtr linearTexture, int& outWidth, int& outHeight) const
+{
+	if (m_upscaleFilter != eVideoUpscaleFilter::bicubic)
+		return false;
+
+	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
+	if (!compositorGraph->getCompositePixelDimensions(outWidth, outHeight))
+		return false;
+
+	return outWidth > (int)linearTexture->getTextureWidth() || outHeight > (int)linearTexture->getTextureHeight();
+}
+
+IMkTexturePtr VideoTextureNode::upscaleVideoTexture(NodeEvaluator& evaluator, IMkTexturePtr linearTexture, int width,
+													int height)
+{
+	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
+	IMkGraphicsContext* graphicsContext= evaluator.getCurrentGraphicsContext();
+
+	// Lazily fetch the upscale material instance
+	if (!m_upscaleMaterialInstance)
+	{
+		MkMaterialConstPtr material=
+			graphicsContext->getShaderCache()->getMaterialByName(INTERNAL_MATERIAL_PT_BICUBIC_UPSCALE_RGB);
+		if (!material)
+			return IMkTexturePtr();
+
+		m_upscaleMaterialInstance= createMkMaterialInstance(material);
+	}
+
+	// Lazily create / resize the 16-bit linear render target to match the composite
+	if (!m_upscaleFrameBuffer)
+	{
+		m_upscaleFrameBuffer= createMkFrameBuffer("Video Texture Upscale Frame Buffer");
+		m_upscaleFrameBuffer->setFrameBufferType(IMkFrameBuffer::eFrameBufferType::COLOR);
+		m_upscaleFrameBuffer->setColorFormat(IMkFrameBuffer::eColorFormat::RGBA16);
+	}
+	m_upscaleFrameBuffer->setSize(width, height);
+	if (!m_upscaleFrameBuffer->isValid() && !m_upscaleFrameBuffer->createResources())
+		return IMkTexturePtr();
+
+	MkScopedObjectBinding upscaleFramebufferBinding(graphicsContext->getMkStateStack().getCurrentState(),
+													"Video Texture Upscale Scope", m_upscaleFrameBuffer);
+	if (!upscaleFramebufferBinding)
+		return IMkTexturePtr();
+
+	upscaleFramebufferBinding.getMkState()->disableFlag(eMkStateFlagType::depthTest);
+
+	MkMaterialConstPtr material= m_upscaleMaterialInstance->getMaterial();
+	if (auto materialBinding= material->bindMaterial())
+	{
+		m_upscaleMaterialInstance->setTextureBySemantic(eUniformSemantic::rgbTexture, linearTexture);
+
+		if (auto materialInstanceBinding= m_upscaleMaterialInstance->bindMaterialInstance(materialBinding))
+		{
+			compositorGraph->getLayerMesh()->drawElements();
+			return m_upscaleFrameBuffer->getColorTexture();
+		}
+	}
+
+	return IMkTexturePtr();
+}
+
 ImVec4 VideoTextureNode::editorGetHeaderColor() const
 {
 	return ImVec4(150.f / 255.f, 130.f / 255.f, 110.f / 255.f, 225.f / 255.f);
@@ -305,6 +401,17 @@ void VideoTextureNode::editorRenderPropertySheet(const NodeEditorState& editorSt
 											  locText("nodes.transferFunc"), tfComboOptions.c_str(), iTransferFunction))
 		{
 			m_transferFunctionOverride= k_tfOptions[iTransferFunction];
+		}
+
+		// Upscale filter, used only while the composite is larger than the video
+		const std::string upscaleFilterOptions=
+			std::string(locText("nodes.upscaleBilinear")) + '\0' + locText("nodes.upscaleBicubic") + '\0';
+		int iUpscaleFilter= (int)m_upscaleFilter;
+		if (MkGui::drawSimpleComboBoxProperty(propertyStyle, "videoTextureNodeUpscaleFilter",
+											  locText("nodes.upscaleFilter"), upscaleFilterOptions.c_str(),
+											  iUpscaleFilter))
+		{
+			m_upscaleFilter= (eVideoUpscaleFilter)iUpscaleFilter;
 		}
 	}
 }

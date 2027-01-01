@@ -179,7 +179,7 @@ bool DepthMaskNode::evaluateNode(NodeEvaluator& evaluator)
 	int frameHeight= 0;
 	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
 	CameraComponentPtr cameraComponent= compositorGraph->getBoundCameraComponent();
-	if (bSuccess && !(cameraComponent && cameraComponent->getAperturePixelDimensions(frameWidth, frameHeight)))
+	if (bSuccess && !(cameraComponent && compositorGraph->getCompositePixelDimensions(frameWidth, frameHeight)))
 	{
 		// A false return from an input node quietly skips whatever pulled it, so the
 		// reason has to be reported here or the consumer just never draws

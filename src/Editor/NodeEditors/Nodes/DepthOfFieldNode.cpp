@@ -22,6 +22,7 @@
 #include "MkStateStack.h"
 #include "NodeEditorState.h"
 #include "StringUtils.h"
+#include "VideoPixelRadius.h"
 
 #include "Graphs/CompositorNodeGraph.h"
 #include "Graphs/NodeEvaluator.h"
@@ -48,7 +49,7 @@ void DepthOfFieldNodeConfig::readFromJSON(const configuru::Config& pt)
 {
 	NodeConfig::readFromJSON(pt);
 
-	// Clamped here so a hand-edited file cannot ask for more taps than the dilation loops over
+	// Clamped here so a hand-edited file cannot ask for a radius the property sheet would not allow
 	maxRadius=
 		std::clamp(pt.get_or<int>("max_radius", 16), DepthOfFieldNode::k_minRadius, DepthOfFieldNode::k_maxRadius);
 
@@ -167,7 +168,7 @@ void DepthOfFieldNode::setOwnerGraph(NodeGraphPtr newOwnerGraph)
 	}
 }
 
-bool DepthOfFieldNode::computeLensParams(float textureWidth, glm::vec4& outLensParams) const
+bool DepthOfFieldNode::computeLensParams(int textureWidth, glm::vec4& outLensParams, int& outMaxRadius) const
 {
 	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
 	CameraComponentPtr cameraComponent= compositorGraph ? compositorGraph->getBoundCameraComponent() : nullptr;
@@ -193,11 +194,12 @@ bool DepthOfFieldNode::computeLensParams(float textureWidth, glm::vec4& outLensP
 										   principalPointX, principalPointY, skew);
 
 	// The intrinsics are in video pixels, and the blur is measured in the color's
-	const float focalLengthPixels= focalLengthX * textureWidth / (float)monoIntrinsics.pixel_width;
+	const float focalLengthPixels= focalLengthX * (float)textureWidth / (float)monoIntrinsics.pixel_width;
 
 	outLensParams= DepthOfFieldReference::computeLensParams((float)monoIntrinsics.znear, (float)monoIntrinsics.zfar,
 															focalLengthPixels, apertureDiameterMM * 0.001f,
 															cameraDefinition->getFocusDistance());
+	outMaxRadius= VideoPixelRadius::scaleToBuffer(m_maxRadius, textureWidth, (int)monoIntrinsics.pixel_width);
 	return true;
 }
 
@@ -242,7 +244,8 @@ bool DepthOfFieldNode::ensureResources(NodeEvaluator& evaluator, int width, int 
 	return true;
 }
 
-bool DepthOfFieldNode::renderCoCPass(NodeEvaluator& evaluator, IMkTexturePtr depth, const glm::vec4& lensParams)
+bool DepthOfFieldNode::renderCoCPass(NodeEvaluator& evaluator, IMkTexturePtr depth, const glm::vec4& lensParams,
+									 int maxRadius)
 {
 	IMkGraphicsContext* graphicsContext= evaluator.getCurrentGraphicsContext();
 	MkScopedObjectBinding frameBufferBinding(graphicsContext->getMkStateStack().getCurrentState(),
@@ -256,7 +259,7 @@ bool DepthOfFieldNode::renderCoCPass(NodeEvaluator& evaluator, IMkTexturePtr dep
 	{
 		m_cocMaterialInstance->setTextureBySemantic(eUniformSemantic::depthTexture, depth);
 		m_cocMaterialInstance->setVec4ByUniformName("lensParams", lensParams);
-		m_cocMaterialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)m_maxRadius);
+		m_cocMaterialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)maxRadius);
 
 		if (auto materialInstanceBinding= m_cocMaterialInstance->bindMaterialInstance(materialBinding))
 		{
@@ -270,7 +273,7 @@ bool DepthOfFieldNode::renderCoCPass(NodeEvaluator& evaluator, IMkTexturePtr dep
 
 bool DepthOfFieldNode::renderDilatePass(NodeEvaluator& evaluator, IMkFrameBufferPtr target,
 										MkMaterialInstancePtr materialInstance, eUniformSemantic inputSemantic,
-										IMkTexturePtr input, const glm::vec2& size)
+										IMkTexturePtr input, const glm::vec2& size, int maxRadius)
 {
 	IMkGraphicsContext* graphicsContext= evaluator.getCurrentGraphicsContext();
 	MkScopedObjectBinding frameBufferBinding(graphicsContext->getMkStateStack().getCurrentState(),
@@ -285,7 +288,7 @@ bool DepthOfFieldNode::renderDilatePass(NodeEvaluator& evaluator, IMkFrameBuffer
 		// The depth min/max passes, whose max over the window is the largest blur that reaches
 		materialInstance->setTextureBySemantic(inputSemantic, input);
 		materialInstance->setVec2BySemantic(eUniformSemantic::screenSize, size);
-		materialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)m_maxRadius);
+		materialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)maxRadius);
 
 		if (auto materialInstanceBinding= materialInstance->bindMaterialInstance(materialBinding))
 		{
@@ -298,7 +301,8 @@ bool DepthOfFieldNode::renderDilatePass(NodeEvaluator& evaluator, IMkFrameBuffer
 }
 
 bool DepthOfFieldNode::renderGatherPass(NodeEvaluator& evaluator, IMkTexturePtr color, IMkTexturePtr depth,
-										IMkTexturePtr reach, const glm::vec4& lensParams, const glm::vec2& size)
+										IMkTexturePtr reach, const glm::vec4& lensParams, const glm::vec2& size,
+										int maxRadius)
 {
 	IMkGraphicsContext* graphicsContext= evaluator.getCurrentGraphicsContext();
 	MkScopedObjectBinding frameBufferBinding(graphicsContext->getMkStateStack().getCurrentState(),
@@ -321,7 +325,7 @@ bool DepthOfFieldNode::renderGatherPass(NodeEvaluator& evaluator, IMkTexturePtr 
 		m_gatherMaterialInstance->setTextureBySemantic(eUniformSemantic::textureParam, reach);
 		m_gatherMaterialInstance->setVec4ByUniformName("lensParams", lensParams);
 		m_gatherMaterialInstance->setVec2BySemantic(eUniformSemantic::screenSize, size);
-		m_gatherMaterialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)m_maxRadius);
+		m_gatherMaterialInstance->setFloatBySemantic(eUniformSemantic::floatConstant0, (float)maxRadius);
 		m_gatherMaterialInstance->setFloatBySemantic(eUniformSemantic::floatConstant1, (float)(int)m_alphaMode);
 
 		if (auto materialInstanceBinding= m_gatherMaterialInstance->bindMaterialInstance(materialBinding))
@@ -367,7 +371,8 @@ bool DepthOfFieldNode::evaluateNode(NodeEvaluator& evaluator)
 
 	// No aperture is a lens with everything in focus
 	glm::vec4 lensParams;
-	if (!computeLensParams((float)width, lensParams))
+	int maxRadius= 0;
+	if (!computeLensParams(width, lensParams, maxRadius))
 	{
 		m_outTexturePin->setValue(color);
 		return true;
@@ -380,15 +385,17 @@ bool DepthOfFieldNode::evaluateNode(NodeEvaluator& evaluator)
 	}
 
 	const glm::vec2 size((float)width, (float)height);
-	bool bSuccess= renderCoCPass(evaluator, depth, lensParams);
+	bool bSuccess= renderCoCPass(evaluator, depth, lensParams, maxRadius);
 	bSuccess= bSuccess
 			  && renderDilatePass(evaluator, m_dilateHFrameBuffer, m_dilateHMaterialInstance,
-								  eUniformSemantic::depthTexture, m_cocFrameBuffer->getColorTexture(), size);
+								  eUniformSemantic::depthTexture, m_cocFrameBuffer->getColorTexture(), size, maxRadius);
+	bSuccess=
+		bSuccess
+		&& renderDilatePass(evaluator, m_dilateVFrameBuffer, m_dilateVMaterialInstance, eUniformSemantic::textureParam,
+							m_dilateHFrameBuffer->getColorTexture(), size, maxRadius);
 	bSuccess= bSuccess
-			  && renderDilatePass(evaluator, m_dilateVFrameBuffer, m_dilateVMaterialInstance,
-								  eUniformSemantic::textureParam, m_dilateHFrameBuffer->getColorTexture(), size);
-	bSuccess= bSuccess
-			  && renderGatherPass(evaluator, color, depth, m_dilateVFrameBuffer->getColorTexture(), lensParams, size);
+			  && renderGatherPass(evaluator, color, depth, m_dilateVFrameBuffer->getColorTexture(), lensParams, size,
+								  maxRadius);
 	if (!bSuccess)
 	{
 		m_outTexturePin->setValue(IMkTexturePtr());
@@ -429,7 +436,7 @@ void DepthOfFieldNode::editorRenderPropertySheet(const NodeEditorState& editorSt
 	{
 		MkGuiStyleConstPtr propertyStyle= editorState.styleManager->getStyle("node_editor_property_value");
 
-		// The int widget has no range, so the shaders' bound is applied after it
+		// The int widget has no range, so the stored range is applied after it
 		MkGui::drawIntProperty(propertyStyle, "DepthOfFieldMaxRadius", locText("nodes.maxBlurRadius"), m_maxRadius);
 		m_maxRadius= std::clamp(m_maxRadius, k_minRadius, k_maxRadius);
 

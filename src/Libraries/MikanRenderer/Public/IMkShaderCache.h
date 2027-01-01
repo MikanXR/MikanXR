@@ -21,6 +21,8 @@
 // region's color in with it.
 #define INTERNAL_MATERIAL_PT_RESOLVE_DOWNSAMPLE_RGB "Internal_PT_ResolveDownsampleRGB"
 #define INTERNAL_MATERIAL_PT_RESOLVE_DOWNSAMPLE_RGBA "Internal_PT_ResolveDownsampleRGBA"
+// Catmull-Rom upsample of an RGB texture drawn below the destination resolution
+#define INTERNAL_MATERIAL_PT_BICUBIC_UPSCALE_RGB "Internal_PT_BicubicUpscaleRGB"
 #define INTERNAL_MATERIAL_TEXT "Internal_Text"
 #define INTERNAL_MATERIAL_UNPACK_RGBA_DEPTH_TEXTURE "Internal_UnpackRGBADepthTexture"
 #define INTERNAL_MATERIAL_P_WIREFRAME "Internal_P_Wireframe"

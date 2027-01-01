@@ -3,6 +3,7 @@
 
 #include "DepthOfFieldTests.h"
 #include "DepthOfFieldReference.h"
+#include "VideoPixelRadius.h"
 #include "unit_test.h"
 
 #include "Nodes/DepthOfFieldNode.h"
@@ -69,6 +70,7 @@ bool run_depth_of_field_tests()
 {
 	UNIT_TEST_MODULE_BEGIN("depth_of_field")
 	UNIT_TEST_MODULE_CALL_TEST(depth_of_field_test_config_round_trip);
+	UNIT_TEST_MODULE_CALL_TEST(depth_of_field_test_video_pixel_radius);
 	UNIT_TEST_MODULE_CALL_TEST(depth_of_field_test_circle_of_confusion);
 	UNIT_TEST_MODULE_CALL_TEST(depth_of_field_test_minmax_separable);
 	UNIT_TEST_MODULE_CALL_TEST(depth_of_field_test_in_focus_passes_through);
@@ -103,7 +105,7 @@ bool depth_of_field_test_config_round_trip()
 	defaults.readFromJSON(bare);
 	success&= defaults.maxRadius == 16 && defaults.alphaMode == eColorTextureResolveAlphaMode::straight;
 
-	// The radius clamps to the shaders' bound on load
+	// The radius clamps to its stored range on load
 	configuru::Config tooLarge= config.writeToJSON();
 	tooLarge["max_radius"]= (int64_t)100;
 	DepthOfFieldNodeConfig largeConfig;
@@ -115,6 +117,31 @@ bool depth_of_field_test_config_round_trip()
 	DepthOfFieldNodeConfig smallConfig;
 	smallConfig.readFromJSON(tooSmall);
 	success&= smallConfig.maxRadius == DepthOfFieldNode::k_minRadius;
+
+	UNIT_TEST_COMPLETE()
+}
+
+bool depth_of_field_test_video_pixel_radius()
+{
+	UNIT_TEST_BEGIN("a radius in video pixels scales to the buffer it is used in")
+
+	// The same width leaves the stored value as it is
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(16, 1280, 1280) == 16);
+
+	// 720p video in a 1080p buffer is 1.5 times the radius, rounded
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(16, 1920, 1280) == 24);
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(5, 1920, 1280) == 8);
+
+	// Half the size is half the radius, and never under one pixel
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(16, 640, 1280) == 8);
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(1, 320, 1280) == 1);
+
+	// The bound the shaders loop to holds, as does a smaller one
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(64, 1280 * 8, 1280) == VideoPixelRadius::k_maxPassRadius);
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(32, 3840, 1280, 40) == 40);
+
+	// With no video width known the stored value is used
+	success&= UNIT_TEST_CHECK(VideoPixelRadius::scaleToBuffer(16, 1920, 0) == 16);
 
 	UNIT_TEST_COMPLETE()
 }

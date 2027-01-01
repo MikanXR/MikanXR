@@ -6,6 +6,10 @@
 #include "OutputComponent.h"
 #include "SharedTextureFwd.h"
 
+#include <memory>
+
+class OutputFrameBlit;
+
 class SpoutOutputDefinition : public OutputDefinition
 {
 public:
@@ -22,12 +26,19 @@ public:
 	inline const std::string& getSpoutOutputName() const { return m_spoutOutputName; }
 	void setSpoutOutputName(const std::string& spoutOutputName);
 
+	// The published picture height, whose width follows the video's aspect ratio. 0 keeps the video's size.
+	static const std::string k_spoutOutputHeightPropertyId;
+	inline int getSpoutOutputHeight() const { return m_spoutOutputHeight; }
+	void setSpoutOutputHeight(int height);
+
 private:
 	std::string m_spoutOutputName;
+	int m_spoutOutputHeight= 0;
 };
 
-// Publishes the composited frame as a Spout sender. The sender opens on the first
-// frame, survives scene switches, and reopens when the frame size or its name changes.
+// Publishes the composited frame as a Spout sender, scaled when the output's own size is
+// not the composite's. The sender opens on the first frame, survives scene switches, and
+// reopens when the published size or its name changes.
 class SpoutOutputComponent : public OutputComponent
 {
 public:
@@ -44,6 +55,7 @@ public:
 	// -- Output interface ----
 	virtual void writeFrame(const OutputFrame& frame) override;
 	virtual void closeOutput() override;
+	virtual int getRequestedFrameHeight() const override;
 	bool getIsSenderOpen() const;
 
 	// -- IEntityAccessor ----
@@ -63,7 +75,12 @@ protected:
 
 private:
 	bool openSender(int width, int height);
+	// The composited texture at the given size: itself when it already has it, otherwise a
+	// scaled copy. Null when the copy could not be made.
+	IMkTexturePtr getTextureAtSize(IMkTexturePtr compositedTexture, int width, int height);
 
+	// Held only while the published size differs from the composite's
+	std::shared_ptr<OutputFrameBlit> m_frameBlit;
 	ISharedTextureWriteAccessorPtr m_writeAccessor;
 	int m_senderWidth= 0;
 	int m_senderHeight= 0;

@@ -29,7 +29,7 @@ public:
 	inline int getRtpOutputPort() const { return m_rtpOutputPort; }
 	void setRtpOutputPort(int port);
 
-	// The encoded picture height. 0 keeps the composited frame's own size.
+	// The encoded picture height. 0 keeps the video's size.
 	static const std::string k_rtpOutputHeightPropertyId;
 	inline int getRtpOutputHeight() const { return m_rtpOutputHeight; }
 	void setRtpOutputHeight(int height);
@@ -66,6 +66,7 @@ public:
 	// -- Output interface ----
 	virtual void writeFrame(const OutputFrame& frame) override;
 	virtual void closeOutput() override;
+	virtual int getRequestedFrameHeight() const override;
 
 	// Whether the output would send given a frame: enabled with a destination
 	bool getHasDestination() const;

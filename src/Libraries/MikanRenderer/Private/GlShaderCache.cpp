@@ -433,6 +433,79 @@ IMkShaderCodeConstPtr getPTResolveDownsampleRGBQuad()
 	return x_shaderCode;
 }
 
+// Catmull-Rom upsample of an RGB texture over the 4x4 texels around each destination
+// pixel, clamped at the texture's border. The filter passes through the source texels, so
+// a destination the size of the source gets its texels back. It overshoots beside a hard
+// edge, and the result is held at zero so no later pass meets a negative color.
+IMkShaderCodeConstPtr getPTBicubicUpscaleRGBShaderCode()
+{
+	static IMkShaderCodePtr x_shaderCode= nullptr;
+
+	if (x_shaderCode == nullptr)
+	{
+		x_shaderCode= createIMkShaderCode(INTERNAL_MATERIAL_PT_BICUBIC_UPSCALE_RGB,
+										  // vertex shader
+										  R""""(
+				#version 330 core
+				layout (location = 0) in vec2 aPos;
+				layout (location = 1) in vec2 aTexCoords;
+
+				out vec2 TexCoords;
+
+				void main()
+				{
+					TexCoords = aTexCoords;
+					gl_Position = vec4(aPos.x, aPos.y, 0.0, 1.0);
+				}
+				)"""",
+										  // fragment shader
+										  R""""(
+				#version 330 core
+				out vec4 FragColor;
+
+				in vec2 TexCoords;
+
+				uniform sampler2D rgbTexture;
+
+				void main()
+				{
+					ivec2 size = textureSize(rgbTexture, 0);
+					ivec2 last = size - 1;
+
+					// Texel centers sit at half integers, so after the shift a whole number is a
+					// center and f is the distance past the nearest center below
+					vec2 position = TexCoords * vec2(size) - 0.5;
+					vec2 base = floor(position);
+					vec2 f = position - base;
+
+					// Catmull-Rom weights of the texels at -1, 0, 1 and 2 from the base
+					vec2 weights[4];
+					weights[0] = f * (-0.5 + f * (1.0 - 0.5 * f));
+					weights[1] = 1.0 + f * f * (-2.5 + 1.5 * f);
+					weights[2] = f * (0.5 + f * (2.0 - 1.5 * f));
+					weights[3] = f * f * (-0.5 + 0.5 * f);
+
+					vec3 sumRGB = vec3(0.0);
+					for (int y = 0; y < 4; ++y)
+					{
+						for (int x = 0; x < 4; ++x)
+						{
+							ivec2 texelCoord = clamp(ivec2(base) + ivec2(x - 1, y - 1), ivec2(0), last);
+							sumRGB += texelFetch(rgbTexture, texelCoord, 0).rgb * (weights[x].x * weights[y].y);
+						}
+					}
+
+					FragColor = vec4(max(sumRGB, vec3(0.0)), 1.0);
+				}
+				)"""");
+		x_shaderCode->addVertexAttribute("aPos", eVertexDataType::datatype_vec2, eVertexSemantic::position);
+		x_shaderCode->addVertexAttribute("aTexCoords", eVertexDataType::datatype_vec2, eVertexSemantic::texCoord);
+		x_shaderCode->addUniform("rgbTexture", eUniformSemantic::rgbTexture);
+	}
+
+	return x_shaderCode;
+}
+
 IMkShaderCodeConstPtr getPTResolveDownsampleRGBAQuad()
 {
 	static IMkShaderCodePtr x_shaderCode= nullptr;
@@ -2034,7 +2107,8 @@ IMkShaderCodeConstPtr getPTDepthMinMaxHShaderCode()
 				{
 					ivec2 p = ivec2(gl_FragCoord.xy);
 					ivec2 last = ivec2(screenSize) - 1;
-					int r = clamp(int(floatConstant0 + 0.5), 1, 64);
+					// The same bound as VideoPixelRadius::k_maxPassRadius
+					int r = clamp(int(floatConstant0 + 0.5), 1, 256);
 
 					float mn = texelFetch(depthTexture, p, 0).r;
 					float mx = mn;
@@ -2101,7 +2175,8 @@ IMkShaderCodeConstPtr getPTDepthMinMaxVShaderCode()
 				{
 					ivec2 p = ivec2(gl_FragCoord.xy);
 					ivec2 last = ivec2(screenSize) - 1;
-					int r = clamp(int(floatConstant0 + 0.5), 1, 64);
+					// The same bound as VideoPixelRadius::k_maxPassRadius
+					int r = clamp(int(floatConstant0 + 0.5), 1, 256);
 
 					vec2 center = texelFetch(minMaxTexture, p, 0).rg;
 					float mn = center.r;
@@ -2816,6 +2891,7 @@ bool registerInternalShaders(GlShaderCache* shaderCache)
 		getPTFullScreenAlphaAsGrayQuad(),
 		getPTResolveDownsampleRGBQuad(),
 		getPTResolveDownsampleRGBAQuad(),
+		getPTBicubicUpscaleRGBShaderCode(),
 		getTextShaderCode(),
 		getUnpackRGBALinearDepthTextureShaderCode(),
 		getPWireframeShaderCode(),

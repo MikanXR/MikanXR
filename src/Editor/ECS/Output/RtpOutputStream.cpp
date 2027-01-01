@@ -17,10 +17,18 @@ RtpOutputStream::RtpOutputStream(IMkGraphicsContext* graphicsContext, NetworkVid
 
 RtpOutputStream::~RtpOutputStream() { close(); }
 
-void RtpOutputStream::writeFrame(const OutputFrame& frame, const Config& config)
+void RtpOutputStream::writeFrame(const OutputFrame& frame, const Config& requestedConfig)
 {
 	if (!frame.texture)
 		return;
+
+	// Resolved before the rebuild check, so a stream that keeps the video's size follows
+	// it when the video changes under a composite that does not
+	Config config= requestedConfig;
+	if (config.height <= 0 && frame.videoTexture)
+	{
+		config.height= frame.videoTexture->getTextureHeight();
+	}
 
 	m_lastSourceWidth= frame.texture->getTextureWidth();
 	m_lastSourceHeight= frame.texture->getTextureHeight();

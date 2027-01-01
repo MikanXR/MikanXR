@@ -4,6 +4,7 @@
 #include "RtpFrameSender.h"
 #include "IMkTexture.h"
 #include "Logger.h"
+#include "OutputFrameSize.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,22 +27,14 @@ RtpFrameSender::~RtpFrameSender() { stop(); }
 void RtpFrameSender::computeOutputSize(int sourceWidth, int sourceHeight, int requestedHeight, int& outWidth,
 									   int& outHeight)
 {
-	if (sourceWidth <= 0 || sourceHeight <= 0)
-	{
-		outWidth= 0;
-		outHeight= 0;
+	const int height=
+		std::clamp(requestedHeight > 0 ? requestedHeight : sourceHeight, k_minOutputHeight, k_maxOutputHeight);
+	if (!OutputFrameSize::computeFrameSizeForHeight(sourceWidth, sourceHeight, height, outWidth, outHeight))
 		return;
-	}
 
-	int height= requestedHeight > 0 ? requestedHeight : sourceHeight;
-	height= std::clamp(height, k_minOutputHeight, k_maxOutputHeight);
-
-	int width= static_cast<int>(std::lround(static_cast<double>(height) * sourceWidth / sourceHeight));
-	width= std::max(width, k_minOutputWidth);
-
-	// The encoders take even dimensions only
-	outWidth= width & ~1;
-	outHeight= height & ~1;
+	// The encoders take even dimensions only, and a frame at the source's own size can be odd
+	outWidth= std::max(outWidth, k_minOutputWidth) & ~1;
+	outHeight= outHeight & ~1;
 }
 
 bool RtpFrameSender::start(IRtpVideoSenderPtr sender, const Settings& settings, int sourceWidth, int sourceHeight)

@@ -35,6 +35,7 @@
 #include "SceneObjectSystem.h"
 #include "SteadyClock.h"
 #include "OutputComponent.h"
+#include "OutputFrameSize.h"
 #include "OutputQueries.h"
 #include "StageComponent.h"
 #include "StageObjectSystem.h"
@@ -835,6 +836,20 @@ VideoSourceComponentPtr CompositorComponent::getVideoSourceComponent() const
 	}
 
 	return VideoSourceComponentPtr();
+}
+
+bool CompositorComponent::getCompositePixelDimensions(int& outWidth, int& outHeight) const
+{
+	VideoSourceComponentPtr videoSource= getVideoSourceComponent();
+	int videoWidth= 0, videoHeight= 0;
+	if (!videoSource || !videoSource->getVideoPixelDimensions(videoWidth, videoHeight))
+		return false;
+
+	// Asked of the outputs whether or not this compositor publishes to them, so a graph
+	// being edited is built at the size it will publish at
+	const int largestRequestedHeight= OutputQueries::getLargestRequestedFrameHeight(getOwnerProjectManager());
+
+	return OutputFrameSize::computeCompositeSize(videoWidth, videoHeight, largestRequestedHeight, outWidth, outHeight);
 }
 
 std::filesystem::path CompositorComponent::getCompositorGraphAssetPath() const

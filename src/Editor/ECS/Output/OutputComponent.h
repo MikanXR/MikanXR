@@ -86,6 +86,9 @@ public:
 	// Releases whatever the output holds open. Called when the output is disabled
 	// or disposed and when no compositor publishes any more. The next frame reopens it.
 	virtual void closeOutput() {}
+	// The picture height the output wants to publish, which the compositor builds its frame
+	// to reach when it is taller than the video. 0 asks for nothing: the video's size will do.
+	virtual int getRequestedFrameHeight() const { return 0; }
 
 	// -- IEntityAccessor ----
 	virtual Serialization::StructTypeHandle getClientAPIValuesStructType() const override;

@@ -2,6 +2,7 @@
 // SPDX-AI-Provider: Anthropic
 
 #include "DepthOfFieldReference.h"
+#include "VideoPixelRadius.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,16 +11,17 @@ namespace DepthOfFieldReferenceInternal
 {
 const float k_goldenAngle= 2.39996323f;
 const float k_pi= 3.14159265f;
-// The depth min/max shaders clamp the radius to the same range
-const int k_minMaxMinRadius= 1;
-const int k_minMaxMaxRadius= 32;
 
 bool hasLayout(const DepthOfFieldReference::Image& image, int channels)
 {
 	return image.width > 0 && image.height > 0 && image.values.size() == (size_t)image.width * image.height * channels;
 }
 
-int clampMinMaxRadius(int radius) { return std::clamp(radius, k_minMaxMinRadius, k_minMaxMaxRadius); }
+// The depth min/max shaders clamp the radius to the same range
+int clampMinMaxRadius(int radius)
+{
+	return std::clamp(radius, VideoPixelRadius::k_minPassRadius, VideoPixelRadius::k_maxPassRadius);
+}
 
 size_t pixelIndex(const DepthOfFieldReference::Image& image, int x, int y) { return (size_t)y * image.width + x; }
 

@@ -26,7 +26,7 @@ public:
 	{
 		// Every receiver of the one encode. Empty closes the stream.
 		std::vector<RtpDestination> destinations;
-		// 0 keeps the composited frame's own size
+		// 0 keeps the size of the video under the composite, which can itself be taller
 		int height= 0;
 		int bitrateKbps= 0;
 
@@ -42,7 +42,7 @@ public:
 	~RtpOutputStream();
 
 	// Brings the sender in line with the configuration, then sends the frame
-	void writeFrame(const OutputFrame& frame, const Config& config);
+	void writeFrame(const OutputFrame& frame, const Config& requestedConfig);
 	// Advances the frame sender's readback and statistics
 	void update(float deltaSeconds);
 	// Closes the sender and forgets a failure, so the next frame starts clean

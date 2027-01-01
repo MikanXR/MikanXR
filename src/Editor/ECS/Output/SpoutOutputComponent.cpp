@@ -6,6 +6,8 @@
 #include "Logger.h"
 #include "MikanOutputTypes.h"
 #include "MikanVariantTypes.h"
+#include "OutputFrameBlit.h"
+#include "OutputFrameSize.h"
 #include "ProjectConfigConstants.h"
 #include "PropertyInterface.h"
 #include "SharedTextureWriter.h"
@@ -17,6 +19,7 @@
 
 // -- SpoutOutputDefinition -----
 const std::string SpoutOutputDefinition::k_spoutOutputNamePropertyId= "spout_output_name";
+const std::string SpoutOutputDefinition::k_spoutOutputHeightPropertyId= "spout_output_height";
 
 SpoutOutputDefinition::SpoutOutputDefinition()
 	: OutputDefinition()
@@ -35,6 +38,7 @@ configuru::Config SpoutOutputDefinition::writeToJSON()
 	configuru::Config pt= OutputDefinition::writeToJSON();
 
 	pt[k_spoutOutputNamePropertyId]= m_spoutOutputName;
+	pt[k_spoutOutputHeightPropertyId]= m_spoutOutputHeight;
 
 	return pt;
 }
@@ -44,6 +48,7 @@ void SpoutOutputDefinition::readFromJSON(const configuru::Config& pt)
 	OutputDefinition::readFromJSON(pt);
 
 	m_spoutOutputName= pt.get_or<std::string>(k_spoutOutputNamePropertyId, m_spoutOutputName);
+	m_spoutOutputHeight= pt.get_or<int>(k_spoutOutputHeightPropertyId, m_spoutOutputHeight);
 }
 
 bool SpoutOutputDefinition::readFromInitParams(MikanObjectSystem* ownerObjectSystem,
@@ -56,6 +61,7 @@ bool SpoutOutputDefinition::readFromInitParams(MikanObjectSystem* ownerObjectSys
 	if (componentValues)
 	{
 		m_spoutOutputName= componentValues->spout_output_name.getUtf8Value();
+		m_spoutOutputHeight= componentValues->spout_output_height;
 	}
 
 	return true;
@@ -67,6 +73,15 @@ void SpoutOutputDefinition::setSpoutOutputName(const std::string& spoutOutputNam
 	{
 		m_spoutOutputName= spoutOutputName;
 		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_spoutOutputNamePropertyId));
+	}
+}
+
+void SpoutOutputDefinition::setSpoutOutputHeight(int height)
+{
+	if (m_spoutOutputHeight != height)
+	{
+		m_spoutOutputHeight= height;
+		notifyPropertyChanged(ConfigPropertyChangeSet().addPropertyName(k_spoutOutputHeightPropertyId));
 	}
 }
 
@@ -95,12 +110,17 @@ void SpoutOutputComponent::writeFrame(const OutputFrame& frame)
 	if (!compositedTexture)
 		return;
 
-	const int width= compositedTexture->getTextureWidth();
-	const int height= compositedTexture->getTextureHeight();
-	if (width <= 0 || height <= 0)
+	// The published size comes from the video rather than the composite, which another
+	// output can have asked to be built taller
+	IMkTexturePtr sizeTexture= frame.videoTexture ? frame.videoTexture : compositedTexture;
+	int width= 0;
+	int height= 0;
+	if (!OutputFrameSize::computeFrameSizeForHeight(sizeTexture->getTextureWidth(), sizeTexture->getTextureHeight(),
+													getRequestedFrameHeight(), width, height))
 		return;
 
-	// A scene switch can bring a camera of another size, and a sender is sized at open
+	// A scene switch can bring a camera of another size, a height edit another picture,
+	// and a sender is sized at open
 	if (getIsSenderOpen() && (width != m_senderWidth || height != m_senderHeight))
 	{
 		closeOutput();
@@ -108,19 +128,45 @@ void SpoutOutputComponent::writeFrame(const OutputFrame& frame)
 
 	if (!getIsSenderOpen())
 	{
-		// The composite is always RGBA 32BPP, one of the two formats Spout carries
-		assert(compositedTexture->getBufferFormat() == MK_RGBA);
-
 		if (!openSender(width, height))
 			return;
 	}
 
+	// Made after the reopen above, which releases the previous scaled copy
+	IMkTexturePtr publishedTexture= getTextureAtSize(compositedTexture, width, height);
+	if (!publishedTexture)
+		return;
+
+	// The composite and its scaled copy are always RGBA 32BPP, one of the two formats Spout carries
+	assert(publishedTexture->getBufferFormat() == MK_RGBA);
+
 	// A transport that queues frames sends this one when it is published. The index only
 	// has to tell one frame from the next, since nothing pairs an output's frames.
-	if (m_writeAccessor->writeColorFrameTexture(compositedTexture->getPlatformTexture()))
+	if (m_writeAccessor->writeColorFrameTexture(publishedTexture->getPlatformTexture()))
 	{
 		m_writeAccessor->publishFrame(m_publishedFrameCount++);
 	}
+}
+
+IMkTexturePtr SpoutOutputComponent::getTextureAtSize(IMkTexturePtr compositedTexture, int width, int height)
+{
+	if (width == compositedTexture->getTextureWidth() && height == compositedTexture->getTextureHeight())
+	{
+		m_frameBlit= nullptr;
+		return compositedTexture;
+	}
+
+	// Unflipped, so the copy keeps the composite's row order, and with the composite's alpha
+	if (!m_frameBlit)
+	{
+		m_frameBlit= std::make_shared<OutputFrameBlit>(getGraphicsContext(), "Spout Output Frame Buffer",
+													   "Spout Output Framebuffer Scope", false, true);
+	}
+
+	if (!m_frameBlit->ensureFrameBuffer(width, height) || !m_frameBlit->blitTexture(compositedTexture))
+		return nullptr;
+
+	return m_frameBlit->getColorTexture();
 }
 
 bool SpoutOutputComponent::openSender(int width, int height)
@@ -137,7 +183,7 @@ bool SpoutOutputComponent::openSender(int width, int height)
 	sharedTextureDescriptor.graphicsAPI= SharedClientGraphicsApi::OpenGL;
 	// The output is for other applications to pick up
 	sharedTextureDescriptor.bListedAsSource= true;
-	// The composited frame is stored with the picture's top row first
+	// The composited frame is stored with the picture's top row first, and so is its scaled copy
 	sharedTextureDescriptor.bTopRowFirst= true;
 
 	m_writeAccessor= createSharedTextureWriteAccessor(spoutOutputName, INVALID_MIKAN_ID);
@@ -172,10 +218,13 @@ void SpoutOutputComponent::closeOutput()
 		m_writeAccessor->dispose();
 		m_writeAccessor= nullptr;
 	}
+	m_frameBlit= nullptr;
 
 	m_senderWidth= 0;
 	m_senderHeight= 0;
 }
+
+int SpoutOutputComponent::getRequestedFrameHeight() const { return getSpoutOutputDefinition()->getSpoutOutputHeight(); }
 
 bool SpoutOutputComponent::getIsSenderOpen() const { return m_writeAccessor && m_writeAccessor->getIsInitialized(); }
 
@@ -192,6 +241,9 @@ void SpoutOutputComponent::getPropertyDescriptors(std::vector<PropertyDescriptor
 
 	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(SpoutOutputDefinition::k_spoutOutputNamePropertyId,
 																  MikanVariantType::STRING));
+	outDescriptors.push_back(std::make_shared<PropertyDescriptor>(SpoutOutputDefinition::k_spoutOutputHeightPropertyId,
+																  MikanVariantType::INT)
+								 ->setDefaultValue(0));
 }
 
 bool SpoutOutputComponent::getPropertyValue(const std::string& propertyName, MikanVariant& outValue) const
@@ -199,6 +251,11 @@ bool SpoutOutputComponent::getPropertyValue(const std::string& propertyName, Mik
 	if (propertyName == SpoutOutputDefinition::k_spoutOutputNamePropertyId)
 	{
 		outValue= getSpoutOutputDefinition()->getSpoutOutputName().c_str();
+		return true;
+	}
+	else if (propertyName == SpoutOutputDefinition::k_spoutOutputHeightPropertyId)
+	{
+		outValue= getSpoutOutputDefinition()->getSpoutOutputHeight();
 		return true;
 	}
 
@@ -210,6 +267,11 @@ bool SpoutOutputComponent::setPropertyValue(const std::string& propertyName, con
 	if (propertyName == SpoutOutputDefinition::k_spoutOutputNamePropertyId)
 	{
 		getSpoutOutputDefinition()->setSpoutOutputName(inValue.getUtf8Value());
+		return true;
+	}
+	else if (propertyName == SpoutOutputDefinition::k_spoutOutputHeightPropertyId)
+	{
+		getSpoutOutputDefinition()->setSpoutOutputHeight(inValue.getIntValue());
 		return true;
 	}
 
@@ -225,6 +287,10 @@ void SpoutOutputComponent::bindLuaFunctions(struct lua_State* L)
 			"spoutOutputName",
 			[](SpoutOutputComponent* c) -> std::string { return c->getSpoutOutputDefinition()->getSpoutOutputName(); },
 			[](SpoutOutputComponent* c, const std::string& v) { c->getSpoutOutputDefinition()->setSpoutOutputName(v); })
+		.addProperty(
+			"spoutOutputHeight",
+			[](SpoutOutputComponent* c) -> int { return c->getSpoutOutputDefinition()->getSpoutOutputHeight(); },
+			[](SpoutOutputComponent* c, int v) { c->getSpoutOutputDefinition()->setSpoutOutputHeight(v); })
 		.addProperty("isSenderOpen", [](SpoutOutputComponent* c) -> bool { return c->getIsSenderOpen(); })
 		.endClass();
 }

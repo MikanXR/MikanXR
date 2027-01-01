@@ -50,6 +50,9 @@ public:
 	CompositorComponentPtr getBoundCompositorComponent() const;
 	CameraComponentPtr getBoundCameraComponent() const;
 	VideoSourceComponentPtr getBoundVideoSourceComponent() const;
+	// The size the working buffer and every node's own buffer are built at: the bound
+	// compositor's composite size. False when there is no compositor or no video frame size.
+	bool getCompositePixelDimensions(int& outWidth, int& outHeight) const;
 
 	// Sources
 

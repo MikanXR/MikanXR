@@ -528,7 +528,7 @@ bool ShapeShadowNode::evaluateNode(NodeEvaluator& evaluator)
 	CameraComponentPtr cameraComponent= compositorGraph->getBoundCameraComponent();
 	int frameWidth= 0;
 	int frameHeight= 0;
-	const bool bHasFrameSize= cameraComponent && cameraComponent->getAperturePixelDimensions(frameWidth, frameHeight);
+	const bool bHasFrameSize= cameraComponent && compositorGraph->getCompositePixelDimensions(frameWidth, frameHeight);
 
 	// The view projection the working buffer's depth was written through: the flipped aperture projection the shapes
 	// draw with, which the stencil and client depth writes line up with

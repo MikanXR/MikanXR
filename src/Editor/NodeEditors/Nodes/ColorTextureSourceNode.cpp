@@ -345,9 +345,8 @@ IMkTexturePtr ColorTextureSourceNode::getColorSourceTexture() const
 bool ColorTextureSourceNode::getResolveTargetSize(int& outWidth, int& outHeight) const
 {
 	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
-	VideoSourceComponentPtr videoSource= compositorGraph->getBoundVideoSourceComponent();
 
-	return videoSource && videoSource->getVideoPixelDimensions(outWidth, outHeight);
+	return compositorGraph->getCompositePixelDimensions(outWidth, outHeight);
 }
 
 void ColorTextureSourceNode::updateColorFrameBuffer(NodeEvaluator& evaluator, IMkTexturePtr clientTexture)

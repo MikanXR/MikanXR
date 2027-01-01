@@ -344,7 +344,8 @@ bool DrawShapesNode::evaluateLayer(NodeEvaluator& evaluator, CameraComponentPtr 
 	int frameHeight= 0;
 	glm::mat4 viewMatrix;
 	glm::mat4 projectionMatrix;
-	if (!cameraComponent->getAperturePixelDimensions(frameWidth, frameHeight)
+	auto compositorGraph= std::static_pointer_cast<CompositorNodeGraph>(getOwnerGraph());
+	if (!compositorGraph->getCompositePixelDimensions(frameWidth, frameHeight)
 		|| !cameraComponent->getApertureViewMatrix(viewMatrix)
 		|| !cameraComponent->getApertureProjectionMatrix(projectionMatrix, true))
 	{

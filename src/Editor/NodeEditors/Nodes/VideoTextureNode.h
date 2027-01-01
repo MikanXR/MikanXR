@@ -9,6 +9,20 @@
 #include "VideoDisplayConstants.h"
 #include "IVideoDevice.h"
 
+#include <string>
+
+// How the video is enlarged when the composite is built larger than it
+enum class eVideoUpscaleFilter : int
+{
+	INVALID= -1,
+
+	bilinear,
+	bicubic,
+
+	COUNT
+};
+extern const std::string* k_videoUpscaleFilterStrings;
+
 class VideoTextureNodeConfig : public NodeConfig
 {
 public:
@@ -19,6 +33,7 @@ public:
 
 	eVideoTextureSource videoTextureSource= eVideoTextureSource::video_texture;
 	eVideoTransferFunction transferFunctionOverride= eVideoTransferFunction::INVALID;
+	eVideoUpscaleFilter upscaleFilter= eVideoUpscaleFilter::bicubic;
 };
 
 class VideoTextureNode : public Node
@@ -49,12 +64,23 @@ protected:
 	IMkTexturePtr linearizeVideoTexture(NodeEvaluator& evaluator, IMkTexturePtr sourceTexture);
 	eVideoTransferFunction getColorTransferFunction() const;
 
+	// True when the upscale pass applies to this linear texture, with the composite size it fills
+	bool getUpscaleTargetSize(IMkTexturePtr linearTexture, int& outWidth, int& outHeight) const;
+	// Renders the linear video texture through the bicubic material into m_upscaleFrameBuffer
+	// at the given size. Null when the pass could not run.
+	IMkTexturePtr upscaleVideoTexture(NodeEvaluator& evaluator, IMkTexturePtr linearTexture, int width, int height);
+
 protected:
 	eVideoTextureSource m_videoTextureSource= eVideoTextureSource::video_texture;
 	eVideoTransferFunction m_transferFunctionOverride= eVideoTransferFunction::INVALID;
+	eVideoUpscaleFilter m_upscaleFilter= eVideoUpscaleFilter::bicubic;
 
 	IMkFrameBufferPtr m_linearFrameBuffer;
 	MkMaterialInstancePtr m_linearizeMaterialInstance;
+
+	// Held only while the composite is larger than the video and the filter is bicubic
+	IMkFrameBufferPtr m_upscaleFrameBuffer;
+	MkMaterialInstancePtr m_upscaleMaterialInstance;
 };
 
 class VideoTextureNodeFactory : public TypedNodeFactory<VideoTextureNode, VideoTextureNodeConfig>
